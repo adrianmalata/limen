@@ -1,24 +1,38 @@
-/* PL: Hook Claude Code dla pytań o decyzję (D-083, D-163, D-187) na dwa zdarzenia. PreToolUse: push z `Q-NN` albo
-   Write lub Edit pliku `adrian-rebuild/.night/questions.md` przechodzi (exit 0) tylko wtedy, gdy sesja główna od
-   poprzedniego pytania przeczytała albo przeszukała (Read, Grep, Bash grep, sed -n, cat) każde z czterech źródeł:
-   gate-2-decisions.md, taste.md, zasady-budowy-harnessu.md i plan.md, a każdy nowy wpis pliku pytań ma formę D-163
-   po angielsku (linia z `recommend` i `after weighing the pros and cons`, para `Pros:` i `Cons:` dla każdej z co
-   najmniej dwóch opcji) i niepustą linię `Only Adrian:` z D-187. Stop: gdy ostatnia wiadomość tury ma linię
-   `Pełna odpowiedź:`, każde pytanie przed nią potrzebuje tej formy po polsku (`rekomend`, `po zważeniu zalet i wad`,
-   `Zalety:`, `Wady:`, `Zależy od Ciebie:`); brak części blokuje koniec tury raz (exit 2), a po jednej poprawce tura
-   kończy się z ostrzeżeniem dla Adriana, tak jak przy braku `last_assistant_message` i przy błędzie wewnętrznym tej
-   gałęzi. Hook dowodzi szukania i formy, nie prawdziwości treści. Stan: działa; test w tools/test-decision-guard.mjs;
-   wpis Stop w `.claude/settings.local.json` dodał Adrian. */
+/* PL: Hook Claude Code dla pytań o decyzję (D-083, D-163, D-187, D-250) na dwa zdarzenia. PreToolUse: push z `Q-NN`
+   albo Write lub Edit pliku `adrian-rebuild/.night/questions.md` przechodzi (exit 0) tylko wtedy, gdy sesja od
+   poprzedniego pytania przeszukała cztery źródła (gate-2-decisions.md, taste.md, zasady-budowy-harnessu.md, plan.md),
+   nowy wpis pliku pytań ma formę D-163 i D-187 po angielsku, a push z `Q-NN` ma niezależne sprawdzenie; push
+   o decyzji bez numeru Q jest odrzucany z opisem procedury sprawdzenia. Stop: każde pytanie ostatniej wiadomości ma
+   nagłówek `Q-NNN …?`, formę po polsku (`rekomend` z `po zważeniu zalet i wad`, `Zalety:`, `Wady:`,
+   `Zależy od Ciebie:`) i własną linię `Pełna odpowiedź:`, a za ostatnią taką linią nie ma treści decyzji. Niezależne
+   sprawdzenie (D-250 (4) (b)) to wywołanie Agent po poprzednim pytaniu, na pierwszym planie i nie fork, z
+   `D-250 question check`, zadanym numerem jako osobnym słowem i ścieżką arkusza `.night/sheets/Q-<n>.md`, który ma
+   nagłówek tego numeru. Brak blokuje koniec tury raz, a blokada każdego pytania bez potwierdzonego sprawdzenia (także
+   pytania bez numeru i blokada za samą formę) podaje procedurę sprawdzenia, żeby jedna poprawka w turze mogła je
+   objąć; potem tura kończy się z ostrzeżeniem dla Adriana. Hook dowodzi
+   szukania, formy i tego, że sprawdzenie się odbyło, nie że użyto jego wyników. Stan: działa; test
+   w tools/test-decision-guard.mjs. */
 // Usage: a hook of `.claude/settings.local.json` (D-016) for two events, the hook input as JSON on stdin:
 //   node adrian-rebuild/tools/decision-guard.mjs
 // PreToolUse (`PushNotification|Write|Edit`): exit 0 runs the tool call; exit 2 blocks it and gives stderr to the
 // session. Claude Code runs the call on any other exit code, so every failure of the guard on a decision question is
 // exit 2 too: the guard fails closed. A new entry of `questions.md` also needs the form of D-163 and D-187 in English.
-// Stop: when the last assistant message holds a decision question (a line that starts `Pełna odpowiedź:`), each
-// question needs the form of D-163 and D-187 in Polish. Exit 2 blocks the end of the turn and gives stderr to the session; while
-// `stop_hook_active` is true the hook exits 0 with a `systemMessage` that Adrian sees instead, so a turn ends after one
-// correction and never loops on the hook. What the session cannot fix (no `last_assistant_message`, an error of the
-// guard while it checks the message) also exits 0 with a `systemMessage`; an input that is not JSON exits 2.
+// A push that names a decision but no `Q-NN` is refused with the procedure of the check below; a push naming `Q-NN`
+// also needs that independent check.
+// Stop: each question of the last assistant message starts at its heading (`Q-NNN …?`), needs the form of D-163 and
+// D-187 in Polish and ends at its own line `Pełna odpowiedź:`, and no decision content (a question heading, or a
+// recommendation beside two option lines) follows the last such line (D-250 (4) (a)). Exit 2 blocks the end of the turn
+// and gives stderr to the session; while `stop_hook_active` is true the hook exits 0 with a `systemMessage` that Adrian
+// sees instead, so a turn ends after one correction and never loops on the hook. What the session cannot fix (no
+// `last_assistant_message`, a transcript that does not read, an error of the guard while it checks the message) also
+// exits 0 with a `systemMessage`; an input that is not JSON exits 2.
+// The independent check (D-250 (4) (b)): each id asked by a message or a push needs, since the previous decision
+// question, a completed `Agent` call in the foreground, not a fork, whose prompt holds `D-250 question check`, that id
+// as a word of its own (not only inside a sheet's path) and the path of a sheet
+// `adrian-rebuild/.night/sheets/Q-<n>.md`, and a sheet so named holds a heading for that id. A Stop block gives the
+// procedure of that check whenever a question of the message has no verified check, a question without an id
+// included, also when the block is for the form alone, so the one correction a turn allows can include the check.
+// The hook proves that the check ran, not that its findings were used, as it proves D-083's search, not its use.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +47,14 @@ const SOURCES = [
 ];
 const QUESTIONS = "adrian-rebuild/.night/questions.md";
 const QUESTION_ID = /\bQ-\d+\b/;
+const QUESTION_IDS = /\bQ-\d+\b/g;
+// A push about a decision names its question ids (D-250 (2)); these words name a decision in a push.
+const DECISION_WORD = /decyz|rekomend|pyta[nń]/i;
+const PUSH_WITHOUT_ID =
+	'a push about a decision names its question ids (Q-NNN, D-250 (2)); name each question it is about, as in "Q-NNN: …".';
+// The independent check of D-250 (4) (b): the words its prompt holds and the sheets it names (`.night/` is not tracked).
+const CHECK_WORDS = "D-250 question check";
+const SHEET = /adrian-rebuild\/\.night\/sheets\/Q-\d+\.md/g;
 // A night entry starts at its heading `## Q-<n>` (the rebuild prompt, night mode) and runs to the next `## ` line.
 const ENTRY = /^## (Q-\d+)\b/;
 // D-163's form in the two languages: English in `questions.md`, Polish in a message to Adrian (T-13). `example` and
@@ -76,6 +98,19 @@ const FENCE_CLOSE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
 const EMPHASIS = /\*\*|__/g;
 // A label whose whole content is one of these words, punctuation aside, lacks the reason D-163 asks for.
 const BARE = /^(none|brak)$/i;
+// A question heading starts with its id after what `LEAD` allows and, before that, one Markdown heading marker, which
+// the labels do not allow (`evidence/decision-check/ticket.md` → Decisions 2).
+const HEADING_MARKER = /^#{1,6}[ \t]+/;
+const QUESTION_START = /^Q-\d+\b/;
+// An option line's text starts with `(`, one letter or digit and `)`.
+const OPTION = /^\([A-Za-z0-9]\)/;
+// What a block asks for besides the form: a heading that gives each question its id, and a marker of its own.
+const HEADING_WHAT =
+	'a question starts with a line that begins with its id and holds its question, such as "**Q-NNN: …?**" (D-250 (2))';
+const QUESTION_REQUEST = `Each question starts with its heading, a line such as "**Q-NNN: …?**", and ends at its own line "${MARKER} …" (D-250 (2), (4) (a)).`;
+// The procedure of D-250 (4) (b) that a Stop block for a question without a verified check, a push without its check
+// and a push without an id spell out.
+const CHECK_PROCEDURE = `Before you ask (D-250 (4) (b)): write the question(s) to adrian-rebuild/.night/sheets/<first Q-NNN>.md in the form of D-163 and D-187, each with its heading; start a fresh subagent with the Agent tool, in the foreground (no run_in_background) and not a fork, whose prompt holds "${CHECK_WORDS}", every Q-NNN it checks, the sheet's path and the paths of the four sources (${SOURCES.join(", ")}), and asks it to list, with evidence, every claim of the sheet it cannot verify or finds false, every pro or con that holds for every option, every option the sources suggest that the sheet lacks, and whether the recommendation follows from the pros and cons; fix the sheet or say why not; then ask.`;
 // Outside quotes these characters start a new simple command (lists, pipes, subshells, lines), so a search after
 // one of them is read with its own program name.
 const SEPARATORS = new Set([";", "|", "&", "(", ")", "\n"]);
@@ -95,6 +130,13 @@ function isQuestion(name, input) {
 	}
 	return (name === "Write" || name === "Edit") && names(input?.file_path, QUESTIONS);
 }
+
+/** Whether a push names a decision but no question id, so it asks outside the guard (D-250 (2), (4) (a)). */
+const pushWithoutId = (name, input) =>
+	name === "PushNotification" &&
+	typeof input?.message === "string" &&
+	DECISION_WORD.test(input.message) &&
+	!QUESTION_ID.test(input.message);
 
 /**
  * A shell command as its simple commands, each a list of words with quotes removed and output redirection targets
@@ -312,6 +354,87 @@ function missingSources(text) {
 }
 
 /**
+ * The sheets an independent check names and the question ids its prompt names beside them, or undefined when the call
+ * is no check: a fork inherits the session's context, so it is not independent, and a call run in the background has
+ * its result at launch, before the check has run (`evidence/decision-check/ticket.md` → Decisions 3). An id inside a
+ * sheet's path is part of the path, so the prompt names each id it checks as a word of its own (Decisions 5).
+ */
+function checkOf({ name, input }) {
+	const background = input?.run_in_background === true || input?.run_in_background === "true";
+	const independent = name === "Agent" && input?.subagent_type !== "fork" && !background;
+	if (!independent || typeof input?.prompt !== "string" || !input.prompt.includes(CHECK_WORDS)) {
+		return undefined;
+	}
+	const named = input.prompt.replace(SHEET, " ").match(QUESTION_IDS) ?? [];
+	return { sheets: input.prompt.match(SHEET) ?? [], named };
+}
+
+/**
+ * Whether a completed question asked only ids that are asked now: the push that announces a message, or a reminder
+ * push, is the same question, so it opens no new window for the check (`evidence/decision-check/ticket.md` →
+ * Decisions 1).
+ */
+const sameQuestion = (call, asked) =>
+	call.name === "PushNotification" && call.input.message.match(QUESTION_IDS).every((id) => asked.includes(id));
+
+/** A sheet's text, or the reason it does not read; a sheet that does not read adds no question heading. */
+function sheetText(path) {
+	try {
+		return { text: readFileSync(resolve(ROOT, path), "utf8") };
+	} catch (error) {
+		return { unread: `cannot read ${path}: ${error.code ?? error.name}` };
+	}
+}
+
+/** The ids of a sheet's question headings, read once a run; a sheet that does not read adds none and keeps why. */
+function sheetHeadings(read, path) {
+	if (!read.has(path)) {
+		const sheet = sheetText(path);
+		read.set(path, { ids: headingIds(readLines(sheet.text ?? "")), unread: sheet.unread });
+	}
+	return read.get(path).ids;
+}
+
+/**
+ * The asked ids that no independent check covers since the previous decision question that asked other ids, and the
+ * named sheets that did not read. A check covers each id its prompt names whose question heading one of its sheets
+ * holds; each sheet is read now, so a question added to a sheet checked before needs a check that names it
+ * (`evidence/decision-check/ticket.md` → Decisions 5).
+ */
+function uncheckedIds(text, asked) {
+	const calls = completedCalls(text);
+	const previous = calls.findLastIndex(
+		(call) => call.boundary === true || (isQuestion(call.name, call.input) && !sameQuestion(call, asked)),
+	);
+	const read = new Map();
+	const covered = new Set();
+	const checks = calls
+		.slice(previous + 1)
+		.map(checkOf)
+		.filter((found) => found !== undefined);
+	for (const { sheets, named } of checks) {
+		const headings = new Set(sheets.flatMap((path) => sheetHeadings(read, path)));
+		for (const id of named.filter((one) => headings.has(one))) {
+			covered.add(id);
+		}
+	}
+	const unread = [...read.values()].flatMap((sheet) => sheet.unread ?? []);
+	return { missing: asked.filter((id) => !covered.has(id)), unread };
+}
+
+/** The block lines for asked ids without their check: one per id, then the sheets that did not read. */
+function uncheckedLines({ missing, unread }) {
+	if (missing.length === 0) {
+		return [];
+	}
+	const lines = missing.map(
+		(id) =>
+			`- ${id}: no independent check since the previous decision question (D-250 (4) (b)); a check counts for ${id} only when its prompt names ${id} beside the path of a sheet that holds its heading`,
+	);
+	return [...lines, ...unread.map((reason) => `- ${reason}`)];
+}
+
+/**
  * A text's lines as the form rule reads them: a fence line or a line inside a fenced code block is quoting and has no
  * `text`; any other line has its `indent` and its `text` after leading spaces, one list marker and emphasis.
  */
@@ -331,6 +454,29 @@ function readLines(text) {
 		return { raw, indent: lead[1].length, text: raw.slice(lead[0].length) };
 	});
 }
+
+/**
+ * The id of a question heading (D-250 (4) (a)): a line outside a code fence that starts with `Q-<digits>` after one
+ * Markdown heading marker and what `LEAD` allows, and holds a `?`; undefined for any other line.
+ */
+function headingId(line) {
+	if (line.text === undefined || !line.raw.includes("?")) {
+		return undefined;
+	}
+	const rest = line.raw.replace(HEADING_MARKER, "");
+	return QUESTION_START.exec(rest.slice(LEAD.exec(rest)[0].length))?.[0];
+}
+
+/** The ids of the question headings among the lines, in order. */
+function headingIds(lines) {
+	return lines.map(headingId).filter((id) => id !== undefined);
+}
+
+/** Whether a line is an option line: a list item whose text starts with `(`, one letter or digit, and `)`. */
+const isOption = (line) => line.text !== undefined && LIST_ITEM.test(line.raw) && OPTION.test(line.text);
+
+/** Whether a line outside a code fence holds the recommendation word, in any case. */
+const recommends = (line) => line.text !== undefined && line.raw.toLowerCase().includes(FORMS.polish.recommend);
 
 /**
  * A label's content: the rest of its line with emphasis removed or, when that is empty, a list item on the next
@@ -474,24 +620,83 @@ function entryReason(name, toolInput) {
 	return `a new entry of ${QUESTIONS} lacks parts of the form of D-163:\n${missing.join("\n")}\n${request}`;
 }
 
-/** The decision questions of a message: each runs from after the previous marker line to its own marker line. */
-function messageQuestions(message) {
-	const found = [];
+/**
+ * A message's lines cut at its marker lines: each question runs from after the previous marker line to its own, and
+ * `rest` holds the lines after the last marker line (the whole message when it has none).
+ */
+function messageParts(message) {
+	const lines = readLines(message);
+	const questions = [];
 	let start = 0;
-	for (const [index, line] of readLines(message).entries()) {
+	for (const [index, line] of lines.entries()) {
 		if (line.text?.startsWith(MARKER)) {
-			found.push({ start, end: index + 1 });
+			questions.push(lines.slice(start, index + 1));
 			start = index + 1;
 		}
 	}
-	const lines = message.split(/\r?\n/);
-	return found.map(({ start: from, end }) => lines.slice(from, end).join("\n"));
+	return { questions, rest: lines.slice(start) };
 }
 
 /**
- * The exit code for a Stop input. It reads only `last_assistant_message`, never the transcript: a question to Adrian
- * ends a turn, and after a block the corrected question is the new last message
- * (`evidence/decision-form/ticket.md` → Decisions 1).
+ * What a message lacks of the guard's form (D-250 (4) (a)), and how many of its questions have no id: each question
+ * holds exactly one question heading, so every question has its id (`evidence/decision-check/ticket.md` → Decisions
+ * 4), and no decision content follows the last marker line: no question heading, and no recommendation beside two
+ * option lines. A question without an id cannot have its check (Decisions 7).
+ */
+function markerMissing({ questions, rest }) {
+	const missing = [];
+	let withoutId = 0;
+	for (const [index, lines] of questions.entries()) {
+		const found = headingIds(lines);
+		if (found.length === 0) {
+			withoutId += 1;
+			missing.push(`- question ${index + 1}: no question heading; ${HEADING_WHAT}`);
+		}
+		for (const id of found.slice(0, -1)) {
+			missing.push(`- ${id}: no \`${MARKER}\` line of its own; question ${index + 1} holds ${found.join(", ")}`);
+		}
+	}
+	const after = headingIds(rest);
+	for (const id of after) {
+		missing.push(`- ${id}: no \`${MARKER}\` line after it`);
+	}
+	const options = rest.filter(isOption).length;
+	if (after.length === 0 && options >= 2 && rest.some(recommends)) {
+		withoutId += 1;
+		const where = questions.length === 0 ? "the message" : `the text after the last \`${MARKER}\` line`;
+		missing.push(`- ${where} holds a recommendation and ${options} option lines but no \`${MARKER}\` line`);
+	}
+	return { missing, withoutId };
+}
+
+/**
+ * The block lines of the check of D-250 (4) (b) for the ids a message asks, and a note when the check cannot be
+ * verified: with no transcript the session cannot fix anything, so the hook warns as for a missing
+ * `last_assistant_message` (`evidence/decision-check/ticket.md` → Change 2). It reads the transcript only when the
+ * message asks an id.
+ */
+function stopCheck(path, asked) {
+	if (asked.length === 0) {
+		return { missing: [], note: "" };
+	}
+	const unverified = (why) => ({ missing: [], note: `the check of ${asked.join(", ")} was not verified: ${why}` });
+	if (typeof path !== "string") {
+		return unverified("the Stop input has no transcript_path");
+	}
+	let text;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (error) {
+		// The code only: the message holds the path, a home path the session could copy into a tracked file.
+		return unverified(`cannot read the transcript (transcript_path): ${error.code ?? error.name}`);
+	}
+	return { missing: uncheckedLines(uncheckedIds(text, asked)), note: "" };
+}
+
+/**
+ * The exit code for a Stop input. It checks `last_assistant_message`, since a question to Adrian ends a turn and after
+ * a block the corrected question is the new last message (`evidence/decision-form/ticket.md` → Decisions 1), and reads
+ * the transcript only for the check of the ids that message asks.
  */
 function decideStop(input) {
 	if (typeof input.last_assistant_message !== "string") {
@@ -499,28 +704,59 @@ function decideStop(input) {
 		// (`evidence/decision-form/ticket.md` → Decisions 6).
 		return warn("the form of a decision question was not checked: the Stop input has no last_assistant_message");
 	}
-	const missing = messageQuestions(input.last_assistant_message).flatMap((text, index) =>
-		formMissing(text, FORMS.polish).map((part) => `- question ${index + 1}: ${part}`),
+	const parts = messageParts(input.last_assistant_message);
+	const form = parts.questions.flatMap((lines, index) =>
+		formMissing(lines.map((line) => line.raw).join("\n"), FORMS.polish).map(
+			(part) => `- question ${index + 1}: ${part}`,
+		),
 	);
+	const outside = markerMissing(parts);
+	const asked = [...new Set(headingIds([...parts.questions.flat(), ...parts.rest]))];
+	const check = stopCheck(input.transcript_path, asked);
+	const missing = [...form, ...outside.missing, ...check.missing];
 	if (missing.length === 0) {
-		return 0;
+		return check.note === "" ? 0 : warn(check.note);
 	}
+	const lines = [...missing, ...(check.note === "" ? [] : [`- ${check.note}`])].join("\n");
 	// One block a turn: Claude Code sets `stop_hook_active` while the turn goes on after a Stop hook blocked, so the
-	// second malformed message is the hard limit and reaches Adrian as a warning
+	// second message that is not ready is the hard limit and reaches Adrian as a warning
 	// (z. 1; `evidence/decision-form/ticket.md` → Decisions 2).
 	if (input.stop_hook_active === true) {
-		return warn(
-			`a decision question still lacks parts of the form of D-163 after one correction, so the turn ends:\n${missing.join("\n")}`,
-		);
+		return warn(`a decision question is still not ready to ask after one correction, so the turn ends:\n${lines}`);
 	}
-	const request = formRequest(FORMS.polish, "Write each question named here again, whole, in one message");
-	return block(
-		`a decision question in your last message lacks parts of the form of D-163:\n${missing.join("\n")}\n${request}`,
-	);
+	const requests = [];
+	if (form.length + outside.missing.length > 0) {
+		const request = formRequest(FORMS.polish, "Write each question named here again, whole, in one message");
+		requests.push(`${request} ${QUESTION_REQUEST}`);
+	}
+	// Any question without a verified check gets the procedure, also in a block for the form alone, so the one
+	// correction a turn allows can include the check (`evidence/decision-check/ticket.md` → Decisions 7).
+	if (outside.withoutId > 0 || check.missing.length > 0 || check.note !== "") {
+		requests.push(CHECK_PROCEDURE);
+	}
+	return block(`a decision question in your last message is not ready to ask:\n${lines}\n${requests.join("\n")}`);
 }
 
-/** The exit code for a PreToolUse input: a decision question needs the searches and, for a new entry, the form. */
+/** Why a push of a question lacks its check of D-250 (4) (b), or "" when it does not. */
+function pushCheckReason(text, message) {
+	const unchecked = uncheckedIds(text, [...new Set(message.match(QUESTION_IDS))]);
+	if (unchecked.missing.length === 0) {
+		return "";
+	}
+	const unread = unchecked.unread.map((reason) => `\n- ${reason}`).join("");
+	return `a decision question needs an independent check since the previous decision question (D-250 (4) (b)); not checked: ${unchecked.missing.join(", ")}.${unread}\n${CHECK_PROCEDURE}`;
+}
+
+/**
+ * The exit code for a PreToolUse input: a push about a decision names its ids; a decision question needs the searches,
+ * and a push of one its check, a new entry its form.
+ */
 function decideTool(input) {
+	if (pushWithoutId(input.tool_name, input.tool_input)) {
+		// The procedure too, so the push with its ids is not refused next for its missing check
+		// (`evidence/decision-check/ticket.md` → Decisions 6).
+		return block(`${PUSH_WITHOUT_ID}\n${CHECK_PROCEDURE}`);
+	}
 	if (!isQuestion(input.tool_name, input.tool_input)) {
 		return 0;
 	}
@@ -538,9 +774,11 @@ function decideTool(input) {
 			`a decision question needs a search of each source since the previous question (D-083); not searched: ${missing.join(", ")}. A search is a Read of the file, a Grep with the file as its path, or a Bash grep, sed -n or cat with the file as an argument.`,
 		);
 	}
-	const form = input.tool_name === "PushNotification" ? "" : entryReason(input.tool_name, input.tool_input);
-	if (form !== "") {
-		reasons.push(form);
+	// A push needs its check, a write of `questions.md` the form of its new entries.
+	const push = input.tool_name === "PushNotification";
+	const own = push ? pushCheckReason(text, input.tool_input.message) : entryReason(input.tool_name, input.tool_input);
+	if (own !== "") {
+		reasons.push(own);
 	}
 	return reasons.length === 0 ? 0 : block(reasons.join("\n"));
 }

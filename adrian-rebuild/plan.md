@@ -450,7 +450,9 @@ recenzja PASS w rundzie 1) i R-191 zrobiony (bramka
 a0.7.0 za zgodą Adriana; D-246: najpierw wdrożenie a0.7.0 (runbook sesji), potem etap 8; rozstrzygnięcia etapu 7
 potwierdzone zbiorczo. 9.12 wieczorem: R-192–R-197 zrobione; na noc gotowe R-080 (Picture bez HTML) i R-198
 (ponowienie zapisu `not filed`, wydzielone z R-078 przez D-249) oraz R-079 (odpowiedzi Q-159–Q-162, D-250); D-250
-zapisuje też lekcję z hookiem pytań (pytanie poza jego formą, formułka zamiast zważenia) i jego poprawkę na rano. -->
+zapisuje też lekcję z hookiem pytań (pytanie poza jego formą, formułka zamiast zważenia) i jego poprawkę na rano.
+Noc 9/10.12: R-079, R-080 i R-198 zrobione; 10.12 rano hook pytań blokuje pytanie poza formą i bez niezależnego
+sprawdzenia arkusza (D-250 (4), recenzja PASS w rundzie 3). -->
 
 
 
@@ -6041,73 +6043,50 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-09/10, until 08:00, started 21:07 by `night.mjs`): `log-previous` moved 1 paragraph of the section
-to `state-log.md`. HEAD `751cbfd6`; since the tickets' facts of `154e9d4b` only `State:` commits.
-- R-079 `done` (commit `R-079:`), started at `751cbfd6`. The seat sweep's quality step leaves the wake `quality` once
-  `qualityLandings` (10) closing commits follow the newest `spec/quality/` file on main; `limen spawn quality` builds
-  its task as three fact lines (QUALITY_ROLE_TASK, NOTHING_LANDED). Round 1 `PASS`, five notes: F1–F4 as **night
-  defaults** Decisions 9–12 (a findings file named by its path only in the role's form `YYYY-MM[-N].md`, else by its
-  commit, after A-008's Decision; the header undefined, not thrown, on LIMITS_UNREADABLE or GIT_FAILED; two comments).
-  Round 2 `FAIL`: blocking, a job's branch commit with a forged close subject reaches main by land and its text reached
-  the built task's `Tickets:` line; F5–F7 as **night defaults** Decisions 13–15 (a landing only when every code is a
-  `TICKET_NUMBER`; `newestAddition` in topo order; a test split); note 2 (forged ticket-number closes still add to the
-  count) accepted. Round 3 `PASS`, three notes in `outcome.md` → Open points (D-092). Gate 3697/3697, tools 800/800;
-  `fails-before.mjs` 26 of 336 at HEAD.
-- R-080 `done` (commit `R-080:`), started at `8884c69b` (its facts of `154e9d4b` hold: R-079 touched none of its
-  paths). The model holds record data only: Markdown `body` and `project.description`, schema
-  `architecture-map-model/4`, `pins.requests` and the day kind `requested` from the primary checkout's open requests;
-  the HTML renderer is cut; `ticket.no-touches` lives in Picture's `checkTickets`; `namedWork` uses `ticketNumbersIn`;
-  `buildModel` and `readRecord` split (T-27 (1)). Two `BLOCKED`s settled as **night defaults**: Decision 6 (manual.md
-  keeps one source comment, `removed by R-167 (A-045)` on line 1, as `templates/judge.md:2` marks parts of a section;
-  T-09's test refuses a second source line without a heading), Decision 8 ("place ids" in `specs.md`; the T-18 test
-  refuses "plant"); Decision 7 confirms the first implementer's readings. Round 1 `PASS`, six notes: F1–F3 as **night
-  defaults** Decisions 9–11 (a CLI test of Change 2 from the project and a linked worktree; the contract's two Picture
-  rules; "place ids" in `docs/picture.md`). Round 2 `PASS`, three notes accepted, in `outcome.md` → Open points. Gate
-  3708/3708, tools 800/800; `fails-before.mjs` 12 of 29 at HEAD.
-- R-198 `done` (commit `R-198:`), started at `2a1bfb5f` (its facts of `154e9d4b` hold: R-079 changed only `SPAWN` in
-  `src/registry.ts` and the quality passages of `docs/`). `limen file-review` tries a `not filed` filing too; a failed
-  try keeps `not filed` with its reason; the refusal FINDINGS_NOT_FILED of a `not filed` review names `limen
-  file-review <id>` in `next`, a record with no filing keeps a null one. Round 1 `PASS`, four notes: note 2 fixed by
-  the main session in `docs/jobs.md` (D-053 (2)), then `test/references.test.ts` 4/4 and `test/structure.test.ts`
-  84/84; three accepted (an archived review's `next`, `outcome.md` → Open points 1). Gate 3711/3711, tools 800/800;
-  `fails-before.mjs` 3 of 134 at HEAD.
-- The night wrote no `.night/questions.md` entry: R-080's two `BLOCKED`s and every review note passed D-183 and
-  D-186. With R-079, R-080 and R-198 done, stage 8 holds R-077, R-078 and R-167, all `planned`, so no `night` ticket
-  can start, and the night ends with the reason `no-ticket` (`.night/status.json`). The first R-080 implementer left
-  four throwaway files in the ignored `node_modules/.rebuild-review/` (`r080-inline-text.test.ts`,
-  `r080-inline-text.test.mjs`, `r080-markdown-head.ts`, `r080-markdown-head.mjs`), Adrian's to remove:
-  `! rm node_modules/.rebuild-review/r080-*` from the repository root.
+`limen-rebuild-101` (2026-12-10, after the night): `log-previous` moved 1 paragraph (the night run's entry).
+- The night's results and its night defaults went to Adrian (about 08:15), one line each (Next item 1 below as it
+  stood); he answered only that he removed the four stray files of R-080's first implementer (D-222's form).
+- D-250 (4) done (commit `Tools:`; `evidence/decision-check/`, `ticket.md` → Decisions 1–7): `decision-guard.mjs`
+  blocks at `Stop` a question outside its form (a `Q-NNN …?` heading, a recommendation beside two option lines,
+  each marked segment with exactly one heading) and every asked id without an independent check since the previous
+  question: a completed foreground `Agent` call, not a fork, whose prompt holds `D-250 question check`, the id, and
+  the path of a sheet `adrian-rebuild/.night/sheets/Q-<n>.md` that holds the id's heading; a push about a decision
+  without a `Q-NN` is refused, and every block of a question without a verified check gives the procedure. The
+  implementer's `BLOCKED` settled under D-183 and D-186 (Decisions 1–4: a re-ask of the same ids opens no window, a
+  Markdown heading counts, a background check does not, exactly one heading a marked question). Review: round 1 `PASS`
+  (F1 the id named in the check's prompt, F2 the procedure in the push refusal), round 2 `FAIL` (F3: a block of an
+  unheaded question gave no procedure, the case of D-250 (3)), round 3 `PASS`; tests 129/129, 27 of them fail on
+  `HEAD`'s guard (`fails-before.mjs` reads only `test/`, so the run is on a copy of `HEAD`'s tool);
+  `outcome.md` → Open points 1–11 (a trial on 165 local transcripts: one known false positive; live behaviour
+  unmeasured until the first question).
+- Handover at about 43 % of context to `limen-rebuild-102`, at a safe point after this commit.
 
-Next (for the session of 2026-12-10, after the night of 2026-12-09 to 10, D-227; stage 8: R-192–R-198, R-079 and R-080
-`done`; R-077, R-078 and R-167 `planned`):
-1. The night wrote no question and ended with `no-ticket`; list its **night defaults** to Adrian, one line each, his
-   to overturn: R-079 Decisions 9–15 (a findings file named by its path only in the role's form, else by its commit;
-   the quality header undefined on an unreadable limits file or git; a landing only with ticket-number codes;
-   `newestAddition` in topo order; two comments and a test split), R-080 Decisions 6, 8, 9–11 (one source comment with
-   R-167's marker in the picture manual; "place ids"; Change 2's CLI test; the contract's two Picture rules) and
-   Decision 7 (the first implementer's readings, among them the T-27 (1) split of `buildModel` and `readRecord`).
-2. Morning, before any question to Adrian: D-250 (4), the guard's change (a `Tools:` commit with its tests and a
-   `rebuild-reviewer` review): no decision question outside the hook, and an independent check of each sheet before
-   it is asked. Then R-078's variants sheet as Q-NNN questions with a push (`evidence/inventories/R-078.md` → §4 (a)
-   taste choices 1–6, §7 the split into R-199–R-203 by the inventory's rows R-198–R-202, renumbered since D-249 took
-   R-198, §8 open points 1–6 settled under D-183 where no taste is involved), and R-167's sheet (the model job's name,
-   or its drop; T-18): R-080 is done, and R-167's passage in `templates/modules/picture/manual.md` is marked
-   `removed by R-167 (A-045)` on line 1 (R-080 Decision 6).
-3. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
+Next (for `limen-rebuild-102`, the handover of `limen-rebuild-101`; stage 8: R-192–R-198, R-079 and R-080 `done`;
+R-077, R-078 and R-167 `planned`):
+1. R-078's variants sheet as Q-NNN questions with a push, the first through D-250 (4)'s procedure: the sheet in
+   `adrian-rebuild/.night/sheets/Q-163.md` (Q-163 on; Q-159–Q-162 were R-079's and the night's), a foreground check
+   whose prompt holds `D-250 question check`, the ids and the sheet's path, then the fixes, then the message (the
+   order of the memory: search, options and the missed ones, every claim checked, then the recommendation). Its
+   facts: `evidence/inventories/R-078.md` → §4 (a) taste choices 1–6, §7 the split into R-199–R-203 by the inventory's
+   rows R-198–R-202, renumbered since D-249 took R-198, §8 open points 1–6 settled under D-183 where no taste is
+   involved. Then R-167's question (the residual model job's name, or its drop; T-18): R-080 is done, and R-167's
+   passage in `templates/modules/picture/manual.md` is marked `removed by R-167 (A-045)` on line 1 (R-080 Decision
+   6). The first live question measures what `decision-check/outcome.md` → Open point 2 leaves unmeasured.
+2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
    design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
    `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
-4. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
    (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
    each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
    47710988965). D-113 holds: the projects stay paused until a1.0.0.
-5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
-6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock is held (D-102 (5)); a
    new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md` included, before a fresh or a
-   resumed implementer (D-035, D-240). The handover after `limen-rebuild-101` is `limen-rebuild-102`. A reviewer's
+   resumed implementer (D-035, D-240). The handover after `limen-rebuild-102` is `limen-rebuild-103`. A reviewer's
    line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove
    or move files (`rm`, `mv` denied): a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write
    temporary files only in the scratchpad. A `changes.md` entry's Measurement names an M-NN (`check.mjs`).

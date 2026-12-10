@@ -1,15 +1,17 @@
-/* PL: Test hooka decision-guard.mjs (D-083, D-163, D-187) uruchamianego tak jak Claude Code: JSON na stdin, kod
-   wyjścia, stderr i stdout. Najpierw przypadki D-083 na fikcyjnych transkryptach: liczy się tylko zakończone,
-   nie-błędne wywołanie sesji głównej po poprzednim pytaniu; Read, Grep i Bash grep, sed -n, cat z argumentem źródła;
-   błąd strażnika przy pytaniu blokuje. Potem forma pytania według D-163 i D-187: nowy wpis `.night/questions.md` po
-   angielsku (kopia narzędzia w katalogu tymczasowym z własnym plikiem pytań, nigdy prawdziwy plik) i zdarzenie Stop
-   z ostatnią wiadomością tury po polsku (wiadomość z 1.12, para zalet i wad każdej opcji, linia rekomendacji
-   z ważeniem, niepusta linia `Only Adrian:` albo `Zależy od Ciebie:`, jedna blokada na turę, a błąd wewnętrzny tej
-   gałęzi, wywołany wstrzykniętym wyjątkiem, kończy się ostrzeżeniem). Stan: działa. */
+/* PL: Test hooka decision-guard.mjs (D-083, D-163, D-187, D-250) uruchamianego tak jak Claude Code: JSON na stdin,
+   kod wyjścia, stderr i stdout. Hook działa na kopii narzędzia w katalogu tymczasowym z własnymi arkuszami pytań
+   i plikiem pytań, nigdy na prawdziwych. Najpierw przypadki D-083 na fikcyjnych transkryptach: liczy się tylko
+   zakończone, nie-błędne wywołanie sesji głównej po poprzednim pytaniu; Read, Grep i Bash grep, sed -n, cat
+   z argumentem źródła. Potem forma pytania według D-163 i D-187: nowy wpis `.night/questions.md` po angielsku
+   i ostatnia wiadomość tury po polsku (zdarzenie Stop, jedna blokada na turę). Na końcu D-250: pytanie o decyzję tylko
+   w formie strażnika (nagłówek Q-NNN i linia `Pełna odpowiedź:`, push o decyzji z numerem Q) i tylko po niezależnym
+   sprawdzeniu arkusza przez świeżego subagenta na pierwszym planie, po poprzednim pytaniu; sprawdzenie liczy się
+   tylko dla numerów, które jego polecenie wymienia poza ścieżką arkusza, a blokada pytania bez potwierdzonego
+   sprawdzenia, także pytania bez numeru, podaje procedurę sprawdzenia. Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-decision-guard.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -22,8 +24,9 @@ const GATE = "adrian-rebuild/input/gate-2-decisions.md";
 const TASTE = "adrian-rebuild/taste.md";
 const RUBRIC = "adrian-rebuild/input/zasady-budowy-harnessu.md";
 const PLAN = "adrian-rebuild/plan.md";
+const SOURCES = [GATE, TASTE, RUBRIC, PLAN];
 const QUESTIONS_PATH = "adrian-rebuild/.night/questions.md";
-const QUESTIONS = join(ROOT, QUESTIONS_PATH);
+const SHEETS_PATH = "adrian-rebuild/.night/sheets";
 const work = mkdtempSync(join(tmpdir(), "decision-guard-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -45,37 +48,66 @@ function call(name, input, { error = false, result = true, sidechain = false } =
 	return result ? [use, reply] : [use];
 }
 
-const read = (path, options) => call("Read", { file_path: join(ROOT, path) }, options);
-const bash = (command, options) => call("Bash", { command }, options);
-const push = (message, options) => call("PushNotification", { message }, options);
-const SOURCES = [GATE, TASTE, RUBRIC, PLAN];
-const searchAll = () => SOURCES.flatMap((path) => read(path));
-
-/** Runs the hook in `root` on a tool call with the given transcript entries; returns its exit code and stderr. */
-function guard(toolName, toolInput, entries, { transcript, root = ROOT } = {}) {
-	ids += 1;
-	const path = transcript ?? join(work, `transcript-${ids}.jsonl`);
-	if (transcript === undefined) {
-		writeFileSync(path, `${jsonl(entries.flat())}\n`);
-	}
-	const input = { hook_event_name: "PreToolUse", tool_name: toolName, tool_input: toolInput, transcript_path: path };
-	const run = spawnSync(process.execPath, [join(root, TOOL_PATH)], { input: JSON.stringify(input), encoding: "utf8" });
-	return { status: run.status, stderr: run.stderr };
-}
-
 /**
  * A copy of the tool in a new temporary root, with `questions` as that root's `questions.md` when it is given, so that
- * no test reads the real `questions.md` and each test sets the entries on disk.
+ * no test reads the real `questions.md` or the real sheets and each test sets the files on disk.
  */
 function repo(questions) {
 	const root = mkdtempSync(join(work, "root-"));
 	mkdirSync(join(root, dirname(TOOL_PATH)), { recursive: true });
 	copyFileSync(TOOL, join(root, TOOL_PATH));
-	mkdirSync(join(root, dirname(QUESTIONS_PATH)), { recursive: true });
+	mkdirSync(join(root, SHEETS_PATH), { recursive: true });
 	if (questions !== undefined) {
 		writeFileSync(join(root, QUESTIONS_PATH), questions);
 	}
 	return root;
+}
+
+// The root most tests run the hook in: the check of D-250 reads its sheets from the tool's root, so they are fixtures.
+const BASE = repo();
+
+/** Writes `text` as a new sheet in `BASE` and returns the sheet's path from the root, as a check's prompt names it. */
+function sheet(text) {
+	ids += 1;
+	const path = `${SHEETS_PATH}/Q-${ids}.md`;
+	writeFileSync(join(BASE, path), text);
+	return path;
+}
+
+/** The question ids a text names, each once, in order. */
+const idsIn = (text) => [...new Set(text.match(/\bQ-\d+\b/g) ?? [])];
+
+/**
+ * The independent check of D-250 (4) (b) as a transcript call: an `Agent` call whose prompt holds the check's words,
+ * the ids it checks (`names`, by default every id the sheet in `BASE` holds) and the sheet's path; `subagent` sets its
+ * `subagent_type` and `background` its `run_in_background`.
+ */
+function check(path, { names, subagent = "general-purpose", background, ...options } = {}) {
+	const checked = names ?? idsIn(readFileSync(join(BASE, path), "utf8"));
+	const of = checked.length === 0 ? "" : ` of ${checked.join(", ")}`;
+	const prompt = `D-250 question check${of}: read ${path} and the four sources (${SOURCES.join(", ")}).`;
+	const input = { description: "Check the decision sheet", subagent_type: subagent, prompt };
+	return call("Agent", background === undefined ? input : { ...input, run_in_background: background }, options);
+}
+
+/** Writes the transcript entries to a new file and returns its path. */
+function transcript(entries) {
+	ids += 1;
+	const path = join(work, `transcript-${ids}.jsonl`);
+	writeFileSync(path, `${jsonl(entries.flat())}\n`);
+	return path;
+}
+
+const read = (path, options) => call("Read", { file_path: join(BASE, path) }, options);
+const bash = (command, options) => call("Bash", { command }, options);
+const push = (message, options) => call("PushNotification", { message }, options);
+const searchAll = () => SOURCES.flatMap((path) => read(path));
+
+/** Runs the hook in `root` on a tool call with the given transcript entries; returns its exit code and stderr. */
+function guard(toolName, toolInput, entries, { transcript: path = transcript(entries), root = BASE } = {}) {
+	const input = { hook_event_name: "PreToolUse", tool_name: toolName, tool_input: toolInput, transcript_path: path };
+	const run = spawnSync(process.execPath, [join(root, TOOL_PATH)], { input: JSON.stringify(input), encoding: "utf8" });
+	return { status: run.status, stderr: run.stderr };
 }
 
 /** Reads of the four sources in `root`, so that a write of its `questions.md` passes the search check. */
@@ -115,7 +147,11 @@ const ENGLISH_OPTIONS = [
 const entry = (id, lines = [WEIGHING, ONLY, ...ENGLISH_OPTIONS]) =>
 	[`## ${id} R-057 Who pins the repository`, ...lines, ""].join("\n");
 
-const ask = (entries) => guard("PushNotification", { message: "Q-36 R-033: which account?" }, entries);
+const ASKED = "Q-36 R-033: which account?";
+// The sheet of `ASKED` and its check (D-250 (4) (b)) after the given entries, so that the D-083 tests turn on the
+// search alone.
+const ASKED_SHEET = sheet(`**${ASKED}**\n`);
+const ask = (entries) => guard("PushNotification", { message: ASKED }, [...entries, check(ASKED_SHEET)]);
 /** A question after Reads of the three other sources and one Bash command, so the command alone decides `source`. */
 const shell = (command, source) =>
 	ask([...SOURCES.filter((path) => path !== source).flatMap((path) => read(path)), bash(command)]);
@@ -148,7 +184,7 @@ test("an edit of questions.md without a search is blocked", () => {
 });
 
 test("an edit of another file passes without reading the transcript", () => {
-	const input = { file_path: join(ROOT, PLAN), old_string: "a", new_string: "b" };
+	const input = { file_path: join(BASE, PLAN), old_string: "a", new_string: "b" };
 	assert.equal(guard("Edit", input, [], { transcript: join(work, "missing.jsonl") }).status, 0);
 });
 
@@ -176,7 +212,7 @@ test("a question without its result yet is not the previous question", () => {
 });
 
 test("a write of questions.md is a previous question", () => {
-	const write = call("Write", { file_path: QUESTIONS, content: "## Q-35 R-033 Alerts\n" });
+	const write = call("Write", { file_path: join(BASE, QUESTIONS_PATH), content: "## Q-35 R-033 Alerts\n" });
 	assert.equal(ask([...searchAll(), write]).status, 2);
 });
 
@@ -198,12 +234,12 @@ test("a tool_result outside a user entry does not count", () => {
 });
 
 test("a Grep with the source as its path counts", () => {
-	const grep = (path) => call("Grep", { pattern: "D-0", path: join(ROOT, path) });
+	const grep = (path) => call("Grep", { pattern: "D-0", path: join(BASE, path) });
 	assert.equal(ask([grep(GATE), grep(TASTE), grep(RUBRIC), grep(PLAN)]).status, 0);
 });
 
 test("a Grep over a directory does not count", () => {
-	const grep = call("Grep", { pattern: "D-0", path: join(ROOT, "adrian-rebuild") });
+	const grep = call("Grep", { pattern: "D-0", path: join(BASE, "adrian-rebuild") });
 	assert.equal(ask([read(GATE), read(RUBRIC), read(PLAN), grep]).status, 2);
 });
 
@@ -224,7 +260,7 @@ test("a Bash cat with the source as an argument counts", () => {
 });
 
 test("an absolute path in double quotes names the source", () => {
-	assert.equal(shell(`cat "${join(ROOT, PLAN)}"`, PLAN).status, 0);
+	assert.equal(shell(`cat "${join(BASE, PLAN)}"`, PLAN).status, 0);
 });
 
 test("a search after && counts", () => {
@@ -346,7 +382,7 @@ test("a path outside the repository with the same suffix does not count", () => 
 
 test("a torn last line of the transcript is skipped", () => {
 	const path = join(work, "torn.jsonl");
-	writeFileSync(path, `${jsonl(searchAll())}\n{"type":"assistant","mess`);
+	writeFileSync(path, `${jsonl([...searchAll(), ...check(ASKED_SHEET)])}\n{"type":"assistant","mess`);
 	assert.equal(guard("PushNotification", { message: "Q-36" }, [], { transcript: path }).status, 0);
 });
 
@@ -493,24 +529,37 @@ test("D-187: an Only Adrian: label with its text in a deeper list item passes", 
 
 // D-163: the form of a decision question in the session's last message, in Polish, at the Stop event.
 
-/** Runs the hook on a hook input, after the module `preload` when one is given; returns its exit code, stdout, stderr. */
-function hook(input, { preload } = {}) {
-	const args = preload === undefined ? [TOOL] : ["--require", preload, TOOL];
+/**
+ * Runs the hook in `root` on a hook input, after the module `preload` when one is given; returns its exit code, stdout
+ * and stderr.
+ */
+function hook(input, { preload, root = BASE } = {}) {
+	const tool = join(root, TOOL_PATH);
+	const args = preload === undefined ? [tool] : ["--require", preload, tool];
 	const run = spawnSync(process.execPath, args, { input: JSON.stringify(input), encoding: "utf8" });
 	return { status: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 
 /**
- * Runs the hook on a Stop input whose last assistant message is `message`. Its transcript path names no file, so every
- * Stop test also shows that the Stop branch does not read the transcript.
+ * Runs the hook in `root` on a Stop input whose last assistant message is `message`, with the given transcript
+ * entries.
  */
-const stop = (message, { active = false } = {}) =>
-	hook({
-		hook_event_name: "Stop",
-		stop_hook_active: active,
-		transcript_path: join(work, "none"),
-		last_assistant_message: message,
-	});
+const stopAfter = (message, entries, { active = false, root = BASE } = {}) =>
+	hook(
+		{
+			hook_event_name: "Stop",
+			stop_hook_active: active,
+			transcript_path: transcript(entries),
+			last_assistant_message: message,
+		},
+		{ root },
+	);
+
+/**
+ * Runs the hook on a Stop input whose transcript holds the check of D-250 (4) (b) of a sheet that is the message itself,
+ * so that a test of the form turns on the form alone.
+ */
+const stop = (message, options) => stopAfter(message, [check(sheet(message))], options);
 const SILENT = { status: 0, stdout: "", stderr: "" };
 
 // `evidence/decision-form/ticket.md` → Problem, Fact 4: the session's message of 2026-12-01 with Q-122 and Q-123, quoted
@@ -600,11 +649,15 @@ const SECOND = [
 	"- **Zalety:** it costs nothing.",
 	"- **Wady:** a deletion is lost.",
 ];
+// A question's heading: its id and its question on one line (D-250 (2)).
+const HEADING = "**Q-201: czy R-118 dostaje ticket naprawczy?**";
+const OTHER_HEADING = "**Q-202: czy R-121 dostaje ticket naprawczy?**";
 /**
- * A Polish decision question: its weighing line, its `Zależy od Ciebie:` line, the lines of its options, and the
- * marker that ends it.
+ * A Polish decision question: its heading, its weighing line, its `Zależy od Ciebie:` line, the lines of its options,
+ * and the marker that ends it.
  */
-const polish = (options, weighing = WEIGHED, only = [ONLY_PL]) => [weighing, ...only, ...options, MARKER].join("\n");
+const polish = (options, weighing = WEIGHED, only = [ONLY_PL], heading = HEADING) =>
+	[heading, weighing, ...only, ...options, MARKER].join("\n");
 const WELL_FORMED = polish([...FIRST, ...SECOND]);
 
 test("D-187: Fact 4 as sent blocks for the Zależy od Ciebie: line of each question, and with that line it passes", () => {
@@ -709,7 +762,7 @@ test("an empty label line followed by a plain line blocks", () => {
 });
 
 test("a malformed second question blocks and is named", () => {
-	const { status, stderr } = stop(`${WELL_FORMED}\n\n${polish(FIRST)}`);
+	const { status, stderr } = stop(`${WELL_FORMED}\n\n${polish(FIRST, WEIGHED, [ONLY_PL], OTHER_HEADING)}`);
 	assert.equal(status, 2);
 	assert.match(stderr, /question 2: /);
 	assert.doesNotMatch(stderr, /question 1: /);
@@ -741,8 +794,8 @@ test("a Stop input without last_assistant_message passes with a systemMessage", 
 	assert.match(JSON.parse(stdout).systemMessage, /^decision-guard: .*not checked.*no last_assistant_message/);
 });
 
-// The Stop branch does string work only, so no message makes it throw; the test injects the fault instead: a preload
-// makes `String.prototype.split` throw on a text that holds `FAULT`, which only the message does.
+// The Stop branch does string work and names its own read failures, so no message makes it throw; the test injects the
+// fault instead: a preload makes `String.prototype.split` throw on a text that holds `FAULT`, which only the message does.
 const FAULT = "injected-fault-7f3a";
 
 test("an error while the Stop branch checks a message passes with a systemMessage naming it", () => {
@@ -762,4 +815,229 @@ String.prototype.split = function (...args) {
 	const { status, stdout } = hook(input, { preload });
 	assert.equal(status, 0);
 	assert.match(JSON.parse(stdout).systemMessage, new RegExp(`^decision-guard: .*not checked.*${FAULT} thrown`));
+});
+
+// D-250 (4) (a): no decision question outside the guard's form.
+
+// The procedure of the check of D-250 (4) (b) as a block or a refusal spells it out: its sheet and its words.
+const PROCEDURE = /adrian-rebuild\/\.night\/sheets\/<first Q-NNN>\.md.*"D-250 question check"/s;
+
+test("D-250: a question heading without its Pełna odpowiedź: line blocks", () => {
+	const { status, stderr } = stop([HEADING, WEIGHED, ONLY_PL, ...FIRST, ...SECOND].join("\n"));
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-201: no `Pełna odpowiedź:` line after it/);
+});
+
+test("a recommendation with two option lines and no Pełna odpowiedź: line blocks", () => {
+	const message = ["Rekomendacja: (a), bo nazwa mówi, co jest liczone.", "- (a) qualityLandings", "- (b) qualityEvery"];
+	const { status, stderr } = stop(message.join("\n"));
+	assert.equal(status, 2);
+	assert.match(stderr, /the message holds a recommendation and 2 option lines but no `Pełna odpowiedź:` line/);
+	// `evidence/decision-check/ticket.md` → Decisions 7: a question without an id has no check, so its block gives the
+	// procedure, and the one correction of the turn can include the check.
+	assert.match(stderr, PROCEDURE);
+});
+
+test("a status message quoting zgodnie z rekomendacjami passes, and with two option lines it blocks", () => {
+	const status = "R-079 jest zrobiony zgodnie z rekomendacjami; bramka zielona.";
+	assert.deepEqual(stop(status), SILENT);
+	assert.equal(stop([status, "- (a) qualityLandings", "- **(b)** qualityEvery"].join("\n")).status, 2);
+});
+
+test("a question with two question headings blocks and names the one without its own line", () => {
+	const { status, stderr } = stop(polish([...FIRST, ...SECOND], WEIGHED, [ONLY_PL], `${HEADING}\n${OTHER_HEADING}`));
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-201: no `Pełna odpowiedź:` line of its own; question 1 holds Q-201, Q-202/);
+	assert.doesNotMatch(stderr, /- Q-202: no/);
+});
+
+test("a question heading inside a code fence is no question, and outside it blocks", () => {
+	assert.deepEqual(stop(["```", HEADING, "```"].join("\n")), SILENT);
+	assert.equal(stop(HEADING).status, 2);
+});
+
+test("a question without its question heading blocks", () => {
+	const { status, stderr } = stop([WEIGHED, ONLY_PL, ...FIRST, ...SECOND, MARKER].join("\n"));
+	assert.equal(status, 2);
+	assert.match(stderr, /- question 1: no question heading; .*Q-NNN/);
+	// `evidence/decision-check/ticket.md` → Decisions 7, as for a recommendation without its marker above.
+	assert.match(stderr, PROCEDURE);
+});
+
+test("a block for the form alone of a question whose id has its check does not give the check's procedure", () => {
+	const { status, stderr } = stop(polish(FIRST));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: 1 pair/);
+	assert.doesNotMatch(stderr, PROCEDURE);
+});
+
+test("a block for the form of a question whose check cannot be verified gives the check's procedure", () => {
+	const { status, stderr } = hook({
+		hook_event_name: "Stop",
+		stop_hook_active: false,
+		last_assistant_message: polish(FIRST),
+	});
+	assert.equal(status, 2);
+	assert.match(stderr, /- the check of Q-201 was not verified: the Stop input has no transcript_path/);
+	assert.match(stderr, PROCEDURE);
+});
+
+test("one Markdown heading marker may stand before a question heading", () => {
+	const { status, stderr } = stop("## Q-201: czy R-118 dostaje ticket naprawczy?");
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-201: no `Pełna odpowiedź:` line after it/);
+});
+
+test("the block asks for each question with its heading and its own Pełna odpowiedź: line", () => {
+	assert.match(stop(HEADING).stderr, /starts with its heading, a line such as .*Q-NNN.*ends at its own line/);
+});
+
+test("D-250: a push about a decision without a question id is refused", () => {
+	const message = "R-079: 3 nazwy do decyzji — rekomendacja a/a/a";
+	const { status, stderr } = guard("PushNotification", { message }, [], { transcript: join(work, "none") });
+	assert.equal(status, 2);
+	assert.match(stderr, /a push about a decision names its question ids \(Q-NNN, D-250 \(2\)\)/);
+	// `evidence/decision-check/ticket.md` → Decisions 6: the refusal gives the procedure, so the next push is not
+	// refused for its missing check.
+	assert.match(stderr, PROCEDURE);
+});
+
+// D-250 (4) (b): an independent check before asking.
+
+test("D-250: a question without an independent check blocks and spells the procedure out", () => {
+	const { status, stderr } = stopAfter(WELL_FORMED, []);
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-201: no independent check since the previous decision question/);
+	assert.match(
+		stderr,
+		/adrian-rebuild\/\.night\/sheets\/<first Q-NNN>\.md.*in the foreground.*"D-250 question check"/s,
+	);
+	// `evidence/decision-check/ticket.md` → Decisions 5: a check counts only for the ids its prompt names.
+	assert.match(stderr, /whose prompt holds "D-250 question check", every Q-NNN it checks, the sheet's path/);
+});
+
+test("a check after the previous question passes", () => {
+	assert.deepEqual(stopAfter(WELL_FORMED, [push("Q-200: hook or memory?"), check(sheet(WELL_FORMED))]), SILENT);
+});
+
+test("a fork is no check", () => {
+	assert.equal(stopAfter(WELL_FORMED, [check(sheet(WELL_FORMED), { subagent: "fork" })]).status, 2);
+});
+
+test("a check before the previous question does not count", () => {
+	assert.equal(stopAfter(WELL_FORMED, [check(sheet(WELL_FORMED)), push("Q-200: hook or memory?")]).status, 2);
+});
+
+test("a check without its result does not count", () => {
+	assert.equal(stopAfter(WELL_FORMED, [check(sheet(WELL_FORMED), { result: false })]).status, 2);
+});
+
+test("a check whose result is an error does not count", () => {
+	assert.equal(stopAfter(WELL_FORMED, [check(sheet(WELL_FORMED), { error: true })]).status, 2);
+});
+
+test("a check of a sheet without the question's heading does not count", () => {
+	const { status, stderr } = stopAfter(WELL_FORMED, [check(sheet(`${OTHER_HEADING}\n`), { names: ["Q-201"] })]);
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-201: no independent check/);
+});
+
+test("a check run in the background does not count", () => {
+	assert.equal(stopAfter(WELL_FORMED, [check(sheet(WELL_FORMED), { background: "true" })]).status, 2);
+	assert.equal(stopAfter(WELL_FORMED, [check(sheet(WELL_FORMED), { background: true })]).status, 2);
+});
+
+test("a check whose prompt lacks the check's words does not count", () => {
+	const path = sheet(WELL_FORMED);
+	const prompt = `Read ${path} for Q-201.`;
+	const agent = call("Agent", { description: "Review", subagent_type: "general-purpose", prompt });
+	assert.equal(stopAfter(WELL_FORMED, [agent]).status, 2);
+});
+
+test("a push of the same question opens no new window for the check, and a push of another question does", () => {
+	const checked = () => check(sheet(WELL_FORMED));
+	assert.deepEqual(stopAfter(WELL_FORMED, [checked(), push("Q-201: czy R-118 dostaje ticket?")]), SILENT);
+	assert.equal(stopAfter(WELL_FORMED, [checked(), push("Q-200: hook or memory?")]).status, 2);
+});
+
+test("the sheets of several checks hold the asked ids between them", () => {
+	const message = `${WELL_FORMED}\n${polish([...FIRST, ...SECOND], WEIGHED, [ONLY_PL], OTHER_HEADING)}`;
+	const first = check(sheet(`${HEADING}\n`));
+	assert.deepEqual(stopAfter(message, [first, check(sheet(`${OTHER_HEADING}\n`))]), SILENT);
+	const { status, stderr } = stopAfter(message, [first]);
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-202: no independent check/);
+	assert.doesNotMatch(stderr, /- Q-201: no independent check/);
+});
+
+// `evidence/decision-check/ticket.md` → Decisions 5: a question added to a sheet checked before needs a check that
+// names it, since the sheet is read when the hook runs.
+test("a check counts only for the question ids its prompt names", () => {
+	const message = `${WELL_FORMED}\n${polish([...FIRST, ...SECOND], WEIGHED, [ONLY_PL], OTHER_HEADING)}`;
+	const path = sheet(message);
+	const { status, stderr } = stopAfter(message, [check(path, { names: ["Q-201"] })]);
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-202: no independent check .*a check counts for Q-202 only when its prompt names Q-202/);
+	assert.doesNotMatch(stderr, /- Q-201: no independent check/);
+	assert.deepEqual(stopAfter(message, [check(path, { names: ["Q-201", "Q-202"] })]), SILENT);
+});
+
+test("a question id in the sheet's path is not named by the prompt", () => {
+	const root = repo();
+	const path = `${SHEETS_PATH}/Q-201.md`;
+	writeFileSync(join(root, path), WELL_FORMED);
+	const { status, stderr } = stopAfter(WELL_FORMED, [check(path, { names: [] })], { root });
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-201: no independent check/);
+});
+
+test("a sheet that does not read is named in the block", () => {
+	const { status, stderr } = stopAfter(WELL_FORMED, [check(`${SHEETS_PATH}/Q-99999.md`, { names: ["Q-201"] })]);
+	assert.equal(status, 2);
+	assert.match(stderr, /cannot read adrian-rebuild\/\.night\/sheets\/Q-99999\.md: ENOENT/);
+});
+
+test("after a block a question still without its check passes with a systemMessage", () => {
+	const { status, stdout, stderr } = stopAfter(WELL_FORMED, [], { active: true });
+	assert.equal(status, 0);
+	assert.equal(stderr, "");
+	assert.match(JSON.parse(stdout).systemMessage, /^decision-guard: .*the turn ends.*Q-201: no independent check/s);
+});
+
+test("a question with no readable transcript passes with a systemMessage", () => {
+	const input = { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: WELL_FORMED };
+	for (const extra of [{}, { transcript_path: join(work, "none") }]) {
+		const { status, stdout } = hook({ ...input, ...extra });
+		assert.equal(status, 0);
+		assert.match(
+			JSON.parse(stdout).systemMessage,
+			/^decision-guard: the check of Q-201 was not verified: .*transcript/,
+		);
+	}
+});
+
+test("a message that asks no question id does not read the transcript", () => {
+	const input = { hook_event_name: "Stop", stop_hook_active: false, transcript_path: join(work, "none") };
+	assert.deepEqual(hook({ ...input, last_assistant_message: "R-118 is done." }), SILENT);
+});
+
+test("D-250: a push of a question after the search but without a check is refused", () => {
+	const { status, stderr } = guard("PushNotification", { message: ASKED }, searchAll());
+	assert.equal(status, 2);
+	assert.match(stderr, /not checked: Q-36\b/);
+	assert.doesNotMatch(stderr, /not searched/);
+});
+
+test("a push of a question after the search and the check passes", () => {
+	assert.deepEqual(guard("PushNotification", { message: ASKED }, [...searchAll(), check(ASKED_SHEET)]), {
+		status: 0,
+		stderr: "",
+	});
+});
+
+test("a reminder push of the same question needs no second check, and after another question it does", () => {
+	const askAfter = (previous) =>
+		guard("PushNotification", { message: ASKED }, [check(ASKED_SHEET), previous, searchAll()]);
+	assert.equal(askAfter(push(ASKED)).status, 0);
+	assert.match(askAfter(push("Q-35: hook or memory?")).stderr, /not checked: Q-36\b/);
 });
