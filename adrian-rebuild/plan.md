@@ -6138,16 +6138,18 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 - Live fact for `decision-check/outcome.md` → Open point 2: Claude Code 2.1.341 ran both `Agent` calls asynchronously
   although neither set `run_in_background`; the tool result at launch reads "Async agent launched successfully", and
   the report came after it as a hand-back message and a `<task-notification>` holding the call's `tool-use-id`. So
-  `decision-guard.mjs` (`checkOf`, `completedCalls`) takes a check as complete at its launch, before it ran.
+  `decision-guard.mjs` (`checkOf`, `completedCalls`) took a check as complete at its launch, before it ran.
+- Fixed by a `Tools:` commit (`evidence/decision-async/`): such a check counts once its end reaches the session, as
+  the launched agent's report, or a `completed` task notification delivered idle or during a turn, read by its header.
+  Review: round 1 `FAIL` (the idle shape unread), round 2 `PASS`; tests 134/134, 4 of the 5 new ones fail on `HEAD`'s
+  guard; on this session's transcript the guard blocks before the report and passes right after it.
 
 Next (for `limen-rebuild-102` and its handover; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
 and R-199–R-202 `planned`):
-1. A `Tools:` fix of `decision-guard.mjs` for the live fact above: an `Agent` call whose result is the asynchronous
-   launch counts as a check only once a following `<task-notification>` with its `tool-use-id` and status `completed` is
-   in the transcript; a failing test first, then a `rebuild-reviewer` review. Then R-167's question (the residual
-   model job's name, or its drop; T-18) through D-250 (4)'s procedure, if it passes D-186: R-080 is done, and R-167's
-   passage in `templates/modules/picture/manual.md` is marked `removed by R-167 (A-045)` on line 1 (R-080 Decision
-   6). Then `ticket.md` for R-199 and R-200 (no open dependency; D-251 holds their decisions), `ready` for a night.
+1. R-167's question (the residual model job's name, or its drop; T-18) through D-250 (4)'s procedure, if it passes
+   D-186: R-080 is done, and R-167's passage in `templates/modules/picture/manual.md` is marked `removed by R-167
+   (A-045)` on line 1 (R-080 Decision 6). Then `ticket.md` for R-199 and R-200 (no open dependency; D-251 holds their
+   decisions), `ready` for a night.
 2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
    design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
    `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.

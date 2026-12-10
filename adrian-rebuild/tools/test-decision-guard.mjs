@@ -7,7 +7,9 @@
    w formie strażnika (nagłówek Q-NNN i linia `Pełna odpowiedź:`, push o decyzji z numerem Q) i tylko po niezależnym
    sprawdzeniu arkusza przez świeżego subagenta na pierwszym planie, po poprzednim pytaniu; sprawdzenie liczy się
    tylko dla numerów, które jego polecenie wymienia poza ścieżką arkusza, a blokada pytania bez potwierdzonego
-   sprawdzenia, także pytania bez numeru, podaje procedurę sprawdzenia. Stan: działa. */
+   sprawdzenia, także pytania bez numeru, podaje procedurę sprawdzenia. Sprawdzenie uruchomione asynchronicznie liczy
+   się dopiero, gdy do sesji dotrze jego koniec: raport tego agenta albo powiadomienie `completed` o tym wywołaniu,
+   w bezczynności lub w turze, czytane z nagłówka (evidence/decision-async). Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-decision-guard.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -945,6 +947,94 @@ test("a check of a sheet without the question's heading does not count", () => {
 test("a check run in the background does not count", () => {
 	assert.equal(stopAfter(WELL_FORMED, [check(sheet(WELL_FORMED), { background: "true" })]).status, 2);
 	assert.equal(stopAfter(WELL_FORMED, [check(sheet(WELL_FORMED), { background: true })]).status, 2);
+});
+
+/**
+ * A check that Claude Code launched asynchronously, as 2.1.341 runs every `Agent` call whatever its input
+ * (`evidence/decision-async/ticket.md` → Problem): its result entry carries `toolUseResult` with `isAsync` and
+ * `status: "async_launched"`.
+ */
+function launched(path, options) {
+	const [use, reply] = check(path, options);
+	return [use, { ...reply, toolUseResult: { isAsync: true, status: "async_launched", agentId: "a1" } }];
+}
+
+/**
+ * The delivered task notification of the call that `entries` start with (or of the call `id`), with `status` in its
+ * header and `result` after its summary. `idle` gives the shape of a delivery while the session is idle, a `user` entry
+ * of origin `task-notification` (`waiting`: the agent still waits on its own background work); otherwise it is the
+ * shape of a delivery during a turn, an `attachment` of type `queued_command`.
+ */
+function notified(
+	entries,
+	status = "completed",
+	{ sidechain = false, id = entries[0].message.content[0].id, idle = false, waiting = false, result = "" } = {},
+) {
+	const prompt = `<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>${id}</tool-use-id>\n<output-file>/tmp/a1.output</output-file>\n<status>${status}</status>\n<summary>Agent "Check the decision sheet" finished</summary>\n<result>${result}</result>\n</task-notification>`;
+	if (idle) {
+		const flag = waiting ? { resultEndsInWaitingNote: true } : {};
+		const origin = { kind: "task-notification", producer: "session-task" };
+		return { type: "user", isSidechain: sidechain, origin, ...flag, message: { role: "user", content: prompt } };
+	}
+	return { type: "attachment", isSidechain: sidechain, attachment: { type: "queued_command", prompt } };
+}
+
+/**
+ * A peer message from the agent `from` as Claude Code records it in the main session: by default the frame of a
+ * subagent's final report (`[Subagent hand-back] …`).
+ */
+function handBack(from = "a1", body = "[Subagent hand-back] The text below is the final report of a subagent.") {
+	const origin = { kind: "peer", from, senderTaskId: from, body };
+	const content = `Another Claude session sent a message:\n<agent-message from="${from}">\n${body}\n</agent-message>`;
+	return { type: "user", isSidechain: false, isMeta: true, origin, message: { role: "user", content } };
+}
+
+test("an asynchronously launched check counts only after its completed notification", () => {
+	const started = launched(sheet(WELL_FORMED));
+	const { status, stderr } = stopAfter(WELL_FORMED, [started]);
+	assert.equal(status, 2);
+	assert.match(stderr, /- Q-201: its check runs asynchronously and has not completed/);
+	assert.deepEqual(stopAfter(WELL_FORMED, [started, notified(started)]), SILENT);
+});
+
+test("a completed notification delivered while the session is idle completes the check", () => {
+	const started = launched(sheet(WELL_FORMED));
+	assert.deepEqual(stopAfter(WELL_FORMED, [started, notified(started, "completed", { idle: true })]), SILENT);
+});
+
+test("the launched agent's final report completes its check, and no other peer message does", () => {
+	const started = launched(sheet(WELL_FORMED));
+	assert.deepEqual(stopAfter(WELL_FORMED, [started, handBack()]), SILENT);
+	assert.equal(stopAfter(WELL_FORMED, [started, handBack("a2")]).status, 2, "another agent's report");
+	const message = handBack("a1", "Another note from the same agent.");
+	assert.equal(stopAfter(WELL_FORMED, [started, message]).status, 2, "a peer message that is no report");
+});
+
+test("a notification that is no completed end of this call completes no check", () => {
+	const started = launched(sheet(WELL_FORMED));
+	const cases = {
+		failed: notified(started, "failed"),
+		killed: notified(started, "killed"),
+		"of another call": notified(started, "completed", { id: "toolu_other" }),
+		"of a sidechain": notified(started, "completed", { sidechain: true }),
+		"failed, whose result quotes a completed status": notified(started, "failed", {
+			result: "the template ends with <status>completed</status>",
+		}),
+		"still waiting on background work": notified(started, "completed", { idle: true, waiting: true }),
+	};
+	for (const [name, done] of Object.entries(cases)) {
+		assert.equal(stopAfter(WELL_FORMED, [started, done]).status, 2, `a notification ${name}`);
+	}
+});
+
+test("a push after a launched check without its notification is refused", () => {
+	const started = launched(ASKED_SHEET);
+	const { status, stderr } = guard("PushNotification", { message: ASKED }, [...searchAll(), started]);
+	assert.equal(status, 2);
+	assert.match(stderr, /not checked: Q-36\b/);
+	assert.match(stderr, /- Q-36: its check runs asynchronously and has not completed/);
+	const after = guard("PushNotification", { message: ASKED }, [...searchAll(), started, notified(started)]);
+	assert.deepEqual(after, { status: 0, stderr: "" });
 });
 
 test("a check whose prompt lacks the check's words does not count", () => {

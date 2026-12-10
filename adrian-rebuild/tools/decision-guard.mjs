@@ -7,11 +7,13 @@
    `Zależy od Ciebie:`) i własną linię `Pełna odpowiedź:`, a za ostatnią taką linią nie ma treści decyzji. Niezależne
    sprawdzenie (D-250 (4) (b)) to wywołanie Agent po poprzednim pytaniu, na pierwszym planie i nie fork, z
    `D-250 question check`, zadanym numerem jako osobnym słowem i ścieżką arkusza `.night/sheets/Q-<n>.md`, który ma
-   nagłówek tego numeru. Brak blokuje koniec tury raz, a blokada każdego pytania bez potwierdzonego sprawdzenia (także
-   pytania bez numeru i blokada za samą formę) podaje procedurę sprawdzenia, żeby jedna poprawka w turze mogła je
-   objąć; potem tura kończy się z ostrzeżeniem dla Adriana. Hook dowodzi
-   szukania, formy i tego, że sprawdzenie się odbyło, nie że użyto jego wyników. Stan: działa; test
-   w tools/test-decision-guard.mjs. */
+   nagłówek tego numeru. Wywołanie uruchomione asynchronicznie (Claude Code 2.1.341 tak uruchamia każde Agent, pole
+   `toolUseResult`) liczy się dopiero, gdy sesja dostanie jego koniec: raport subagenta od tego agenta albo
+   powiadomienie `completed` o tym wywołaniu (w bezczynności lub w turze), a blokada mówi, że sprawdzenie jeszcze trwa.
+   Brak blokuje koniec tury raz, a blokada każdego pytania bez potwierdzonego sprawdzenia (także pytania bez numeru
+   i blokada za samą formę) podaje procedurę sprawdzenia, żeby jedna poprawka w turze mogła je objąć; potem tura
+   kończy się z ostrzeżeniem dla Adriana. Hook dowodzi szukania, formy i tego, że sprawdzenie się odbyło, nie że użyto
+   jego wyników. Stan: działa; test w tools/test-decision-guard.mjs. */
 // Usage: a hook of `.claude/settings.local.json` (D-016) for two events, the hook input as JSON on stdin:
 //   node adrian-rebuild/tools/decision-guard.mjs
 // PreToolUse (`PushNotification|Write|Edit`): exit 0 runs the tool call; exit 2 blocks it and gives stderr to the
@@ -27,7 +29,8 @@
 // `last_assistant_message`, a transcript that does not read, an error of the guard while it checks the message) also
 // exits 0 with a `systemMessage`; an input that is not JSON exits 2.
 // The independent check (D-250 (4) (b)): each id asked by a message or a push needs, since the previous decision
-// question, a completed `Agent` call in the foreground, not a fork, whose prompt holds `D-250 question check`, that id
+// question, a completed `Agent` call in the foreground, not a fork (one launched asynchronously completes when its
+// report or its `completed` task notification reaches the session), whose prompt holds `D-250 question check`, that id
 // as a word of its own (not only inside a sheet's path) and the path of a sheet
 // `adrian-rebuild/.night/sheets/Q-<n>.md`, and a sheet so named holds a heading for that id. A Stop block gives the
 // procedure of that check whenever a question of the message has no verified check, a question without an id
@@ -55,6 +58,13 @@ const PUSH_WITHOUT_ID =
 // The independent check of D-250 (4) (b): the words its prompt holds and the sheets it names (`.night/` is not tracked).
 const CHECK_WORDS = "D-250 question check";
 const SHEET = /adrian-rebuild\/\.night\/sheets\/Q-\d+\.md/g;
+// A task notification's header, which Claude Code writes before any text of the agent: the call it ends and its
+// status. Only the header is read, so a summary or a result that quotes a status decides nothing
+// (`evidence/decision-async/ticket.md` → Problem).
+const NOTIFICATION_HEAD =
+	/^<task-notification>\n<task-id>[^<\n]*<\/task-id>\n<tool-use-id>([^<\s]+)<\/tool-use-id>\n(?:<output-file>[^<\n]*<\/output-file>\n)?<status>([a-z_]+)<\/status>\n/;
+// The first words of the frame around a subagent's final report, delivered as a peer message.
+const HAND_BACK = "[Subagent hand-back]";
 // A night entry starts at its heading `## Q-<n>` (the rebuild prompt, night mode) and runs to the next `## ` line.
 const ENTRY = /^## (Q-\d+)\b/;
 // D-163's form in the two languages: English in `questions.md`, Polish in a message to Adrian (T-13). `example` and
@@ -329,20 +339,63 @@ function completedCalls(text) {
 			calls.set(`line ${number}`, { boundary: true, ok: true });
 		} else if (value !== undefined && value.isSidechain !== true && Array.isArray(value.message?.content)) {
 			addBlocks(calls, value);
+		} else if (value !== undefined && value.isSidechain !== true) {
+			const id = deliveredCall(calls, value);
+			if (id !== undefined) {
+				calls.get(id).pending = false;
+			}
 		}
 	}
 	return [...calls.values()].filter((call) => call.ok);
 }
 
-/** Adds an entry's new `tool_use` blocks to the calls and marks the calls its `tool_result` blocks complete. */
+/**
+ * Adds an entry's new `tool_use` blocks to the calls and marks the calls its `tool_result` blocks complete. A call
+ * whose result is an asynchronous launch is pending, with the launched agent's id: Claude Code 2.1.341 runs an `Agent`
+ * call so whatever its input, and its result comes at launch (`evidence/decision-async/ticket.md` → Problem). The
+ * structured `toolUseResult` decides, not the result's text (z. 2).
+ */
 function addBlocks(calls, value) {
 	for (const block of value.message.content) {
 		if (value.type === "assistant" && block?.type === "tool_use" && !calls.has(block.id)) {
 			calls.set(block.id, { name: block.name, input: block.input, ok: false });
 		} else if (value.type === "user" && block?.type === "tool_result" && calls.has(block.tool_use_id)) {
-			calls.get(block.tool_use_id).ok = block.is_error !== true;
+			const call = calls.get(block.tool_use_id);
+			call.ok = block.is_error !== true;
+			call.pending = value.toolUseResult?.isAsync === true || value.toolUseResult?.status === "async_launched";
+			call.agent = value.toolUseResult?.agentId;
 		}
 	}
+}
+
+/**
+ * The id of the pending call whose end an entry delivers to the session, in the three shapes Claude Code records
+ * (`evidence/decision-async/ticket.md` → Problem): the subagent's final report as a peer message from the launched
+ * agent, which is when the session reads it; a task notification of status `completed` delivered while the session
+ * is idle, as a `user` entry, unless the agent still waits on background work of its own; and the same notification
+ * delivered during a turn, as an `attachment`. Undefined for any other entry.
+ */
+function deliveredCall(calls, value) {
+	if (value.type === "attachment" && value.attachment?.type === "queued_command") {
+		return notifiedCall(calls, value.attachment.prompt);
+	}
+	if (value.type !== "user") {
+		return undefined;
+	}
+	if (value.origin?.kind === "task-notification" && value.resultEndsInWaitingNote !== true) {
+		return notifiedCall(calls, value.message?.content);
+	}
+	const sender = value.origin?.senderTaskId;
+	if (value.origin?.kind === "peer" && typeof sender === "string" && value.origin.body?.startsWith?.(HAND_BACK)) {
+		return [...calls.entries()].find(([, call]) => call.pending === true && call.agent === sender)?.[0];
+	}
+	return undefined;
+}
+
+/** The call that a task notification's header names when its status is `completed`, if the calls hold it. */
+function notifiedCall(calls, text) {
+	const head = typeof text === "string" ? NOTIFICATION_HEAD.exec(text) : null;
+	return head !== null && head[2] === "completed" && calls.has(head[1]) ? head[1] : undefined;
 }
 
 /** The sources no completed call searched after the session's previous completed decision question. */
@@ -357,16 +410,18 @@ function missingSources(text) {
  * The sheets an independent check names and the question ids its prompt names beside them, or undefined when the call
  * is no check: a fork inherits the session's context, so it is not independent, and a call run in the background has
  * its result at launch, before the check has run (`evidence/decision-check/ticket.md` → Decisions 3). An id inside a
- * sheet's path is part of the path, so the prompt names each id it checks as a word of its own (Decisions 5).
+ * sheet's path is part of the path, so the prompt names each id it checks as a word of its own (Decisions 5). It also
+ * says whether the check is pending, launched asynchronously with no end yet in the session, which `uncheckedIds`
+ * counts for no id (`evidence/decision-async/ticket.md` → Change 1).
  */
-function checkOf({ name, input }) {
+function checkOf({ name, input, pending }) {
 	const background = input?.run_in_background === true || input?.run_in_background === "true";
 	const independent = name === "Agent" && input?.subagent_type !== "fork" && !background;
 	if (!independent || typeof input?.prompt !== "string" || !input.prompt.includes(CHECK_WORDS)) {
 		return undefined;
 	}
 	const named = input.prompt.replace(SHEET, " ").match(QUESTION_IDS) ?? [];
-	return { sheets: input.prompt.match(SHEET) ?? [], named };
+	return { sheets: input.prompt.match(SHEET) ?? [], named, pending: pending === true };
 }
 
 /**
@@ -408,30 +463,39 @@ function uncheckedIds(text, asked) {
 	);
 	const read = new Map();
 	const covered = new Set();
+	const pendingIds = new Set();
 	const checks = calls
 		.slice(previous + 1)
 		.map(checkOf)
 		.filter((found) => found !== undefined);
-	for (const { sheets, named } of checks) {
+	for (const { sheets, named, pending } of checks) {
 		const headings = new Set(sheets.flatMap((path) => sheetHeadings(read, path)));
 		for (const id of named.filter((one) => headings.has(one))) {
-			covered.add(id);
+			(pending ? pendingIds : covered).add(id);
 		}
 	}
 	const unread = [...read.values()].flatMap((sheet) => sheet.unread ?? []);
-	return { missing: asked.filter((id) => !covered.has(id)), unread };
+	const missing = asked.filter((id) => !covered.has(id));
+	return { missing, pending: missing.filter((id) => pendingIds.has(id)), unread };
 }
 
-/** The block lines for asked ids without their check: one per id, then the sheets that did not read. */
-function uncheckedLines({ missing, unread }) {
+/**
+ * The block lines for asked ids without their check: one per id, which for an id whose check was launched
+ * asynchronously and has not completed says so, then the sheets that did not read.
+ */
+function uncheckedLines({ missing, pending, unread }) {
 	if (missing.length === 0) {
 		return [];
 	}
-	const lines = missing.map(
-		(id) =>
-			`- ${id}: no independent check since the previous decision question (D-250 (4) (b)); a check counts for ${id} only when its prompt names ${id} beside the path of a sheet that holds its heading`,
-	);
-	return [...lines, ...unread.map((reason) => `- ${reason}`)];
+	return [...missing.map((id) => uncheckedLine(id, pending.includes(id))), ...unread.map((reason) => `- ${reason}`)];
+}
+
+/** The block line for an asked id without its check. */
+function uncheckedLine(id, pending) {
+	if (pending) {
+		return `- ${id}: its check runs asynchronously and has not completed (D-250 (4) (b)); wait for its task notification, read the report, then ask`;
+	}
+	return `- ${id}: no independent check since the previous decision question (D-250 (4) (b)); a check counts for ${id} only when its prompt names ${id} beside the path of a sheet that holds its heading`;
 }
 
 /**
@@ -743,8 +807,9 @@ function pushCheckReason(text, message) {
 	if (unchecked.missing.length === 0) {
 		return "";
 	}
+	const pending = unchecked.pending.map((id) => `\n${uncheckedLine(id, true)}`).join("");
 	const unread = unchecked.unread.map((reason) => `\n- ${reason}`).join("");
-	return `a decision question needs an independent check since the previous decision question (D-250 (4) (b)); not checked: ${unchecked.missing.join(", ")}.${unread}\n${CHECK_PROCEDURE}`;
+	return `a decision question needs an independent check since the previous decision question (D-250 (4) (b)); not checked: ${unchecked.missing.join(", ")}.${pending}${unread}\n${CHECK_PROCEDURE}`;
 }
 
 /**
