@@ -155,6 +155,10 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "a folder in place of /var/lib/limen/published, where the owner channel keeps each project's copy",
 	},
+	LIMEN_RESEARCH_SPOOL: {
+		kind: "test",
+		carries: "a folder in place of /var/spool/limen-research, where research submit queues a question's request",
+	},
 	LIMEN_PACKAGE_ROOT: {
 		kind: "test",
 		carries:

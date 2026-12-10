@@ -4123,7 +4123,7 @@ Columns:
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | done |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122, D-251 | R-044, R-071, R-199 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
-| R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | active |
+| R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | done |
 | R-201 | The research account runs a queued question in a sandbox and fetches its cited sources | 8 | G1.11, G2, A-004, D-251 | R-200 | M | delegated | night | — | systemd | 8.2 | planned |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201 | M | delegated | night | yes | — | 8.2 | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
@@ -5189,6 +5189,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   spool past `limen research submit`; the spool's request is `<spool>/<project id>.<folder>.json`
   (`src/research/requests.ts`), and the spool folder's owner and modes are the install's. A refused request is moved
   out of the spool with its reason where R-202 reads it.
+- R-201 (R-200 `review.md` → Round 2, note 1; D-092, D-121): `src/research/requests.ts` line 6 ("the spool's request
+  leaves the spool when the research account's service takes it") and `src/job/job-slots.ts` line 4 ("since its
+  research runs as jobs of the research account") speak of R-201's service in the present tense; R-201's commit makes
+  them true or rewrites them, and its review checks them.
 - R-201 (R-199 `review.md` → Round 3, note 1, and `outcome.md` → Open points; D-092): the fetch takes each source's
   key only from `normalSource` (`src/research/sources.ts`) and derives its file names from it, never a path; it
   exports the split of a repository file's form from that module rather than writing `REPOSITORY_FILE` again (T-25);
@@ -5199,6 +5203,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   free its job slot at the judgment's filing or at a refusal or failure; `limen status`'s line for a question; and the
   help line and module summary of D-251 (6) once Limen files the reports. R-199's `unsettled` counts a `resolved`
   divergence without a proven citation as open (R-199 Decision 8).
+- R-202 (R-200 `review.md` → Round 1, notes 1 and 2; D-092, T-38 (3)): a process that dies between the record's write
+  and the spool request's (`src/research/requests.ts`, `queueQuestion`) leaves a `queued` record with no request, and
+  a queued question keeps its slot after the module is switched off (`queuedQuestions` reads no switch); the states
+  after `queued` and what frees a slot take both, with a test each.
 - R-077 and R-202 (R-199 `review.md` → Round 1, note 3; A-008, T-10): a reason of `parseSynthesis`
   (`src/job/synthesis.ts`) names a divergence's ID, and one of `checkCitation` and `unsettled`
   (`src/research/sources.ts`) a citation's source, each text the model wrote with no length limit; the ticket whose
@@ -6172,9 +6180,13 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
   replay's 5.2 % / 2.7 % are at 100k), rewritten again (version 3) and asked with a push; Adrian: "zgodnie z
   rekomendacją", D-253 (b): no trial of the implementer's context cap. His question on D-220's effect between stages:
   `evidence/cost-2026-12-10.md` (the weekly limit's pace 1.6 → 0.8 %/h; −37 % a day, −12 % a unit of work).
-- R-200 `active`: the first implementer stopped at `BLOCKED` before any edit (the entropy rule cannot meet Decision 3
-  alone); settled under D-183 and D-186 as Decisions 9 (a digit and a letter, 20 characters, 3.5 bits) and 10 (its
-  open points); `compare --git` exit 0; the same agent resumed by D-220 (4).
+- R-200 `done` by day: the first implementer stopped at `BLOCKED` before any edit (the entropy rule cannot meet
+  Decision 3 alone); settled under D-183 and D-186 as Decisions 9 (a digit and a letter, 20 characters, 3.5 bits) and
+  10 (its open points), the same agent resumed (D-220 (4)); gate 3807/3807 (tools 840/840), 9 test files fail at HEAD;
+  review PASS in round 1 with two D-121 notes fixed by a fresh implementer (Decision 11), round 2 PASS; notes to R-202
+  (a record without its request, a slot kept with the module off) and R-201 (two present-tense comments).
+- Read-only inventories at `eccf3c83` for R-077 and R-201 (effort `high`), both proposing splits (D-253); their texts
+  wait in the scratchpad for the next `State:` commit with the split decisions.
 
 Next (for `limen-rebuild-104`, the handover of `limen-rebuild-103`; stage 8: R-192–R-198, R-079, R-080, R-167 and
 R-199 `done`; R-200 `ready`; R-077, R-078, R-201 and R-202 `planned`):

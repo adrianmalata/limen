@@ -11,6 +11,7 @@ import {
 	namedSources,
 	normalSource,
 	unsettled,
+	withoutUrls,
 } from "../../src/research/sources.ts";
 
 /** A fixture text standing for a page the fetch saved: what a quote is checked against. */
@@ -132,6 +133,14 @@ test("a URL whose last @ is followed by anything else stays a URL, an npm scope'
 
 test("a question with no http or https URL that parses names no source", () => {
 	assert.deepEqual(namedSources("What do ftp://a.example, www.example.com, https:// and https://[ say?"), []);
+});
+
+// R-200 Decision 10 (5): the scanner and the question's slug take URLs out by the form namedSources reads.
+test("a text without its URLs keeps every other word, each URL up to its blank, a revision and closing marks with it, a blank", () => {
+	assert.equal(
+		withoutUrls("Read (https://example.com/a?b=c) and https://github.com/example/repo@0123abc, then\nsay why."),
+		"Read (  and   then\nsay why.",
+	);
 });
 
 test("a text's citations are each URL or repository file, one blank and a quote between two double quotes, with its line", () => {

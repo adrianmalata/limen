@@ -1,5 +1,6 @@
-// src/integrations/secret-scan.ts: the scan finds each form of credential anywhere in a text and names its form, and
-// ordinary text and job ids hold none. Each sample is built from parts, so no file of the tree holds a credential.
+// src/integrations/secret-scan.ts: the scan finds each form of credential anywhere in a text and names its form, the
+// OAuth forms among them (R-200 Decision 4), and ordinary text and job ids hold none. Each sample is built from parts,
+// so no file of the tree holds a credential.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { secretIn } from "../../src/integrations/secret-scan.ts";
@@ -20,6 +21,16 @@ const SAMPLES: ReadonlyArray<readonly [string, string]> = [
 	[`${"ASIA"}${"M3N4".repeat(4)}`, "an AWS access key id"],
 	[["", "home", "worker", "project", "src"].join("/"), "a home path"],
 	[["", "root", ".config"].join("/"), "a home path"],
+	[
+		[`${"eyJ"}hbGciOiJIUzI1NiJ9`, `${"eyJ"}zdWIiOiIxMjM0NTY3ODkwIn0`, "dozjgNryP4J3jVmNHl0w5N"].join("."),
+		"a JSON Web Token",
+	],
+	[`${"ya29"}.${"a0AfH6SMBx".repeat(3)}`, "a Google OAuth token"],
+	[`${"1//0"}${"gXyZ4kLm".repeat(4)}`, "a Google OAuth token"],
+	[`${"xoxb"}-${"1234567890"}-${"AbCdEf".repeat(3)}`, "a Slack token"],
+	[`${"xoxp"}-${"9876543210"}-${"QwErTy".repeat(3)}`, "a Slack token"],
+	[`${"Bearer"} ${"Ab3".repeat(8)}`, "a bearer value"],
+	[`${"bearer"} ${"zY9".repeat(8)}`, "a bearer value"],
 ];
 
 test("the scan names the form of each credential it finds anywhere in a text", () => {
@@ -29,7 +40,7 @@ test("the scan names the form of each credential it finds anywhere in a text", (
 	);
 });
 
-test("the scan finds nothing in ordinary text, job ids, commit SHAs and paths inside a project", () => {
+test("the scan finds nothing in ordinary text, the names of the OAuth forms, job ids, commit SHAs and paths inside a project", () => {
 	const ordinary = [
 		"Fixed the crash in widget.ts; 12 tests pass.",
 		"2026-11-20-pr-7-task-1a2b3c4d",
@@ -38,6 +49,8 @@ test("the scan finds nothing in ordinary text, job ids, commit SHAs and paths in
 		"limen/github-pr-7-104",
 		"src/integrations/github-poller.ts:476 and test/cli/github.test.ts",
 		"The token goes through the GitHub App; ask the owner for a key.",
+		"Bearer authentication sends the token in the Authorization header, and a JWT starts with eyJ.",
+		"Slack names its bot tokens xoxb and Google its access tokens ya29.",
 	];
 	assert.deepEqual(
 		ordinary.map((text) => secretIn(text)),

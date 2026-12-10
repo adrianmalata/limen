@@ -2,8 +2,10 @@
 // (src/spec/board.ts) and a job's label (src/job/label.ts) both cut with it, so a title reads the same in both. The one
 // layout of a text in lines of a width (`wrapped`), which the owner parts, the questions, the signals of `limen stats`
 // and the communication hook's chat entries take, and the one wrap of a generated view's lines at the registry's line
-// width (`wrappedView`), which `limen status` and `limen board` take (T-10, R-189). Pure functions with no I/O, in a
-// module of their own, since several domains need them (T-25 (2)).
+// width (`wrappedView`), which `limen status` and `limen board` take (T-10, R-189). The one slug of a folder's name from
+// a text's words (`slugOf`), which a ticket's folder (src/spec/ticket-folders.ts) and a research question's folder
+// (src/research/requests.ts) take (R-200 Change 7). Pure functions with no I/O, in a module of their own, since several
+// domains need them (T-25 (2)).
 import { limitValue } from "./limit-registry.ts";
 
 /** The widest line of a view Limen generates (T-10): the registry's line width. */
@@ -21,6 +23,18 @@ export function fitted(text: string, room: number): string {
 	const head = points.slice(0, Math.max(room - 1, 0));
 	const blank = points[head.length] === " " ? head.length : head.lastIndexOf(" ");
 	return `${(blank > 0 ? head.slice(0, blank) : head).join("").trimEnd()}…`;
+}
+
+/**
+ * The slug of `text` for a folder's name: its lower case, decomposed (NFKD), each run of characters other than the
+ * ASCII letters and digits one `-`, and no `-` at either end; empty when it holds no such letter or digit.
+ */
+export function slugOf(text: string): string {
+	return text
+		.toLowerCase()
+		.normalize("NFKD")
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "");
 }
 
 /** The characters of `text`, each code point one, as a width of T-10 counts them. */

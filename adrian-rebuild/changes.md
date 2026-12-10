@@ -1551,3 +1551,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the modules have no caller until R-077 and R-202, and research and groups are off on every project)
 - Commit: R-199
 - Rollback: git revert $(git log --format=%H --grep='^R-199:' adrian-rebuild --)
+
+## 2026-12-10 R-200 `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source
+- What: `src/research/scanner.ts` (new: `scanQuestion`, the length limit, the secret forms and the random-key rule of a digit and a letter, 20 characters and 3.5 bits, the named sources), `src/research/requests.ts` (new: the question's folder name, record and spool request), `src/research/submission.ts` and `src/commands/research.ts` (new: the submit on the T-38 runner), `src/integrations/secret-scan.ts` (the OAuth forms), `src/limit-registry.ts` (four research limits, a `bits` unit), `src/registry.ts` (the `research` group and entry), `src/job/job-slots.ts` (a queued question holds a slot), `src/word-cut.ts` (`slugOf`, also for ticket folders), `src/research/sources.ts` (`withoutUrls`), `src/config.ts`, `src/project/modules.ts`, `docs/commands.md`, `docs/setup.md`; tests in `test/research/scanner.test.ts`, `test/cli/research.test.ts` (new) and seven changed test files
+- Why: G1.11, G2 (B2c), T-18, T-10, T-25, A-014, D-251
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-200.gate` → exit 0 (3807/3807, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-200.fails` → exit 0 (9 test files fail at HEAD); review PASS in round 2, after one fix round (`ticket.md` → Decisions 9–11)
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; research is off on every project, so no question is submitted on the seat until step 8.2)
+- Commit: R-200
+- Rollback: git revert $(git log --format=%H --grep='^R-200:' adrian-rebuild --)

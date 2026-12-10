@@ -43,6 +43,7 @@ import { migrateCommand } from "./commands/migrate.ts";
 import { openCommand } from "./commands/open.ts";
 import { pictureBuildCommand, pictureServeCommand } from "./commands/picture.ts";
 import { replayCommand } from "./commands/replay.ts";
+import { researchSubmitCommand } from "./commands/research.ts";
 import { seatQueueCommand } from "./commands/seat-queue.ts";
 import { showCommand } from "./commands/show.ts";
 import { spawnCommand } from "./commands/spawn.ts";
@@ -78,7 +79,8 @@ export type CommandObject =
 	| "github"
 	| "group"
 	| "picture"
-	| "workspace";
+	| "workspace"
+	| "research";
 /**
  * A command reads its values, calls one domain operation and returns its result or throws (D-028, T-26 (1));
  * `undefined` is a success with `next` null. `out` takes the text the operation reports as it goes, which the shared
@@ -133,6 +135,8 @@ export const GROUPS: readonly Group[] = [
 		module: true,
 		summary: "a folder outside Git with several Git repositories; each job works in one (--repo)",
 	},
+	// R-200 Decision 11: true while a question is only queued; R-202 sets D-251 (6)'s line once Limen files reports.
+	{ object: "research", module: true, summary: "questions for the research account, each naming its sources" },
 ];
 /**
  * D-122 (1), T-19 (5): `limen init` writes every module off, and no `limen` command switches one on; the owner switches
@@ -1639,6 +1643,33 @@ const WORKSPACE: readonly Entry[] = [
 	},
 ];
 
+const RESEARCH: readonly Entry[] = [
+	{
+		name: "research submit",
+		object: "research",
+		kind: "change",
+		visibility: "public",
+		summary: "queue a question whose sources it names, for the research account",
+		schema: [
+			{
+				positional: "question",
+				type: "text",
+				about: "the question; it names each source as a URL or as a repository's URL at a revision",
+			},
+		],
+		ids: [],
+		// The registered coordinator alone submits (gate 2 §2); the scanner's three rules (src/research/scanner.ts); and the
+		// slot the question holds, as a job does (D-251 (10)). A missing spool is the file system's, exit 4.
+		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, MODULE_SWITCH, JOB_LIMIT, [
+			"RESEARCH_NO_SOURCE",
+			"RESEARCH_SECRET",
+			"RESEARCH_TOO_LONG",
+		]),
+		example: 'limen research submit "Does URL.parse throw? Read https://nodejs.org/api/url.html"',
+		handler: researchSubmitCommand,
+	},
+];
+
 /** Every command, in the order of the help. */
 export const REGISTRY: readonly Entry[] = [
 	...JOBS,
@@ -1652,6 +1683,7 @@ export const REGISTRY: readonly Entry[] = [
 	...GROUP,
 	...PICTURE,
 	...WORKSPACE,
+	...RESEARCH,
 ];
 /** The registered command names; the table of old names (`src/old-names.ts`) holds none of them. */
 export const COMMAND_NAMES: readonly string[] = REGISTRY.map((entry) => entry.name);

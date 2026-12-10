@@ -35,6 +35,7 @@ type Unit =
 	| "paths"
 	| "units"
 	| "percent"
+	| "bits"
 	| "seconds"
 	| "minutes"
 	| "hours"
@@ -568,6 +569,46 @@ const ENTRIES = {
 		reason: "group share refuses a longer finding, which a team links instead",
 		source: "T-10",
 		test: { file: "test/s8-groups.test.ts", title: "group share refuses a finding of more than 4000 characters" },
+	},
+	"research-question-characters": {
+		value: 2000,
+		unit: "characters",
+		enforcedAt: [{ path: "src/research/scanner.ts", at: "QUESTION_CHARACTERS" }],
+		reason: "research submit refuses a longer question before it is queued for the research account",
+		source: "T-10",
+		test: { file: "test/cli/research.test.ts", title: "RESEARCH_TOO_LONG: a question of 2,001 characters exits 1" },
+	},
+	"research-random-characters": {
+		value: 20,
+		unit: "characters",
+		enforcedAt: [{ path: "src/research/scanner.ts", at: "RANDOM_CHARACTERS" }],
+		reason:
+			"research submit refuses a question with a word of a random key's form: a digit and a letter, this many characters or more and research-random-bits a character or more; it reads no URL and no word of only hexadecimal digits",
+		source: "T-10",
+		test: {
+			file: "test/research/scanner.test.ts",
+			title: "refuses from 20 characters, and one of 19 characters passes",
+		},
+	},
+	"research-random-bits": {
+		value: 3.5,
+		unit: "bits",
+		enforcedAt: [{ path: "src/research/scanner.ts", at: "RANDOM_BITS" }],
+		reason:
+			"research submit refuses a question with a word of a random key's form: a digit and a letter, research-random-characters or more and this much Shannon entropy a character or more",
+		source: "T-10",
+		test: {
+			file: "test/research/scanner.test.ts",
+			title: "refuses from 3.5 bits a character, and one just under passes",
+		},
+	},
+	"research-slug-characters": {
+		value: 40,
+		unit: "characters",
+		enforcedAt: [{ path: "src/research/requests.ts", at: "SLUG_CHARACTERS" }],
+		reason: "a research question's folder name takes the slug of its words cut at a word within this length",
+		source: "T-10",
+		test: { file: "test/cli/research.test.ts", title: "its slug cut at a word within 40 characters" },
 	},
 	"sleep-seconds": {
 		value: 30,

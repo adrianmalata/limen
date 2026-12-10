@@ -150,6 +150,9 @@ const MODULES_OFF = [
 	"      [off] the architecture map check and the job activity feed",
 	"  limen workspace init",
 	"      [off] a folder outside Git with several Git repositories; each job works in one (--repo)",
+	// R-200 Decision 11: the research module's line says what is true while its questions are only queued.
+	"  limen research submit …",
+	"      [off] questions for the research account, each naming its sources",
 ];
 /** The module lines in a project whose limits file switches the group module on and no other. */
 const MODULES_GROUP_ON = [
@@ -162,6 +165,8 @@ const MODULES_GROUP_ON = [
 	"      [off] the architecture map check and the job activity feed",
 	"  limen workspace init",
 	"      [off] a folder outside Git with several Git repositories; each job works in one (--repo)",
+	"  limen research submit …",
+	"      [off] questions for the research account, each naming its sources",
 ];
 const CLOSING = [
 	"",

@@ -153,3 +153,43 @@ Settled by `limen-rebuild-103` on 2026-12-10 under D-183, from the code at `d1cb
    question gives no slug words, since a slug of `https-github-com-…` says nothing.
 8. The record on the agents' side holds the slot, since the spool's request leaves the spool when the service takes it
    (D-251 (7)); the spool's file names the project's id first, so two projects' questions of one name never collide.
+
+Settled by `limen-rebuild-104` on 2026-12-10 under D-183 and D-186, on the first implementer's `BLOCKED`, each Adrian's
+to overturn:
+9. **The entropy rule** (amends Change 1 and fills Decision 3). The implementer measured 4,000 random keys per form and
+   length (base62, base64, `tok_` + hex; 20, 24, 32 and 40 characters) and 28 honest words of 20 or more characters:
+   entropy alone does not separate them (random 20-character base62 keys 3.48–4.32 bits a character, honest words
+   3.1–4.3, e.g. `getOwnPropertyDescriptors` 3.70, `java.util.concurrent.ConcurrentHashMap` 4.01). The rule: a word
+   refuses when it holds both a digit and a letter, is at least `research-random-characters` (20) long and its
+   Shannon entropy per character is at least `research-random-bits` (3.5); no third registry value, the condition is
+   named in the registry's reason. Measured: base62 and base64 keys refuse at 97 % (20 characters) to 99–100 % (32 and
+   more), hex-with-letters keys at 88 %, 96 % and 100 %; 5 of the 28 honest words refuse, each holding a digit
+   (`CanvasRenderingContext2D`, `@biomejs/biome@2.5.8`), and identifiers and paths without a digit pass at any length.
+   Weighed: 20 characters and 3.5 bits alone refuse 23 of the 28 honest words, so Decision 3's "identifiers and paths
+   pass" would hold only below 20 characters; 3.9 bits alone refuse hex-with-letters keys of 20 characters at 9 %, so
+   its "keys refuse" would fail where the rebuild prompt ranks security first; the condition keeps both halves for most
+   inputs, and a false refusal names the word's place, so the coordinator rewrites it (`## Risk`). The fixtures of
+   `test/research/scanner.test.ts` hold keys of each form that refuse and honest words, with and without a digit, that
+   show both sides of the rule.
+10. The first implementer's open points stand: (1) the record holds the coordinator's newest Pi session from its
+    registration (`sessions.at(-1)`), or `null`; (2) a question with no slug words takes `<date>-question`, then `-2`,
+    `-3`; (3) the operation's `again` is `null`, so a `STATE_CHANGED` refusal has a null `next`; (4) the submit's
+    operation lives in `src/research/submission.ts`, since `requests.ts` would make an import cycle with
+    `job-slots.ts`; (5) `src/research/sources.ts` exports `withoutUrls`, used by the scanner and the slug (T-25); (6)
+    the slug transform moves to `src/word-cut.ts`, called by both the ticket folder and the question's folder, with
+    the ticket folder's behaviour unchanged; (7) `MODULE_OFF` comes from the shared step in `src/main.ts`, before
+    `NOT_COORDINATOR`; (8) `RESEARCH_NO_SPOOL` (exit 4) is not declared in the entry's `refuses`, a test covers it;
+    (9) the record is written first, then the spool's request, and a failed request write removes the record
+    (`cleanedUp`), so no failed submit holds a slot; (10) a `MAX_JOBS` refusal names a queued question as
+    `<folder> (research question)` and says "until the owner raises maxJobs" when only questions hold the slots; (11)
+    edits beyond `## Change`'s files: `test/config.test.ts` (`LIMEN_RESEARCH_SPOOL` in its list of names),
+    `test/registry.test.ts` (`research` in its list of command objects), `docs/commands.md` (nineteen change
+    commands) and a `bits` unit in `src/limit-registry.ts`.
+11. Review round 1, notes 3 and 4 (`review.md`), fixed by a fresh implementer (D-220 (4)) under D-121 ("only what is
+    true at its commit"): (a) the header of `src/research/scanner.ts` (lines 3-5) says what is true now: the submit
+    runs the scanner, and the second scan of every spool request by the research account's service is R-201's (D-251
+    (7)), in the form `src/research/requests.ts` already uses ("its owner, modes and service are R-201's"); (b) the
+    research group's line of `limen --help` (`src/registry.ts` line 139) reads "questions for the research account,
+    each naming its sources", which holds now, in place of Change 4's "questions answered from the sources they name";
+    R-202 sets the module's summary of D-251 (6) once Limen files the reports. The help goldens and the docs'
+    generated list follow.

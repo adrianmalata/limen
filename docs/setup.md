@@ -139,6 +139,10 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `result-characters` | 8,000 characters | `src/job/result.ts` `resultView`; `src/project/handoff-archive.ts` `noteLines` | show --result and handoff show cut a longer text there, with what they left out and where the whole is (A-008) | none |
 | `verdict-bytes` | 64 KiB | `src/job/result.ts` `verdictSource` | a reviewer's result larger than this gives no verdict, since a cut could hide it (A-013) | none |
 | `share-characters` | 4,000 characters | `src/job/group-events.ts` `shareEvent` | group share refuses a longer finding, which a team links instead (T-10) | none |
+| `research-question-characters` | 2,000 characters | `src/research/scanner.ts` `QUESTION_CHARACTERS` | research submit refuses a longer question before it is queued for the research account (T-10) | none |
+| `research-random-characters` | 20 characters | `src/research/scanner.ts` `RANDOM_CHARACTERS` | research submit refuses a question with a word of a random key's form: a digit and a letter, this many characters or more and research-random-bits a character or more; it reads no URL and no word of only hexadecimal digits (T-10) | none |
+| `research-random-bits` | 3.5 bits | `src/research/scanner.ts` `RANDOM_BITS` | research submit refuses a question with a word of a random key's form: a digit and a letter, research-random-characters or more and this much Shannon entropy a character or more (T-10) | none |
+| `research-slug-characters` | 40 characters | `src/research/requests.ts` `SLUG_CHARACTERS` | a research question's folder name takes the slug of its words cut at a word within this length (T-10) | none |
 | `sleep-seconds` | 30 seconds | `src/runtime/mistake-guard.ts` `sleepRefusal` | the coordinator's session refuses a Bash sleep this long or longer, since Limen wakes it (T-34) | none |
 | `bash-call-seconds` | 120 seconds | `src/runtime/mistake-guard.ts` `callTimeout` | a coordinator's Bash call that is not one limen command is ended after this (T-34) | none |
 | `status-days` | 7 days | `src/project/summary.ts` `scanJob` | limen status counts a job that ended earlier as older, and limen status --all shows it (T-10) | none |
@@ -214,7 +218,7 @@ The project's `.agents/limen/routes.json` gives each role its route: the provide
 
 ### Modules
 
-Six optional modules are off by default: `github` (answers `@limen` mentions on GitHub pull requests), `group` (several agents on one ticket), `picture` (the architecture map check and the job activity feed), `workspace` (a folder outside Git with several Git repositories), `research` (researcher and judge jobs) and `quality` (the quality pass). The owner switches a module on in the project's `.agents/limen/limits.json`, an owner file, through the owner channel's `land-owner` ([Owner files](#owner-files)), with one boolean per module in the field `modules`:
+Six optional modules are off by default: `github` (answers `@limen` mentions on GitHub pull requests), `group` (several agents on one ticket), `picture` (the architecture map check and the job activity feed), `workspace` (a folder outside Git with several Git repositories), `research` (researcher and judge jobs, and `limen research submit`, which queues a question whose sources it names for the research account, though nothing runs a queued question yet, [Research questions](commands.md#research-questions)) and `quality` (the quality pass). The owner switches a module on in the project's `.agents/limen/limits.json`, an owner file, through the owner channel's `land-owner` ([Owner files](#owner-files)), with one boolean per module in the field `modules`:
 
 ```json
 { "modules": { "group": true } }

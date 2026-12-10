@@ -30,6 +30,7 @@ import { limenCommand } from "../parser.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import { fileAtHead, hasCommit, isGitRepository, limenRoot, repoRoot, shortCommit } from "../project/git.ts";
 import { readOptional } from "../project/inherit.ts";
+import { slugOf } from "../word-cut.ts";
 import { type Criterion, criterionLine, surveyCriteria } from "./acceptance.ts";
 import { type FrontMatterValue, frontMatterText } from "./front-matter.ts";
 import {
@@ -176,11 +177,7 @@ export async function writeNewTicket(request: NewTicket, cwd: string, whole?: Wh
 	if (!touches.every((id) => PLACE_ID.test(id)) || new Set(touches).size !== touches.length) {
 		throw new Error("--touches takes map module ids joined by commas, each once");
 	}
-	const slug = title
-		.toLowerCase()
-		.normalize("NFKD")
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-|-$/g, "");
+	const slug = slugOf(title);
 	if (!slug) {
 		throw new Error("a ticket's title needs a letter or a digit, for the name of its folder");
 	}

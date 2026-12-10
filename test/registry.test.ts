@@ -51,6 +51,7 @@ const OBJECTS = [
 	"group",
 	"picture",
 	"workspace",
+	"research",
 ];
 const TYPES = ["job", "ticket", "text", "path", "branch", "word"];
 // D-039, D-042 and D-096 (1): the commands a subsequent ticket moves or cuts, each with that ticket.

@@ -182,6 +182,21 @@ test("the registry holds label-characters, 40 characters, enforced by jobLabel o
 	);
 });
 
+// R-200 Change 3, Decision 9: the research question's limits, each where the scanner or the folder's name applies it.
+test("the registry holds the research question's four limits, each with its value, unit and place in src/research/", () => {
+	const ids = ["research-question-characters", "research-random-characters", "research-random-bits"];
+	const entries = [...ids, "research-slug-characters"].map((id) => LIMITS.find((limit) => limit.id === id));
+	assert.deepEqual(
+		entries.map((entry) => [entry?.value, entry?.unit, entry?.enforcedAt.map(({ path }) => path)]),
+		[
+			[2000, "characters", ["src/research/scanner.ts"]],
+			[20, "characters", ["src/research/scanner.ts"]],
+			[3.5, "bits", ["src/research/scanner.ts"]],
+			[40, "characters", ["src/research/requests.ts"]],
+		],
+	);
+});
+
 test("a limit with an owner key has a place that reads that key of the project's limits file", () => {
 	const faults = LIMITS.filter(
 		({ ownerKey, enforcedAt }) =>

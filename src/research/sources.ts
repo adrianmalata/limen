@@ -66,6 +66,15 @@ export function namedSources(question: string): Source[] {
 	return [...sources.values()];
 }
 
+/**
+ * `text` with each URL, from `http://` or `https://` up to its blank, a revision and the marks at its end included, a
+ * blank: the form `namedSources` reads, so R-200's scanner reads no word of a URL and a question's slug takes none
+ * (D-251 (11), R-200 Decision 7).
+ */
+export function withoutUrls(text: string): string {
+	return text.replace(URL_TEXT, " ");
+}
+
 /** The citations of `text`, a report or a divergence's evidence alike, in its order (D-251 (4): one parser). */
 export function citationsIn(text: string): Citation[] {
 	return text
