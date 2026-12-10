@@ -23,6 +23,7 @@ import { type Operation, runOperation, type StateView, stateChanged, stepFailure
 import { failureOf, isRefusal, LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { limenRoot } from "../project/git.ts";
+import { quoteStands } from "../quote.ts";
 import { type Registration, registeredCoordinator, registrationFile } from "../runtime/coordinator-registration.ts";
 import { coordinatorId, coordinatorSessions } from "../runtime/coordinator-session.ts";
 import { localDay, openTicketRefusal } from "../spec/lanes.ts";
@@ -312,13 +313,13 @@ async function currentSession(registration: Registration): Promise<{ readonly fi
 
 /**
  * Checks that `quote` stands in an owner message (`ownerText`) of the session file `file` of session `id`, exactly and
- * not blank, as `limen answer` checks its quote in a line (T-05 (2)); otherwise QUOTE_NOT_FOUND, which says how many
- * owner messages it read.
+ * not blank, by the one test `limen answer` also takes for its quote in a line (src/quote.ts, T-05 (2)); otherwise
+ * QUOTE_NOT_FOUND, which says how many owner messages it read.
  */
 function checkQuote(session: { readonly file: string; readonly id: string }, quote: string): void {
 	const read = readSessionFile(session.file);
 	const words = ownerWords(read);
-	if (quote.trim() !== "" && words.some((text) => text.includes(quote))) {
+	if (words.some((text) => quoteStands(text, quote))) {
 		return;
 	}
 	const unread = read.unread.length === 0 ? "" : `, and ${read.unread.length} of its lines did not read`;

@@ -1543,3 +1543,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01 and M-13, the Picture part of the context message at the stage close; M-10, the new tests in the gate's time; Picture is off on every project, so no lane move rewrites a map on the seat)
 - Commit: R-167
 - Rollback: git revert $(git log --format=%H --grep='^R-167:' adrian-rebuild --)
+
+## 2026-12-10 R-199 Code parses a synthesis result and checks each quote in a fetched source
+- What: `src/quote.ts` (new: `quoteStands`, the one test that a quote stands exactly and is not blank, which `src/owner/decision-changes.ts` and `src/owner/question-changes.ts` now call), `src/job/synthesis.ts` (new: `parseSynthesis`, the divergence lines `<ID>: resolved: <evidence>` and `<ID>: open: <A> / <B>`, near forms refused, the count of open divergences), `src/research/sources.ts` (new: `namedSources`, `citationsIn`, `checkCitation` with `proven` or `guessed`, `normalSource`, `isRepositoryPath`, `unsettled`); tests in `test/quote.test.ts`, `test/job/synthesis.test.ts`, `test/research/sources.test.ts` (new)
+- Why: T-35, T-08, A-034, D-251; T-25 (2)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-199.gate3` → exit 0 (3778/3778, tools 836/836); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-199.fails` → exit 0 (3 of 3 test files fail at HEAD); review PASS in round 3, after two fix rounds (`ticket.md` → Decisions 10–16)
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the modules have no caller until R-077 and R-202, and research and groups are off on every project)
+- Commit: R-199
+- Rollback: git revert $(git log --format=%H --grep='^R-199:' adrian-rebuild --)

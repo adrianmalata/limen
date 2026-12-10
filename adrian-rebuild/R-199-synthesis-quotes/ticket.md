@@ -144,3 +144,27 @@ Settled by `limen-rebuild-103` on 2026-12-10 under D-183, from the code at `d1cb
    `unsettled` is research's alone.
 9. `fetched` is a function, so the module holds no file layout: the folder's layout is R-201's, written and read in its
    one module (T-25), and T-35's Check uses a fixture text here.
+
+Review round 1 (`review.md`), findings to fix, settled by `limen-rebuild-103` on 2026-12-10 under D-183:
+10. Note 1: a near form is any line that holds `:`, then optional blanks, `resolved` or `open` in any letter case,
+    optional blanks and `:` (`/:\s*(?:resolved|open)\s*:/i`), and is not one of the two forms at the line's start; a
+    test shows `x:open: a / b`, `x: resolved : a` and `x:\tresolved: a` each make no synthesis, and a free-text line such
+    as `Open: nothing.` still passes.
+11. Note 2: a repository file's path is relative and holds no `%`, no `\`, and no empty, `.` or `..` segment; any other
+    is `guessed` with its reason. R-201's fetch takes the path only through this module's rule (T-25), so the rule is
+    exported for it.
+12. Note 4: a trailing `)` is taken off a named URL only when the URL holds more `)` than `(`; a test shows
+    `https://en.wikipedia.org/wiki/Foo_(bar)` named whole and `(see https://a.example/x)` named without the `)`.
+13. Note 5: the test of a query's coverage and of the ignored fragment becomes two tests, one for each.
+
+Review round 2 (`review.md`), findings to fix (the second and last fix round), settled by `limen-rebuild-103` on
+2026-12-10 under D-183:
+14. Note 1: `checkCitation` calls `fetched` with the source's normal form, never the cited text: for a URL its parsed
+    `href` without the fragment, for a repository file `<repository URL>@<revision>:<path>` once `isRepositoryPath`
+    holds; an exported function gives that form for a citation the question's sources cover, or none, so R-201 fetches
+    and keys its files only by it (T-25). A test shows `https://example.com/docs/x/../../docs/y` under
+    `https://example.com/docs` looked up as `https://example.com/docs/y`.
+15. Note 2: the no-break space of `test/job/synthesis.test.ts` is written `\u00a0`, and the case of the trailing cut
+    becomes a test of its own, named after its mechanism.
+16. Note 3: the local functions `lineRead` (`src/job/synthesis.ts`) and `closes` (`src/research/sources.ts`) take names
+    no other file of `src/` defines.

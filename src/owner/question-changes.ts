@@ -42,6 +42,7 @@ import { limenCommand } from "../parser.ts";
 import { limenRoot, repoRoot } from "../project/git.ts";
 import { inheritedPlanning } from "../project/planning.ts";
 import { copiedText, copiedTree } from "../project/published-copy.ts";
+import { quoteStands } from "../quote.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { jobOfScope, ownJobScope } from "../runtime/launcher.ts";
 import { openTicketRefusal } from "../spec/lanes.ts";
@@ -529,8 +530,8 @@ export async function openEntry(root: string, id: string, reader?: JobReader): P
 /**
  * The commit of the published copy of the project at `root` whose file `source.path` holds `quote` verbatim in line
  * `source.line`: SOURCE_NOT_FOUND when the copy holds no such file, QUOTE_NOT_FOUND when that line does not hold the
- * quote, or the quote is blank. Each names the copy's commit and the step: quote the words that stand there, or leave
- * the question to the owner (T-05 (2)).
+ * quote, or the quote is blank (src/quote.ts). Each names the copy's commit and the step: quote the words that stand
+ * there, or leave the question to the owner (T-05 (2)).
  */
 function quotedCommit(
 	root: string,
@@ -548,7 +549,7 @@ function quotedCommit(
 		);
 	}
 	const line = text.split("\n")[source.line - 1];
-	if (line === undefined || quote.trim() === "" || !line.includes(quote)) {
+	if (line === undefined || !quoteStands(line, quote)) {
 		const holds = line === undefined ? "has no such line" : `holds ${JSON.stringify(line)}`;
 		throw refused(
 			"QUOTE_NOT_FOUND",

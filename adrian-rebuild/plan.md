@@ -4113,7 +4113,7 @@ Columns:
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | done |
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | done |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122, D-251 | R-044, R-071, R-199 | L | delegated | night | yes | pi | 8.1 | planned |
-| R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | ready |
+| R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
 | R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | ready |
 | R-201 | The research account runs a queued question in a sandbox and fetches its cited sources | 8 | G1.11, G2, A-004, D-251 | R-200 | M | delegated | night | — | systemd | 8.2 | planned |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201 | M | delegated | night | yes | — | 8.2 | planned |
@@ -5180,11 +5180,20 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   spool past `limen research submit`; the spool's request is `<spool>/<project id>.<folder>.json`
   (`src/research/requests.ts`), and the spool folder's owner and modes are the install's. A refused request is moved
   out of the spool with its reason where R-202 reads it.
+- R-201 (R-199 `review.md` → Round 3, note 1, and `outcome.md` → Open points; D-092): the fetch takes each source's
+  key only from `normalSource` (`src/research/sources.ts`) and derives its file names from it, never a path; it
+  exports the split of a repository file's form from that module rather than writing `REPOSITORY_FILE` again (T-25);
+  and `sourceCoverage` refuses a cited URL that holds user info (`https://user:secret@host/…`), `guessed` with a
+  reason, with its test, since its normal form would carry what the model wrote to the named host.
 - R-202 (R-200 `ticket.md` → Out of scope, Decision 6; D-251 (6), (10)): the wake of the service's refusal (a project
   wake of its own kind); the states of a question's record after `queued` (`.limen/research/<folder>.json`), which
   free its job slot at the judgment's filing or at a refusal or failure; `limen status`'s line for a question; and the
   help line and module summary of D-251 (6) once Limen files the reports. R-199's `unsettled` counts a `resolved`
   divergence without a proven citation as open (R-199 Decision 8).
+- R-077 and R-202 (R-199 `review.md` → Round 1, note 3; A-008, T-10): a reason of `parseSynthesis`
+  (`src/job/synthesis.ts`) names a divergence's ID, and one of `checkCitation` and `unsettled`
+  (`src/research/sources.ts`) a citation's source, each text the model wrote with no length limit; the ticket whose
+  wake carries such a reason caps or leaves out those values, by a limit of the registry.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6158,7 +6167,13 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 - R-199 and R-200 `ready`, their `ticket.md` written from the code at `d1cbdc93` (facts gathered by the main session,
   M, D-161 (b)), their choices settled under D-183 in each `## Decisions`: among them R-200 runs the scanner at the
   submit too, besides R-201's service (T-10, T-37), and depends on R-199 for the one reader of a source's form (T-25);
-  notes for R-201 and R-202 in `## Tickets`. Next: R-199 by day.
+  notes for R-201 and R-202 in `## Tickets`.
+- R-199 `done` by day: gate 3778/3778 (tools 836/836), its 3 new test files fail at `HEAD`; review PASS in round 3
+  after two fix rounds by fresh implementers (Decisions 10–16: wider near forms, a stricter repository path, a
+  balanced `)`, the fetch's key from `normalSource`, tests split); round 3's note (a cited URL's user info kept in its
+  normal form) goes to R-201's note by D-092, as do the fetch's key and the split of a repository form; R-077 and
+  R-202 get a note to cap model text in a wake's reason. A tool input decoded `\u00a0` in `ticket.md`; the main session
+  wrote the escape back.
 
 Next (for `limen-rebuild-103`, the handover of `limen-rebuild-102`; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
 and R-199–R-202 `planned`):
