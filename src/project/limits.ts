@@ -118,7 +118,16 @@ export function limitCount(limit: Count, fallback: number, root = transport("LIM
  * copy (`limitsText`).
  */
 export function plantLimits(root: string): PlantLimits {
-	return limitsOf(limitsText(root));
+	return limitsOf(limitsText(limitsFile(root)));
+}
+
+/**
+ * What the limits file of the published copy at `copy`, the stable path of `copyRootOf`, sets, as `plantLimits` reads
+ * it by the project's root: for the research account's scan, which cannot reach that root (seat/research-account.ts,
+ * R-201).
+ */
+export function copyLimits(copy: string): PlantLimits {
+	return limitsOf(limitsText(join(copy, PLANT_LIMITS)));
 }
 
 /**
@@ -155,7 +164,7 @@ export function limitsOf(text: string | undefined): PlantLimits {
  * says, and a project with no copy as `limitsFile` says.
  */
 export function maxJobs(root: string): number {
-	const text = limitsText(root);
+	const text = limitsText(limitsFile(root));
 	const { limits, ignored } = limitsOf(text);
 	if (limits.maxJobs !== undefined) {
 		return limits.maxJobs;
@@ -204,7 +213,7 @@ export type GateCommand = { readonly command: string } | { readonly missing: str
  * no copy as `limitsFile` says.
  */
 export function gateCommand(root: string): GateCommand {
-	const text = limitsText(root);
+	const text = limitsText(limitsFile(root));
 	const { limits, ignored } = limitsOf(text);
 	if (limits.gateCommand !== undefined) {
 		return { command: limits.gateCommand };
@@ -234,14 +243,14 @@ export function limitsFile(root: string): string {
 }
 
 /**
- * The text of the limits file of the project at `root`, the one read of it (T-25 (1)): the copy's file (`limitsFile`);
- * undefined only when nothing is at its path (ENOENT) or a folder of the path is a file (ENOTDIR), the one expected
- * absence (T-01). Any other failure, such as a folder at the path or no right to read it, is the environment's,
- * LIMITS_UNREADABLE, named with the file and the way the owner changes it, and the ready request for it in `next`
- * (R-068 Change 10): a file Limen cannot read is no file that switches every module off (R-044 Decision 19 F1).
+ * The text of the limits file `file` of a published copy, the one read of it (T-25 (1)): a project's by its root
+ * (`limitsFile`), or a copy's by its path (`copyLimits`); undefined only when nothing is at its path (ENOENT) or a
+ * folder of the path is a file (ENOTDIR), the one expected absence (T-01). Any other failure, such as a folder at the
+ * path or no right to read it, is the environment's, LIMITS_UNREADABLE, named with the file and the way the owner
+ * changes it, and the ready request for it in `next` (R-068 Change 10): a file Limen cannot read is no file that
+ * switches every module off (R-044 Decision 19 F1).
  */
-function limitsText(root: string): string | undefined {
-	const file = limitsFile(root);
+function limitsText(file: string): string | undefined {
 	try {
 		return readFileSync(file, "utf8");
 	} catch (error) {

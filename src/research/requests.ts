@@ -1,30 +1,59 @@
-// The one module of a research question's files (T-25 (1), D-251 (3), (7), R-200 Change 5). A question's folder name is
-// `<YYYY-MM-DD>-<slug>`: the submit's local date and the slug of its words without its URLs, cut at a word within the
-// registry's length, or `question` when it has no such word; a name that a question of the project or a folder of its
-// `spec/research/` holds takes `-2`, `-3`, … (R-200 Decision 10 (2)). The agents' side keeps the question's record,
-// `.limen/research/<folder>.json` in the project, which holds its job slot while it is `queued` (D-251 (10)), since the
-// spool's request leaves the spool when the research account's service takes it (R-200 Decision 8). The request,
-// `<spool>/<project id>.<folder>.json`, names the project's id first, so two projects' questions of one name never
-// collide. The spool is a folder outside every home, a constant with the test knob LIMEN_RESEARCH_SPOOL (T-03); its
-// owner, modes and service are R-201's. Both files are written whole through the atomic-write module, the record first,
-// and a request that fails removes the record again, so no failed submit holds a slot (R-200 Decision 10 (9)).
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
+// The one module of a research question's files (T-25 (1), D-251 (3), (7), R-200 Change 5, R-201 Change 3). A
+// question's folder name is `<YYYY-MM-DD>-<slug>`: the submit's local date and the slug of its words without its URLs,
+// cut at a word within the registry's length, or `question` when it has no such word; a name that a question of the
+// project or a folder of its `spec/research/` holds takes `-2`, `-3`, … (R-200 Decision 10 (2)). The agents' side keeps
+// the question's record, `.limen/research/<folder>.json` in the project, which holds its job slot while it is `queued`
+// (D-251 (10)), since the spool's request leaves the spool when the research account's scan takes it
+// (seat/research-account.ts, R-200 Decision 8). The request, `<spool>/<project id>.<folder>.json`, names the project's
+// id first, so two projects' questions of one name never collide. The spool is a folder outside every home, a constant with the test knob
+// LIMEN_RESEARCH_SPOOL (T-03), which root's install makes the research account's. The scan reads each request through
+// `readSpoolRequest`, which follows no link, since a job of the agents' account can write the spool, and writes it
+// whole with its route into `queue/` of the research account's state folder, or its refusal into `refused/` there,
+// where the agents' side reads it (R-202); that folder is a constant with the test knob LIMEN_RESEARCH_STATE. Every
+// file is written whole through the atomic-write module; the submit writes the record first, and a request that fails
+// removes the record again, so no failed submit holds a slot (R-200 Decision 10 (9)).
+import { constants, existsSync, readdirSync, readFileSync, type Stats } from "node:fs";
+import { type FileHandle, open, rm } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
-import { at, isoTime, matching, nullOr, object, oneOf, parseJson, refusedValue, string } from "../boundary.ts";
+import {
+	at,
+	type BadData,
+	isoTime,
+	matching,
+	nullOr,
+	object,
+	oneOf,
+	parseJson,
+	refusedValue,
+	string,
+} from "../boundary.ts";
 import { testKnob } from "../config.ts";
 import { limitValue } from "../limit-registry.ts";
 import { cleanedUp } from "../operation.ts";
 import { LimenError } from "../outcome.ts";
-import { missingPath } from "../system-error.ts";
+import type { JobRoute } from "../project/routes.ts";
+import { coordinatorId } from "../runtime/coordinator-session.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import { slugOf } from "../word-cut.ts";
 import { withoutUrls } from "./sources.ts";
 
 /** The spool folder on the seat, where a question's request waits for the research account (D-251 (7)). */
 export const RESEARCH_SPOOL = "/var/spool/limen-research";
+/** The name of the research account's state folder in `/var/lib`, the scan's `StateDirectory=` (R-201 Decision 3). */
+export const RESEARCH_STATE_NAME = "limen-research";
+/** The research account's state folder on the seat. */
+const RESEARCH_STATE = `/var/lib/${RESEARCH_STATE_NAME}`;
+/** The folder of the state that holds each request the scan passed, which only the research account reads. */
+const QUEUE = "queue";
+/** The folder of the state that holds each request the scan refused, which the agents' side reads (R-202). */
+const REFUSED = "refused";
 /** The longest slug of a question's folder name, cut at a word (T-10). */
 const SLUG_CHARACTERS = limitValue("research-slug-characters");
+/** The most bytes of a request in the spool: the submit writes none so large (T-10, R-201 Decision 2). */
+const REQUEST_BYTES = limitValue("research-request-bytes");
+/** How the scan opens a file of the spool: to read only, never through a link (ELOOP), and never waiting on a FIFO. */
+const SPOOL_READ = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 /** The slug of a question with no word outside its URLs. */
 const NO_WORDS = "question";
 /** The version of a question's record and of its request; a field added later is optional for this version. */
@@ -37,7 +66,13 @@ const STATES = ["queued"] as const;
  * must equal it.
  */
 const FOLDER = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const FOLDER_EXPECTED = "a question's folder name, <YYYY-MM-DD>-<slug>, of lower-case letters and digits";
+/** A project's id, as `coordinatorId` makes it. */
+const PROJECT = /^[0-9a-f]{12}$/;
+/** A request's name in the spool, `<project id>.<folder>.json`, of the two forms above. */
+const REQUEST_NAME = new RegExp(`^${PROJECT.source.slice(1, -1)}\\.${FOLDER.source.slice(1, -1)}\\.json$`);
 const RECORD_FIELDS = ["version", "folder", "question", "submitted", "session", "state"];
+const REQUEST_FIELDS = ["version", "project", "root", "folder", "question"];
 
 /** The record of a question on the agents' side, `.limen/research/<folder>.json` of its project. */
 export type QuestionRecord = {
@@ -60,9 +95,34 @@ export type Queued = {
 	readonly session: string | null;
 };
 
+/** A question's request as the spool holds it: the project's id and root, the question's folder name and its text. */
+export type QuestionRequest = {
+	readonly version: typeof VERSION;
+	readonly project: string;
+	readonly root: string;
+	readonly folder: string;
+	readonly question: string;
+};
+
+/** Why a file of the spool is no request, in words that hold no text of the file (A-008). */
+export type NoRequest = { readonly why: string };
+
+/** The scan's refusal of a request: a refusal's code and its message, neither of which holds the question's text. */
+export type RequestRefusal = { readonly code: string; readonly message: string };
+
 /** The spool folder: the seat's, or in test mode the folder the knob LIMEN_RESEARCH_SPOOL names. */
 export function spoolFolder(): string {
 	return testKnob("LIMEN_RESEARCH_SPOOL") ?? RESEARCH_SPOOL;
+}
+
+/** The research account's state folder: the seat's, or in test mode the folder the knob LIMEN_RESEARCH_STATE names. */
+export function researchState(): string {
+	return testKnob("LIMEN_RESEARCH_STATE") ?? RESEARCH_STATE;
+}
+
+/** The name of the file of `request` in the spool, in the queue and among the refusals: `<project id>.<folder>.json`. */
+function requestName(request: Pick<QuestionRequest, "project" | "folder">): string {
+	return `${request.project}.${request.folder}.json`;
 }
 
 /** The folder of the question records of the project at `root`. */
@@ -148,10 +208,7 @@ function recordOf(value: unknown, field: string): QuestionRecord {
 	const fields = object(RECORD_FIELDS)(value, field);
 	return {
 		version: oneOf([VERSION])(fields.get("version"), at(field, "version")),
-		folder: matching(FOLDER, "a question's folder name, <YYYY-MM-DD>-<slug>, of lower-case letters and digits")(
-			fields.get("folder"),
-			at(field, "folder"),
-		),
+		folder: matching(FOLDER, FOLDER_EXPECTED)(fields.get("folder"), at(field, "folder")),
 		question: string(fields.get("question"), at(field, "question")),
 		submitted: isoTime(fields.get("submitted"), at(field, "submitted")),
 		session: nullOr(string)(fields.get("session"), at(field, "session")),
@@ -177,12 +234,156 @@ export async function queueQuestion(queued: Queued): Promise<void> {
 		state: "queued",
 	};
 	await atomicWrite(record, jsonText(written), { exclusive: true });
-	const request = { version: VERSION, project, root, folder, question };
+	const request: QuestionRequest = { version: VERSION, project, root, folder, question };
 	try {
-		await atomicWrite(join(spoolFolder(), `${project}.${folder}.json`), jsonText(request), { exclusive: true });
+		await atomicWrite(join(spoolFolder(), requestName(request)), jsonText(request), { exclusive: true });
 	} catch (error) {
 		throw await cleanedUp(error, () => rm(record, { force: true }));
 	}
+}
+
+/**
+ * The request in the spool's file `path`, or why it is none: the one reader of a request (T-25 (1)), which the
+ * research account's scan takes each file through (R-201 Change 3). A request is a file named `<project
+ * id>.<folder>.json`, opened without following a link (AC-7), a regular file of at most `REQUEST_BYTES`, whose text
+ * the boundary validator takes (T-27 (2)), whose project and folder are its name's, and whose project is its root's id
+ * (`coordinatorId`). A reason names a field and never its value, so it holds no text of the question (A-008); a failed
+ * open or read but a link's is the file system's, and throws.
+ */
+export async function readSpoolRequest(path: string): Promise<QuestionRequest | NoRequest> {
+	const name = basename(path);
+	if (!REQUEST_NAME.test(name)) {
+		return { why: "a name that is not <project id>.<folder>.json" };
+	}
+	const text = await spoolText(path);
+	if (typeof text !== "string") {
+		return text;
+	}
+	const request = parseJson(path, text, requestOf);
+	if (request instanceof LimenError) {
+		return { why: refusedField(request) };
+	}
+	if (requestName(request) !== name) {
+		return { why: "a request whose project or folder is not its file's name" };
+	}
+	if (coordinatorId(request.root) !== request.project) {
+		return { why: "a request whose project is not the id of its root" };
+	}
+	return request;
+}
+
+/**
+ * The text of the spool's file `path`, or why it is no request: a symbolic link, which the open does not follow, an
+ * entry of another kind, or a file larger than `REQUEST_BYTES`, of which it reads no more than one byte past that.
+ */
+async function spoolText(path: string): Promise<string | NoRequest> {
+	let handle: FileHandle;
+	try {
+		handle = await open(path, SPOOL_READ);
+	} catch (error) {
+		if (hasCode(error, "ELOOP")) {
+			return { why: "a symbolic link" };
+		}
+		throw error;
+	}
+	try {
+		const info = await handle.stat();
+		if (!info.isFile()) {
+			return { why: entryKind(info) };
+		}
+		if (info.size > REQUEST_BYTES) {
+			return { why: tooLarge(info.size) };
+		}
+		const buffer = Buffer.alloc(REQUEST_BYTES + 1);
+		let length = 0;
+		let read = -1;
+		while (read !== 0 && length < buffer.length) {
+			read = (await handle.read(buffer, length, buffer.length - length, length)).bytesRead;
+			length += read;
+		}
+		// A file that grew since its size was read is as large as it is now.
+		return length > REQUEST_BYTES ? { why: tooLarge((await handle.stat()).size) } : buffer.toString("utf8", 0, length);
+	} finally {
+		await handle.close();
+	}
+}
+
+/** Why a file of `size` bytes is no request. */
+function tooLarge(size: number): string {
+	const count = (value: number) => value.toLocaleString("en-US");
+	return `a file of ${count(size)} bytes, more than the ${count(REQUEST_BYTES)} a request may have`;
+}
+
+/**
+ * What an entry of the spool is, as `info`, not followed through a link, says: the words of a journal line and of a
+ * reason, for an entry that is no regular file, and a file's.
+ */
+export function entryKind(info: Stats): string {
+	if (info.isFile()) {
+		return "a file";
+	}
+	if (info.isSymbolicLink()) {
+		return "a symbolic link";
+	}
+	if (info.isDirectory()) {
+		return "a folder";
+	}
+	if (info.isFIFO()) {
+		return "a FIFO";
+	}
+	return info.isSocket() ? "a socket" : "a device";
+}
+
+/**
+ * Why a request whose text the validator refused with the error `{ field, expected }` is none: the field and what it
+ * expects, never what the file holds there, and no name of a field no request has, which the file chose.
+ */
+function refusedField({ field, expected }: BadData): string {
+	if (field === "") {
+		return `a text that is not ${expected}`;
+	}
+	return REQUEST_FIELDS.includes(field)
+		? `a request whose ${field} is not ${expected}`
+		: `a request with a field that is not ${expected}`;
+}
+
+/** The validator of a request (src/boundary.ts, T-27 (2)). */
+function requestOf(value: unknown, field: string): QuestionRequest {
+	const fields = object(REQUEST_FIELDS)(value, field);
+	return {
+		version: oneOf([VERSION])(fields.get("version"), at(field, "version")),
+		project: matching(PROJECT, "a project's id, 12 hexadecimal digits")(fields.get("project"), at(field, "project")),
+		root: matching(/^\//, "an absolute path")(fields.get("root"), at(field, "root")),
+		folder: matching(FOLDER, FOLDER_EXPECTED)(fields.get("folder"), at(field, "folder")),
+		question: string(fields.get("question"), at(field, "question")),
+	};
+}
+
+/**
+ * Writes `request`, which the scan passed, whole with the researcher route `route` of its project's published copy
+ * into `queue/` of the research account's state folder, as `<project id>.<folder>.json`, a file of mode 0600 in a
+ * folder of mode 0700, made when it is missing: a request carries no route, since a job of the agents' account can
+ * write the spool (T-03, R-201 B5 (a)). A file of the name is replaced, so a scan run again after it could not remove
+ * the spool's file writes the same.
+ */
+export async function queueRequest(request: QuestionRequest, route: JobRoute): Promise<void> {
+	const folder = join(researchState(), QUEUE);
+	await makeDurableFolder(folder, 0o700);
+	await atomicWrite(join(folder, requestName(request)), jsonText({ ...request, route }), { mode: 0o600 });
+}
+
+/**
+ * Writes the scan's refusal `refusal` of `request` into `refused/` of the research account's state folder, as
+ * `<project id>.<folder>.json`, a file of mode 0644 in a folder of mode 0755, made when it is missing, so the agents'
+ * side reads it (R-201 B4, R-202): the version, the project's id, the folder, and the refusal's code and message, and
+ * no text of the question (A-008). A file of the name is replaced, as in `queueRequest`.
+ */
+export async function refuseRequest(request: QuestionRequest, refusal: RequestRefusal): Promise<void> {
+	const folder = join(researchState(), REFUSED);
+	await makeDurableFolder(folder, 0o755);
+	const { project, folder: name } = request;
+	const written = { version: VERSION, project, folder: name, code: refusal.code, message: refusal.message };
+	await atomicWrite(join(folder, requestName(request)), jsonText(written), { mode: 0o644 });
 }
 
 /** `value` as a file holds it: JSON with tabs, and a line end. */

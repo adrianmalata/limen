@@ -88,8 +88,24 @@ export type CopyLayout = {
 
 /** The layout of the copy of the project at the real path `root` in the folder `folder`. */
 export function copyLayout(root: string, folder = copyFolder()): CopyLayout {
-	const id = coordinatorId(root);
+	return idLayout(coordinatorId(root), folder);
+}
+
+/** The layout of the copy of the project whose id is `id` in the folder `folder`. */
+function idLayout(id: string, folder: string): CopyLayout {
 	return { folder, id, link: join(folder, id), state: join(folder, `${id}${STATE_SUFFIX}`) };
+}
+
+/**
+ * The stable path of the copy of the project whose id is `id`, through the one check of the link that `promptRoot`
+ * makes; undefined while the project has none. It is for a reader that cannot reach the project's root, which
+ * `promptRoot` resolves: the research account's scan (seat/research-account.ts, R-201), whose unit hides every home
+ * and which takes the id from a request it has checked against that root. Damaged data throws BAD_DATA, as in
+ * `promptRoot`.
+ */
+export function copyRootOf(id: string): string | undefined {
+	const layout = idLayout(id, copyFolder());
+	return missingOf(layout) === undefined ? layout.link : undefined;
 }
 
 /** The name of the tree of the copy at the commit `sha`, beside the link: `.<id>-<sha>`. */

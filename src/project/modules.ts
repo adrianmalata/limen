@@ -8,7 +8,7 @@
 // project at a working directory, which takes git, is src/project/git.ts's.
 import { refused } from "../outcome.ts";
 import { ownerRequest } from "../owner/request.ts";
-import { limitsFile, PLANT_LIMITS, plantLimits } from "./limits.ts";
+import { copyLimits, limitsFile, PLANT_LIMITS, plantLimits } from "./limits.ts";
 
 /**
  * The modules in their order, the order of the help and of a message's module parts. `research` has its roles, its
@@ -49,6 +49,14 @@ export function modulesOn(root: string): ReadonlySet<Module> {
 /** Whether `module` is on in the published copy of the project at `root`. */
 export function moduleOn(root: string, module: Module): boolean {
 	return modulesOn(root).has(module);
+}
+
+/**
+ * Whether `module` is on in the published copy at `copy`, the stable path of `copyRootOf`: for the research account's
+ * scan, which cannot reach the project's root (seat/research-account.ts, R-201).
+ */
+export function moduleOnInCopy(copy: string, module: Module): boolean {
+	return copyLimits(copy).modules.has(module);
 }
 
 /**

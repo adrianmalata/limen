@@ -619,7 +619,7 @@ test("R-055: a failed owner channel units step returns the checkout and runs the
 	assert.ok(run.stderr.includes(`the alerts' units of the previous commit ${f.older} are in place again`), run.stderr);
 });
 
-test("D-085, R-055: the seat services are the alerts, the owner channel and the GitHub module, each with its units step in the new checkout", () => {
+test("D-085, R-055: the seat services are the alerts, the owner channel, the GitHub module and the research scan, each with its units step in the new checkout", () => {
 	const services = seatServices("/opt/limen", "/etc/systemd/system");
 	assert.deepEqual(
 		services.map(({ name, service, step }) => [name, service, step("an-account").argv.slice(1)]),
@@ -631,8 +631,34 @@ test("D-085, R-055: the seat services are the alerts, the owner channel and the 
 				["seat/owner-channel.ts", "units", "--account", "an-account"],
 			],
 			["GitHub module", "/etc/systemd/system/limen-github.service", ["seat/github-setup.ts", "units"]],
+			[
+				"research",
+				"/etc/systemd/system/limen-research-scan.service",
+				["seat/research-account.ts", "units", "--account", "an-account"],
+			],
 		],
 	);
+});
+
+// R-201 Change 4: the research scan's units come from the new tag's code, as the alerts' and the owner channel's do.
+test("an installed research scan service makes the deployment run the new checkout's units step for the account in its User=", async (t) => {
+	const f = await fixture(t);
+	await installService(f, "limen-research-scan.service", "User=research-test");
+	const run = await deployTo(f, f.newer, [], process.env, { research: recordedStep(f, "research") });
+	assert.deepEqual(
+		[run.code, head(f), await readFile(join(f.dir, "research step"), "utf8")],
+		[0, f.newer, "research-test"],
+		run.stderr,
+	);
+	assert.ok(run.stdout.split("\n").includes("research: research rewritten"), run.stdout);
+});
+
+test("without an installed research scan service the deployment says it is not installed and names its install", async (t) => {
+	const f = await fixture(t);
+	const run = await deployTo(f, f.newer);
+	assert.equal(run.code, 0, run.stderr);
+	const install = `node ${join(f.repo, "seat", "research-account.ts")} install --account <research account> --agents <agents' account>`;
+	assert.ok(run.stdout.split("\n").includes(`research: not installed; to install it, as root: ${install}`), run.stdout);
 });
 
 const SWEEP_UNITS_TOOL = fileURLToPath(new URL("../../seat/sweep-units.ts", import.meta.url));

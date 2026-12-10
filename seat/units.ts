@@ -1,15 +1,17 @@
 /**
- * The seat's system units as typed data (D-010): the alerts' service and timer (D-085), the owner channel's (R-055)
- * and the GitHub poller's (A-047), rendered by the one renderer of src/platform/systemd-units.ts, which holds the unit
- * model and the seat sweep's user units too (R-032). `seat/alerts.ts install` writes the alerts' units and
- * `seat/owner-channel.ts install` the owner channel's; `seat/github-setup.ts install` writes the poller's at each run;
- * and `seat/deploy.ts` has the new version's `units` step of each write them again at each deployment. Root's seat
- * files in `/etc/limen/` are named here too: the alerts' topic, the `main` watcher's entries, and the owner channel's
- * token and entries.
+ * The seat's system units as typed data (D-010): the alerts' service and timer (D-085), the owner channel's (R-055),
+ * the GitHub poller's (A-047) and the research scan's (R-201), rendered by the one renderer of
+ * src/platform/systemd-units.ts, which holds the unit model and the seat sweep's user units too (R-032).
+ * `seat/alerts.ts install` writes the alerts' units, `seat/owner-channel.ts install` the owner channel's and
+ * `seat/research-account.ts install` the research scan's; `seat/github-setup.ts install` writes the poller's at each
+ * run; and `seat/deploy.ts` has the new version's `units` step of each write them again at each deployment. Root's
+ * seat files in `/etc/limen/` are named here too: the alerts' topic, the `main` watcher's entries, and the owner
+ * channel's token and entries.
  */
 import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
 import { renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
 import { COPY_FOLDER } from "../src/project/published-copy.ts";
+import { RESEARCH_SPOOL, RESEARCH_STATE_NAME } from "../src/research/requests.ts";
 
 export const ALERTS_SERVICE = "limen-alerts.service";
 export const ALERTS_TIMER = "limen-alerts.timer";
@@ -249,6 +251,79 @@ export function githubUnits(): readonly UnitDefinition[] {
 /** The GitHub poller's units as the files systemd reads: each one's name and its rendered text. */
 export function githubUnitFiles(): readonly { readonly file: string; readonly text: string }[] {
 	return githubUnits().map((unit) => ({ file: unit.file, text: renderUnit(unit) }));
+}
+
+export const RESEARCH_SERVICE = "limen-research-scan.service";
+export const RESEARCH_TIMER = "limen-research-scan.timer";
+/** What the research scan's service runs, by absolute paths: root's Node and the deployed checkout (D-010). */
+const RESEARCH_RUN = "/usr/bin/node /opt/limen/seat/research-account.ts scan";
+/** The first line of each research scan unit; at most 100 characters, as every line Limen generates (T-10). */
+const RESEARCH_HEADER =
+	"# Written by /opt/limen/seat/research-account.ts install; seat/deploy.ts rewrites it at each tag.";
+
+/**
+ * The research scan's service and timer for the research account `account` (R-201, G2 B2c): a oneshot run a minute
+ * after boot and a minute after each run ends, so no run starts while one runs (B6), on its own account, which sees no
+ * home and writes only its state folder, the queue and the refusals, and the spool, whose files it removes. Its state
+ * folder has mode 0755 and its umask is 0022, so the agents' side reads `refused/` (B4); the queue is the scan's own
+ * folder of mode 0700 (src/research/requests.ts).
+ */
+export function researchUnits(account: string): readonly UnitDefinition[] {
+	if (!accountName(account)) {
+		throw new Error(`the research account ${JSON.stringify(account)} is not a system account name`);
+	}
+	return [
+		{
+			file: RESEARCH_SERVICE,
+			header: RESEARCH_HEADER,
+			sections: [
+				{
+					name: "Unit",
+					directives: [
+						["Description", "Limen research: scan each request of the spool again, then queue or refuse it"],
+					],
+				},
+				{
+					name: "Service",
+					directives: [
+						["Type", "oneshot"],
+						["User", account],
+						["UMask", "0022"],
+						["ExecStart", RESEARCH_RUN],
+						["StateDirectory", RESEARCH_STATE_NAME],
+						["StateDirectoryMode", "0755"],
+						["ReadWritePaths", RESEARCH_SPOOL],
+						["TimeoutStartSec", "120"],
+						["NoNewPrivileges", "yes"],
+						["ProtectSystem", "strict"],
+						["ProtectHome", "yes"],
+						["PrivateTmp", "yes"],
+					],
+				},
+			],
+		},
+		{
+			file: RESEARCH_TIMER,
+			header: RESEARCH_HEADER,
+			sections: [
+				{ name: "Unit", directives: [["Description", "Run the Limen research scan every minute"]] },
+				{
+					name: "Timer",
+					directives: [
+						["OnBootSec", "1min"],
+						["OnUnitInactiveSec", "1min"],
+						["Unit", RESEARCH_SERVICE],
+					],
+				},
+				{ name: "Install", directives: [["WantedBy", "timers.target"]] },
+			],
+		},
+	];
+}
+
+/** The research scan's units for `account` as the files systemd reads: each one's name and its rendered text. */
+export function researchUnitFiles(account: string): readonly { readonly file: string; readonly text: string }[] {
+	return researchUnits(account).map((unit) => ({ file: unit.file, text: renderUnit(unit) }));
 }
 
 /** The alerts' units for `account` as the files systemd reads: each one's name and its rendered text. */

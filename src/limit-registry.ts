@@ -610,6 +610,15 @@ const ENTRIES = {
 		source: "T-10",
 		test: { file: "test/cli/research.test.ts", title: "its slug cut at a word within 40 characters" },
 	},
+	"research-request-bytes": {
+		value: 16 * 1024,
+		unit: "bytes",
+		enforcedAt: [{ path: "src/research/requests.ts", at: "REQUEST_BYTES" }],
+		reason:
+			"the research account's scan removes a larger file of the spool as no request, since the submit writes none so large, and reads no more of it",
+		source: "T-10",
+		test: { file: "test/research/requests.test.ts", title: "a file of 16,385 bytes is no request" },
+	},
 	"sleep-seconds": {
 		value: 30,
 		unit: "seconds",

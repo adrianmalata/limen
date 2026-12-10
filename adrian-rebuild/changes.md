@@ -1559,3 +1559,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; research is off on every project, so no question is submitted on the seat until step 8.2)
 - Commit: R-200
 - Rollback: git revert $(git log --format=%H --grep='^R-200:' adrian-rebuild --)
+
+## 2026-12-10 R-201 The research account's seat tool installs the spool and a service that scans each request again
+- What: `seat/research-account.ts` (new: `install --account --agents`, `units --account`, `scan`), `seat/units.ts` (`limen-research-scan.service` and `.timer`), `seat/deploy.ts` (the `research` entry), `seat/accounts.ts` (`gid`), `src/research/requests.ts` (`readSpoolRequest`), `src/project/published-copy.ts`, `limits.ts`, `modules.ts` and `routes.ts` (readers of the copy by the project's id), `src/atomic-write.ts` (a folder's mode), `src/config.ts` (`LIMEN_RESEARCH_STATE`), `src/limit-registry.ts` (`research-request-bytes`), `src/job/job-slots.ts`, `docs/seat/README.md` (`## Research`), `docs/setup.md`; tests in `test/seat/research-account.test.ts`, `test/research/requests.test.ts` (new) and five changed test files
+- Why: G1.11, G2 (B2c), A-004, D-251, D-255
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-201.gate` → exit 0 (3847/3847, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-201.fails` → exit 0 (7 test files fail at HEAD); review PASS in round 2, after one fix round (`ticket.md` → Decisions 6 and 7: the spool's mode 1770)
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the spool's mode, its default ACL and the unit's sandbox are checks of seat step 8.2, and research is off on every project)
+- Commit: R-201
+- Rollback: git revert $(git log --format=%H --grep='^R-201:' adrian-rebuild --)

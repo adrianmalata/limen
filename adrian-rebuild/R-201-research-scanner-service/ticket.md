@@ -1,4 +1,4 @@
-<!-- PL: Ticket R-201 (etap 8, pierwsza część podziału R-201 według D-255): narzędzie roota `seat/research.ts`
+<!-- PL: Ticket R-201 (etap 8, pierwsza część podziału R-201 według D-255): narzędzie roota `seat/research-account.ts`
 instaluje spool pytań badawczych (właściciel: konto research, tryb 1730, domyślny ACL) i usługę skanera na koncie
 research, która co minutę skanuje każdą prośbę ze spoola ponownie skanerem R-200 i albo przepisuje ją do własnej
 kolejki z trasą z opublikowanej kopii, albo zapisuje odmowę w folderze `refused/`, który czyta R-202. Runner, silnik i
@@ -44,7 +44,7 @@ pobieranie źródeł to R-209–R-211. Stan: napisany 10.12 z inwentarza R-201, 
 
 ## Change
 
-1. **The tool** `seat/research.ts` (new), root's, in the form of `seat/alerts.ts`, with three verbs:
+1. **The tool** `seat/research-account.ts` (new), root's, in the form of `seat/alerts.ts`, with three verbs:
    - `install --account <research> --agents <agents>`: root only; both accounts exist (`seat/accounts.ts`); refuses a
      research account that is root's (uid 0), the agents' account, or one whose home holds a Limen registry; probes
      `setfacl`, `systemd-analyze` and `systemctl`; makes the spool with `install -d -o <research> -g <the agents'
@@ -55,7 +55,7 @@ pobieranie źródeł to R-209–R-211. Stan: napisany 10.12 z inwentarza R-201, 
    - `units --account <research>`: writes the units again, the step `seat/deploy.ts` calls (B17).
    - `scan`: the service's run, below.
 2. **Units** (`seat/units.ts`): `limen-research-scan.service`, `Type=oneshot`, `User=<research>`, `ExecStart=/usr/bin/node
-   /opt/limen/seat/research.ts scan`, `StateDirectory=limen-research` with mode 0755 and `UMask=0022` (so the agents'
+   /opt/limen/seat/research-account.ts scan`, `StateDirectory=limen-research` with mode 0755 and `UMask=0022` (so the agents'
    sweep reads `refused/`, B4), `ReadWritePaths=/var/spool/limen-research`, `ProtectSystem=strict`, `ProtectHome=yes`,
    `PrivateTmp=yes`, `NoNewPrivileges=yes`, `TimeoutStartSec=120`; `limen-research-scan.timer` every minute
    (`OnBootSec=1min`, `OnUnitInactiveSec=1min`, B6). Lines within 100 characters (T-10).
@@ -81,7 +81,7 @@ pobieranie źródeł to R-209–R-211. Stan: napisany 10.12 z inwentarza R-201, 
 6. **Docs**: `docs/seat/README.md` gains the research install (the command, what it makes, that the runner and the
    engine come with R-209 and R-210), each sentence true at this commit (D-121); `docs/setup.md`'s generated limits
    table gains the new limit.
-7. Tests first, failing at `HEAD` (T-28 (4)), each named after its subject (T-29): `test/seat/research.test.ts` (new:
+7. Tests first, failing at `HEAD` (T-28 (4)), each named after its subject (T-29): `test/seat/research-account.test.ts` (new:
    install's refusals and calls through a recording `Runner`, a second run, and the scan over a temporary spool and
    state folder with `LIMEN_RESEARCH_SPOOL` and a test knob for the state folder: a valid request queued with its
    route and its spool file gone; a secret refused with no question text in the file; a link, a folder, a FIFO, an
@@ -99,7 +99,7 @@ pobieranie źródeł to R-209–R-211. Stan: napisany 10.12 z inwentarza R-201, 
 
 ## Acceptance
 
-- AC-1: `node --test test/seat/research.test.ts test/research/requests.test.ts` → exit 0.
+- AC-1: `node --test test/seat/research-account.test.ts test/research/requests.test.ts` → exit 0.
 - AC-2: `node --test test/seat/units.test.ts test/seat/deploy.test.ts test/limit-registry.test.ts` → exit 0.
 - AC-3: `node --test test/cli/research.test.ts test/research/scanner.test.ts` → exit 0.
 - AC-4: `npx tsc --noEmit` → exit 0.
@@ -136,3 +136,30 @@ Adrian's to overturn:
    below it, and a larger file is no request of the submit.
 3. The state folder is `limen-research` under `/var/lib` (systemd's `StateDirectory=`), with `queue/` (0700) and
    `refused/` (0755) inside, made by the scan when missing.
+4. On the first implementer's `BLOCKED` (2026-12-10): the tool is `seat/research-account.ts` and its test
+   `test/seat/research-account.test.ts`, since `seat/research.ts` and `test/seat/research.test.ts` repeat the basenames
+   of `src/commands/research.ts` and `test/cli/research.test.ts`, which `test/structure.test.ts` ("TypeScript basenames
+   stay unambiguous") refuses; the name is the ticket's title, and R-210 adds its verbs to the same tool. The units keep
+   `limen-research-scan.*`.
+5. The first implementer's choices within the scope stand: (1) the scan reads the published copy by the project's id
+   (`copyRootOf` in `src/project/published-copy.ts`, `copyLimits` in `src/project/limits.ts`, `moduleOnInCopy` in
+   `src/project/modules.ts`, `copyJobRoute` in `src/project/routes.ts`, `jobRoute` and it sharing one reader), since
+   the old readers resolve the request's root on disk, which `ProtectHome=yes` hides from the research account; (2)
+   `AccountEntry` gains `gid` (`seat/accounts.ts`), `makeDurableFolder` a mode (`src/atomic-write.ts`), and the test
+   knob `LIMEN_RESEARCH_STATE` (`src/config.ts`); (3) a project with no published copy is refused as `MODULE_OFF`, and
+   a validly named request the reader rejects (a bad field, an id that is not its root's) is removed with a journal
+   line and no refusal, its reason naming a field, never its value; (4) the reader opens with `O_NOFOLLOW|O_NONBLOCK`,
+   checks the kind and size of the open file and reads at most 16,385 bytes; a folder in the spool is removed only by
+   `rmdir`, never recursively, and a folder that is not empty stays, the run ending with exit 4 naming it once the
+   other files are done; a queue or refusal write replaces a file of its name, so a run after a failed removal writes
+   the same.
+6. Review round 1, finding 1 (blocking): the spool's mode is 1770, not 1730 (amends B1 and Change 1): the agents'
+   primary group gets read on the folder, which `atomicWrite`'s folder sync needs (`syncFolder` opens the folder for
+   reading, `src/atomic-write.ts` line 230), and the sticky bit stays, so no account removes another's file. Weighed:
+   every request is written by the agents' account itself, one uid, so hiding the listing from it hid nothing it does
+   not own; skipping the folder sync for the spool's write would lose the request across a crash and add an exception
+   to the one atomic-write module (T-25). The default ACL for the research account's read stays. A test shows the
+   install's mode, and `docs/seat/README.md` says it.
+7. Review round 1, note 3: the test "a scan takes the spool's files in name order, and a folder it cannot remove fails
+   the run with exit 4 once the others are done" becomes two tests, one for the name order and one for the stuck
+   folder's exit 4 (T-29 (3)).

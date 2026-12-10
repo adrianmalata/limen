@@ -1,17 +1,23 @@
 /**
  * The seat's accounts and groups as the password and group files name them (T-25 (1)): the one lookup of an account's
  * line, which refuses an account that does not exist, and of a group's id. Root's tools that run a service on an
- * account of its own or restrict one (seat/alerts.ts, seat/egress.ts, seat/github-setup.ts, seat/owner-channel.ts)
- * share it, so their refusal of a missing account follows one rule; each tool gives the next command of that refusal
- * and judges the fields it reads itself.
+ * account of its own or restrict one (seat/alerts.ts, seat/egress.ts, seat/github-setup.ts, seat/owner-channel.ts,
+ * seat/research-account.ts) share it, so their refusal of a missing account follows one rule; each tool gives the next
+ * command of that refusal and judges the fields it reads itself.
  */
 import { SeatFailure } from "./tool-outcome.ts";
 
 /**
- * The fields of an account's line that root's tools read (passwd(5)): its uid, as the line writes it, its home, and its
- * login shell, which runs every command ssh runs for the account, a forced one too (R-134 Decision 11).
+ * The fields of an account's line that root's tools read (passwd(5)): its uid and its primary group's id, as the line
+ * writes them, the second the group of the research spool, where the agents' account makes its files (R-201); its
+ * home; and its login shell, which runs every command ssh runs for the account, a forced one too (R-134 Decision 11).
  */
-export type AccountEntry = { readonly uid: string; readonly home: string; readonly shell: string };
+export type AccountEntry = {
+	readonly uid: string;
+	readonly gid: string;
+	readonly home: string;
+	readonly shell: string;
+};
 
 /** The fields of the line of a file of `name:…` lines (passwd(5), group(5)) whose name field is exactly `name`. */
 function namedLine(text: string, name: string): readonly string[] | undefined {
@@ -24,7 +30,9 @@ function namedLine(text: string, name: string): readonly string[] | undefined {
 /** The line of `account` in the password file's text `passwd`, or undefined when no line names it. */
 export function foundAccount(passwd: string, account: string): AccountEntry | undefined {
 	const fields = namedLine(passwd, account);
-	return fields === undefined ? undefined : { uid: fields[2] ?? "", home: fields[5] ?? "", shell: fields[6] ?? "" };
+	return fields === undefined
+		? undefined
+		: { uid: fields[2] ?? "", gid: fields[3] ?? "", home: fields[5] ?? "", shell: fields[6] ?? "" };
 }
 
 /**

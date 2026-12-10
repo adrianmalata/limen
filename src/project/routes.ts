@@ -92,7 +92,20 @@ export function routesFile(root: string): string {
  * no role (`readRoutes`). An unknown key or field is ignored (`ignoredRoutes`).
  */
 export function jobRoute(root: string, role: string): JobRoute {
-	const file = routesFile(root);
+	return routeIn(routesFile(root), role);
+}
+
+/**
+ * The route and time limit of a job of `role` from the routes file of the published copy at `copy`, the stable path
+ * of `copyRootOf`, refused as `jobRoute` refuses it: for the research account's scan, which cannot reach the
+ * project's root (seat/research-account.ts, R-201).
+ */
+export function copyJobRoute(copy: string, role: string): JobRoute {
+	return routeIn(join(copy, PLANT_ROUTES), role);
+}
+
+/** The route and time limit of a job of `role` in the routes file `file` of a published copy (`jobRoute`). */
+function routeIn(file: string, role: string): JobRoute {
 	const key = routeRole(role);
 	if (key === undefined) {
 		throw environmentError(

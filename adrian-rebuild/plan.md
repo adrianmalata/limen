@@ -4171,7 +4171,7 @@ Columns:
 | R-077 | The group prompts say what the code does | 8 | G1.2, T-35, D-122, D-251, D-254 | R-203, R-204, R-205, R-206, R-207, R-208 | S | pair | day-after | — | — | 8.1 | planned |
 | R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
 | R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | done |
-| R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | ready |
+| R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | done |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201, R-210, R-211 | M | delegated | night | yes | — | 8.2 | planned |
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | planned |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | planned |
@@ -5249,7 +5249,14 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   leaves the spool when the research account's service takes it") and `src/job/job-slots.ts` line 4 ("since its
   research runs as jobs of the research account") speak of R-201's service in the present tense; R-201's commit makes
   them true or rewrites them, and its review checks them.
-- R-201 (R-199 `review.md` → Round 3, note 1, and `outcome.md` → Open points; D-092): the fetch takes each source's
+- R-202 and R-210 (R-201 `review.md` → Round 2, note 3; D-092): three comment lines past the repository's 120
+  columns, which Biome does not enforce for comments, are rewrapped by the ticket that touches the file next:
+  `src/research/requests.ts` line 8 (R-202), `test/seat/units.test.ts` line 2 and `seat/research-account.ts` line 9
+  (R-210).
+- R-210 (R-201 `review.md` → Round 1, note 2; D-092, B2c): a request's `folder` field passes the scan by its form
+  alone, so a job writing the spool directly chooses its `[a-z0-9-]` text; the runner uses it only as its own file
+  name, never in the engine's task, its environment or a fetch.
+- R-211 (from R-201 by D-255; R-199 `review.md` → Round 3, note 1, and `outcome.md` → Open points; D-092): the fetch takes each source's
   key only from `normalSource` (`src/research/sources.ts`) and derives its file names from it, never a path; it
   exports the split of a repository file's form from that module rather than writing `REPOSITORY_FILE` again (T-25);
   and `sourceCoverage` refuses a cited URL that holds user info (`https://user:secret@host/…`), `guessed` with a
@@ -6247,26 +6254,28 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
   prompt texts as S `pair`) and D-255 (R-201 the seat tool and scanner, R-209 engine access, R-210 the runner, R-211 the
   fetch; R-202 depends on R-210 and R-211 too). Stage 8 now 25 tickets (11 S, 14 M).
 
-Next (for `limen-rebuild-104`, the handover of `limen-rebuild-103`; stage 8: R-192–R-198, R-079, R-080, R-167 and
-R-199 `done`; R-200 `ready`; R-077, R-078, R-201 and R-202 `planned`):
-1. Q-164, before R-077 starts (its dependencies are `done`): rewrite `.night/sheets/Q-164.md` from the check's
-   findings, then a second independent check (D-250 (4) (b)), then the question with a push. The check found: the
-   design (how the cap is enforced, its value) is the session's by D-183, and only "the trial, or none" is Adrian's,
-   since none overturns his D-220 (5); D-244 (0) is the session's, not his; "whose design goes to Adrian first" is a
-   session note, not in D-244; the return signal of version 1 is met already and `rebuild-cost.mjs` cannot report it
-   (median peak only); missed options: a `PreToolUse` hook that blocks past the cap (decision-guard's precedent; it
-   would work at night; unverified whether a hook in a subagent sees its own context), a 400k cap (replay: 8.0 % /
-   5.2 % against 9.4 % / 2.7 % at 300k), a before-and-after on a closed ticket (z. 40, z. 41). The replay's unknown is
-   measured without a trial: the context of continuing implementer runs (fix rounds, finishes from the working tree)
-   at their first `Edit` or `Write` since 2026-12-04 20:00 has a median of 126k (54 runs, 5 at 40k or less; the
-   checker's own script: 114k over 41), so the saving is at the replay's low end; first runs: median 217k (56).
-   Stage 8 so far: 3 of 23 implementer runs past 300k (R-167 520k, R-079 467k, R-080 363k) against 27 of 53 in stage
-   7; by the checker, calls past 300k are 13.2 % of stage 8's total against 33.0 % in stage 7 (verify before use).
-   Both counts came from one-off scripts over `~/.claude/projects/-home-adrianmalata-limen/*/subagents/*.jsonl` with
-   their `meta.json` (`agentType`), a run's window by its first API call as `rebuild-cost.mjs` does.
-2. R-200 by day (`ready`; depends on R-044 and R-199, both `done`), then `ticket.md` for R-201 (M, API systemd, seat
-   8.2; its notes in `## Tickets`, R-199's among them: user info in a cited URL, the fetch's key from `normalSource`)
-   once R-200 is `done`. Reviews and inventories pass the Agent call's `effort: high` (D-161 (c), D-177).
+- R-201 `done` by day: the first implementer stopped at `BLOCKED` on the tool's basename (`seat/research.ts` repeats
+  `src/commands/research.ts`), settled as Decisions 4 (`seat/research-account.ts`) and 5 (its in-scope choices, among
+  them the copy read by the project's id under `ProtectHome=yes`); Adrian removed the two untracked files of the old
+  paths; gate 3846/3846; review FAIL in round 1, blocking: the spool at 1730 denies the agents the folder read that
+  `atomicWrite`'s folder sync needs, settled as Decision 6 (mode 1770) with Decision 7 (a test split); round 2 gate
+  3847/3847 (tools 840/840), PASS; notes to R-202 and R-210 (comment widths) and R-210 (a request's `folder` field).
+  Adrian asked why stage 8 grew: 12 to 25 tickets by D-251, D-254 and D-255, the L labels having hidden the scope.
+  Handover at 42 % of context, at the safe point after R-201's commit.
+
+Next (for `limen-rebuild-105`, the handover of `limen-rebuild-104`; stage 8: R-192–R-201, R-079, R-080 and R-167
+`done`; R-077, R-078, R-202–R-211 `planned`):
+1. By day, the lowest `planned` ticket of stage 8 whose dependencies are `done`: R-203 (S, A-029), then R-204 (M,
+   pi), R-209 (S, pi and bridge), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
+   is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for
+   R-203–R-208; `evidence/inventories/R-201.md` §1–§4(b), whose parts R-209–R-211 are, for R-209–R-211) and the notes of
+   `## Tickets` that name the ticket or the one it came from (D-254, D-255 map them); a ticket whose API names `pi` or
+   `bridge` quotes the vendored code (D-209 (1)). The choices of D-254 (2) and (3) and D-255 (2) are settled; a ticket
+   quotes those it relies on. Ask Adrian about a night in the evening (with the `ready` set and the weekly limit,
+   48 % at 16:40): R-203, R-204 and R-209 depend on nothing open.
+2. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)), R-077's
+   from the inventory's §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is answered first writes
+   the synthesis rule's section (D-254 (3)).
 3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
    (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
    each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
@@ -6279,8 +6288,8 @@ R-199 `done`; R-200 `ready`; R-077, R-078, R-201 and R-202 `planned`):
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-103` is
-   `limen-rebuild-104`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-104` is
+   `limen-rebuild-105`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's

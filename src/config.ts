@@ -159,6 +159,11 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "a folder in place of /var/spool/limen-research, where research submit queues a question's request",
 	},
+	LIMEN_RESEARCH_STATE: {
+		kind: "test",
+		carries:
+			"a folder in place of /var/lib/limen-research, the research account's state, where its scan queues or refuses each request",
+	},
 	LIMEN_PACKAGE_ROOT: {
 		kind: "test",
 		carries:

@@ -197,6 +197,16 @@ test("the registry holds the research question's four limits, each with its valu
 	);
 });
 
+// R-201 Decision 2: a file of the spool larger than this is no request of the submit, so the research scan's reader
+// takes no more of it.
+test("the registry holds research-request-bytes, 16,384 bytes, enforced by REQUEST_BYTES of src/research/requests.ts", () => {
+	const entry = LIMITS.find(({ id }) => id === "research-request-bytes");
+	assert.deepEqual(
+		[entry?.value, entry?.unit, entry?.enforcedAt, entry?.source],
+		[16_384, "bytes", [{ path: "src/research/requests.ts", at: "REQUEST_BYTES" }], "T-10"],
+	);
+});
+
 test("a limit with an owner key has a place that reads that key of the project's limits file", () => {
 	const faults = LIMITS.filter(
 		({ ownerKey, enforcedAt }) =>

@@ -4,9 +4,9 @@
  * the release folder and every folder above it are root's alone, the commit is on the branch and the checkout is
  * clean; every failure after the checkout returns the checkout to the previous commit. Its output starts with the
  * registries and projects the running-job check covered (D-045, D-046). For each seat service root installed, the
- * alerts (D-085), the owner channel (R-055) and the GitHub module, the new version writes its units again for the
- * account its service holds, and a failure after that has the previous version write its own units again once the
- * checkout is back (D-107).
+ * alerts (D-085), the owner channel (R-055), the GitHub module and the research scan (R-201), the new version writes
+ * its units again for the account its service holds, and a failure after that has the previous version write its own
+ * units again once the checkout is back (D-107).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -20,7 +20,7 @@ import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
 import { missingPath } from "../src/system-error.ts";
 import { refuseWhileJobsRun, unreadable } from "./running-jobs.ts";
 import { printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
-import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, unitUser } from "./units.ts";
+import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, RESEARCH_SERVICE, unitUser } from "./units.ts";
 
 const BRANCH = "adrian-rebuild";
 const UPSTREAM = `origin/${BRANCH}`;
@@ -180,8 +180,9 @@ function refuseSharedRelease(repo: string, retry: string): void {
 
 /**
  * The seat services of the checkout `repo` whose units a deployment writes again (D-085, R-055), each with its units
- * step in the new checkout and root's install: the alerts, the owner channel and the GitHub module, whose poller's
- * account is its own constant, so its step takes none (R-126's open point 3).
+ * step in the new checkout and root's install: the alerts, the owner channel, the GitHub module, whose poller's
+ * account is its own constant, so its step takes none (R-126's open point 3), and the research scan (R-201), whose
+ * step takes the research account alone, as its units name no other.
  */
 export function seatServices(repo: string, unitFolder: string): readonly SeatService[] {
 	const node = process.execPath;
@@ -196,6 +197,7 @@ export function seatServices(repo: string, unitFolder: string): readonly SeatSer
 	const alerts = install("alerts", account);
 	const owner = install("owner-channel", account);
 	const github = install("github-setup", "--worker <account> --app-id <n> --key <absolute path>");
+	const research = install("research-account", "--account <research account> --agents <agents' account>");
 	return [
 		{
 			name: "alerts",
@@ -220,6 +222,14 @@ export function seatServices(repo: string, unitFolder: string): readonly SeatSer
 			install: github,
 			missing: `not installed; to install it, as root: ${github}`,
 			step: () => step("GitHub module", [tool("github-setup"), "units"]),
+		},
+		{
+			name: "research",
+			units: "the research scan's units",
+			service: join(unitFolder, RESEARCH_SERVICE),
+			install: research,
+			missing: `not installed; to install it, as root: ${research}`,
+			step: (user) => step("research", [tool("research-account"), "units", "--account", user]),
 		},
 	];
 }

@@ -199,14 +199,15 @@ export async function atomicRename(from: string, to: string): Promise<void> {
 }
 
 /**
- * Makes the folder `path` with each missing folder above it, then syncs the folder that holds `path` and the one that
- * holds each folder it made, so a move into `path` that follows survives a crash with every folder it needs (R-031,
- * review round 2, G5). The folders above a holder that was there are left as they are.
+ * Makes the folder `path` with each missing folder above it, each with `mode` before the umask (0o777 by default, as
+ * `mkdir` has), then syncs the folder that holds `path` and the one that holds each folder it made, so a move into
+ * `path` that follows survives a crash with every folder it needs (R-031, review round 2, G5). The folders above a
+ * holder that was there, and a `path` that was there, are left as they are.
  */
-export async function makeDurableFolder(path: string): Promise<void> {
+export async function makeDurableFolder(path: string, mode = 0o777): Promise<void> {
 	const target = resolve(path);
 	// The folder nearest the root that mkdir made; undefined when `target` was there.
-	const first = await mkdir(target, { recursive: true });
+	const first = await mkdir(target, { recursive: true, mode });
 	for (let made = target; ; made = dirname(made)) {
 		await syncFolder(dirname(made));
 		if (first === undefined || made === first || made === dirname(made)) {

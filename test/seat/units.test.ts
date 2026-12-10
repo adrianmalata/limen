@@ -1,5 +1,5 @@
-// seat/units.ts: the alerts' units, the owner channel's and the GitHub poller's as golden texts, the refusal of an
-// account that is no system account name, and the User= reader. The renderer itself is src/platform/systemd-units.ts's
+// seat/units.ts: the alerts' units, the owner channel's, the GitHub poller's and the research scan's as golden texts,
+// the refusal of an account that is no system account name, and the User= reader. The renderer itself is src/platform/systemd-units.ts's
 // (test/platform/systemd-units.test.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -15,6 +15,10 @@ import {
 	OWNER_TIMER,
 	ownerChannelUnitFiles,
 	ownerChannelUnits,
+	RESEARCH_SERVICE,
+	RESEARCH_TIMER,
+	researchUnitFiles,
+	researchUnits,
 	unitUser,
 } from "../../seat/units.ts";
 
@@ -213,6 +217,75 @@ test("T-10: every line of both GitHub poller units is at most 100 characters", (
 		.flatMap((name) => github(name).split("\n"))
 		.filter((line) => [...line].length > 100);
 	assert.deepEqual(wide, []);
+});
+
+/** The text of the research scan's unit `name` for `RESEARCH`. */
+function research(name: string): string {
+	const unit = researchUnitFiles(RESEARCH).find((each) => each.file === name);
+	assert.ok(unit, `no unit ${name}`);
+	return unit.text;
+}
+
+const RESEARCH = "research-test";
+
+// R-201 B4: the state folder and refused/ are readable by the agents' sweep, so the service's umask is 0022; it writes
+// nothing outside its state folder but the spool, and sees no home.
+test("limen-research-scan.service renders as its golden text: a oneshot scan on the research account that sees no home and writes only its state folder and the spool", () => {
+	assert.equal(
+		research(RESEARCH_SERVICE),
+		[
+			"# Written by /opt/limen/seat/research-account.ts install; seat/deploy.ts rewrites it at each tag.",
+			"[Unit]",
+			"Description=Limen research: scan each request of the spool again, then queue or refuse it",
+			"",
+			"[Service]",
+			"Type=oneshot",
+			"User=research-test",
+			"UMask=0022",
+			"ExecStart=/usr/bin/node /opt/limen/seat/research-account.ts scan",
+			"StateDirectory=limen-research",
+			"StateDirectoryMode=0755",
+			"ReadWritePaths=/var/spool/limen-research",
+			"TimeoutStartSec=120",
+			"NoNewPrivileges=yes",
+			"ProtectSystem=strict",
+			"ProtectHome=yes",
+			"PrivateTmp=yes",
+			"",
+		].join("\n"),
+	);
+});
+
+// B6: a timer never starts a second run of its oneshot while one runs, so the scan takes one file at a time.
+test("limen-research-scan.timer renders as its golden text: a minute after boot and a minute after each scan ends", () => {
+	assert.equal(
+		research(RESEARCH_TIMER),
+		[
+			"# Written by /opt/limen/seat/research-account.ts install; seat/deploy.ts rewrites it at each tag.",
+			"[Unit]",
+			"Description=Run the Limen research scan every minute",
+			"",
+			"[Timer]",
+			"OnBootSec=1min",
+			"OnUnitInactiveSec=1min",
+			"Unit=limen-research-scan.service",
+			"",
+			"[Install]",
+			"WantedBy=timers.target",
+			"",
+		].join("\n"),
+	);
+});
+
+test("T-10: every line of both research scan units is at most 100 characters", () => {
+	const wide = [RESEARCH_SERVICE, RESEARCH_TIMER]
+		.flatMap((name) => research(name).split("\n"))
+		.filter((line) => [...line].length > 100);
+	assert.deepEqual(wide, []);
+});
+
+test("a research account name that is not a system account name is refused before a unit holds it", () => {
+	assert.throws(() => researchUnits("Research Test"), /account/);
 });
 
 test("unitUser reads the account from the last User= of the [Service] section and nothing from another section", () => {
