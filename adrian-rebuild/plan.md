@@ -3527,6 +3527,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   still counts them (the inventory's §5, with a fixture).
   (14) **Account names.** The tool takes the name as an argument; Adrian names the account at step 8.2 (G2).
   Check: `## Tickets` rows R-077, R-078 and R-199–R-202; `## Deployment` 8.2.
+- 2026-12-10 D-252 (settled by `limen-rebuild-102` under D-183 and D-186, Adrian's to overturn; the question that
+  `## State` → Next held for R-167): R-167 adds no model job for Picture. A-045 lets a model keeper run "only with
+  Picture on and unknown `touches:` reported by the script, limited to that residue", a limit and no duty; gate 2 §6
+  cuts the model jobs that maintain the map ("the module serves only data from records"); R-165 cut the keeper whole;
+  and `ticket.unknown-touch` (`src/picture/picture-model.ts` line 244) names its fix in the ticket ("replace it with
+  the id: of a module or plant file in the map's nodes/ folder"), `touches:` being optional since R-080. So the residue
+  is the coordinator's edit of the ticket, or of the map by `templates/picture/CONTRACT.md`, and T-18's "a model job
+  under Picture is named after its task" names nothing. Rejected: a model job for the residue (a role, a route key, a
+  template and a spawn form for a module that is off by default, G1.10).
+  Revisit when: land refuses `ticket.unknown-touch` for a place the map should hold, twice in one project, by
+  `limen stats` or Adrian's note. Check: `## Tickets` row R-167.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -6142,14 +6153,17 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 - Fixed by a `Tools:` commit (`evidence/decision-async/`): such a check counts once its end reaches the session, as
   the launched agent's report, or a `completed` task notification delivered idle or during a turn, read by its header.
   Review: round 1 `FAIL` (the idle shape unread), round 2 `PASS`; tests 134/134, 4 of the 5 new ones fail on `HEAD`'s
-  guard; on this session's transcript the guard blocks before the report and passes right after it.
+  guard; on this session's transcript the guard blocks before the report and passes right after it. Both review rounds
+  ran without the Agent call's `effort: high` that D-161 (c) and D-177 set for the reviewer and the inventories (a cost
+  deviation; the next calls pass it).
+- R-167's question settled by D-252 (no model job for Picture's residue), so it went to no one.
 
 Next (for `limen-rebuild-102` and its handover; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
 and R-199–R-202 `planned`):
-1. R-167's question (the residual model job's name, or its drop; T-18) through D-250 (4)'s procedure, if it passes
-   D-186: R-080 is done, and R-167's passage in `templates/modules/picture/manual.md` is marked `removed by R-167
-   (A-045)` on line 1 (R-080 Decision 6). Then `ticket.md` for R-199 and R-200 (no open dependency; D-251 holds their
-   decisions), `ready` for a night.
+1. `ticket.md` for R-167 (S; its facts gathered by the main session, D-161 (b)): `limen spec fix` rewrites Picture's
+   map `sources:` paths on a lane move, and `ticket check` refuses a source that is gone (A-045, A-072, D-252); its
+   passage in `templates/modules/picture/manual.md` is marked `removed by R-167 (A-045)` on line 1 (R-080 Decision 6).
+   Then `ticket.md` for R-199 and R-200 (no open dependency; D-251 holds their decisions). Each `ready` for a night.
 2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
    design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
    `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
