@@ -6159,8 +6159,9 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
   the reviewer and the inventories (a cost deviation); round 3 passed it.
 - R-167's question settled by D-252 (no model job for Picture's residue), so it went to no one. R-167's `ticket.md`
   written from the code at `c839674e` (facts gathered by the main session, S): `ready` for a night, its Decisions 1–5.
+- Handover at about 40 % of context to `limen-rebuild-103`, at a safe point after `cdbfb0c1`.
 
-Next (for `limen-rebuild-102` and its handover; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
+Next (for `limen-rebuild-103`, the handover of `limen-rebuild-102`; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
 and R-199–R-202 `planned`):
 1. `ticket.md` for R-199 and R-200 (M, no open dependency; D-251 holds their decisions; facts gathered by the main
    session for M, D-161 (b)), each `ready` for a night beside R-167. By day a `ready` ticket may also run at once
