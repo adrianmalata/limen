@@ -12,7 +12,8 @@
 // coordinator's `--note` (src/spec/ticket-outcome.ts, R-065 Change 6, A-070), or, for a land that closes nothing, the
 // commit of the board its merge left stale (R-187); and `cleaned`, the delete of the branch it merged with its
 // worktree, and the close of the job's Herdr tabs. A job whose record names a ticket outside `active/` refuses before
-// the merge, since its close could not close it (A-070, R-065 Change 7).
+// the merge, since its close could not close it (A-070, R-065 Change 7), and one whose record names a group refuses
+// before every other check of the merge, since a member's job never lands on its own (A-029).
 // A land run again goes on from the first step its record does not hold and never merges twice. Land asks nothing, in a
 // terminal or out of it: code decides it from its conditions (A-012, G3). The module also writes the `landed` marker
 // that `limen ticket done` writes on the finished jobs of the tickets it closed. Its text goes to `out`.
@@ -234,6 +235,8 @@ function landOperation(
 ): Operation<LandPlan, void> {
 	return {
 		validate: async (view) => {
+			// The group variable is a mistake guard, not a boundary (A-029): a member's shell sets it and can drop it.
+			// The state condition that refuses without it is the record's group, the first of the merge's checks.
 			if (transport("LIMEN_GROUP_ID")) {
 				throw refused("LAND_IN_GROUP", "group members cannot land; the owner-facing lead owns landing");
 			}
@@ -345,7 +348,8 @@ function checkNoteClose(request: LandRequest, features: readonly string[] | unde
 }
 
 /**
- * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a done job with
+ * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a job whose
+ * record names no group, from any shell, since a member's job never lands on its own (A-029, R-203), a done job with
  * a branch and a base, the checked-out branch as the target, no staged change, commits to land, no uncommitted file,
  * ignored ones included, on a path the merge changes, no commit a hold moved off the target, the conditions the records
  * hold of the commit it merges (a passed run, a PASS and every Judgment met, `checkLandConditions`, R-071), no owner
@@ -368,6 +372,13 @@ async function mergeChecks(
 	out: CommandText,
 ): Promise<Pick<LandPlan, "branch" | "tip" | "target" | "before" | "features" | "closing">> {
 	const { id, root, repository } = job;
+	const group = record?.group ?? null;
+	if (group !== null) {
+		throw refused(
+			"LAND_IN_GROUP",
+			`job ${id} belongs to group ${group}; a member's job never lands on its own, only its group's result does`,
+		);
+	}
 	if (record?.state !== "done") {
 		throw refused("JOB_NOT_DONE", `job ${id} is ${record?.state || "missing"}; land requires a done job`);
 	}

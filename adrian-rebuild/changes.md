@@ -1567,3 +1567,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the spool's mode, its default ACL and the unit's sandbox are checks of seat step 8.2, and research is off on every project)
 - Commit: R-201
 - Rollback: git revert $(git log --format=%H --grep='^R-201:' adrian-rebuild --)
+
+## 2026-12-10 R-203 A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards
+- What: `src/job/landing.ts` (`mergeChecks` refuses `LAND_IN_GROUP` first for a record that names a group, from any shell); comments that call each environment- or tool-keyed group guard a mistake guard, not a boundary, and name its state condition or G2, in `src/job/landing.ts`, `src/job/group-control.ts`, `src/commands/group-wait.ts`, `src/job/reference.ts`, `src/job/spawning.ts`, `src/job/continuation.ts`, `hook/group-peer.ts` and `src/job/group-cabinet.ts`; `docs/groups.md` (How it works → Mistake guards; lines 53 and 101), `docs/commands.md` (`LAND_IN_GROUP`); tests in `test/cli/land-refusals.test.ts`, `test/cli/spawn.test.ts`, `test/cli/group.test.ts` and `test/registry.test.ts` (`GROUP_LEAD_HOOK` leaves `WITHOUT_CODE_TEST`)
+- Why: A-029, D-254; the first gate's failure outside the ticket: D-256 (A-112, R-212)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-203.gate2` → exit 0 (3850/3850, tools 840/840; the first gate, 3849/3850, failed a wrapper test this ticket does not touch, D-256); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-203.fails test/cli/land-refusals.test.ts` → exit 0 (the new land test fails at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; groups are off on every project)
+- Commit: R-203
+- Rollback: git revert $(git log --format=%H --grep='^R-203:' adrian-rebuild --)

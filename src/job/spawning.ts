@@ -786,6 +786,9 @@ async function spawnGroup(cwd: string, coordinator: TeamLaunch | undefined): Pro
 		return { run: coordinator.run, team: coordinator.team, role: "coordinator", replaces: coordinator.replaces ?? [] };
 	}
 	const identity = await groupIdentity(cwd);
+	// A worker is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029): one that
+	// drops them spawns as a job outside its group. The state condition that holds without them is the job slots of
+	// `maxJobs` (`holdJobSlots`), which every starting or running job holds, a group's included, and every start asks.
 	if (identity?.member?.role === "worker") {
 		throw refused("GROUP_WORKER_SPAWN", "group workers cannot launch jobs; ask their team coordinator");
 	}

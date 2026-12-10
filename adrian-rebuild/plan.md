@@ -3593,6 +3593,19 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   "writing only its results folder"); the runner's engine loop loads the `finish`, `steering` and `rate-limit` hooks in
   a job-shaped run folder (B9 (b)); `CLAUDE_CONFIG_DIR` in the research state folder, with every home hidden. No taste
   choice remains (§4(a)). Check: `## Tickets` rows R-201, R-202, R-209–R-211.
+- 2026-12-10 D-256 (settled by `limen-rebuild-105` under D-183 and D-186, by D-133's method, as D-211, D-218 and D-225
+  were; Adrian may overturn it): R-203's gate (3849 of 3850) failed "a queued job's timeout counts from its engine's
+  start, so a job that waited longer than it in the queue runs for the whole timeout" (`test/runtime/wrapper.test.ts`),
+  a test R-203 does not change, in code it does not change: the job ended failed, kind `internal`, before its queue
+  started it. Not rerun for a green result (D-029, z. 17): (1) 10 runs of the file alone on R-203's tree, 10 of 10 pass
+  (38 of 38, 84–113 s; R-203 `ticket.md` → Decision 4); (2) finding A-112 (medium, `fix`), the session's reading from
+  the code: the test's second `writeFileSync` empties the reading file before it writes it, and `readLoad` catches only
+  the read's failure, not `JSON.parse`'s; (3) a new ticket R-212 (stage 8, S, `delegated`, `night`, no dependency,
+  `planned`): a reproduction that has the queue poll read the emptied file and fails before the change, then the fix at
+  the cause it shows; (4) R-203's gate runs once more, and a failure of this test in it is again a D-029 finding, which
+  goes to Adrian as the same step failed twice (z. 1); on a green gate R-203 goes on to its review. Why: the sources
+  predict the answer (D-186), and the failure lies in code R-203 does not execute. Cost: one more S ticket in stage 8
+  (26). Check: `audit.md` → A-112; `## Tickets` row R-212; R-203's Decision 4.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3945,7 +3958,7 @@ so forecasts have data from a0.7.0).
 
 Groups, research, the quality pass and the Picture data, each with its gate-2 changes, off by default. Tickets
 R-077–R-080, R-167, from D-249 R-198, from D-251 R-199–R-202, from D-254
-R-203–R-208 and from D-255 R-209–R-211. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
+R-203–R-208, from D-255 R-209–R-211 and from D-256 R-212. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
 
 ### Stage 9 — Names, docs and debt (a1.0.0)
 
@@ -4173,7 +4186,7 @@ Columns:
 | R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | done |
 | R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | done |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201, R-210, R-211 | M | delegated | night | yes | — | 8.2 | planned |
-| R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | planned |
+| R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | planned |
 | R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | planned |
 | R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | planned |
@@ -4182,6 +4195,7 @@ Columns:
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | planned |
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | planned |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | planned |
+| R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -6239,40 +6253,25 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-104` (2026-12-10): `close-previous` closed `limen-rebuild-103`; `log-previous` moved 1 paragraph.
-- Q-164: the sheet rewritten (version 2), checked by D-250 (4) (b) (D-224 (5) is Adrian's too, R-167 is S, the
-  replay's 5.2 % / 2.7 % are at 100k), rewritten again (version 3) and asked with a push; Adrian: "zgodnie z
-  rekomendacją", D-253 (b): no trial of the implementer's context cap. His question on D-220's effect between stages:
-  `evidence/cost-2026-12-10.md` (the weekly limit's pace 1.6 → 0.8 %/h; −37 % a day, −12 % a unit of work).
-- R-200 `done` by day: the first implementer stopped at `BLOCKED` before any edit (the entropy rule cannot meet
-  Decision 3 alone); settled under D-183 and D-186 as Decisions 9 (a digit and a letter, 20 characters, 3.5 bits) and
-  10 (its open points), the same agent resumed (D-220 (4)); gate 3807/3807 (tools 840/840), 9 test files fail at HEAD;
-  review PASS in round 1 with two D-121 notes fixed by a fresh implementer (Decision 11), round 2 PASS; notes to R-202
-  (a record without its request, a slot kept with the module off) and R-201 (two present-tense comments).
-- Read-only inventories at `eccf3c83` for R-077 and R-201 (effort `high`, `evidence/inventories/R-077.md`, `R-201.md`),
-  both splits settled under D-183, D-186 and D-253, none asked: D-254 (R-203–R-208 `delegated`, R-077 keeps the group
-  prompt texts as S `pair`) and D-255 (R-201 the seat tool and scanner, R-209 engine access, R-210 the runner, R-211 the
-  fetch; R-202 depends on R-210 and R-211 too). Stage 8 now 25 tickets (11 S, 14 M).
-
-- R-201 `done` by day: the first implementer stopped at `BLOCKED` on the tool's basename (`seat/research.ts` repeats
-  `src/commands/research.ts`), settled as Decisions 4 (`seat/research-account.ts`) and 5 (its in-scope choices, among
-  them the copy read by the project's id under `ProtectHome=yes`); Adrian removed the two untracked files of the old
-  paths; gate 3846/3846; review FAIL in round 1, blocking: the spool at 1730 denies the agents the folder read that
-  `atomicWrite`'s folder sync needs, settled as Decision 6 (mode 1770) with Decision 7 (a test split); round 2 gate
-  3847/3847 (tools 840/840), PASS; notes to R-202 and R-210 (comment widths) and R-210 (a request's `folder` field).
-  Adrian asked why stage 8 grew: 12 to 25 tickets by D-251, D-254 and D-255, the L labels having hidden the scope.
-  Handover at 42 % of context, at the safe point after R-201's commit.
+`limen-rebuild-105` (2026-12-10): `close-previous` closed `limen-rebuild-104`; `log-previous` moved 2 paragraphs.
+- R-203 `done` by day: `ticket.md` from the inventory (`evidence/inventories/R-077.md` §1.4, §2, §6) and facts at
+  HEAD; the implementer `DONE` at once; the first gate 3849/3850 failed "a queued job's timeout counts from its engine's
+  start …" (`test/runtime/wrapper.test.ts`), outside the ticket: settled under D-183 and D-186 by D-133's method as
+  D-256 (10 of 10 runs of the file alone pass; finding A-112, medium: `readLoad`'s test reading catches the read's
+  failure but not `JSON.parse`'s, and the test empties the file as it rewrites it; fix ticket R-212, S, no
+  dependency); the second gate 3850/3850 (tools 840/840); review PASS in round 1, two notes rejected with reasons
+  (`review.md`), one kept as open point 5.
 
 Next (for `limen-rebuild-105`, the handover of `limen-rebuild-104`; stage 8: R-192–R-201, R-079, R-080 and R-167
-`done`; R-077, R-078, R-202–R-211 `planned`):
-1. By day, the lowest `planned` ticket of stage 8 whose dependencies are `done`: R-203 (S, A-029), then R-204 (M,
-   pi), R-209 (S, pi and bridge), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
+`done`, R-203 too; R-077, R-078, R-202, R-204–R-212 `planned`):
+1. By day, the lowest `planned` ticket of stage 8 whose dependencies are `done`: R-204 (M, pi), R-209 (S, pi and
+   bridge), R-212 (S, A-112, D-256), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
    is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for
    R-203–R-208; `evidence/inventories/R-201.md` §1–§4(b), whose parts R-209–R-211 are, for R-209–R-211) and the notes of
    `## Tickets` that name the ticket or the one it came from (D-254, D-255 map them); a ticket whose API names `pi` or
    `bridge` quotes the vendored code (D-209 (1)). The choices of D-254 (2) and (3) and D-255 (2) are settled; a ticket
    quotes those it relies on. Ask Adrian about a night in the evening (with the `ready` set and the weekly limit,
-   48 % at 16:40): R-203, R-204 and R-209 depend on nothing open.
+   49 % on 2026-12-10 evening): R-204, R-209 and R-212 depend on nothing open.
 2. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)), R-077's
    from the inventory's §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is answered first writes
    the synthesis rule's section (D-254 (3)).

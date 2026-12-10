@@ -8871,3 +8871,59 @@ R-199 `done`; R-200 `ready`; R-077, R-078, R-201 and R-202 `planned`):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-104` (2026-12-10): `close-previous` closed `limen-rebuild-103`; `log-previous` moved 1 paragraph.
+- Q-164: the sheet rewritten (version 2), checked by D-250 (4) (b) (D-224 (5) is Adrian's too, R-167 is S, the
+  replay's 5.2 % / 2.7 % are at 100k), rewritten again (version 3) and asked with a push; Adrian: "zgodnie z
+  rekomendacją", D-253 (b): no trial of the implementer's context cap. His question on D-220's effect between stages:
+  `evidence/cost-2026-12-10.md` (the weekly limit's pace 1.6 → 0.8 %/h; −37 % a day, −12 % a unit of work).
+- R-200 `done` by day: the first implementer stopped at `BLOCKED` before any edit (the entropy rule cannot meet
+  Decision 3 alone); settled under D-183 and D-186 as Decisions 9 (a digit and a letter, 20 characters, 3.5 bits) and
+  10 (its open points), the same agent resumed (D-220 (4)); gate 3807/3807 (tools 840/840), 9 test files fail at HEAD;
+  review PASS in round 1 with two D-121 notes fixed by a fresh implementer (Decision 11), round 2 PASS; notes to R-202
+  (a record without its request, a slot kept with the module off) and R-201 (two present-tense comments).
+- Read-only inventories at `eccf3c83` for R-077 and R-201 (effort `high`, `evidence/inventories/R-077.md`, `R-201.md`),
+  both splits settled under D-183, D-186 and D-253, none asked: D-254 (R-203–R-208 `delegated`, R-077 keeps the group
+  prompt texts as S `pair`) and D-255 (R-201 the seat tool and scanner, R-209 engine access, R-210 the runner, R-211 the
+  fetch; R-202 depends on R-210 and R-211 too). Stage 8 now 25 tickets (11 S, 14 M).
+
+- R-201 `done` by day: the first implementer stopped at `BLOCKED` on the tool's basename (`seat/research.ts` repeats
+  `src/commands/research.ts`), settled as Decisions 4 (`seat/research-account.ts`) and 5 (its in-scope choices, among
+  them the copy read by the project's id under `ProtectHome=yes`); Adrian removed the two untracked files of the old
+  paths; gate 3846/3846; review FAIL in round 1, blocking: the spool at 1730 denies the agents the folder read that
+  `atomicWrite`'s folder sync needs, settled as Decision 6 (mode 1770) with Decision 7 (a test split); round 2 gate
+  3847/3847 (tools 840/840), PASS; notes to R-202 and R-210 (comment widths) and R-210 (a request's `folder` field).
+  Adrian asked why stage 8 grew: 12 to 25 tickets by D-251, D-254 and D-255, the L labels having hidden the scope.
+  Handover at 42 % of context, at the safe point after R-201's commit.
+
+Next (for `limen-rebuild-105`, the handover of `limen-rebuild-104`; stage 8: R-192–R-201, R-079, R-080 and R-167
+`done`; R-077, R-078, R-202–R-211 `planned`):
+1. By day, the lowest `planned` ticket of stage 8 whose dependencies are `done`: R-203 (S, A-029), then R-204 (M,
+   pi), R-209 (S, pi and bridge), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
+   is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for
+   R-203–R-208; `evidence/inventories/R-201.md` §1–§4(b), whose parts R-209–R-211 are, for R-209–R-211) and the notes of
+   `## Tickets` that name the ticket or the one it came from (D-254, D-255 map them); a ticket whose API names `pi` or
+   `bridge` quotes the vendored code (D-209 (1)). The choices of D-254 (2) and (3) and D-255 (2) are settled; a ticket
+   quotes those it relies on. Ask Adrian about a night in the evening (with the `ready` set and the weekly limit,
+   48 % at 16:40): R-203, R-204 and R-209 depend on nothing open.
+2. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)), R-077's
+   from the inventory's §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is answered first writes
+   the synthesis rule's section (D-254 (3)).
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-104` is
+   `limen-rebuild-105`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).

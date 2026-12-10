@@ -50,7 +50,7 @@ Every member receives its canonical root, group and team IDs, feature pointer, t
 
 Only a team's own job launches that team's workers, through ordinary `limen spawn`, which takes the team's route from the run, since no flag gives a route; `limen continue` of a team's worker runs on the worker's recorded route. Worker continuations and separately authorized reviews each consume another slot, even if their predecessor finished. Reviews require a candidate branch owned by that team. Exhaustion never replenishes a run. Built-in helper agents do not bypass the allowance. A team's own job continues only into its next round, which Limen starts.
 
-Members use one canonical `.limen/jobs/` cabinet while each team has its own Git worktree. Worker continuation retains its own worktree and same-engine session in a new linked record, without erasing predecessor receipts. Group members can read any job with `limen show` and `limen diff`. They cannot stop, steer, continue, watch, or land another team's job. This is process isolation, not a hostile-code sandbox.
+Members use one canonical `.limen/jobs/` cabinet while each team has its own Git worktree. Worker continuation retains its own worktree and same-engine session in a new linked record, without erasing predecessor receipts. Group members can read any job with `limen show` and `limen diff`. They cannot stop, steer, continue, watch, or land another team's job, and `limen land` refuses every job whose record names a group, from any shell, the lead's included. This is process isolation, not a hostile-code sandbox.
 
 Rounds carry most of the exchange. Share only what a peer must not miss before the round ends: a disproved assumption, a help request, a checked candidate:
 
@@ -98,7 +98,7 @@ Resume the original lead session to recover its subscription and bounded catch-u
 
 When the result needs filing, the lead puts selected round results in the feature's `group/findings/` and writes `group/synthesis.md`. The lead commits them as an ordinary documentation change. Moving the feature does not move or strand its live cabinet.
 
-The lead lands a group's result through `limen group land`, a command that is not built yet; until it is, the group module stays off in every project, so no group runs. Members cannot land.
+The lead lands a group's result through `limen group land`, a command that is not built yet; until it is, the group module stays off in every project, so no group runs. A member's job never lands on its own: `limen land` refuses a job whose record names a group, from any shell, the lead's included, and a call from a member's shell before it reads the job (`LAND_IN_GROUP`).
 
 ## Reproducible proof setup
 
@@ -125,6 +125,7 @@ You do not need these mechanics to run a group. They explain the evidence that s
 - **Delivery claim:** a token and owner PID written into a receipt while one process delivers that event to that recipient. Claims run one at a time per recipient. Continuation inherits proven processing from its predecessor chain.
 - **Lease:** the 30 seconds after a claim during which no other process retries it. After the lease, a dead owner's claim becomes retryable; a live owner is not displaced.
 - **Transport acceptance:** the point at which the transport took the message: CLI output was produced, a tool or custom message was emitted, or the lead transport accepted the custom message.
+- **Mistake guards:** the checks that read the caller's environment or a tool's name, which a member's own shell and tools control, so each is a mistake guard, not a boundary. They are: `limen land` from a member's shell, `limen group start` from a Limen job or a member, `limen group stop` and `limen group close` from a member, `limen group wait` outside a team, a member's stop, steer, continue, watch or land of another team's job, a group worker's spawn, the continue of a team's worker by anyone but its team's own job or the lead, and the group hook's block of Pi's `task` tool. State conditions hold without them: `limen land` refuses a job whose record names a group, from any shell; every job that starts or runs holds a slot of `maxJobs`, a group's included, so a job a member spawns outside its allowance still takes one; `limen group start` needs the lead's live registration under `.limen/group-leads/`; `limen abandon` refuses a member of an open group by its record. The other checks have none: the processes of one account can read and change each other's files and environment (gate 2's accepted risk of the same account).
 
 The receipt states mean:
 

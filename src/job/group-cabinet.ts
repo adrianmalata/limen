@@ -145,6 +145,14 @@ export async function runs(root: string): Promise<GroupRun[]> {
 	}
 	return result.sort((left, right) => left.startedAt - right.startedAt);
 }
+/**
+ * The caller's place in a group: a member by the group variables of its environment, checked against the run's roster,
+ * or, with no group variable, the lead of the run `explicitId` names when its session is the run's lead (`leadSession`;
+ * GROUP_OTHER_LEAD otherwise). A member's shell sets those variables and can drop them, and `PI_SESSION_ID` can declare
+ * a session, so every check keyed on this identity is a mistake guard, not a boundary (A-029). Of those checks only a
+ * spawn's has a state condition that holds without them, the job slots of `maxJobs` (src/job/job-slots.ts); the others
+ * have none, since one account's processes can reach each other's files and variables, which G2 accepts.
+ */
 export async function groupIdentity(cwd: string, explicitId?: string): Promise<GroupIdentity | undefined> {
 	const memberId = transport("LIMEN_JOB_ID");
 	const groupId = transport("LIMEN_GROUP_ID");

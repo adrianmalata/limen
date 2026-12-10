@@ -163,6 +163,11 @@ async function validateGroupStart(
 	cwd: string,
 	out: CommandText,
 ): Promise<GroupStartPlan> {
+	// A job's shell sets these variables and can drop them, so they are a mistake guard, not a boundary (A-029). The
+	// state condition that refuses without them is the lead's live registration (`liveGroupLead`): a session that
+	// `.limen/group-leads/` holds with a live process its hook refreshed in the last 30 s; a process of the account that
+	// names the live lead's own session passes it, since one account's processes can reach each other's files and
+	// variables, which G2 accepts.
 	if (transport("LIMEN_GROUP_ID") || transport("LIMEN_JOB") === "1") {
 		throw refused(
 			"GROUP_LEAD_ONLY",
@@ -532,6 +537,10 @@ export async function shareFinding(
 /** The group the lead names for `command`; a member is refused. */
 async function leadGroup(given: string | undefined, cwd: string, command: string): Promise<GroupIdentity> {
 	const { identity } = await selectedGroup(given, cwd);
+	// A member is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029). No state
+	// condition refuses without them: a caller that names the group passes as its lead when its session (`leadSession`),
+	// which `PI_SESSION_ID` can declare, is the run's lead, since one account's processes can reach each other's files
+	// and variables, which G2 accepts.
 	if (identity.member) {
 		throw refused(
 			"GROUP_LEAD_ONLY",

@@ -573,6 +573,10 @@ async function checkGroupContinuation(
 		);
 	}
 	if (round === undefined) {
+		// The caller is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029). No state
+		// condition refuses without them: a caller passes as the recorded lead when its session (`leadSession`), which
+		// `PI_SESSION_ID` can declare, is the run's lead, since one account's processes can reach each other's files and
+		// variables, which G2 accepts.
 		const caller = await groupIdentity(cwd, membership.run.id);
 		if (
 			!caller ||

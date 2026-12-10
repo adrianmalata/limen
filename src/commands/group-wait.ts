@@ -69,11 +69,13 @@ export async function waitCapped<T>(
 /**
  * `limen group wait` (internal, D-042): a team member with a worker allowance is itself a job whose work ends with its
  * turn, so it keeps the turn open here while its workers run. The lead gets the group's result once, as a group event,
- * and never waits. The check reads the job's environment (`LIMEN_GROUP_ID`): a guard against mistakes, not a security
- * boundary, since a member's own shell sets that environment (A-029). The wait is bounded even if a group lock or a
- * file system operation stalls: by `capMs`, the CLI cap, which a test sets lower so that it need not wait 20 s. It
- * prints the batch itself, before it acknowledges the batch's transport, so a wait that dies between the two delivers
- * the batch again; the wrapper would print it only after the acknowledgement.
+ * and never waits. The check reads the job's environment (`LIMEN_GROUP_ID`), which a member's own shell sets, so it is
+ * a mistake guard, not a boundary (A-029). No state condition refuses in its place: a process that sets a member's
+ * variables waits as that member, since one account's processes can reach each other's files and variables, which G2
+ * accepts. The wait is bounded even if a group lock or a file system operation stalls: by `capMs`, the CLI cap, which a
+ * test sets lower so that it need not wait 20 s. It prints the batch itself, before it acknowledges the batch's
+ * transport, so a wait that dies between the two delivers the batch again; the wrapper would print it only after the
+ * acknowledgement.
  */
 export async function groupWaitCommand(
 	values: Parsed,

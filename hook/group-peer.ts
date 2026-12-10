@@ -107,6 +107,9 @@ export default function groupPeer(pi: Pick<PiApi, "on" | "sendMessage">): void {
 	// Pi 1.5.1 rethrows an error of a tool_call handler and blocks the call, unlike every other event's handler. Outside a
 	// group the handler reads nothing, so it can block nothing; inside a group a payload of the wrong shape makes the
 	// guard throw and so blocks every tool call of the member, not only `task`.
+	// The block reads the group variable of Pi's process and one tool's name, a mistake guard, not a boundary (A-029): a
+	// member can start an agent through Bash, which no tool name shows. No state condition refuses in its place, since
+	// one account's processes can reach each other's files and variables, which G2 accepts.
 	pi.on(
 		"tool_call",
 		recorded((raw: unknown) => {

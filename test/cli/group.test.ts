@@ -1,5 +1,6 @@
 // `limen group wait`: only a team member waits, and its time limit and its cap end the wait with a success that names
-// the same wait. `limen group start` and `limen group stop` refuse before they write (T-38 (1)); a start's team jobs are
+// the same wait. `limen group start` and `limen group stop` refuse before they write (T-38 (1)), a start from a shell
+// with no job or group variable by the lead's registration (A-029); a start's team jobs are
 // recorded steps that the same start run again continues, and a start refuses when the running jobs and its teams
 // together are more than maxJobs (A-014); a stop's failure after its first write is no refusal.
 // With the group module off a group command refuses, and its help still prints (G1.10).
@@ -336,6 +337,26 @@ test("GROUP_NO_LEAD: group start with no registered lead exits 1, names the publ
 	assert.match(
 		outputText(run),
 		/the hook loads only while the group module is on in the published copy's \.agents\/limen\/limits\.json \("modules": \{"group": true\}\), which the owner changes through the owner channel's land-owner, so reload that pane once the switch is published; after updating the package, end its Pi session and run that start again, since \/reload keeps the code its process loaded; a limen job never registers as lead/,
+	);
+});
+
+// A-029: the job and group variables GROUP_LEAD_ONLY reads are a mistake guard, so a job that dropped them and
+// declares a session of its own still finds no live registration of that session, and the start refuses by that state.
+test("GROUP_LEAD_HOOK: group start from a shell with no job or group variable whose own session has no registration exits 1, names the missing registration and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const session = "own-session-1a2b";
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env: { PI_SESSION_ID: session } });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`.limen/group-leads/${session} names no live process`),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "GROUP_LEAD_HOOK", next: null }, true, before],
+		run.stderr,
 	);
 });
 

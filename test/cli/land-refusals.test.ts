@@ -132,6 +132,25 @@ test("LAND_IN_GROUP: land from a group member exits 1 before it resolves the job
 	);
 });
 
+// A-029: the group variable is a mistake guard that a member's shell can drop, so land reads the group from the job's
+// record too, and a member's job never lands on its own; before R-203 such a shell could land it.
+test("LAND_IN_GROUP: land from a shell with no group variable of a done job whose record names a group exits 1, names the group and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	await branchJob(p, HAND, (worktree) => writeFiles(worktree, { "team-work.txt": "a team's work\n" }));
+	await editRecord(jobDir(p, HAND), () => ({ group: "g1", team: "team-1" }));
+	const { run, before, after } = refusedLand(p, [HAND]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "LAND_IN_GROUP", next: null },
+			`job ${HAND} belongs to group g1; a member's job never lands on its own, only its group's result does\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
 test("JOB_NOT_DONE: land of a failed job exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	await handJob(p, HAND, { state: "failed" });

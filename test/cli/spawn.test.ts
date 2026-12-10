@@ -1,6 +1,7 @@
 // `limen spawn`: the job it starts, on its role's route from the copy's routes file or its team's, which its record
 // keeps, and the route flags it refuses (R-152); each refusal with the snapshot unchanged, a missing published copy's
-// among them (R-133), the job limit of the copy's limits file, two spawns at once included (A-014), the context message
+// among them (R-133), the job limit of the copy's limits file, two spawns at once included (A-014), a group's running
+// job holding a slot whatever the spawning shell's group variables say (A-029), the context message
 // it saves, and what the job's model gets (A-086), a reminder in a tool result included (A-041); a module role's job
 // only with its module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a
 // job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131); the
@@ -540,6 +541,31 @@ test("MAX_JOBS: a review spawn while maxJobs jobs run exits 1, names the job tha
 			run.status,
 			readOutcome(run),
 			outputText(run).includes(`1 job holds a slot: ${BUSY} (worker: busy work · F001)`),
+			after,
+		],
+		[1, { class: "refused", code: "MAX_JOBS", next: "limen status" }, true, before],
+		run.stderr,
+	);
+});
+
+/** A team's job of a group that holds a slot: its record runs and names its group and team, and no process writes. */
+const TEAM_JOB = "2026-12-10-team-work-1a2b3c4d";
+
+// A-029: a group's helper allowance is a part of maxJobs, so a worker that dropped its group variables, whose spawn
+// GROUP_WORKER_SPAWN no longer refuses, still finds the slot its group's running job holds.
+test("MAX_JOBS: a spawn from a shell with no group variable while a group's job holds the one slot exits 1, names that job, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeLimits(p.root, { maxJobs: 1 });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const team = { group: "g1", team: "team-1", role: "worker" };
+	await writeRecord(jobDir(p, TEAM_JOB), { state: "running", label: "team work · F001", ...team });
+	const { run, before, after } = refusedSpawn(p, []);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`1 job holds a slot: ${TEAM_JOB} (worker: team work · F001)`),
 			after,
 		],
 		[1, { class: "refused", code: "MAX_JOBS", next: "limen status" }, true, before],

@@ -24,8 +24,9 @@ odrzuca odłączony worktree recenzji, więc żadna recenzja nie startuje z sesj
 6/7.12 przy oknie seata a0.6.1 A-102–A-107 po D-234 (fałszywe „git is not on PATH” po nieudanym starcie, low, R-171;
 rozwiązywanie nazw przez systemd-resolved obok reguły egress, high, R-172; proxy odrzuca hosty logów GitHub Actions,
 medium, R-173; strażnik Bash bierze słowo w cytowanym argumencie za polecenie, low, R-174; koordynator bez nazw proxy
-startuje i pada w każdej turze, medium, R-175; start koordynatora 15–18 s i joba 11 s, low, R-176); razem fix 96,
-accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+startuje i pada w każdej turze, medium, R-175; start koordynatora 15–18 s i joba 11 s, low, R-176); 8–9.12 A-108–A-111 po D-247 i D-248 (fix w R-192, R-193,
+R-196 i R-197); 10.12 A-112 (odczyt obciążenia startu, który test nadpisuje, bywa pusty, a wrapper kończy wtedy job
+z kolejki jako `internal`; fix w R-212 po D-256); razem fix 101, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -2291,6 +2292,37 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-109, R-188 Decision (3), D-245.
 - Note: Added by `limen-rebuild-99` under D-183 (`plan.md` D-248).
 - Decision: fix — R-197 (D-248).
+
+### A-112 A start reading that a test rewrites can be read empty, and the wrapper then ends a queued job `internal`
+- Area: reliability
+- Severity: medium
+- Location: `src/runtime/start-queue.ts:98`
+- Evidence: on 2026-12-10 R-203's gate (`node_modules/.rebuild-review/R-203.gate`, 3849 of 3850) failed "a queued
+  job's timeout counts from its engine's start, so a job that waited longer than it in the queue runs for the whole
+  timeout" (`test/runtime/wrapper.test.ts`), a test R-203 does not change, in code it does not change: `{ failure:
+  'internal', queued: false, ran: false }`, `queued NaN ms, ran NaN ms`, so the job failed before its queue logged
+  `start queue: started`. 10 runs of the file alone on R-203's tree passed 10 of 10 (38 of 38, 84–113 s). The test
+  closes the start gate with `writeFileSync(reading, …)` and, once the job has waited past its timeout, opens it with a
+  second `writeFileSync`, which empties the file before it writes it;
+  `readLoad` reads that file with `readFile(fixed, "utf8").then((body) => JSON.parse(body), () => ({}))`
+  (`src/runtime/queue-reading.ts` at `bd42110d`; the same code at `src/runtime/start-queue.ts:98-101` at `rebuild-base`),
+  whose second handler catches only the read's failure, so a poll that reads
+  the emptied file throws from `JSON.parse`, and an error the wrapper throws ends its job failed, kind `internal`
+  (the test "an error the job's wrapper throws ends its job failed, kind internal"). The session's reading, from the
+  code; R-212's reproduction decides it.
+- Rule: z. 17, z. 2
+- Verdict: non-compliant
+- Direction: a reproduction that has the queue poll read the reading file while it is empty and fails before the
+  change, then the fix at the cause it shows: the test knob's reading treats a body it cannot parse as it treats a file
+  it cannot read, and the tests write the reading atomically (R-212, D-256).
+- Scenario: A gate run under load fails a wrapper test that its ticket does not touch (D-029), and the ticket waits for
+  a measurement and a fix ticket.
+- Candidates: none (found in rebuild stage 8, R-203's gate, 2026-12-10)
+- Status: new
+- History: Related: A-097, A-099 and A-100 (tests that failed once under load until their fix tickets).
+- Note: Added by `limen-rebuild-105` under D-183 and D-186 by D-133's method, as D-211, D-218 and D-225 were (`plan.md`
+  D-256).
+- Decision: fix — R-212 (D-256).
 
 ## Pass 2: hypotheses from the owner's analysis
 
