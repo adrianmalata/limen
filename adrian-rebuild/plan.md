@@ -4199,8 +4199,8 @@ Columns:
 | R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | done |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201, R-210, R-211 | M | delegated | night | yes | — | 8.2 | planned |
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
-| R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | planned |
-| R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | planned |
+| R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | ready |
+| R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | ready |
 | R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | planned |
 | R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | planned |
 | R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | planned |
@@ -6265,31 +6265,22 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-10/11, until 07:00, started 19:37 by `night.mjs`): `log-previous` moved 1 paragraph of the section
-to `state-log.md`. HEAD `19d8da6c`; since the tickets' facts of `d2860c87` only `State:` commits.
-- R-209 `done` (commit `R-209:`), started at `19d8da6c`. Every engine install builds `research-agent/` (settings
-  sources `[]`, `auth.json` root's link to `/var/lib/limen-research-auth/research-agent.json`); `--research <account>`
-  makes that folder the research account's (0700) with its store `{}` (0600), refusing root's, the agents' (by name or
-  uid) and a missing account. The first implementer's `BLOCKED` (21 cases of `tools/test-seat-check.mjs` fail on the
-  third link) settled as **night defaults** Decisions 3 (the ticket fixes that fixture only, Change 6, AC-8, as R-150's
-  Decision 1) and 4 (the owner seam `EngineInput.owner` for tests run as an ordinary account). Round 1 `PASS`, three
-  notes: one fixed by the main session in `docs/seat/README.md` → Research (D-053 (2)), two without change
-  (`review.md`). Gate 3864/3864, tools 840/840; `fails-before.mjs` 19 of 67 at HEAD.
-- R-212 `done` (commit `R-212:`), started at `f89a3555` (its facts of `d2860c87` hold: R-209 touched none of its
-  paths). `readLoad`'s test knob parses through `parseJson(…, object())` in `knobReading`: an empty, cut or non-object
-  body reads as unknown, as a missing file does; every write of `start-reading.json` in the five test files goes
-  through `writeStartReading` (`test/plant.ts`, `atomicWriteSync`). Round 1 `PASS`, three notes, none changed
-  (`review.md`; `outcome.md` → Open points). Gate 3865/3865, tools 840/840; `fails-before.mjs` 1 of 89 at HEAD (the
-  reproduction).
-- No `ready` ticket is left in stage 8, so the night ends with `no-ticket`; no question for Adrian. The night defaults
-  to confirm: R-209 Decisions 3 and 4.
+`limen-rebuild-105` (2026-12-10, after the night's first run, which ended `no-ticket` at 21:01): `log-previous` moved
+1 paragraph (the night run's entry).
+- D-257: R-204 and R-205 made `ready` from the drafts written outside the repository while the night ran, checked at
+  `a5159e5c` (the night changed none of their paths); R-209's night defaults, Decisions 3 and 4, listed to Adrian.
+  Handover at 41 % of context in the gap between the runs (D-227 (2), D-167), so `limen-rebuild-106` restarts the
+  night.
 
-Next (for the night run of 2026-12-10/11, D-257, then `limen-rebuild-105` at the runner's end; stage 8:
-R-192–R-201, R-203, R-209, R-212, R-079, R-080 and R-167 `done`; none `ready`; R-077, R-078, R-202, R-204–R-208,
-R-210 and R-211 `planned`):
-0. The night run ended `no-ticket` after R-209 and R-212 (`.night/status.json`); by D-257 `limen-rebuild-105` makes
-   R-204 and R-205 `ready` and starts the night again with `--until 07:00`; R-209's night defaults (Decisions 3 and 4)
-   go to Adrian in the next message, one line each.
+Next (for `limen-rebuild-106`, the handover of `limen-rebuild-105`; stage 8: R-192–R-201, R-203, R-209, R-212,
+R-079, R-080 and R-167 `done`; R-204 and R-205 `ready`; R-077, R-078, R-202, R-206–R-208, R-210 and R-211 `planned`):
+0. At once, by D-257 and D-227 (2): D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
+   `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean
+   tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`), then `nohup node
+   adrian-rebuild/tools/night.mjs --until 07:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`,
+   as a background task (D-102 (2)); no question to Adrian, whose D-257 asked for the restarts. While it runs, draft
+   outside the repository the `ticket.md` of the tickets its end unblocks: R-207 after R-204, R-206 after R-205, R-210
+   (R-201 and R-209 `done`) at once; at its end make them `ready` and restart, until 07:00.
 1. By day, or at the runner's end by D-257, the lowest `planned` ticket of stage 8 whose dependencies are `done`:
    R-204 (M, pi), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
    is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for

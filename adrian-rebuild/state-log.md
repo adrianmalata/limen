@@ -8973,3 +8973,58 @@ R-210 and R-211 `planned`):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+Night run (2026-12-10/11, until 07:00, started 19:37 by `night.mjs`): `log-previous` moved 1 paragraph of the section
+to `state-log.md`. HEAD `19d8da6c`; since the tickets' facts of `d2860c87` only `State:` commits.
+- R-209 `done` (commit `R-209:`), started at `19d8da6c`. Every engine install builds `research-agent/` (settings
+  sources `[]`, `auth.json` root's link to `/var/lib/limen-research-auth/research-agent.json`); `--research <account>`
+  makes that folder the research account's (0700) with its store `{}` (0600), refusing root's, the agents' (by name or
+  uid) and a missing account. The first implementer's `BLOCKED` (21 cases of `tools/test-seat-check.mjs` fail on the
+  third link) settled as **night defaults** Decisions 3 (the ticket fixes that fixture only, Change 6, AC-8, as R-150's
+  Decision 1) and 4 (the owner seam `EngineInput.owner` for tests run as an ordinary account). Round 1 `PASS`, three
+  notes: one fixed by the main session in `docs/seat/README.md` → Research (D-053 (2)), two without change
+  (`review.md`). Gate 3864/3864, tools 840/840; `fails-before.mjs` 19 of 67 at HEAD.
+- R-212 `done` (commit `R-212:`), started at `f89a3555` (its facts of `d2860c87` hold: R-209 touched none of its
+  paths). `readLoad`'s test knob parses through `parseJson(…, object())` in `knobReading`: an empty, cut or non-object
+  body reads as unknown, as a missing file does; every write of `start-reading.json` in the five test files goes
+  through `writeStartReading` (`test/plant.ts`, `atomicWriteSync`). Round 1 `PASS`, three notes, none changed
+  (`review.md`; `outcome.md` → Open points). Gate 3865/3865, tools 840/840; `fails-before.mjs` 1 of 89 at HEAD (the
+  reproduction).
+- No `ready` ticket is left in stage 8, so the night ends with `no-ticket`; no question for Adrian. The night defaults
+  to confirm: R-209 Decisions 3 and 4.
+
+Next (for the night run of 2026-12-10/11, D-257, then `limen-rebuild-105` at the runner's end; stage 8:
+R-192–R-201, R-203, R-209, R-212, R-079, R-080 and R-167 `done`; none `ready`; R-077, R-078, R-202, R-204–R-208,
+R-210 and R-211 `planned`):
+0. The night run ended `no-ticket` after R-209 and R-212 (`.night/status.json`); by D-257 `limen-rebuild-105` makes
+   R-204 and R-205 `ready` and starts the night again with `--until 07:00`; R-209's night defaults (Decisions 3 and 4)
+   go to Adrian in the next message, one line each.
+1. By day, or at the runner's end by D-257, the lowest `planned` ticket of stage 8 whose dependencies are `done`:
+   R-204 (M, pi), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
+   is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for
+   R-203–R-208; `evidence/inventories/R-201.md` §1–§4(b), whose parts R-209–R-211 are, for R-209–R-211) and the notes of
+   `## Tickets` that name the ticket or the one it came from (D-254, D-255 map them); a ticket whose API names `pi` or
+   `bridge` quotes the vendored code (D-209 (1)). The choices of D-254 (2) and (3) and D-255 (2) are settled; a ticket
+   quotes those it relies on. R-204 and R-205 are drafted outside the repository while the night runs (D-257). B16's
+   refusal while the research runner is active is R-210's (R-209 `ticket.md` → Decision 2).
+2. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)), R-077's
+   from the inventory's §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is answered first writes
+   the synthesis rule's section (D-254 (3)).
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-104` is
+   `limen-rebuild-105`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).
