@@ -3538,6 +3538,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   template and a spawn form for a module that is off by default, G1.10).
   Revisit when: land refuses `ticket.unknown-touch` for a place the map should hold, twice in one project, by
   `limen stats` or Adrian's note. Check: `## Tickets` row R-167.
+- 2026-12-10 D-253 (Adrian, about 14:50: "zgodnie z rekomendacją", to Q-164 (b), asked by `limen-rebuild-104` with a
+  push; its sheet `.night/sheets/Q-164.md` version 3, after D-250 (4) (b)'s check of version 2, which found D-224 (5)
+  to be Adrian's too): no trial of a cap on the implementer's context in the rebuild. Amends D-220 (5) (the trial on
+  one L ticket) and D-224 (5) (the trial moved to the next L ticket kept whole); L tickets keep being split as their
+  inventories show, R-077 and R-082 included (D-161 (b)). Why: after the splits the implementer's median peak context
+  fell from 301k (stage 7) to 181k (stage 8), its calls past 400k are 5.5 % of stage 8's cost, and after R-077 one
+  delegated L ticket is left (R-082, stage 9, the last), so the trial's result had no ticket to change, against a hook
+  in the implementer's path and Adrian's paste of its entry (D-016). The measurements, and Adrian's question on the
+  effect of D-220 between stages: `evidence/cost-2026-12-10.md`. Check: `evidence/cost-2026-12-10.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4114,7 +4123,7 @@ Columns:
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | done |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122, D-251 | R-044, R-071, R-199 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
-| R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | ready |
+| R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | active |
 | R-201 | The research account runs a queued question in a sandbox and fetches its cited sources | 8 | G1.11, G2, A-004, D-251 | R-200 | M | delegated | night | — | systemd | 8.2 | planned |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201 | M | delegated | night | yes | — | 8.2 | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
@@ -6158,30 +6167,14 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-103` (2026-12-10): `close-previous` closed `limen-rebuild-102`; `log-previous` moved 1 paragraph.
-- R-167 `done` by day: gate 3726/3726 (tools 836/836), 15 of 235 tests fail at `HEAD`; review PASS in round 1 with
-  two notes to fix (a prompt sentence false after the change, D-121; a comment line), made by a fresh implementer
-  (D-220 (4)); round 2 PASS, its one note (`outcome.md` lacked `## Fails before`, which the main session had missed in
-  step 4) fixed by the main session (D-053 (2)). Deviation: the rewrite reaches `commitOnHead` from each caller
-  (`HeadCommit.mapSources`), since a job's end may not import the Picture seam (gate 2 §7 D3).
-- R-199 and R-200 `ready`, their `ticket.md` written from the code at `d1cbdc93` (facts gathered by the main session,
-  M, D-161 (b)), their choices settled under D-183 in each `## Decisions`: among them R-200 runs the scanner at the
-  submit too, besides R-201's service (T-10, T-37), and depends on R-199 for the one reader of a source's form (T-25);
-  notes for R-201 and R-202 in `## Tickets`.
-- R-199 `done` by day: gate 3778/3778 (tools 836/836), its 3 new test files fail at `HEAD`; review PASS in round 3
-  after two fix rounds by fresh implementers (Decisions 10–16: wider near forms, a stricter repository path, a
-  balanced `)`, the fetch's key from `normalSource`, tests split); round 3's note (a cited URL's user info kept in its
-  normal form) goes to R-201's note by D-092, as do the fetch's key and the split of a repository form; R-077 and
-  R-202 get a note to cap model text in a wake's reason. A tool input decoded `\u00a0` in `ticket.md`; the main session
-  wrote the escape back.
-- `Tools:` (protocol of D-105): `rebuild-cost.mjs` splits Bash results by command and counts a saved result's read
-  back under its command (`evidence/cost-bash-split/`, review PASS in round 3 after two fix rounds by the main
-  session; one note to Open points by D-092). Reading (`outcome.md`): the implementer's content is file reading by
-  shell, `sed`/`cat`/`head`/`tail` 34.3 % (stage 7) and 21.7 % (stage 8) plus their saved results read back 10.3 %
-  and 10.9 %, against `node --test` 1.1 % and 1.0 %; Reading 2 of `evidence/cost-2026-12-09.md` had guessed the tests.
-- Q-164 (D-220 (5)'s trial) drafted in `.night/sheets/Q-164.md` (Q-163 is R-078's sheet file, never asked) and checked
-  once by D-250 (4) (b): not asked yet; its version 1 holds two false attributions and a missed option, so `Next` 1
-  rewrites it. Handover at 45 % of context, at the safe point after the `Tools:` commit.
+`limen-rebuild-104` (2026-12-10): `close-previous` closed `limen-rebuild-103`; `log-previous` moved 1 paragraph.
+- Q-164: the sheet rewritten (version 2), checked by D-250 (4) (b) (D-224 (5) is Adrian's too, R-167 is S, the
+  replay's 5.2 % / 2.7 % are at 100k), rewritten again (version 3) and asked with a push; Adrian: "zgodnie z
+  rekomendacją", D-253 (b): no trial of the implementer's context cap. His question on D-220's effect between stages:
+  `evidence/cost-2026-12-10.md` (the weekly limit's pace 1.6 → 0.8 %/h; −37 % a day, −12 % a unit of work).
+- R-200 `active`: the first implementer stopped at `BLOCKED` before any edit (the entropy rule cannot meet Decision 3
+  alone); settled under D-183 and D-186 as Decisions 9 (a digit and a letter, 20 characters, 3.5 bits) and 10 (its
+  open points); `compare --git` exit 0; the same agent resumed by D-220 (4).
 
 Next (for `limen-rebuild-104`, the handover of `limen-rebuild-103`; stage 8: R-192–R-198, R-079, R-080, R-167 and
 R-199 `done`; R-200 `ready`; R-077, R-078, R-201 and R-202 `planned`):

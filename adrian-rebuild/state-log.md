@@ -8807,3 +8807,67 @@ and R-199–R-202 `planned`):
    line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove
    or move files (`rm`, `mv` denied): a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write
    temporary files only in the scratchpad. A `changes.md` entry's Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-103` (2026-12-10): `close-previous` closed `limen-rebuild-102`; `log-previous` moved 1 paragraph.
+- R-167 `done` by day: gate 3726/3726 (tools 836/836), 15 of 235 tests fail at `HEAD`; review PASS in round 1 with
+  two notes to fix (a prompt sentence false after the change, D-121; a comment line), made by a fresh implementer
+  (D-220 (4)); round 2 PASS, its one note (`outcome.md` lacked `## Fails before`, which the main session had missed in
+  step 4) fixed by the main session (D-053 (2)). Deviation: the rewrite reaches `commitOnHead` from each caller
+  (`HeadCommit.mapSources`), since a job's end may not import the Picture seam (gate 2 §7 D3).
+- R-199 and R-200 `ready`, their `ticket.md` written from the code at `d1cbdc93` (facts gathered by the main session,
+  M, D-161 (b)), their choices settled under D-183 in each `## Decisions`: among them R-200 runs the scanner at the
+  submit too, besides R-201's service (T-10, T-37), and depends on R-199 for the one reader of a source's form (T-25);
+  notes for R-201 and R-202 in `## Tickets`.
+- R-199 `done` by day: gate 3778/3778 (tools 836/836), its 3 new test files fail at `HEAD`; review PASS in round 3
+  after two fix rounds by fresh implementers (Decisions 10–16: wider near forms, a stricter repository path, a
+  balanced `)`, the fetch's key from `normalSource`, tests split); round 3's note (a cited URL's user info kept in its
+  normal form) goes to R-201's note by D-092, as do the fetch's key and the split of a repository form; R-077 and
+  R-202 get a note to cap model text in a wake's reason. A tool input decoded `\u00a0` in `ticket.md`; the main session
+  wrote the escape back.
+- `Tools:` (protocol of D-105): `rebuild-cost.mjs` splits Bash results by command and counts a saved result's read
+  back under its command (`evidence/cost-bash-split/`, review PASS in round 3 after two fix rounds by the main
+  session; one note to Open points by D-092). Reading (`outcome.md`): the implementer's content is file reading by
+  shell, `sed`/`cat`/`head`/`tail` 34.3 % (stage 7) and 21.7 % (stage 8) plus their saved results read back 10.3 %
+  and 10.9 %, against `node --test` 1.1 % and 1.0 %; Reading 2 of `evidence/cost-2026-12-09.md` had guessed the tests.
+- Q-164 (D-220 (5)'s trial) drafted in `.night/sheets/Q-164.md` (Q-163 is R-078's sheet file, never asked) and checked
+  once by D-250 (4) (b): not asked yet; its version 1 holds two false attributions and a missed option, so `Next` 1
+  rewrites it. Handover at 45 % of context, at the safe point after the `Tools:` commit.
+
+Next (for `limen-rebuild-104`, the handover of `limen-rebuild-103`; stage 8: R-192–R-198, R-079, R-080, R-167 and
+R-199 `done`; R-200 `ready`; R-077, R-078, R-201 and R-202 `planned`):
+1. Q-164, before R-077 starts (its dependencies are `done`): rewrite `.night/sheets/Q-164.md` from the check's
+   findings, then a second independent check (D-250 (4) (b)), then the question with a push. The check found: the
+   design (how the cap is enforced, its value) is the session's by D-183, and only "the trial, or none" is Adrian's,
+   since none overturns his D-220 (5); D-244 (0) is the session's, not his; "whose design goes to Adrian first" is a
+   session note, not in D-244; the return signal of version 1 is met already and `rebuild-cost.mjs` cannot report it
+   (median peak only); missed options: a `PreToolUse` hook that blocks past the cap (decision-guard's precedent; it
+   would work at night; unverified whether a hook in a subagent sees its own context), a 400k cap (replay: 8.0 % /
+   5.2 % against 9.4 % / 2.7 % at 300k), a before-and-after on a closed ticket (z. 40, z. 41). The replay's unknown is
+   measured without a trial: the context of continuing implementer runs (fix rounds, finishes from the working tree)
+   at their first `Edit` or `Write` since 2026-12-04 20:00 has a median of 126k (54 runs, 5 at 40k or less; the
+   checker's own script: 114k over 41), so the saving is at the replay's low end; first runs: median 217k (56).
+   Stage 8 so far: 3 of 23 implementer runs past 300k (R-167 520k, R-079 467k, R-080 363k) against 27 of 53 in stage
+   7; by the checker, calls past 300k are 13.2 % of stage 8's total against 33.0 % in stage 7 (verify before use).
+   Both counts came from one-off scripts over `~/.claude/projects/-home-adrianmalata-limen/*/subagents/*.jsonl` with
+   their `meta.json` (`agentType`), a run's window by its first API call as `rebuild-cost.mjs` does.
+2. R-200 by day (`ready`; depends on R-044 and R-199, both `done`), then `ticket.md` for R-201 (M, API systemd, seat
+   8.2; its notes in `## Tickets`, R-199's among them: user info in a cited URL, the fetch's key from `normalSource`)
+   once R-200 is `done`. Reviews and inventories pass the Agent call's `effort: high` (D-161 (c), D-177).
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-103` is
+   `limen-rebuild-104`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).
