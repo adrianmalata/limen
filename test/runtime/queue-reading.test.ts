@@ -1,6 +1,7 @@
 // src/runtime/queue-reading.ts: the seat's start gate and the wait's two thresholds come from <seat>/start-gate.json
-// and their defaults only, and the queue as `limen seat queue` reads it holds only the live entries of the registered
-// projects' jobs and removes no entry, which the seat sweep removes (R-032, R-104).
+// and their defaults only, the test knob's reading that Limen cannot use is unknown, and the queue as `limen seat
+// queue` reads it holds only the live entries of the registered projects' jobs and removes no entry, which the seat
+// sweep removes (R-032, R-104, R-212).
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -11,6 +12,8 @@ import {
 	gateOpen,
 	queueDir,
 	queueEntries,
+	type Reading,
+	readLoad,
 	type StartGate,
 	settleLeft,
 	startGate,
@@ -130,6 +133,22 @@ test("the default gate holds a start for 60 seconds after the seat's last start"
 	assert.ok(left <= 30_000 && left >= 30_000 - took, `${left} ms of the settle left after ${took} ms`);
 	await writeFile(lastStart, `${new Date(now - 60_000).toISOString()}\n`);
 	assert.equal(await settleLeft(gate), 0);
+});
+
+// A-112: a test that rewrote the reading in place left the file empty for a moment, and a queue poll that read it then
+// threw from JSON.parse, which ended the waiting job failed, kind internal.
+test("a start reading whose body is empty, not JSON or no object reads as unknown, as a missing file does", async (t) => {
+	const home = await queueSeat(t);
+	const file = join(home, "start-reading.json");
+	withEnvironment(t, { LIMEN_START_READING: file });
+	const missing = await readLoad();
+	const read: Reading[] = [];
+	for (const body of ["", '{"cpuIdle":', "null"]) {
+		await writeFile(file, body);
+		read.push(await readLoad());
+	}
+	const unknown = { cpuIdle: undefined, memoryFree: undefined };
+	assert.deepEqual({ missing, read }, { missing: unknown, read: [unknown, unknown, unknown] });
 });
 
 test('a start-gate.json that is neither "off" nor an object keeps the default gate and names the file', async (t) => {

@@ -455,7 +455,8 @@ Noc 9/10.12: R-079, R-080 i R-198 zrobione; 10.12 rano hook pytań blokuje pytan
 sprawdzenia arkusza (D-250 (4), recenzja PASS w rundzie 3). 10.12: arkusz R-078 po dwóch niezależnych sprawdzeniach
 nie zostawił pytania do Adriana; D-251 dzieli R-078 na R-199–R-202 (synteza, kolejka ze skanerem, konto badań, zapis
 raportów i sędzia) i zostawia R-078 teksty promptów (`pair`). Noc 10/11.12: R-209 zrobiony (instalacja silnika
-buduje folder agenta research, a z `--research` magazyn loginów konta research). -->
+buduje folder agenta research, a z `--research` magazyn loginów konta research) i R-212 zrobiony (odczyt pokrętła
+startu, którego nie da się sparsować, znaczy brak odczytu; testy zapisują go atomowo). -->
 
 
 
@@ -4206,7 +4207,7 @@ Columns:
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | planned |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | planned |
-| R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | ready |
+| R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -6274,11 +6275,21 @@ to `state-log.md`. HEAD `19d8da6c`; since the tickets' facts of `d2860c87` only 
   Decision 1) and 4 (the owner seam `EngineInput.owner` for tests run as an ordinary account). Round 1 `PASS`, three
   notes: one fixed by the main session in `docs/seat/README.md` → Research (D-053 (2)), two without change
   (`review.md`). Gate 3864/3864, tools 840/840; `fails-before.mjs` 19 of 67 at HEAD.
+- R-212 `done` (commit `R-212:`), started at `f89a3555` (its facts of `d2860c87` hold: R-209 touched none of its
+  paths). `readLoad`'s test knob parses through `parseJson(…, object())` in `knobReading`: an empty, cut or non-object
+  body reads as unknown, as a missing file does; every write of `start-reading.json` in the five test files goes
+  through `writeStartReading` (`test/plant.ts`, `atomicWriteSync`). Round 1 `PASS`, three notes, none changed
+  (`review.md`; `outcome.md` → Open points). Gate 3865/3865, tools 840/840; `fails-before.mjs` 1 of 89 at HEAD (the
+  reproduction).
+- No `ready` ticket is left in stage 8, so the night ends with `no-ticket`; no question for Adrian. The night defaults
+  to confirm: R-209 Decisions 3 and 4.
 
 Next (for the night run of 2026-12-10/11, D-257, then `limen-rebuild-105` at the runner's end; stage 8:
-R-192–R-201, R-203, R-209, R-079, R-080 and R-167 `done`; R-212 `ready`; R-077, R-078, R-202, R-204–R-208, R-210
-and R-211 `planned`):
-0. The night run: R-212 (`ready`, no dependency), by protocol steps 1–7; R-209 is `done`.
+R-192–R-201, R-203, R-209, R-212, R-079, R-080 and R-167 `done`; none `ready`; R-077, R-078, R-202, R-204–R-208,
+R-210 and R-211 `planned`):
+0. The night run ended `no-ticket` after R-209 and R-212 (`.night/status.json`); by D-257 `limen-rebuild-105` makes
+   R-204 and R-205 `ready` and starts the night again with `--until 07:00`; R-209's night defaults (Decisions 3 and 4)
+   go to Adrian in the next message, one line each.
 1. By day, or at the runner's end by D-257, the lowest `planned` ticket of stage 8 whose dependencies are `done`:
    R-204 (M, pi), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
    is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for

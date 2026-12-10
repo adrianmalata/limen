@@ -51,6 +51,7 @@ import {
 	writeLimits,
 	writeRecord,
 	writeRoutes,
+	writeStartReading,
 } from "../plant.ts";
 
 /** Gives the worker's route of the plant's routes file the time limit `timeout` and publishes it (R-152). */
@@ -128,7 +129,7 @@ test("a queued wrapper whose job folder is removed exits without running its set
 	t.after(() => p.cleanup());
 	const prepared = join(p.parent, "prepared");
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
-	writeFileSync(join(p.parent, "start-reading.json"), '{"cpuIdle":10,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
 	const queued = spawnJob(p, "say queued", ["--prepare", `touch ${prepared}`]);
 	const dir = jobDir(p, queued);
 	// The log line follows the record's change, so the job's lock is released and the wrapper sleeps to its next poll.
@@ -153,7 +154,7 @@ test("a queued job whose wait passes the gate file's failAfter ends failed, kind
 		'{"settle":"1ms","diagnoseAfter":"1ms","failAfter":"2ms"}\n',
 	);
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
-	writeFileSync(join(p.parent, "start-reading.json"), '{"cpuIdle":10,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
 	const id = spawnJob(p, "say queued");
 	assert.equal(await endsWithin(p, id), true, "the job ends once its wait passes failAfter");
 	const record = jobRecord(p, id);
@@ -182,13 +183,12 @@ const QUEUED_TIMEOUT_MS = 2_000;
 test("a queued job's timeout counts from its engine's start, so a job that waited longer than it in the queue runs for the whole timeout", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const reading = join(p.parent, "start-reading.json");
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine yet.
-	writeFileSync(reading, '{"cpuIdle":10,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
 	await workerTimeout(p, `${QUEUED_TIMEOUT_MS / 1_000}s`);
 	const id = spawnJob(p, "block");
 	await until(jobDir(p, id), () => Date.now() - loggedAt(p, id, "queued: ") > QUEUED_TIMEOUT_MS, t.signal);
-	writeFileSync(reading, '{"cpuIdle":90,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 90, memoryFree: 80 });
 	assert.equal(waitJob(p, id), "failed");
 	const queuedMs = loggedAt(p, id, "start queue: started") - loggedAt(p, id, "queued: ");
 	const ranMs = Date.parse(jobRecord(p, id)?.finishedAt ?? "") - loggedAt(p, id, "worker started");
@@ -387,14 +387,13 @@ test("the 80 % steer comes at 80 % of a job's time limit and names the whole min
 test("a job whose folder holds no context.md when its engine would start ends failed, kind launch, naming the file, and starts no engine", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const reading = join(p.parent, "start-reading.json");
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine yet.
-	writeFileSync(reading, '{"cpuIdle":10,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
 	const id = spawnJob(p, "say never");
 	await until(jobDir(p, id), () => jobFile(p, id, "log").includes("] queued: CPU 10% idle"), t.signal);
 	const file = join(jobDir(p, id), "context.md");
 	rmSync(file);
-	writeFileSync(reading, '{"cpuIdle":90,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 90, memoryFree: 80 });
 	assert.equal(waitJob(p, id), "failed");
 	assert.deepEqual(
 		[jobRecord(p, id)?.failure, jobFile(p, id, "fake-argv.json")],
@@ -891,7 +890,7 @@ test("a TERM to a queued job's wrapper with no stop request ends the job failed,
 	const p = await plant();
 	t.after(() => p.cleanup());
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
-	writeFileSync(join(p.parent, "start-reading.json"), '{"cpuIdle":10,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
 	const id = spawnJob(p, "say queued");
 	await until(jobDir(p, id), () => jobFile(p, id, "log").includes("] queued: CPU 10% idle"), t.signal);
 	signalWrapper(p, id, "SIGTERM");

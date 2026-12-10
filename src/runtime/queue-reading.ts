@@ -152,11 +152,7 @@ export function ignoredText(ignored: readonly BadData[]): string {
 export async function readLoad(signal?: AbortSignal): Promise<Reading> {
 	const fixed = testKnob("LIMEN_START_READING")?.trim();
 	if (fixed) {
-		const recorded: Partial<Record<keyof Reading, unknown>> = await readFile(fixed, "utf8").then(
-			(body) => JSON.parse(body),
-			() => ({}),
-		);
-		return { cpuIdle: percent(recorded.cpuIdle), memoryFree: percent(recorded.memoryFree) };
+		return knobReading(fixed);
 	}
 	const before = platform.coreTimes();
 	await delay(SAMPLE_MS, undefined, signal ? { signal } : {});
@@ -172,6 +168,20 @@ export async function readLoad(signal?: AbortSignal): Promise<Reading> {
 		total += core.total - earlier.total;
 	});
 	return { cpuIdle: total > 0 ? (100 * idle) / total : undefined, memoryFree: memoryFree() };
+}
+/**
+ * The reading the test knob's file `path` holds. A file that cannot be read and a body that is not a JSON object both
+ * hold no value, so the gate is open: a file rewritten in place is empty for a moment, and the queue's next poll
+ * reads its new body, where a throw from the parse ended the waiting job failed, kind internal (A-112, R-212
+ * Decision 1).
+ */
+async function knobReading(path: string): Promise<Reading> {
+	const read = await readFile(path, "utf8").then(
+		(body) => parseJson(path, body, object()),
+		() => undefined,
+	);
+	const recorded = read === undefined || read instanceof LimenError ? new Map<string, unknown>() : read;
+	return { cpuIdle: percent(recorded.get("cpuIdle")), memoryFree: percent(recorded.get("memoryFree")) };
 }
 /** The share of memory the system can give to new work without swapping. */
 function memoryFree(): number | undefined {

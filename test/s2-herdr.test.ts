@@ -25,6 +25,7 @@ import {
 	startedJob,
 	until,
 	writeRecord,
+	writeStartReading,
 } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
@@ -97,14 +98,13 @@ after(() => p.cleanup().finally(() => socket.close()));
 
 // A-033, R-132 Decision 5: a pane got the start notice and the wake by Herdr, a second route beside the wake hook's.
 test("in Herdr a spawn with no mode flag runs detached under its route's time limit; queued and ended, it prompts no pane and records no origin", async (t) => {
-	const reading = join(p.parent, "start-reading.json");
-	await writeFile(reading, '{"cpuIdle":90,"memoryFree":10}');
+	writeStartReading(p, { cpuIdle: 90, memoryFree: 10 });
 	const run = limen(p, ["spawn", ...spawnWords(p, `flagless\nsay ${FINAL.line.repeat(12)}`, [])], { env });
 	const id = startedJob(run);
 	// D-061 (3): the queued line is the first line of spawn's text, which no early id line comes before any more.
 	const queued = `queued ${jobRecord(p, id)?.label}: CPU 90% idle (gate 25%), memory 10% free (gate 20%), 0 ahead\n`;
 	assert.ok(run.stdout.startsWith(queued), run.stdout);
-	await writeFile(reading, "{}");
+	writeStartReading(p, {});
 	// The wait keeps this process's event loop free, where `waitJob` would block it until the wrapper exits.
 	await until(jobDir(p, id), () => jobState(p, id) === "done", t.signal);
 	assert.equal(jobFile(p, id, "herdr/mode"), "watch", "a log-tail tab");

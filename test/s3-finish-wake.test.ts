@@ -33,6 +33,7 @@ import {
 	waitJob,
 	writeLimits,
 	writeRoutes,
+	writeStartReading,
 } from "./plant.ts";
 
 const WAKE_HOOK = fileURLToPath(new URL("../hook/wake.ts", import.meta.url));
@@ -261,13 +262,12 @@ test("a job spawned from another session's shell or from no session records no o
 	);
 });
 
-/** The seat's start reading of the plant, which holds the gate at 10% CPU idle and opens it at 90%. */
-const startReading = () => join(p.parent, "start-reading.json");
-const HELD = '{"cpuIdle":10,"memoryFree":80}';
-const OPEN = '{"cpuIdle":90,"memoryFree":80}';
+/** The seat's start readings of the plant: one holds the gate at 10% CPU idle, the other opens it at 90%. */
+const HELD = { cpuIdle: 10, memoryFree: 80 };
+const OPEN = { cpuIdle: 90, memoryFree: 80 };
 
 test("a held gate starts its queued jobs by priority, then by queue time, and a dead wrapper or a stopped job ahead holds none", async (t) => {
-	writeFileSync(startReading(), HELD);
+	writeStartReading(p, HELD);
 	const [dead = "", stopped = ""] = ["q dead", "q stopped"].map((label) => job("say no", label, ["--priority", "1"]));
 	const early = job("say early", "q early");
 	const run = limen(p, ["spawn", ...spawnWords(p, "late\nsay late", ROUTE)], { env: { PI_SESSION_ID: "coord" } });
@@ -281,7 +281,7 @@ test("a held gate starts its queued jobs by priority, then by queue time, and a 
 	const stop = limen(p, ["stop", stopped, "not needed"]);
 	assert.equal(stop.status, 0, stop.stderr);
 	// The gate opens: urgent, the head by priority, starts first, then early and late by their time in the queue.
-	writeFileSync(startReading(), OPEN);
+	writeStartReading(p, OPEN);
 	assert.equal([urgent, early, later].map((id) => waitJob(p, id)).join(), "done,done,done");
 	const started = (id: string) => loggedAt(p, id, "start queue: started");
 	assert.ok(started(urgent) < started(early) && started(early) < started(later), "priority, then queue time");
@@ -290,9 +290,9 @@ test("a held gate starts its queued jobs by priority, then by queue time, and a 
 });
 
 test("a queued job tells its session once that it started, and then its finish wakes the session once", async (t) => {
-	writeFileSync(startReading(), HELD);
+	writeStartReading(p, HELD);
 	const heard = job("block", "n heard");
-	writeFileSync(startReading(), OPEN);
+	writeStartReading(p, OPEN);
 	await until(jobDir(p, heard), () => existsSync(join(jobDir(p, heard), "notify/delivered/_start.coord")), t.signal);
 	await release(jobDir(p, heard), t.signal);
 	assert.equal(waitJob(p, heard), "done");
@@ -305,9 +305,9 @@ test("a queued job tells its session once that it started, and then its finish w
 // of its wait in the start queue, from its record, in its finish wake instead (R-051 Decision 7).
 test("a queued job that ends before its session hears that it started carries the start in its one finish wake", async (t) => {
 	sessions[0]?.kill("SIGSTOP"); // the coord session sleeps until the job has ended
-	writeFileSync(startReading(), HELD);
+	writeStartReading(p, HELD);
 	const ended = job("say ended", "n ended");
-	writeFileSync(startReading(), OPEN);
+	writeStartReading(p, OPEN);
 	const state = waitJob(p, ended);
 	sessions[0]?.kill("SIGCONT");
 	assert.equal(state, "done");

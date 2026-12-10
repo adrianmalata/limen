@@ -37,6 +37,7 @@ import {
 	until,
 	waitJob,
 	writeRecord,
+	writeStartReading,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -123,7 +124,7 @@ test("limen stop of a job that waits in the start queue ends it stopped with its
 	const p = await plant();
 	t.after(() => p.cleanup());
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
-	writeFileSync(join(p.parent, "start-reading.json"), '{"cpuIdle":10,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
 	const id = spawnJob(p, "say never");
 	const run = limen(p, ["stop", id, "not needed"]);
 	assert.equal(run.status, 0, run.stderr);

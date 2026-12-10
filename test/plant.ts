@@ -6,7 +6,8 @@
 // systemd-run, systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh that fails every
 // call (`GH`), crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, with the writer
 // of a process into such a tree (`treeProcess`), a fetch sink that records every request a Limen process makes, a
-// seat with its start queue for the queue's tests (`queueSeat`), this process's identity as a job's live owner
+// seat with its start queue for the queue's tests (`queueSeat`), the writer of a plant's start reading, which writes
+// it whole (`writeStartReading`, R-212), this process's identity as a job's live owner
 // (`own`), the folder of an in-process test's copies (`testCopyRoot`), the records that make a done job
 // landable, a passed run and a reviewer's PASS at its tip (`landable`), and the words of a spawn of a worker or a
 // reviewer by its ticket's number, the plant's own F001 unless the script names another, with the test's script as its
@@ -35,7 +36,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { atomicWrite } from "../src/atomic-write.ts";
+import { atomicWrite, atomicWriteSync } from "../src/atomic-write.ts";
 import { type RecordedCriteria, reviewCriteria } from "../src/job/criteria.ts";
 import { dueFiling } from "../src/job/filing.ts";
 import { makeJobId, repositoryOf, TERMINAL_STATES } from "../src/job/job.ts";
@@ -65,7 +66,7 @@ import type { BridgeView } from "../src/runtime/bridge-view.ts";
 import { registrationFile } from "../src/runtime/coordinator-registration.ts";
 import { runScope } from "../src/runtime/launcher.ts";
 import { worktreeRootOf } from "../src/runtime/pruning.ts";
-import { GATE_FILE } from "../src/runtime/queue-reading.ts";
+import { GATE_FILE, type Reading } from "../src/runtime/queue-reading.ts";
 import { askedJudgments, GATE_ID } from "../src/spec/acceptance.ts";
 import { BOARD, treeBoard } from "../src/spec/board.ts";
 import { ticketTitle } from "../src/spec/tickets.ts";
@@ -1520,6 +1521,16 @@ export async function registerThisProcess(root: string, pane?: string): Promise<
 	};
 	await mkdir(join(root, ".limen"), { recursive: true });
 	await writeFile(registrationFile(root), `${JSON.stringify(registration)}\n`);
+}
+
+/**
+ * Writes the start reading `reading` of the plant `p`, the file its LIMEN_START_READING names, whole: a temp and a
+ * rename, so a queued job's poll while a test changes the reading reads the old one or the new one, never the empty
+ * file that a write in place leaves for a moment (A-112, R-212). A value it leaves out is unknown and does not hold the
+ * gate.
+ */
+export function writeStartReading(p: Plant, reading: Partial<Reading>): void {
+	atomicWriteSync(join(p.parent, "start-reading.json"), JSON.stringify(reading));
 }
 
 /**

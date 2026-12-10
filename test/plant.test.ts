@@ -27,6 +27,7 @@ import {
 	until,
 	waitJob,
 	writeRecord,
+	writeStartReading,
 } from "./plant.ts";
 
 const JOB = "2026-11-18-waited-1a2b3c4d";
@@ -183,7 +184,7 @@ test("cleanup stops every wrapper the plant started, a queued one with no engine
 	const running = spawnJob(p, "block");
 	await until(jobDir(p, running), () => existsSync(join(jobDir(p, running), "fake-blocked-1")), t.signal);
 	// Below the start gate's 25% CPU idle, so the next job waits in the queue and starts no engine.
-	writeFileSync(join(p.parent, "start-reading.json"), '{"cpuIdle":10,"memoryFree":80}');
+	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
 	const queued = spawnJob(p, "say queued", [], { env: { LIMEN_START_POLL_MS: QUEUED_POLL_MS } });
 	await until(jobDir(p, queued), () => Boolean(jobRecord(p, queued)?.queued?.detail), t.signal);
 	for (const id of [running, queued]) {

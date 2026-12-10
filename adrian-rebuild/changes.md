@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209. -->
+R-203, R-209, R-212. -->
 
 # Changes
 
@@ -1584,3 +1584,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the research account's real owner and its login are checks of seat step 8.2)
 - Commit: R-209
 - Rollback: git revert $(git log --format=%H --grep='^R-209:' adrian-rebuild --)
+
+## 2026-12-10 R-212 A queued job survives a start reading that its test rewrites
+- What: `src/runtime/queue-reading.ts` (`readLoad`'s test knob reads through `knobReading`, which parses with `parseJson(…, object())`: a body that is empty, not JSON or not an object reads as unknown, as a missing file does); `test/plant.ts` (`writeStartReading`, through `atomicWriteSync`); every write of `start-reading.json` in `test/runtime/wrapper.test.ts`, `test/s3-finish-wake.test.ts`, `test/cli/stop.test.ts`, `test/plant.test.ts` and `test/s2-herdr.test.ts` goes through it; the reproduction in `test/runtime/queue-reading.test.ts`
+- Why: A-112, D-256
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-212.gate` → exit 0 (3865/3865, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-212.fails` → exit 0 (the new reproduction fails at HEAD with `SyntaxError`); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the gate's time; the change touches only a test knob and the tests)
+- Commit: R-212
+- Rollback: git revert $(git log --format=%H --grep='^R-212:' adrian-rebuild --)
