@@ -8712,3 +8712,51 @@ Next (for the session of 2026-12-10, after the night of 2026-12-09 to 10, D-227;
    line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove
    or move files (`rm`, `mv` denied): a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write
    temporary files only in the scratchpad. A `changes.md` entry's Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-101` (2026-12-10, after the night): `log-previous` moved 1 paragraph (the night run's entry).
+- The night's results and its night defaults went to Adrian (about 08:15), one line each (Next item 1 below as it
+  stood); he answered only that he removed the four stray files of R-080's first implementer (D-222's form).
+- D-250 (4) done (commit `Tools:`; `evidence/decision-check/`, `ticket.md` → Decisions 1–7): `decision-guard.mjs`
+  blocks at `Stop` a question outside its form (a `Q-NNN …?` heading, a recommendation beside two option lines,
+  each marked segment with exactly one heading) and every asked id without an independent check since the previous
+  question: a completed foreground `Agent` call, not a fork, whose prompt holds `D-250 question check`, the id, and
+  the path of a sheet `adrian-rebuild/.night/sheets/Q-<n>.md` that holds the id's heading; a push about a decision
+  without a `Q-NN` is refused, and every block of a question without a verified check gives the procedure. The
+  implementer's `BLOCKED` settled under D-183 and D-186 (Decisions 1–4: a re-ask of the same ids opens no window, a
+  Markdown heading counts, a background check does not, exactly one heading a marked question). Review: round 1 `PASS`
+  (F1 the id named in the check's prompt, F2 the procedure in the push refusal), round 2 `FAIL` (F3: a block of an
+  unheaded question gave no procedure, the case of D-250 (3)), round 3 `PASS`; tests 129/129, 27 of them fail on
+  `HEAD`'s guard (`fails-before.mjs` reads only `test/`, so the run is on a copy of `HEAD`'s tool);
+  `outcome.md` → Open points 1–11 (a trial on 165 local transcripts: one known false positive; live behaviour
+  unmeasured until the first question).
+- Handover at about 43 % of context to `limen-rebuild-102`, at a safe point after this commit.
+
+Next (for `limen-rebuild-102`, the handover of `limen-rebuild-101`; stage 8: R-192–R-198, R-079 and R-080 `done`;
+R-077, R-078 and R-167 `planned`):
+1. R-078's variants sheet as Q-NNN questions with a push, the first through D-250 (4)'s procedure: the sheet in
+   `adrian-rebuild/.night/sheets/Q-163.md` (Q-163 on; Q-159–Q-162 were R-079's and the night's), a foreground check
+   whose prompt holds `D-250 question check`, the ids and the sheet's path, then the fixes, then the message (the
+   order of the memory: search, options and the missed ones, every claim checked, then the recommendation). Its
+   facts: `evidence/inventories/R-078.md` → §4 (a) taste choices 1–6, §7 the split into R-199–R-203 by the inventory's
+   rows R-198–R-202, renumbered since D-249 took R-198, §8 open points 1–6 settled under D-183 where no taste is
+   involved. Then R-167's question (the residual model job's name, or its drop; T-18): R-080 is done, and R-167's
+   passage in `templates/modules/picture/manual.md` is marked `removed by R-167 (A-045)` on line 1 (R-080 Decision
+   6). The first live question measures what `decision-check/outcome.md` → Open point 2 leaves unmeasured.
+2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
+   design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
+   `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock is held (D-102 (5)); a
+   new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md` included, before a fresh or a
+   resumed implementer (D-035, D-240). The handover after `limen-rebuild-102` is `limen-rebuild-103`. A reviewer's
+   line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove
+   or move files (`rm`, `mv` denied): a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write
+   temporary files only in the scratchpad. A `changes.md` entry's Measurement names an M-NN (`check.mjs`).

@@ -452,7 +452,10 @@ potwierdzone zbiorczo. 9.12 wieczorem: R-192–R-197 zrobione; na noc gotowe R-0
 (ponowienie zapisu `not filed`, wydzielone z R-078 przez D-249) oraz R-079 (odpowiedzi Q-159–Q-162, D-250); D-250
 zapisuje też lekcję z hookiem pytań (pytanie poza jego formą, formułka zamiast zważenia) i jego poprawkę na rano.
 Noc 9/10.12: R-079, R-080 i R-198 zrobione; 10.12 rano hook pytań blokuje pytanie poza formą i bez niezależnego
-sprawdzenia arkusza (D-250 (4), recenzja PASS w rundzie 3). -->
+sprawdzenia arkusza (D-250 (4), recenzja PASS w rundzie 3). 10.12: arkusz R-078 po dwóch niezależnych sprawdzeniach
+nie zostawił pytania do Adriana; D-251 dzieli R-078 na R-199–R-202 (synteza, kolejka ze skanerem, konto badań, zapis
+raportów i sędzia) i zostawia R-078 teksty promptów (`pair`). -->
+
 
 
 
@@ -3446,6 +3449,84 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   was used (as D-083's). (5) Until (4) lands, the session's memory holds the order: search, options and the missed
   ones, every claim checked, then the recommendation with which pro outweighs which con. Check: R-079 `ticket.md` →
   `## Decisions`; `tools/test-decision-guard.mjs` after (4).
+- 2026-12-10 D-251 (settled by `limen-rebuild-102` under D-183 and D-186, R-078's split and choices, each Adrian's to
+  overturn; D-249 (1) sent them to him as a variants sheet, and D-186 decides which items of a sheet are asked): the
+  sheet went through two independent checks of D-250 (4) (b). The first found its question (a second route for the
+  researchers) settled by AU-118, which the sheet had missed; the second found its next question (where research is
+  filed) settled by D-183's "file forms and places" and two precedents. So no question reaches Adrian. From
+  `evidence/inventories/R-078.md` §4, §7 and §8:
+  (1) **Split.** R-199 (M, `delegated`, `night`): code parses a synthesis result and checks each quote in a fetched
+  source. R-200 (M, `delegated`, `night`, after R-044): `limen research submit` and the scanner as a pure module.
+  R-201 (M, `delegated`, `night`, API systemd, seat 8.2, after R-200): the research account's seat tool, units, engine
+  access and results folder, and the run of a queued question. R-202 (M, `delegated`, `night`, after R-059, R-070,
+  R-198 and R-199–R-201): Limen files the reports and the judgment, starts the judge after both reports, counts open
+  divergences in the wake, refuses `limen spawn researcher|judge`, takes the routes of (2), and sets the judge's 80 %
+  steer to "write your judgment now." (D-121: only what is true at its commit). R-078 keeps the prompt texts and the
+  synthesis rule's section (S, `pair`, `day-after`, after R-202; its texts by a variants sheet once R-202 is `done`,
+  D-054 (3)), so the `removed by R-078` markers keep resolving (`test/templates.test.ts` lines 177-183). R-077 depends on
+  R-199 (one parser, T-25), not on R-078 (D-011).
+  (2) **Two opinions.** The `researcher` entry of `routes.json` takes one route or a list of two, one per researcher;
+  one route runs both, so a file of today's form stays valid (`docs/setup.md:203`). Source: the author's "the board
+  may name one model for both opinions or two" (`templates/agents.md:201` at `3b5edd7`), whose content AU-118 keeps at
+  gate 2 (`taste.md` lines 165 and 170), moved into the owner's file as A-030 moves every route (T-03). It departs from
+  A-030's one route per role, for this role only. Rejected: a second key (T-18), the second researcher on another
+  role's route (A-030 gives each role its route), a different brief for the second researcher (T-09).
+  (3) **Place and name.** Always `spec/research/<YYYY-MM-DD>-<slug>/`, the slug built by code from the question's words
+  (ASCII, lower case, hyphens, cut at a word boundary), as code builds a job's label from a ticket's title (T-24);
+  files `report-1.md`, `report-2.md` and `judgment.md` (A-046). The quality module files in `spec/quality/`
+  (`templates/quality.md:9`), and the author's only filed research lies in `spec/research/limen-v1-audit/`; a ticket
+  names the folder in its text, which its task carries (T-07). An optional `--ticket` is `rejected`.
+  Revisit when: research about a ticket is filed without the ticket naming its folder, twice in one project, by a
+  review finding or Adrian's note. Departs from the inventory's date and token and its optional `--ticket`.
+  (4) **Sources and quotes.** A question names its sources (URLs, or a repository's URL at a revision), and the
+  scanner refuses one that names none: the author's researcher stops without one (`templates/researcher.md:7`), now
+  in code (z. 14). A claim cites `<source> "<quote>"`: a named URL, a URL under a named URL's prefix, or
+  `<repository URL>@<revision>:<path>` of a named repository; one parser reads the reports and the `<evidence>` of the
+  judgment's lines (T-35 (3)), with the vocabulary of T-08. After the researcher's engine has ended, code fetches every
+  cited source into a folder it creates then, following no symbolic link, and checks each quote there as an exact,
+  non-blank substring (A-034's `checkQuote`); any other citation is unsupported. So a page the model published during
+  its run, or a file it left in its results folder, never counts as a source. Remaining risk: the content of a named
+  source is what the question asked about. Departs from the inventory's 4(a)4 (a path in the results folder) and
+  4(b)4 (a fetch during the run, under the account that runs the model).
+  (5) **The synthesis rule's place.** A section of `templates/registers/agent.md` that code emits only while groups or
+  research is on: one copy when both are on, none when both are off, so T-35 ("lives once, in the agent register") and
+  G1.10 both hold.
+  (6) **Messages.** The scanner's refusal reaches the coordinator as a project wake of its own kind whose header is a
+  fact, then a command, as `hold`'s and `check`'s (Q-161 (a)); the judgment's wake holds the number of open
+  divergences in its header (T-35 Check). `limen spawn researcher` exits 2 with a `next` built from its task words,
+  `limen research submit "<those words>"` (`NextOf`, `src/old-names.ts` line 31; T-37); `limen spawn judge` exits 2 with a
+  null `next`, since Limen starts the judge (§6). The help line of `research submit`: "queue a question whose sources it
+  names; Limen files two reports and a judgment in spec/research/" (a usage criterion, T-18 Check).
+  (7) **Units.** A spool folder outside every home, written by the agents' account. A scanner service on the research
+  account (outside the agents' account, G2 B2c) refuses a request or moves it out of the spool. A separate runner unit
+  on the research account runs the engine in a sandbox with no access to the spool, the agents' home or the
+  repositories (B2c), writing only its results folder, with an allow-list environment (T1, A-004). Two units, since a
+  scope takes no sandbox option (`man systemd.scope`) and a child of the scanner would see the spool. A role without a
+  worktree has no A-081 effect check, which compares a worktree, so the unit's write limit is its guarantee. Departs
+  from the inventory's 4(b)2 (i), a child in a scope. The judge runs there too: it reads the results and the fetched
+  sources and needs no repository.
+  (8) **Engine and login.** A `--research <account>` flag of `seat/engine-setup.ts` (T-25); Adrian logs in at step
+  8.2. The one provider is the Max subscription (the rebuild prompt), so research spends the shared window.
+  (9) **Filing.** `src/job/filing.ts` generalised to researcher and judge results, with one coverage entry for
+  `spec/research/<folder>/` (T-25); R-198's retry then serves the reports too.
+  (10) **Submit and slots.** Only the registered coordinator submits (gate 2, T-41). A question holds one job slot of
+  its project from `research submit` to its judgment's filing, its two researchers and its judge running one after
+  another (A-014: "counts every running job in the project, any role"); a submit over the limit refuses and names the
+  slot's holder, as a spawn does. With `maxJobs` 1 a question holds the workers back for up to three sessions.
+  (11) **Scanner.** Its length limit in the registry of limits (T-10); every form of `SECRET_FORMS`
+  (`src/integrations/secret-scan.ts` lines 14-20, a home path, PEM and AWS included) and the OAuth forms in that one module
+  (T-25), which revises R-058 Decision 1 and D-184 (6) ("another thing") for the list of forms only; the high-entropy
+  rule's values set by fixture tests in R-200, with URLs and hexadecimal ids excluded by form before it.
+  (12) **The 5-hour limit.** A-016 as written, on the agents' side: the request's record takes the failure kind and
+  the reset time from the runner's result, read as data (the reset time from the engine's result only, A-016 (1));
+  `limen resume --quota` puts it back in the spool 5 minutes after the reset (3), reads the shared poller when the
+  reset time is unreadable (4, A-047; `usage.json` lies in the agents' `~/.limen`, `seat/usage-poll.ts` line 76, which the
+  research account may not read), and after 3 resumes fails it, kind `quota-exhausted`, with the alert (5).
+  (13) **Roles.** `researcher` and `judge` stay roles of `src/runtime/roles.ts` (route keys, the 80 % steer, the
+  record's role), started only by the runner; old records of either role still read and show, and `limen migrate`
+  still counts them (the inventory's §5, with a fixture).
+  (14) **Account names.** The tool takes the name as an argument; Adrian names the account at step 8.2 (G2).
+  Check: `## Tickets` rows R-077, R-078 and R-199–R-202; `## Deployment` 8.2.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3797,7 +3878,7 @@ so forecasts have data from a0.7.0).
 ### Stage 8 — Optional modules (a0.8.0)
 
 Groups, research, the quality pass and the Picture data, each with its gate-2 changes, off by default. Tickets
-R-077–R-080, R-167 and, from D-249, R-198. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
+R-077–R-080, R-167, from D-249 R-198, and from D-251 R-199–R-202. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
 
 ### Stage 9 — Names, docs and debt (a1.0.0)
 
@@ -4020,8 +4101,12 @@ Columns:
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | done |
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | done |
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | done |
-| R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
-| R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
+| R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122, D-251 | R-044, R-071, R-199 | L | delegated | night | yes | pi | 8.1 | planned |
+| R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | planned |
+| R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044 | M | delegated | night | — | — | — | planned |
+| R-201 | The research account runs a queued question in a sandbox and fetches its cited sources | 8 | G1.11, G2, A-004, D-251 | R-200 | M | delegated | night | — | systemd | 8.2 | planned |
+| R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201 | M | delegated | night | yes | — | 8.2 | planned |
+| R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224 | R-080, R-165 | S | delegated | night | — | — | — | planned |
@@ -5790,7 +5875,7 @@ The window, in order; each block is one run as root and one output that Adrian p
 - **8.1** Groups, only when switched on: a trial group of two teams runs detached and lands through `limen group land`
   (R-077).
 - **8.2** Research, only when G1.11 is switched on: create the research account with its own Claude login and an open
-  network, install the queue scanner, submit one question (item 1; B2c; R-078).
+  network, install the queue scanner, submit one question (item 1; B2c; R-201, R-202).
 
 ### After stage 9 (a1.0.0)
 
@@ -6043,35 +6128,26 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-101` (2026-12-10, after the night): `log-previous` moved 1 paragraph (the night run's entry).
-- The night's results and its night defaults went to Adrian (about 08:15), one line each (Next item 1 below as it
-  stood); he answered only that he removed the four stray files of R-080's first implementer (D-222's form).
-- D-250 (4) done (commit `Tools:`; `evidence/decision-check/`, `ticket.md` → Decisions 1–7): `decision-guard.mjs`
-  blocks at `Stop` a question outside its form (a `Q-NNN …?` heading, a recommendation beside two option lines,
-  each marked segment with exactly one heading) and every asked id without an independent check since the previous
-  question: a completed foreground `Agent` call, not a fork, whose prompt holds `D-250 question check`, the id, and
-  the path of a sheet `adrian-rebuild/.night/sheets/Q-<n>.md` that holds the id's heading; a push about a decision
-  without a `Q-NN` is refused, and every block of a question without a verified check gives the procedure. The
-  implementer's `BLOCKED` settled under D-183 and D-186 (Decisions 1–4: a re-ask of the same ids opens no window, a
-  Markdown heading counts, a background check does not, exactly one heading a marked question). Review: round 1 `PASS`
-  (F1 the id named in the check's prompt, F2 the procedure in the push refusal), round 2 `FAIL` (F3: a block of an
-  unheaded question gave no procedure, the case of D-250 (3)), round 3 `PASS`; tests 129/129, 27 of them fail on
-  `HEAD`'s guard (`fails-before.mjs` reads only `test/`, so the run is on a copy of `HEAD`'s tool);
-  `outcome.md` → Open points 1–11 (a trial on 165 local transcripts: one known false positive; live behaviour
-  unmeasured until the first question).
-- Handover at about 43 % of context to `limen-rebuild-102`, at a safe point after this commit.
+`limen-rebuild-102` (2026-12-10): `close-previous` closed `limen-rebuild-101`; `log-previous` moved 1 paragraph.
+- R-078's sheet (`.night/sheets/Q-163.md`, untracked) went through two independent checks of D-250 (4) (b), each a
+  fresh `general-purpose` subagent. Check 1 found its question (a second route for the researchers) settled by AU-118,
+  which the sheet had missed, and false or idle claims in its pros and cons; check 2 found the next question (where
+  research is filed) settled by D-183 and two precedents (`spec/quality/`, the author's `spec/research/`). No question
+  went to Adrian, so no Q-163 was asked and no push sent; Q-163 is free. D-251 records the split (R-199–R-202, R-078
+  the prompt texts) and fourteen settled choices.
+- Live fact for `decision-check/outcome.md` → Open point 2: Claude Code 2.1.341 ran both `Agent` calls asynchronously
+  although neither set `run_in_background`; the tool result at launch reads "Async agent launched successfully", and
+  the report came after it as a hand-back message and a `<task-notification>` holding the call's `tool-use-id`. So
+  `decision-guard.mjs` (`checkOf`, `completedCalls`) takes a check as complete at its launch, before it ran.
 
-Next (for `limen-rebuild-102`, the handover of `limen-rebuild-101`; stage 8: R-192–R-198, R-079 and R-080 `done`;
-R-077, R-078 and R-167 `planned`):
-1. R-078's variants sheet as Q-NNN questions with a push, the first through D-250 (4)'s procedure: the sheet in
-   `adrian-rebuild/.night/sheets/Q-163.md` (Q-163 on; Q-159–Q-162 were R-079's and the night's), a foreground check
-   whose prompt holds `D-250 question check`, the ids and the sheet's path, then the fixes, then the message (the
-   order of the memory: search, options and the missed ones, every claim checked, then the recommendation). Its
-   facts: `evidence/inventories/R-078.md` → §4 (a) taste choices 1–6, §7 the split into R-199–R-203 by the inventory's
-   rows R-198–R-202, renumbered since D-249 took R-198, §8 open points 1–6 settled under D-183 where no taste is
-   involved. Then R-167's question (the residual model job's name, or its drop; T-18): R-080 is done, and R-167's
+Next (for `limen-rebuild-102` and its handover; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
+and R-199–R-202 `planned`):
+1. A `Tools:` fix of `decision-guard.mjs` for the live fact above: an `Agent` call whose result is the asynchronous
+   launch counts as a check only once a following `<task-notification>` with its `tool-use-id` and status `completed` is
+   in the transcript; a failing test first, then a `rebuild-reviewer` review. Then R-167's question (the residual
+   model job's name, or its drop; T-18) through D-250 (4)'s procedure, if it passes D-186: R-080 is done, and R-167's
    passage in `templates/modules/picture/manual.md` is marked `removed by R-167 (A-045)` on line 1 (R-080 Decision
-   6). The first live question measures what `decision-check/outcome.md` → Open point 2 leaves unmeasured.
+   6). Then `ticket.md` for R-199 and R-200 (no open dependency; D-251 holds their decisions), `ready` for a night.
 2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
    design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
    `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
