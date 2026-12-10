@@ -1,6 +1,7 @@
 // src/job/filing.ts: Limen files a done review's verdict on main (A-035, R-070): the filing its end writes, the commit
 // of `limen file-review` with the file it adds, a second review of one round, a run again, a try that committed and
-// recorded nothing, a checkout that is not on main, and the ends that get no filing.
+// recorded nothing, a checkout that is not on main, a try of a filing that ended not filed, and the ends that get no
+// filing.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -210,7 +211,7 @@ test("a try after one that committed the file and recorded nothing records filed
 	);
 });
 
-/** The parts of a failed try of the filing of `id`: its exit, its code, main, and the reason on its filing. */
+/** The parts of a failed try of the filing of `id`: its exit, its code, main, and the outcome and reason of its filing. */
 function failedTry(p: Plant, id: string) {
 	const run = limen(p, ["file-review", id]);
 	const filing = jobRecord(p, id)?.filing;
@@ -218,9 +219,14 @@ function failedTry(p: Plant, id: string) {
 		status: run.status,
 		code: readOutcome(run).code,
 		main: git(p.root, "rev-parse", "main"),
-		filing: [filing?.outcome, filing?.outcome === "pending" ? filing.reason : undefined],
+		filing: [filing?.outcome, filing?.outcome === "filed" ? undefined : filing?.reason],
 		logged: readFileSync(join(jobDir(p, id), "log"), "utf8").includes("the review was not filed: "),
 	};
+}
+
+/** The reason a try of the filing of `id` records when the checkout is off main for `part` (FILING_NOT_ON_MAIN). */
+function offMain(id: string, part: string): string {
+	return `the review of job ${id} waits: ${part}, and its filing commits on main in this checkout; check out main and end the merge there (FILING_NOT_ON_MAIN)`;
 }
 
 // R-070 Decision 4, R-134 Decision 7: a move of main moves the branch HEAD names, so the filer refuses another branch
@@ -234,8 +240,7 @@ test("FILING_NOT_ON_MAIN: a checkout on another branch, or with a merge in progr
 	git(p.root, "checkout", "-q", "main");
 	writeFileSync(join(p.root, ".git", "MERGE_HEAD"), `${main}\n`);
 	const merge = failedTry(p, FIRST);
-	const reason = (part: string) =>
-		`the review of job ${FIRST} waits: ${part}, and its filing commits on main in this checkout; check out main and end the merge there (FILING_NOT_ON_MAIN)`;
+	const reason = (part: string) => offMain(FIRST, part);
 	assert.deepEqual(
 		[branch, merge, git(p.root, "rev-parse", "elsewhere")],
 		[
@@ -255,6 +260,82 @@ test("FILING_NOT_ON_MAIN: a checkout on another branch, or with a merge in progr
 			},
 			main,
 		],
+	);
+});
+
+/** The runner of a filing that the seat sweep recorded not filed after its second start (`recoverFiling`). */
+const SECOND_START = { unit: LOST_FILER, starts: 2, at: "2026-12-08T10:01:00.000Z" } as const;
+/** When the seat sweep recorded that filing not filed. */
+const GAVE_UP = "2026-12-08T10:02:00.000Z";
+
+/** A reviewer `id` of F001 that ended done with a PASS, whose filing the seat sweep ended not filed for `reason`. */
+function notFiledReview(p: Plant, id: string, reason: string): Promise<string> {
+	return reviewToFile(p, id, {
+		fields: { filing: { outcome: "not filed", reason, runner: SECOND_START, endedAt: GAVE_UP } },
+	});
+}
+
+// R-198 Decision 1: the sweep gives up after its runner's second start, and a spawn's refusal names this command, which
+// files the review, so the branch's work is not blocked for good.
+test("limen file-review: a review whose filing ended not filed is filed on main, and its record holds filed with the runner it had", async (t) => {
+	const p = await fresh(t);
+	const candidate = await notFiledReview(p, FIRST, "a pre-commit hook refused the file");
+	const before = git(p.root, "rev-parse", "main");
+	const run = limen(p, ["file-review", FIRST]);
+	const main = git(p.root, "rev-parse", "main");
+	const path = `${FOLDER}/review-1.md`;
+	const filing = jobRecord(p, FIRST)?.filing;
+	assert.deepEqual(
+		{
+			status: run.status,
+			said: outputText(run).trimEnd(),
+			filed: filing?.outcome === "filed" && [filing.path, filing.commit, filing.runner, filing.endedAt === GAVE_UP],
+			commit: commitOf(p, main),
+			// Read only once filed, so a try that files nothing fails on the comparison, not on git.
+			text: filing?.outcome === "filed" && git(p.root, "show", `main:${filing.path}`),
+		},
+		{
+			status: 0,
+			said: `filed ${path} of job ${FIRST} in ${main.slice(0, 12)}`,
+			filed: [path, main, SECOND_START, false],
+			commit: {
+				subject: `Review F001: PASS by ${FIRST}`,
+				trailer: "file-review F001",
+				paths: [path],
+				parents: [before],
+			},
+			text: filedText(FIRST, candidate, "PASS").trimEnd(),
+		},
+		run.stderr,
+	);
+});
+
+// R-198 Decision 1: pending would hand the filing back to the sweep, whose two starts already ended it, so a failed try
+// keeps not filed, with the new reason, and the next try is again the command's.
+test("a failed try of a filing that ended not filed keeps it not filed with the try's reason and moves nothing", async (t) => {
+	const p = await fresh(t);
+	await notFiledReview(p, FIRST, "its runner ended twice with no filing: its scope is gone");
+	const main = git(p.root, "rev-parse", "main");
+	git(p.root, "checkout", "-q", "-b", "elsewhere");
+	const tried = failedTry(p, FIRST);
+	const filing = jobRecord(p, FIRST)?.filing;
+	assert.deepEqual(
+		{
+			tried,
+			kept: filing?.outcome === "not filed" && [filing.runner, filing.endedAt],
+			elsewhere: git(p.root, "rev-parse", "elsewhere"),
+		},
+		{
+			tried: {
+				status: 4,
+				code: "FILING_NOT_ON_MAIN",
+				main,
+				filing: ["not filed", offMain(FIRST, `HEAD of ${p.root} is refs/heads/elsewhere, not refs/heads/main`)],
+				logged: true,
+			},
+			kept: [SECOND_START, GAVE_UP],
+			elsewhere: main,
+		},
 	);
 });
 

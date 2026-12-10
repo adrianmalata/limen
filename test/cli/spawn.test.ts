@@ -1196,12 +1196,18 @@ const BRANCH_REVIEW = "2026-12-08-review-0f1e2d3c";
 
 /**
  * Writes a reviewer of the plant's ticket that ended done with a FAIL at the tip of the branch of the worker `worker` of
- * `p`, whose filing is `filing`, as its end and its filing write it (`reviewToFile`).
+ * `p`, whose filing is `filing`, or none, as its end and its filing write it (`reviewToFile`).
  */
-async function branchReview(p: Plant, worker: string, filing: Filing): Promise<void> {
+async function branchReview(p: Plant, worker: string, filing: Filing | undefined): Promise<void> {
 	const branch = jobRecord(p, worker)?.branch ?? "";
 	const candidate = git(p.root, "rev-parse", branch);
-	await reviewToFile(p, BRANCH_REVIEW, { verdict: "FAIL", fields: { branch, candidate, filing } });
+	await reviewToFile(p, BRANCH_REVIEW, { verdict: "FAIL", fields: { branch, candidate, ...(filing && { filing }) } });
+	const record = jobRecord(p, BRANCH_REVIEW);
+	if (filing === undefined && record !== undefined) {
+		// `reviewToFile` writes a pending filing, which a record with no round, as one from before R-070, never holds.
+		const { filing: _pending, ...unfiled } = record;
+		await writeRecord(jobDir(p, BRANCH_REVIEW), unfiled);
+	}
 }
 
 /** A runner of a review's filing, as its record names it (R-070). */
@@ -1236,15 +1242,38 @@ test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest revie
 	);
 });
 
-// R-183 Decision (2), T-37: a review whose filing ended not filed has no file to name, and no Limen command files it
-// now, so the refusal gives the reason and a null next.
-test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest review is not filed exits 1 with the reason and a null next, and leaves the snapshot identical", async (t) => {
+// R-183 Decision (2), R-198 Change 2, T-37: a review whose filing ended not filed has no file to name, and limen
+// file-review tries its filing again, so the refusal gives the reason and that command in next.
+test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest review is not filed exits 1 with the reason and limen file-review of the review in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const worker = await candidateWorker(p, t.signal);
 	const reason = "a pre-commit hook refused the file";
 	const endedAt = "2026-12-08T10:02:00.000Z";
 	await branchReview(p, worker, { outcome: "not filed", reason, runner: FILING_RUNNER, endedAt });
+	const { runs, before, after } = repairAndReview(p);
+	const refusal = { class: "refused", code: "FINDINGS_NOT_FILED", next: `limen file-review ${BRANCH_REVIEW}` };
+	assert.deepEqual(
+		[runs.map((run) => [run.status, readOutcome(run), outputText(run).includes(reason)]), after],
+		[
+			[
+				[1, refusal, true],
+				[1, refusal, true],
+			],
+			before,
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+});
+
+// R-198 Change 2, T-37: a review with a verdict whose record holds no filing, as one with no round, has nothing for
+// limen file-review to try, so its refusal keeps a null next.
+test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest review holds no filing exits 1 with the reason and a null next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const worker = await candidateWorker(p, t.signal);
+	await branchReview(p, worker, undefined);
+	const reason = "its record holds no filing";
 	const { runs, before, after } = repairAndReview(p);
 	const refusal = { class: "refused", code: "FINDINGS_NOT_FILED", next: null };
 	assert.deepEqual(

@@ -673,8 +673,9 @@ const JOBS: readonly Entry[] = [
 		object: "job",
 		kind: "change",
 		visibility: "internal",
-		// T-10: the help's line `internal: run by …` is at most 100 characters, so the caller is said that short.
-		caller: "a reviewer's end with a verdict on a ticket, and limen seat sweep for a lost runner",
+		// T-10: the help's line `internal: run by …` is at most 100 characters, so the caller is said that short; the
+		// coordinator runs it from the `next` of a spawn's refusal of a review not filed (R-198 Change 3, Decision 3).
+		caller: "a reviewer's end, limen seat sweep for a lost runner, the coordinator if not filed",
 		summary: "file a done review's verdict and reply as review-<round>.md in its ticket's folder on main",
 		schema: [JOB],
 		ids: [],

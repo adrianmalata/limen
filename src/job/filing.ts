@@ -9,10 +9,13 @@
 // lock of the ticket lanes, finds the ticket's folder by its number at HEAD in any lane and adds the file in one commit
 // on `main` through the one builder of such commits (`commitOnHead`, src/spec/lanes.ts), whose trailer `Limen-Command:
 // file-review FNNN` the coverage rule covers (src/project/coverage-rule.ts). A second review of one round files as
-// `review-<round>-<token>.md`, so no verdict is lost (Decision 1). A try that fails writes its reason on the pending
-// filing and to the job's log and moves nothing it cannot finish (T-38 (3)); a try after one that committed and
-// recorded nothing finds the file by the job its header names. The seat sweep starts a lost runner once more, then
-// records the filing `not filed` (`recoverFiling`). The completion wake waits for the filing and names the file
+// `review-<round>-<token>.md`, so no verdict is lost (Decision 1). A try that fails writes its reason on the filing
+// and to the job's log and moves nothing it cannot finish (T-38 (3)); a try after one that committed and recorded
+// nothing finds the file by the job its header names. The seat sweep starts a lost runner once more, then records the
+// filing `not filed` (`recoverFiling`) and never starts it again, since its two starts are its limit (R-198 Decision
+// 2); only `limen file-review`, which the refusal of a repair's or a re-review's spawn names in its `next`
+// (src/job/prior-findings.ts), tries a `not filed` filing again, and a failed try keeps it `not filed`, so the sweep
+// never takes it back (R-198 Decision 1). The completion wake waits for the filing and names the file
 // (src/job/wake-delivery.ts, src/job/wake-text.ts). A reviewer's record holds no `landed` or `abandoned` marker, so no
 // retire moves it before its filing ends (D-236).
 import { lstatSync } from "node:fs";
@@ -40,13 +43,13 @@ const SHORT = 12;
 
 /** What the runner's validate found: the reviewer's id, its folder and its project's root. */
 type FilingPlan = { readonly id: string; readonly jobDir: string; readonly root: string };
-/** What a try did: nothing for a filing that is not pending, or the file it found committed or committed itself. */
+/** What a try did: nothing for a filing that is filed or none, or the file it found committed or committed itself. */
 type Tried = { readonly kind: "nothing"; readonly filing: Filing | undefined } | Placed;
 /** A review file on `main`: one a try found committed, or one it committed itself, with the commit that added it. */
 type Placed =
 	| { readonly kind: "found"; readonly path: string; readonly commit: string }
 	| { readonly kind: "committed"; readonly path: string; readonly commit: string };
-/** What a pending filing files: its ticket's number, its round, its verdict and the answers of its record's review. */
+/** What a filing to try files: its ticket's number, its round, its verdict and the answers of its record's review. */
 type Filed = {
 	readonly code: string;
 	readonly round: number;
@@ -90,10 +93,10 @@ export async function startPendingFiling(jobDir: string, ended: JobRecord): Prom
 }
 
 /**
- * `limen file-review <job>`: files the pending review of the job `reference` names, under the lock of the ticket lanes
- * (`tryFiling`), and says what it did; prints that there is nothing to file for a filing that is not pending, as a run
- * again after its runner filed it finds (exit 0). A failure of a try is a step's (T-38 (3)): its reason goes on the
- * pending filing and to the job's log first.
+ * `limen file-review <job>`: files the review of the job `reference` names, whose filing is pending or not filed, under
+ * the lock of the ticket lanes (`tryFiling`), and says what it did; prints that there is nothing to file for a filing
+ * that is filed, as a run again after its runner filed it finds, and for a record that holds none (exit 0). A failure of
+ * a try is a step's (T-38 (3)): its reason goes on the filing and to the job's log first.
  */
 export async function fileReview(
 	cwd: string,
@@ -125,21 +128,19 @@ function triedLine(tried: Tried, id: string): string {
 	if (filing?.outcome === "filed") {
 		return `nothing to file: job ${id} filed ${filing.path} in ${filing.commit.slice(0, SHORT)}`;
 	}
-	if (filing?.outcome === "not filed") {
-		return `nothing to file: the filing of job ${id} ended not filed: ${filing.reason}`;
-	}
 	return `nothing to file: job ${id} holds no filing`;
 }
 
 /**
- * One try of the filing of `plan` under the lock: nothing for a record whose filing is not pending; else the file filed
- * on `main` (`fileOnMain`) and its filing recorded `filed`. A try that fails writes its reason, Limen's message with its
- * code, on the pending filing and to the job's log, and fails as a step (`cleanedUp`).
+ * One try of the filing of `plan` under the lock: nothing for a record whose filing is filed or none; else, for one
+ * that is pending or not filed, the file filed on `main` (`fileOnMain`) and its filing recorded `filed`, with the
+ * runner it had (R-198 Change 1). A try that fails writes its reason, Limen's message with its code, on the filing and
+ * to the job's log, and fails as a step (`cleanedUp`).
  */
 async function tryFiling(plan: FilingPlan, again: string | null): Promise<Tried> {
 	const record = await readRecord(plan.jobDir);
 	const filing = record?.filing;
-	if (record === undefined || filing?.outcome !== "pending") {
+	if (record === undefined || filing === undefined || filing.outcome === "filed") {
 		return { kind: "nothing", filing };
 	}
 	try {
@@ -147,7 +148,7 @@ async function tryFiling(plan: FilingPlan, again: string | null): Promise<Tried>
 		const endedAt = new Date().toISOString();
 		const { path, commit } = tried;
 		await writeFiling(plan.jobDir, (current) =>
-			current.outcome === "pending" ? { outcome: "filed", path, commit, runner: current.runner, endedAt } : undefined,
+			current.outcome === "filed" ? undefined : { outcome: "filed", path, commit, runner: current.runner, endedAt },
 		);
 		return tried;
 	} catch (error) {
@@ -155,20 +156,24 @@ async function tryFiling(plan: FilingPlan, again: string | null): Promise<Tried>
 	}
 }
 
-/** Writes why a try failed, `<message> (<code>)`, to the job's log and on its filing while it is pending. */
+/**
+ * Writes why a try failed, `<message> (<code>)`, to the job's log and on its filing, which keeps its outcome: a `not
+ * filed` one stays so, since `pending` would hand it back to the seat sweep, whose starts already ended it (R-198
+ * Decision 1).
+ */
 async function recordReason(jobDir: string, error: unknown): Promise<void> {
 	const failure = failureOf(stepFailure(error));
 	const reason = `${failure.message} (${failure.code})`;
 	await appendLimenLog(jobDir, `the review was not filed: ${reason}`);
-	await writeFiling(jobDir, (current) => (current.outcome === "pending" ? { ...current, reason } : undefined));
+	await writeFiling(jobDir, (current) => (current.outcome === "filed" ? undefined : { ...current, reason }));
 }
 
 /**
- * The review of the job of `plan`, whose filing is pending, on `main` of its checkout (`repositoryOf`), the one in which
- * the spawn of a ticket's job reads the ticket's last commit (`copiedCriteria`, src/job/criteria.ts): a checkout whose
- * HEAD is not `main` moves nothing (`notOnMain`); its ticket's folder at HEAD; then the file of that folder whose header
- * names the job, with the last commit that changed it, or else the file committed now through `commitOnHead`,
- * `review-<round>.md`, or `review-<round>-<token>.md` when HEAD or the working tree holds that path.
+ * The review of the job of `plan`, whose filing is pending or not filed, on `main` of its checkout (`repositoryOf`), the
+ * one in which the spawn of a ticket's job reads the ticket's last commit (`copiedCriteria`, src/job/criteria.ts): a
+ * checkout whose HEAD is not `main` moves nothing (`notOnMain`); its ticket's folder at HEAD; then the file of that
+ * folder whose header names the job, with the last commit that changed it, or else the file committed now through
+ * `commitOnHead`, `review-<round>.md`, or `review-<round>-<token>.md` when HEAD or the working tree holds that path.
  */
 async function fileOnMain(plan: FilingPlan, record: JobRecord, again: string | null): Promise<Placed> {
 	const filed = filedParts(record);
@@ -214,7 +219,7 @@ async function fileOnMain(plan: FilingPlan, record: JobRecord, again: string | n
 }
 
 /**
- * What the pending filing of `record` files: its ticket's number, its round and its review's verdict and answers, as
+ * What the filing of `record` to try files: its ticket's number, its round and its review's verdict and answers, as
  * `dueFiling` found them; an internal error for a record that lacks one, which no end writes.
  */
 function filedParts(record: JobRecord): Filed {
@@ -224,7 +229,7 @@ function filedParts(record: JobRecord): Filed {
 		throw new LimenError({
 			class: "internal",
 			code: "FILING_WITHOUT_REVIEW",
-			message: `job ${record.id} holds a pending filing but no ticket number, round or verdict to file`,
+			message: `job ${record.id} holds a filing to try but no ticket number, round or verdict to file`,
 			next: null,
 		});
 	}
@@ -343,7 +348,8 @@ function reviewText(record: JobRecord, filed: Filed, reply: string): string {
  * The seat sweep's step for the job of `jobDir`, whose record is `record`: a pending filing of a finished job whose
  * runner is lost (`runnerLost`, its grace and its starts the criteria run's) gets its runner started once more, in a new
  * scope it names first; after its second start it is `not filed`, with the last reason a try recorded, or that its
- * runner was lost (T-01), so no filing stays pending and its wake goes out.
+ * runner was lost (T-01), so no filing stays pending and its wake goes out. A `not filed` filing it never starts again:
+ * its two starts are its limit, and a person or the coordinator decides on a third (R-198 Decision 2).
  */
 export async function recoverFiling(jobDir: string, record: JobRecord, out: CommandText): Promise<void> {
 	const { filing, id } = record;

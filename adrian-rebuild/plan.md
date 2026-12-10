@@ -4017,7 +4017,7 @@ Columns:
 | R-195 | `limen migrate` reports what it changes or cannot change, and one line per step | 8 | D-247 | — | S | pair | night | — | — | — | done |
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | done |
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | done |
-| R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | ready |
+| R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | done |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
@@ -6064,17 +6064,35 @@ to `state-log.md`. HEAD `751cbfd6`; since the tickets' facts of `154e9d4b` only 
   defaults** Decisions 9–11 (a CLI test of Change 2 from the project and a linked worktree; the contract's two Picture
   rules; "place ids" in `docs/picture.md`). Round 2 `PASS`, three notes accepted, in `outcome.md` → Open points. Gate
   3708/3708, tools 800/800; `fails-before.mjs` 12 of 29 at HEAD.
+- R-198 `done` (commit `R-198:`), started at `2a1bfb5f` (its facts of `154e9d4b` hold: R-079 changed only `SPAWN` in
+  `src/registry.ts` and the quality passages of `docs/`). `limen file-review` tries a `not filed` filing too; a failed
+  try keeps `not filed` with its reason; the refusal FINDINGS_NOT_FILED of a `not filed` review names `limen
+  file-review <id>` in `next`, a record with no filing keeps a null one. Round 1 `PASS`, four notes: note 2 fixed by
+  the main session in `docs/jobs.md` (D-053 (2)), then `test/references.test.ts` 4/4 and `test/structure.test.ts`
+  84/84; three accepted (an archived review's `next`, `outcome.md` → Open points 1). Gate 3711/3711, tools 800/800;
+  `fails-before.mjs` 3 of 134 at HEAD.
+- The night wrote no `.night/questions.md` entry: R-080's two `BLOCKED`s and every review note passed D-183 and
+  D-186. With R-079, R-080 and R-198 done, stage 8 holds R-077, R-078 and R-167, all `planned`, so no `night` ticket
+  can start, and the night ends with the reason `no-ticket` (`.night/status.json`). The first R-080 implementer left
+  four throwaway files in the ignored `node_modules/.rebuild-review/` (`r080-inline-text.test.ts`,
+  `r080-inline-text.test.mjs`, `r080-markdown-head.ts`, `r080-markdown-head.mjs`), Adrian's to remove:
+  `! rm node_modules/.rebuild-review/r080-*` from the repository root.
 
-Next (for the night run of 2026-12-09 to 10 and then the session of 2026-12-10, D-227; stage 8: R-192–R-197 `done`):
-1. Night: the `ready` tickets, in dependency order: R-079, R-080 and R-198 (three independent branches, D-054 (1);
-   D-250 (1)). R-167 is not `ready`: the residual model job for unknown `touches:` (the R-066 inventory's part 5)
-   needs a name (T-18), Adrian's.
+Next (for the session of 2026-12-10, after the night of 2026-12-09 to 10, D-227; stage 8: R-192–R-198, R-079 and R-080
+`done`; R-077, R-078 and R-167 `planned`):
+1. The night wrote no question and ended with `no-ticket`; list its **night defaults** to Adrian, one line each, his
+   to overturn: R-079 Decisions 9–15 (a findings file named by its path only in the role's form, else by its commit;
+   the quality header undefined on an unreadable limits file or git; a landing only with ticket-number codes;
+   `newestAddition` in topo order; two comments and a test split), R-080 Decisions 6, 8, 9–11 (one source comment with
+   R-167's marker in the picture manual; "place ids"; Change 2's CLI test; the contract's two Picture rules) and
+   Decision 7 (the first implementer's readings, among them the T-27 (1) split of `buildModel` and `readRecord`).
 2. Morning, before any question to Adrian: D-250 (4), the guard's change (a `Tools:` commit with its tests and a
    `rebuild-reviewer` review): no decision question outside the hook, and an independent check of each sheet before
-   it is asked. Then settle the night's questions (D-183, D-186) and list the night defaults of D-054 (2). Then R-078's
-   variants sheet as Q-NNN questions with a push (`evidence/inventories/R-078.md` → §4 (a) taste choices 1–6, §7 the split into
-   R-199–R-203 by the inventory's rows R-198–R-202, renumbered since D-249 took R-198, §8 open points 1–6 settled
-   under D-183 where no taste is involved), and R-167's sheet (the model job's name, or its drop) once R-080 is done.
+   it is asked. Then R-078's variants sheet as Q-NNN questions with a push (`evidence/inventories/R-078.md` → §4 (a)
+   taste choices 1–6, §7 the split into R-199–R-203 by the inventory's rows R-198–R-202, renumbered since D-249 took
+   R-198, §8 open points 1–6 settled under D-183 where no taste is involved), and R-167's sheet (the model job's name,
+   or its drop; T-18): R-080 is done, and R-167's passage in `templates/modules/picture/manual.md` is marked
+   `removed by R-167 (A-045)` on line 1 (R-080 Decision 6).
 3. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
    design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
    `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.

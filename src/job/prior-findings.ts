@@ -3,12 +3,13 @@
 // reviewer reviews (src/job/filing.ts, R-070), which code names in the job's task as `main:<path>`, since the job's
 // branch does not hold it and `git show` reads it there; no coordinator writes the path. That review is the ticket's
 // newest reviewer record with a verdict whose candidate is on the branch, live or archived, found by the ticket's number
-// as its rounds are (src/job/rounds.ts, src/job/carry-over.ts). A filing that is not `filed` refuses the spawn, and so
-// does a filed path that `main`'s HEAD no longer holds (A-073), so a task never names a file the job cannot read. A
-// continuation of the ticket's writing job after a filed FAIL gets the same reference in a line before the coordinator's
-// instruction (T-05 3a), so the instruction in the `next` of land's refusal of a FAIL and of a continue of a reviewer
-// that gave its verdict names the review alone, and land's refusal names the filed review in its message in the same
-// form (`filedOnMain`, R-185 Decision (4)).
+// as its rounds are (src/job/rounds.ts, src/job/carry-over.ts). A filing that is not `filed` refuses the spawn, with
+// the command that files it in `next`, the seat sweep for a pending one and `limen file-review` for a `not filed` one
+// (R-198), and so does a filed path that `main`'s HEAD no longer holds (A-073), so a task never names a file the job
+// cannot read. A continuation of the ticket's writing job after a filed FAIL gets the same reference in a line before
+// the coordinator's instruction (T-05 3a), so the instruction in the `next` of land's refusal of a FAIL and of a
+// continue of a reviewer that gave its verdict names the review alone, and land's refusal names the filed review in its
+// message in the same form (`filedOnMain`, R-185 Decision (4)).
 import { resolve } from "node:path";
 import { shownField } from "../boundary.ts";
 import { refused } from "../outcome.ts";
@@ -51,10 +52,11 @@ export function filedOnMain(filing: Filing | undefined): string | undefined {
 /**
  * The prior findings of a spawn of `kind` on the branch of `at`, whose records `reader` reads: the reference to the
  * file Limen filed on main for the branch's newest review with a verdict (`filedOnMain`), which its task names; none
- * for a branch that no review with a verdict names, as a first worker's or a first review's. FINDINGS_NOT_FILED for a
- * filing still pending, whose `next` is the seat sweep that starts a lost runner again (R-070), and for one that is not
- * filed, or a record that holds none, with the reason and a null `next`, since no Limen command files it now (T-37);
- * FINDINGS_NOT_ON_MAIN for a filed path that `main`'s HEAD of the review's repository does not hold (A-073).
+ * for a branch that no review with a verdict names, as a first worker's or a first review's. FINDINGS_NOT_FILED, with
+ * the reason, for a filing still pending, whose `next` is the seat sweep that starts a lost runner again (R-070); for one
+ * that is not filed, whose `next` is `limen file-review <id>`, which tries it again (R-198 Change 2, T-37); and for a
+ * record that holds none, with a null `next`, since Limen has nothing to file; FINDINGS_NOT_ON_MAIN for a filed path
+ * that `main`'s HEAD of the review's repository does not hold (A-073).
  */
 export async function priorFindings(
 	reader: JobReader,
@@ -81,7 +83,7 @@ export async function priorFindings(
 		throw refused(
 			"FINDINGS_NOT_FILED",
 			`${of} was not filed on main: ${reason}; ${named}, so no ${kind} of ${at.branch} starts: limen show ${review.id} --result prints the findings`,
-			null,
+			filing === undefined ? null : `limen file-review ${review.id}`,
 		);
 	}
 	const repository = repositoryOf(at.root, review);

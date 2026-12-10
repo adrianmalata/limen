@@ -1,7 +1,7 @@
 <!-- PL: Ticket R-198 (wydzielony z R-078 według D-249; notatka R-183 OP 1): recenzja, której filing skończył się
 `not filed`, blokuje dziś gałąź na stałe, bo `limen file-review` próbuje tylko filingu `pending`, a odmowa
 FINDINGS_NOT_FILED ma puste `next`. Po zmianie `file-review` próbuje także filingu `not filed`, a odmowa wskazuje w
-`next` tę próbę; test działa przy wyłączonym module research. Stan: gotowy na noc (ready). -->
+`next` tę próbę; test działa przy wyłączonym module research. Stan: zamknięty (done) w nocy 9/10.12. -->
 
 # R-198 `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try
 

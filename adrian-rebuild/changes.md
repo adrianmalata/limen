@@ -1527,3 +1527,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01 and M-13, the Picture parts of the context messages at the stage close; M-10, the new tests in the gate's time; no reader of the model exists and Picture is off on every project)
 - Commit: R-080
 - Rollback: git revert $(git log --format=%H --grep='^R-080:' adrian-rebuild --)
+
+## 2026-12-10 R-198 `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try
+- What: `src/job/filing.ts` (`tryFiling` tries a `pending` or `not filed` filing; a failed try keeps the outcome and records its reason; the sweep still never retries a `not filed` one), `src/job/prior-findings.ts` (the `not filed` refusal's `next` is `limen file-review <id>`; a record with no filing keeps a null one), `src/registry.ts` (`file-review`'s caller names the coordinator), `docs/jobs.md` (Filing), `docs/commands.md` (By the ticket's number, Internal commands); tests in `test/job/filing.test.ts`, `test/cli/spawn.test.ts`
+- Why: T-37, A-035, D-236, D-249 (the R-183 OP 1 part of R-078)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-198.gate` → exit 0 (3711/3711, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-198.fails` → exit 0 (3 of 134 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-08 and M-06, a branch whose review was not filed lands without `limen abandon` and a new worker; M-10, the new tests in the gate's time)
+- Commit: R-198
+- Rollback: git revert $(git log --format=%H --grep='^R-198:' adrian-rebuild --)
