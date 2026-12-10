@@ -4199,7 +4199,7 @@ Columns:
 | R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | done |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201, R-210, R-211 | M | delegated | night | yes | — | 8.2 | planned |
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
-| R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | ready |
+| R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | done |
 | R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | ready |
 | R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | planned |
 | R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | planned |
@@ -6265,16 +6265,21 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-106` (2026-12-10, from 21:02, in the gap after the night's first run): `close-previous` closed
-`limen-rebuild-105`; `log-previous` moved 1 paragraph (`limen-rebuild-105`'s entry).
-- D-024's preflight for the restart of D-257 and D-227 (2): `test-night.mjs` 44/44, `test-handover.mjs` 28/28, no
-  `.night/lock` and no `night.mjs` running, a new `claude -p` listed `rebuild-implementer` and `rebuild-reviewer`;
-  this commit pushed, so `HEAD` equals `origin/adrian-rebuild` on a clean tree. The night restarts with R-204 and
-  R-205 `ready`, `--until 07:00`.
+Night run (2026-12-10/11, until 07:00, started 21:04 by `night.mjs`, the restart of D-257): `log-previous` moved 1
+paragraph of the section to `state-log.md` (`limen-rebuild-106`'s entry). HEAD `9aa17dee`; since R-204's and R-205's
+facts of `a5159e5c` only `State:` commits.
+- R-204 `done` (commit `R-204:`), started at `9aa17dee`. A delivery is the header `[limen-group-delivery:<token>]` and
+  one `JSON.stringify` line (`events` with author = team, job, kind, length, text; `omitted`; `retained` when above 0;
+  `evidence`), U+0085, U+2028 and U+2029 escaped too (outcome → Deviations 1); the hook reads a token only from a line
+  that is the header alone (one `DELIVERY_HEADER`), and `tool_result` returns `structuredContent` beside the new
+  content. Round 1 `PASS`, six notes: one fixed by the main session in `docs/groups.md` (`job`, D-053 (2)), five
+  without change (`review.md`). Gate 3869/3869, tools 840/840; `fails-before.mjs` 7 of 18 at HEAD. No night default:
+  its Decisions 1 and 2 are `limen-rebuild-105`'s, under D-183 and D-186.
 
-Next (for `limen-rebuild-106`, the handover of `limen-rebuild-105`; stage 8: R-192–R-201, R-203, R-209, R-212,
-R-079, R-080 and R-167 `done`; R-204 and R-205 `ready`; R-077, R-078, R-202, R-206–R-208, R-210 and R-211 `planned`):
-0. At once, by D-257 and D-227 (2): D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
+Next (for the night run of 2026-12-10/11, then `limen-rebuild-106` at the runner's end; stage 8: R-192–R-201,
+R-203, R-204, R-209, R-212, R-079, R-080 and R-167 `done`; R-205 `ready`; R-077, R-078, R-202, R-206–R-208, R-210 and
+R-211 `planned`):
+0. The night run goes on with R-205. Done before, by D-257 and D-227 (2): D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
    `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean
    tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`), then `nohup node
    adrian-rebuild/tools/night.mjs --until 07:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`,

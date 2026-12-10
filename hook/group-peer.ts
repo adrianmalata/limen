@@ -11,6 +11,18 @@ import { type PiApi, type PiContext, type PiPart, piContext, piEvent, recorded }
 import { markHookStart } from "../src/runtime/start-times.ts";
 
 /**
+ * A delivery's header alone on its line, as src/job/group-events.ts writes it, with the delivery's token. Anchored to
+ * the line (A-069): the delivery's JSON line keeps every text a peer wrote in a string, so a header-shaped string in
+ * that text never starts a line and names no other delivery.
+ */
+const DELIVERY_HEADER = /^\[limen-group-delivery:([a-f0-9-]+)\]$/gm;
+
+/** The tokens of the deliveries whose headers `text` holds, in their order. */
+function deliveryTokens(text: string): string[] {
+	return [...text.matchAll(DELIVERY_HEADER)].flatMap((match) => (match[1] ? [match[1]] : []));
+}
+
+/**
  * Peer data stays in tool/custom messages. Never use owner steering for group delivery. A session whose set excludes
  * the hook (src/runtime/hook-set.ts: a coordinator with the group module off, a job that is no group's member) gets
  * nothing from it: the factory returns before it registers a handler, so it writes no lead file and starts no timer
@@ -135,9 +147,13 @@ export default function groupPeer(pi: Pick<PiApi, "on" | "sendMessage">): void {
 				leased.set(batch.token, { identity, token: batch.token });
 				patches.push({ type: "text", text: batch.text });
 			}
-			if (patches.length !== event.content.length) {
-				return { content: patches };
+			if (patches.length === event.content.length) {
+				return undefined;
 			}
+			// Pi drops the structured content of a result whose content a handler replaced alone (Pi 1.5.1's
+			// core/extensions/types.d.ts:1129-1140), so the handler returns it beside the new content (R-043 Decision 10).
+			const { structuredContent } = event;
+			return structuredContent === undefined ? { content: patches } : { content: patches, structuredContent };
 		}),
 	);
 	pi.on(
@@ -153,9 +169,8 @@ export default function groupPeer(pi: Pick<PiApi, "on" | "sendMessage">): void {
 					typeof message.content === "string"
 						? message.content
 						: (message.content ?? []).map((part) => part.text ?? "").join("\n");
-				for (const match of text.matchAll(/\[limen-group-delivery:([a-f0-9-]+)\]/g)) {
-					const token = match[1];
-					if (!token || seenTokens.has(token)) {
+				for (const token of deliveryTokens(text)) {
+					if (seenTokens.has(token)) {
 						continue;
 					}
 					for (const identity of current) {
@@ -169,7 +184,6 @@ export default function groupPeer(pi: Pick<PiApi, "on" | "sendMessage">): void {
 	);
 	pi.on(
 		"message_end",
-		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: group peer message handler
 		recorded(async (raw: unknown, rawContext: unknown) => {
 			const event = piEvent("message_end", raw);
 			const context = piContext("message_end", rawContext, ["cwd"]);
@@ -178,11 +192,9 @@ export default function groupPeer(pi: Pick<PiApi, "on" | "sendMessage">): void {
 					typeof event.message.content === "string"
 						? event.message.content
 						: (event.message.content ?? []).map((part) => part.text ?? "").join("\n");
-				for (const match of text.matchAll(/\[limen-group-delivery:([a-f0-9-]+)\]/g)) {
-					if (match[1]) {
-						for (const identity of await identities(context)) {
-							await acceptTransport(identity, match[1]);
-						}
+				for (const token of deliveryTokens(text)) {
+					for (const identity of await identities(context)) {
+						await acceptTransport(identity, token);
 					}
 				}
 				return;

@@ -97,6 +97,12 @@ const as = (id: string, team: string) => ({
 	LIMEN_TEAM_ID: team,
 });
 const delivered = () => engineEvents(lead).filter((entry) => entry.text?.startsWith("[limen-group-delivery:"));
+/** The events of every delivery the lead got, each from the JSON line under the delivery's header (A-069). */
+const deliveredEvents = () =>
+	delivered().flatMap((entry) => {
+		const line: { events: Array<{ kind: string; text: string }> } = JSON.parse(entry.text?.split("\n")[1] ?? "");
+		return line.events;
+	});
 
 test("a stale lead registration starts nothing; two concurrent activations by the lead start one roster in one cabinet; the lead hears every last-round result whole", async (t) => {
 	// A registration no running hook refreshes is not a lead: no update would reach it.
@@ -127,7 +133,11 @@ test("a stale lead registration starts nothing; two concurrent activations by th
 	for (const id of [roster.coordinator1, roster.coordinator2]) {
 		assert.equal(waitJob(p, id), "done");
 	}
-	await until(lead, () => delivered().some((entry) => entry.text?.includes(`/team-1.md\n${FINAL.text}\n`)), t.signal);
+	await until(
+		lead,
+		() => deliveredEvents().some((event) => event.text.includes(`/team-1.md\n${FINAL.text}\n`)),
+		t.signal,
+	);
 });
 
 test("launches queued behind a slow sibling wait past the old 10-second lock deadline, and one slot makes one member", async (t) => {
@@ -282,7 +292,7 @@ test("a second group runs two routes through draft, critique and final, and the 
 	assert.match(finalTask, /rounds\/1-draft\/team-2\.md[\s\S]*rounds\/2-critique\/team-2\.md/);
 	assert.equal(delivered().filter((entry) => entry.text?.includes(finished)).length, 1);
 	// Five team jobs start and end here; the lead hears none of it.
-	assert.ok(!delivered().some((entry) => entry.text?.includes("| lifecycle |")));
+	assert.ok(!deliveredEvents().some((event) => event.kind === "lifecycle"));
 	// A-029: a coordinator member's end starts the next round in a systemd user scope of its own, so the end of the
 	// member's scope, which follows, does not end it, and the rounds above ran.
 	const advances = scopeCalls(p, "systemd-run").filter((words) => words.endsWith(` group advance ${second}`));

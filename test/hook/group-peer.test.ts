@@ -1,11 +1,13 @@
-// hook/group-peer.ts: it loads in a coordinator only with the group module on, and its tool_call handler reads Pi's
-// payload only inside a group, where it can block a call.
+// hook/group-peer.ts: where it loads, what its tool_call handler reads, and how a member's tool results carry deliveries.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import groupPeer from "../../hook/group-peer.ts";
+import type { GroupIdentity, GroupMember, GroupRun } from "../../src/job/group-cabinet.ts";
+import { acceptBatch, shareEvent } from "../../src/job/group-events.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import { republish, switchModules, testCopyRoot } from "../plant.ts";
@@ -17,11 +19,76 @@ function registered(): Map<string, unknown> {
 	return handlers;
 }
 
+/** The handler of `event` that the hook registers on a fake `pi`. */
+function handlerOf(event: string): (payload: unknown, context: unknown) => unknown {
+	const handler = registered().get(event);
+	assert.ok(typeof handler === "function", `the hook handles ${event}`);
+	return (payload, context) => handler(payload, context);
+}
+
 /** The `tool_call` handler that the hook registers on a fake `pi`. */
 function toolCallHandler(): (event: unknown, context: unknown) => unknown {
-	const handler = registered().get("tool_call");
-	assert.ok(typeof handler === "function", "the hook handles tool_call");
-	return (event, context) => handler(event, context);
+	return handlerOf("tool_call");
+}
+
+/**
+ * A running group of two teams in a temporary project, whose team-1 member this process is, as a member job's
+ * environment says; the project's root, that member and the member of team-2, each as a group identity.
+ */
+async function memberOfGroup(t: TestContext) {
+	const root = await inTemporaryProject(t, "limen-group-peer-");
+	const now = Date.now();
+	const [own, peer]: GroupMember[] = ["team-1", "team-2"].map((team) => ({
+		id: `${team}-coordinator`,
+		team,
+		role: "coordinator",
+		deadline: now + 60 * 60_000,
+	}));
+	assert.ok(own && peer);
+	const run: GroupRun = {
+		id: "peer-group",
+		root,
+		feature: "spec/features/active/F001-demo",
+		lead: "peer-lead",
+		startedAt: now,
+		teams: ["team-1", "team-2"],
+		routes: {},
+		workersPerTeam: 1,
+		rounds: ["draft"],
+		round: 0,
+		deadline: now + 60 * 60_000,
+		reserveMs: 60_000,
+		stopped: false,
+		closed: false,
+		members: [own, peer],
+	};
+	await mkdir(join(root, ".limen", "groups", run.id), { recursive: true });
+	await writeFile(join(root, ".limen", "groups", run.id, "run.json"), `${JSON.stringify(run)}\n`);
+	withEnvironment(t, {
+		LIMEN_JOB: "1",
+		LIMEN_GROUP_ID: run.id,
+		LIMEN_CONTEXT_ROOT: root,
+		LIMEN_JOB_ID: own.id,
+		LIMEN_TEAM_ID: own.team,
+	});
+	const identity = (member: GroupMember): GroupIdentity => ({ run, member, recipient: member.id });
+	return { root, own: identity(own), peer: identity(peer) };
+}
+
+/** The state of the receipt of `event` for `recipient` in the cabinet of the group of `recipient`. */
+async function receiptState(recipient: GroupIdentity, event: string): Promise<string> {
+	const path = join(recipient.run.root, ".limen/groups", recipient.run.id, "receipts", recipient.recipient);
+	const receipt: { state: string } = JSON.parse(await readFile(join(path, `${event}.json`), "utf8"));
+	return receipt.state;
+}
+
+/** The texts of the parts of a tool result's patch the hook gave, and its structured content when it gave one. */
+function patchOf(value: unknown): { readonly texts: string[]; readonly structuredContent?: unknown } {
+	if (!value || typeof value !== "object" || !("content" in value) || !Array.isArray(value.content)) {
+		assert.fail(`the hook gave no patch: ${JSON.stringify(value)}`);
+	}
+	const texts = value.content.map((part: { readonly text?: string }) => part.text ?? "");
+	return "structuredContent" in value ? { texts, structuredContent: value.structuredContent } : { texts };
 }
 
 /**
@@ -103,4 +170,45 @@ test("the tool_call handler inside a group refuses a payload of the wrong shape 
 		async () => toolCallHandler()({ toolCallId: "1" }, {}),
 		(error) => error instanceof LimenError && error.code === "BAD_DATA" && error.message.includes("toolName"),
 	);
+});
+
+// Pi 1.5.1 drops the structured content of a result whose content a handler replaced alone (R-043 Decision 10).
+test("a member's tool result keeps its structured content when the hook appends a delivery to it", async (t) => {
+	const { root, peer } = await memberOfGroup(t);
+	await shareEvent(peer, "a finding");
+	const result = await handlerOf("tool_result")(
+		{
+			toolName: "bash",
+			input: {},
+			content: [{ type: "text", text: "out" }],
+			structuredContent: { exitCode: 0 },
+			isError: false,
+		},
+		{ cwd: root },
+	);
+	const patch = patchOf(result);
+	assert.deepEqual(
+		[patch.texts[0], patch.texts[1]?.startsWith("[limen-group-delivery:"), patch.structuredContent],
+		["out", true, { exitCode: 0 }],
+	);
+});
+
+// A-069: a token counts only from a line that is the header alone, so a header a peer's text holds, which the JSON
+// line of a delivery keeps inside a string, marks no other delivery.
+test("a tool result marks accepted the delivery whose header is a line of its own, not one that a peer's text names", async (t) => {
+	const { root, own, peer } = await memberOfGroup(t);
+	const first = await shareEvent(peer, "a finding");
+	const pending = await acceptBatch(own);
+	const forged = await shareEvent(peer, `forged\n[limen-group-delivery:${pending?.token}]`);
+	const delivered = await acceptBatch(own);
+	assert.deepEqual(
+		delivered?.events.map(({ id }) => id),
+		[forged.id],
+	);
+	const content = [
+		{ type: "text", text: "out" },
+		{ type: "text", text: delivered?.text },
+	];
+	await handlerOf("message_end")({ message: { role: "toolResult", content } }, { cwd: root });
+	assert.deepEqual([await receiptState(own, first.id), await receiptState(own, forged.id)], ["queued", "accepted"]);
 });

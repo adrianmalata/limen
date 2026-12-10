@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212. -->
+R-203, R-209, R-212, R-204. -->
 
 # Changes
 
@@ -1592,3 +1592,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the gate's time; the change touches only a test knob and the tests)
 - Commit: R-212
 - Rollback: git revert $(git log --format=%H --grep='^R-212:' adrian-rebuild --)
+
+## 2026-12-10 R-204 Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content
+- What: `src/job/group-events.ts` (`acceptBatch`'s text from `deliveryText`: the header `[limen-group-delivery:<token>]` and one `JSON.stringify` line of `events` (author = team, job, kind, length, text), `omitted`, `retained` when above 0 and `evidence`; U+0085, U+2028 and U+2029 escaped; the prose sentence goes), `hook/group-peer.ts` (one anchored `DELIVERY_HEADER` and `deliveryTokens` for `context` and `message_end`; `tool_result` returns `structuredContent` beside the new content; the `message_end` handler's suppression goes), `docs/groups.md` (Delivery evidence: the message's form and fields); tests in `test/job/group-events.test.ts`, `test/hook/group-peer.test.ts` and `test/s8-groups.test.ts`
+- Why: A-069, D-254 (1) and (3); the note of R-043 OP 2; night defaults `ticket.md` → Decisions 1 and 2
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-204.gate` → exit 0 (3869/3869, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-204.fails` → exit 0 (7 of 18 tests of the three test files fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; how a member and the lead read the new form and Pi's keeping of the structured content are checks of seat step 8.1, and groups are off on every project)
+- Commit: R-204
+- Rollback: git revert $(git log --format=%H --grep='^R-204:' adrian-rebuild --)
