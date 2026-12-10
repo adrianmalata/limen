@@ -16,7 +16,7 @@
 // command in its trailer, by which the owner channel covers it (D-182 (2), src/project/coverage-rule.ts). A command run
 // again with nothing to do says so and exits 0. `limen ticket renumber` gives a planned ticket a free number: its
 // folder moves within `planned/` with its title line, in one such commit, for a number two tickets share (A-045,
-// R-166).
+// R-166). Each command prints the line of each source of the picture map that its commit rewrote (R-167).
 import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -60,6 +60,7 @@ import {
 	unparsedRefusal,
 	writeBoardInPlace,
 } from "./lanes.ts";
+import { rewriteMapSources } from "./map-check.ts";
 import { sectionNamed } from "./sections.ts";
 import { nextFreeCode, takenNumbers } from "./series.ts";
 import { checkTicketText, type HeldTicket } from "./ticket-check.ts";
@@ -97,12 +98,16 @@ export type MovePlan = {
 	readonly byHand?: ReturnType<typeof folderChanges>;
 };
 
-/** What a start or a drop did: the folder the ticket is in now, and its commit and each old folder it left, if any. */
+/**
+ * What a start or a drop did: the folder the ticket is in now, and its commit, each old folder it left and the line of
+ * each source of the picture map its commit rewrote (R-167), if any.
+ */
 export type Moved = {
 	readonly folder: string;
 	readonly moved: boolean;
 	readonly commit?: string;
 	readonly stayed: readonly string[];
+	readonly rewritten: readonly string[];
 };
 
 /**
@@ -229,18 +234,18 @@ function laneOperation(request: TicketRequest, plan: (root: string) => Promise<M
 		apply: async (planned) => {
 			const { root, move, head } = planned;
 			if (move === undefined) {
-				return { folder: planned.folder, moved: false, stayed: [] };
+				return { folder: planned.folder, moved: false, stayed: [], rewritten: [] };
 			}
 			if (head === null) {
 				await moveInPlace(root, [move]);
-				return { folder: move.to, moved: true, stayed: [] };
+				return { folder: move.to, moved: true, stayed: [], rewritten: [] };
 			}
 			const words = moveWords(planned, move, request.again);
 			const made =
 				planned.byHand === undefined
 					? await commitMoves(root, head, [move], words)
 					: { ...(await commitHandMove(root, head, move, words)), stayed: [] };
-			return { folder: move.to, moved: true, commit: made.short, stayed: made.stayed };
+			return { folder: move.to, moved: true, commit: made.short, stayed: made.stayed, rewritten: made.rewritten };
 		},
 		again: request.again,
 	};
@@ -259,6 +264,7 @@ function moveWords(plan: MovePlan, move: LaneMove, again: string): MoveWords {
 		again,
 		by: command,
 		behind: (step, error) => commitBehind(root, words, step, error, null),
+		mapSources: rewriteMapSources,
 	};
 }
 
@@ -393,8 +399,8 @@ function movedResult(
 		return { next: null };
 	}
 	out.line(`${words.done} ${moved.folder}${moved.commit ? ` in ${moved.commit}` : ""}; the board regenerated`);
-	for (const folder of moved.stayed) {
-		out.line(stayedLine(folder));
+	for (const line of [...moved.stayed.map(stayedLine), ...moved.rewritten]) {
+		out.line(line);
 	}
 	return { next: null, ids: { ticket: code.toUpperCase() } };
 }
@@ -448,7 +454,7 @@ export function ticketCommitOperation(request: TicketRequest): Operation<CommitP
 		apply: async (plan) => {
 			const done = { code: plan.code, folder: plan.folder, warnings: plan.warnings };
 			if (plan.changes.length === 0) {
-				return { ...done, commit: undefined };
+				return { ...done, commit: undefined, rewritten: [] };
 			}
 			const { root, folders } = plan;
 			const made = await commitOnHead({
@@ -473,8 +479,9 @@ export function ticketCommitOperation(request: TicketRequest): Operation<CommitP
 						null,
 					),
 				follow: (step) => followTicketCommit(root, step),
+				mapSources: rewriteMapSources,
 			});
-			return { ...done, commit: made.short };
+			return { ...done, commit: made.short, rewritten: made.rewritten };
 		},
 		again,
 	};
@@ -505,12 +512,16 @@ function docsAtHead(root: string): (path: string) => string | undefined {
 	return (path) => fileAtHead(root, path);
 }
 
-/** What a ticket commit did: the ticket's number and folder, the warnings of its check, and its commit, if it made one. */
+/**
+ * What a ticket commit did: the ticket's number and folder, the warnings of its check, its commit, if it made one, and
+ * the line of each source of the picture map its commit rewrote (R-167).
+ */
 export type Committed = {
 	readonly code: string;
 	readonly folder: string;
 	readonly warnings: readonly string[];
 	readonly commit: string | undefined;
+	readonly rewritten: readonly string[];
 };
 
 /** The plan of a commit of the ticket `code` in the checkout at `root`, after the ticket check, or its refusal. */
@@ -651,6 +662,9 @@ export async function commitTicket(code: string, cwd: string, out: CommandText, 
 		return { next: null };
 	}
 	out.line(`committed ${committed.folder} in ${committed.commit}`);
+	for (const line of committed.rewritten) {
+		out.line(line);
+	}
 	return { next: null, ids: { ticket: committed.code.toUpperCase() } };
 }
 
@@ -671,10 +685,16 @@ export type RenumberPlan = {
 };
 
 /**
- * What a renumber did: its plan, its commit, if it made one, and the old folder when it still exists, since it holds
- * files git does not track, which the checkout's catch-up leaves where they are, as after a start (R-037, Decision 19).
+ * What a renumber did: its plan, its commit, if it made one, the old folder when it still exists, since it holds files
+ * git does not track, which the checkout's catch-up leaves where they are, as after a start (R-037, Decision 19), and
+ * the line of each source of the picture map its commit rewrote, which are never the renumbered ticket's (R-167).
  */
-export type Renumbered = { readonly plan: RenumberPlan; readonly commit?: string; readonly stayed: readonly string[] };
+export type Renumbered = {
+	readonly plan: RenumberPlan;
+	readonly commit?: string;
+	readonly stayed: readonly string[];
+	readonly rewritten: readonly string[];
+};
 
 /**
  * The operation of `limen ticket renumber FNNN FMMM` (A-045, R-166): the one planned ticket of `FNNN` moves to
@@ -695,7 +715,7 @@ export function renumberOperation(request: TicketRequest, wanted: string): Opera
 		apply: async (planned) => {
 			const { root, folder, target, head, from, to } = planned;
 			if (planned.kind !== "move") {
-				return { plan: planned, stayed: [] };
+				return { plan: planned, stayed: [], rewritten: [] };
 			}
 			const ticket = (text: string) => renumberedText(text, from, to);
 			if (head === null) {
@@ -703,7 +723,7 @@ export function renumberOperation(request: TicketRequest, wanted: string): Opera
 				await atomicRename(join(root, folder), join(root, target));
 				await atomicWrite(join(root, target, "ticket.md"), text);
 				await writeBoardInPlace(root);
-				return { plan: planned, stayed: [] };
+				return { plan: planned, stayed: [], rewritten: [] };
 			}
 			const number = join(realpathSync(root), ".limen", "ticket-number");
 			const made = await withLock({ file: number }, async () => {
@@ -721,10 +741,11 @@ export function renumberOperation(request: TicketRequest, wanted: string): Opera
 					again: request.again,
 					by: "ticket renumber",
 					behind: (step, error) => commitBehind(root, words, step, error, null),
+					mapSources: rewriteMapSources,
 				});
 			});
 			const stayed = existsSync(join(root, folder)) ? [folder] : [];
-			return { plan: planned, commit: made.short, stayed };
+			return { plan: planned, commit: made.short, stayed, rewritten: made.rewritten };
 		},
 		again: request.again,
 	};
@@ -825,7 +846,7 @@ export async function renumberTicket(
 	out: CommandText,
 	again: string,
 ): Promise<Success> {
-	const { plan, commit, stayed } = await runOperation(
+	const { plan, commit, stayed, rewritten } = await runOperation(
 		boardCommand("ticket renumber", renumberOperation({ root: () => limenRoot(cwd), code, again }, to)),
 	);
 	if (plan.kind === "same") {
@@ -837,8 +858,8 @@ export async function renumberTicket(
 		return { next: null };
 	}
 	out.line(`${plan.from} is now ${plan.to}: ${plan.target}${commit ? ` in ${commit}` : ""}; the board regenerated`);
-	for (const folder of stayed) {
-		out.line(stayedLine(folder));
+	for (const line of [...stayed.map(stayedLine), ...rewritten]) {
+		out.line(line);
 	}
 	return { next: null, ids: { ticket: plan.to } };
 }

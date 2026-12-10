@@ -167,8 +167,11 @@ import { inlineText, proseBlocks } from "./markdown.ts";
 export type { Diagnostic };
 
 export const INPUT_SCHEMA = "architecture-map/1";
-/** The model's shape: `/4` holds each body as Markdown and the pins of the owner's open requests (R-080). */
-export const MODEL_SCHEMA = "architecture-map-model/4";
+/**
+ * The model's shape: `/4` holds each body as Markdown and the pins of the owner's open requests (R-080); `/5` holds a
+ * work item's board entry as its section and line alone, since the generated board holds no status mark (R-167).
+ */
+export const MODEL_SCHEMA = "architecture-map-model/5";
 export const KINDS = ["plant", "module", "edge", "feature", "journey"];
 export const RELATIONS = ["depends-on", "hosts", "calls", "implements", "generates", "reads", "writes", "composes"];
 export const STATUSES = ["ready", "partial", "stub"];
@@ -871,6 +874,32 @@ function firstSentence(markdown: string): string {
 }
 
 function readSources(v: unknown, warn: (message: string) => void): string[] {
+	return sourceItems(v, warn).map(({ path }) => path);
+}
+
+/**
+ * Each source of the map file `text`, with its line in the file: a block list's item at its own line, an inline list's
+ * and a single value's at the line of the `sources` key. They are the sources the model reads (`sourceItems`), which
+ * the Picture module's rewrite and check of the sources that name a ticket's folder take (src/picture/ticket-map.ts,
+ * R-167).
+ */
+export function fileSources(text: string): { readonly path: string; readonly line: number }[] {
+	const front = parseFrontmatter(text);
+	const key = front.lines.sources ?? 1;
+	return sourceItems(front.data.sources, () => undefined).map(({ path, index }) => ({
+		path,
+		line: (index === null ? undefined : front.lines[`sources.${index}`]) ?? key,
+	}));
+}
+
+/**
+ * The sources of the `sources` value `v` with each one's index in its list, null for a single value, and a warning
+ * through `warn` for a map and for each item that is a list or a map, which are none; an empty list item is none either.
+ */
+function sourceItems(
+	v: unknown,
+	warn: (message: string) => void,
+): { readonly path: string; readonly index: number | null }[] {
 	if (v === undefined || v === null) {
 		return [];
 	}
@@ -879,14 +908,14 @@ function readSources(v: unknown, warn: (message: string) => void): string[] {
 			warn('"sources" must be a list of paths; ignored');
 			return [];
 		}
-		return [scalar(v)];
+		return [{ path: scalar(v), index: null }];
 	}
-	const out: string[] = [];
-	for (const p of v) {
+	const out: { path: string; index: number }[] = [];
+	for (const [index, p] of v.entries()) {
 		if (p !== null && typeof p === "object") {
 			warn('"sources" items must be single values; item ignored');
 		} else if (scalar(p)) {
-			out.push(scalar(p));
+			out.push({ path: scalar(p), index });
 		}
 	}
 	return out;

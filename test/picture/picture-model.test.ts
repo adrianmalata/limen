@@ -37,8 +37,9 @@ test("a node's, an edge's and the plant's body hold their Markdown, and no key o
 	assert.doesNotMatch(JSON.stringify(model), /html":/i);
 });
 
-test("the model's schema is architecture-map-model/4, the shape with Markdown bodies and the owner's open requests", () => {
-	assert.equal(buildModel({ files: MAP_FILES }).schema, "architecture-map-model/4");
+// R-167: the generated board holds no status mark, so a work item's board entry is its section and line alone.
+test("the model's schema is architecture-map-model/5, the shape whose board entries hold no status mark", () => {
+	assert.equal(buildModel({ files: MAP_FILES }).schema, "architecture-map-model/5");
 });
 
 test("each open request that names a ticket of the model gives a requests pin, newest first, and a requested day item", () => {
@@ -112,8 +113,9 @@ function unchanged(value: unknown): unknown {
 }
 
 // R-080 Decision 7 (1): the builder and the record reader were split, so their models of the test datasets stay those
-// of R-080's starting commit, which `dataset-model.json` holds, on every field R-080 did not change.
-test("the models of the test datasets hold what R-080's starting commit built, on every field but the bodies, the schema and the requests", async () => {
+// of R-080's starting commit, which `dataset-model.json` holds, on every field R-080 did not change; R-167 took the
+// status mark out of its board entry, as out of the model's.
+test("the models of the test datasets hold what R-080's starting commit built, on every field but the bodies, the schema, the requests and the board's status mark", async () => {
 	const golden: unknown = JSON.parse(
 		await readFile(new URL("picture-model/dataset-model.json", import.meta.url), "utf8"),
 	);

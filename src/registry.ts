@@ -567,7 +567,8 @@ const JOBS: readonly Entry[] = [
 		// A job that names a ticket outside active/ (A-070), a hand-written outcome.md in its folder and a note that the
 		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7). So do a board on the target that
 		// differs from the generated one, an older board written by hand among them, which the closing commit's board
-		// would write over, and a branch that changes the board, which only Limen's commands write (R-165).
+		// would write over, and a branch that changes the board, which only Limen's commands write (R-165); and, with the
+		// picture module on, a map source at a ticket folder that HEAD holds elsewhere or nowhere (R-167).
 		// The conditions the records hold of the commit it merges refuse before the merge too (src/job/land-conditions.ts,
 		// R-071): a run at it that did not pass; a newest review that failed or holds no verdict, whatever the change; and,
 		// for a change outside spec/, no review, a PASS at another commit, and a PASS that leaves a Judgment of the job's
@@ -583,6 +584,8 @@ const JOBS: readonly Entry[] = [
 			"JOB_NO_BRANCH",
 			"JUDGMENT_NOT_MET",
 			"LAND_IN_GROUP",
+			"MAP_SOURCE_GONE",
+			"MAP_SOURCE_MOVED",
 			"NOTE_WITHOUT_CLOSE",
 			"NOTHING_TO_LAND",
 			"NOT_A_PROJECT",
@@ -1150,8 +1153,15 @@ const TICKETS: readonly Entry[] = [
 		],
 		ids: [],
 		// The map is read only while the picture module is on and where it exists, so a missing one gives no refusal; a
-		// board on main that differs from the generated one refuses first, as in land (R-165 Change 1).
-		refuses: refusals(IN_PROJECT, ["BOARD_DIFFERS", "PICTURE_NOT_A_FOLDER", "TICKET_CHECK_FAILED"]),
+		// board on main that differs from the generated one refuses first, as in land (R-165 Change 1), then a map source
+		// at a ticket folder that HEAD holds elsewhere or nowhere, as in land too (R-167 Change 3).
+		refuses: refusals(IN_PROJECT, [
+			"BOARD_DIFFERS",
+			"MAP_SOURCE_GONE",
+			"MAP_SOURCE_MOVED",
+			"PICTURE_NOT_A_FOLDER",
+			"TICKET_CHECK_FAILED",
+		]),
 		example: "limen ticket check limen/2026-11-19-f012-a1b2c3d4",
 		handler: ticketCheckCommand,
 	},
@@ -1187,14 +1197,14 @@ const SPEC: readonly Entry[] = [
 		object: "spec",
 		kind: "change",
 		visibility: "public",
-		summary: "commit spec/build.md generated from the ticket folders; nothing when it matches",
+		summary: "commit spec/build.md from the ticket folders and rewrite the map's moved sources",
 		schema: [],
 		ids: [],
 		// It writes the board, so it refuses an uncommitted edit of it and an older board written by hand (R-066 Change 3).
 		refuses: refusals(IN_PROJECT, BOARD_COMMAND),
 		example: "limen spec fix",
 		// Its commit changes the board alone, whose earlier text the commit's parent keeps; a run again on a matching
-		// board commits nothing (A-045).
+		// board commits nothing (A-045), and with the picture module on finds no map source left to rewrite (R-167).
 		irreversible: true,
 		handler: specFixCommand,
 	},

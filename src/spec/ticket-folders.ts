@@ -42,7 +42,7 @@ import {
 	ticketDoneClosings,
 	unparsedRefusal,
 } from "./lanes.ts";
-import { pictureMapCheck } from "./map-check.ts";
+import { pictureMapCheck, rewriteMapSources } from "./map-check.ts";
 import { sectionNamed } from "./sections.ts";
 import { withNextTicketCode } from "./series.ts";
 import { landedOutcome } from "./ticket-outcome.ts";
@@ -246,8 +246,9 @@ function wholeBody(whole: WholeTicket): (code: string) => string {
  * (D-061); it also reads there the finished jobs of those tickets, so a refusal of that read comes before the commit
  * too. It is the one close operation of src/spec/lanes.ts, whose apply runs under the lock of the ticket lanes once the
  * tickets, their jobs and HEAD are still the ones validate read: one closing commit through the project's hooks, then
- * the checkout. It says each closed ticket in `out`, then writes the `landed` marker, with its closing commit, on those
- * jobs that hold no unlanded work (A-002), and closes the Herdr tabs of the finished jobs of the tickets it closed. The
+ * the checkout. It says each closed ticket in `out`, and each source of the picture map its commit rewrote (R-167),
+ * then writes the `landed` marker, with its closing commit, on those jobs that hold no unlanded work (A-002), and
+ * closes the Herdr tabs of the finished jobs of the tickets it closed. The
  * markers are a step that a run again goes on with (T-38 (3), R-103): a number whose ticket an earlier `ticket done`
  * closed takes that close's commit for the jobs it still finds, and with none left it says so and exits 0.
  */
@@ -262,8 +263,8 @@ export async function closeDoneTickets(
 	for (const path of closed.moved) {
 		out.line(`closed ${path}${closed.commit ? ` in ${closed.commit}` : ""}`);
 	}
-	for (const folder of closed.stayed) {
-		out.line(stayedLine(folder));
+	for (const line of [...closed.stayed.map(stayedLine), ...closed.rewritten]) {
+		out.line(line);
 	}
 	try {
 		await markAndCloseTabs(limenRoot(cwd), closed, out);
@@ -357,6 +358,7 @@ export function ticketDoneOperation(
 		// D-182 (2): the closing commit names its command with the codes it closes, joined by commas.
 		trailer: (closing) => commandTrailer("ticket done", closing.join(",")),
 		outcome: (ticket, day) => landedOutcome(ticket, day),
+		mapSources: rewriteMapSources,
 		added: async (view, close) => {
 			const missing = codes.filter((code) => !close.tickets.some((ticket) => sameCode(ticket.code, code)));
 			const earlier = await earlierCloses(view, close.root, missing, again);

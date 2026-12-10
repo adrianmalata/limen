@@ -122,9 +122,9 @@ const COMMAND_LINES = [
 	"      the check land runs: main's board, and the tickets a branch changes",
 	"  limen ticket done <FNNN> … [--on <date>]  close a ticket that landed without limen land",
 	"",
-	// R-066 Change 3, T-18: the group of `limen spec fix`.
+	// R-066 Change 3, T-18: the group of `limen spec fix`, which rewrites the map's sources too since R-167.
 	"Spec: the board, spec/build.md, generated from spec/features/",
-	"  limen spec fix  commit spec/build.md generated from the ticket folders; nothing when it matches",
+	"  limen spec fix  commit spec/build.md from the ticket folders and rewrite the map's moved sources",
 	"",
 	"Handoff: the notes a coordinator session leaves for the next one",
 	"  limen handoff show [<name>] [--sha256 <hex>]",

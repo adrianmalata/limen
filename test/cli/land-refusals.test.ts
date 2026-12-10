@@ -1,6 +1,7 @@
 // `limen land`'s refusals before its merge, each a code of its own that leaves the project's snapshot as it was
-// (T-38 (1), (4), R-103), the conditions its job's records hold of the commit it merges (R-071) and the test-line cap
-// of the published copy's limits file among them (R-137, T-11); a merge that conflicts, which is the environment's
+// (T-38 (1), (4), R-103), the conditions its job's records hold of the commit it merges (R-071), the test-line cap
+// of the published copy's limits file (R-137, T-11) and a map source at a ticket folder HEAD holds elsewhere or nowhere
+// (R-167) among them; a merge that conflicts, which is the environment's
 // failure and leaves the checkout as it was (R-187); and the lands that pass by fast-forward, by merge beside another
 // session's uncommitted file, and of a branch that changes files that are no owner files.
 import assert from "node:assert/strict";
@@ -29,11 +30,13 @@ import {
 	type RunOptions,
 	release,
 	republish,
+	SEAM,
 	spawnJob,
 	TICKET,
 	waitJob,
 	writeLimits,
 	writeRecord,
+	writeSeam,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -344,6 +347,38 @@ test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check 
 			outputText(run).includes(`\nfix: limen continue ${id} "Fix the tickets limen ticket check names"\n`),
 		],
 		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: `limen land ${id}` }, before, true, true],
+		run.stderr,
+	);
+});
+
+// R-167, A-072: a map source at a ticket's old folder was a warning that land printed only for the tickets its branch
+// changed; now land refuses it before its merge, as limen ticket check does, and limen spec fix rewrites it.
+test("MAP_SOURCE_MOVED: land while a map source names a ticket's old folder exits 1 before its merge, names the source's file and line, has limen spec fix in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const id = await done(p, t.signal);
+	await landable(p, id);
+	await writeSeam(p.root, ["spec/features/planned/F001-demo/"]);
+	const { run, before, after } = refusedLand(p, [id]);
+	const error = `error ${SEAM}:10: map.source-moved: "spec/features/planned/F001-demo/"; F001-demo is at spec/features/active/F001-demo; fix: limen spec fix`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), after, outputText(run).includes(error)],
+		[1, { class: "refused", code: "MAP_SOURCE_MOVED", next: "limen spec fix" }, before, true],
+		run.stderr,
+	);
+});
+
+test("MAP_SOURCE_GONE: land while a map source names a ticket folder no lane holds exits 1 before its merge, names the source's file and line with the fix to edit it, has no next, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const id = await done(p, t.signal);
+	await landable(p, id);
+	await writeSeam(p.root, ["spec/features/done/2026-11/F009-gone/ticket.md"]);
+	const { run, before, after } = refusedLand(p, [id]);
+	const error = `error ${SEAM}:10: map.source-gone: "spec/features/done/2026-11/F009-gone/ticket.md"; HEAD holds no ticket folder F009-gone; fix: edit or remove the source in the map`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), after, outputText(run).includes(error)],
+		[1, { class: "refused", code: "MAP_SOURCE_GONE", next: null }, before, true],
 		run.stderr,
 	);
 });

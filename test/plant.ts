@@ -10,7 +10,7 @@
 // (`own`), the folder of an in-process test's copies (`testCopyRoot`), the records that make a done job
 // landable, a passed run and a reviewer's PASS at its tip (`landable`), and the words of a spawn of a worker or a
 // reviewer by its ticket's number, the plant's own F001 unless the script names another, with the test's script as its
-// lead (`spawnWords`, R-181).
+// lead (`spawnWords`, R-181), and a place of the plant's map whose `sources:` a test writes (`writeSeam`, R-167).
 // Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file event,
 // is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
@@ -207,6 +207,29 @@ sources:
   - README.md
 ---
 `;
+
+/** The map file of the place `demo.seam` of the plant, which the tests of the map's ticket sources write (R-167). */
+export const SEAM = ".limen/picture/nodes/demo.seam.md";
+
+/** The text of `SEAM`: a module of the plant's `demo` whose `sources:` list `sources`, the first at line 10 of the file. */
+export function seamText(sources: readonly string[]): string {
+	const front = ["schema: architecture-map/1", "kind: module", "id: demo.seam", "project: demo", "title: Seam"];
+	return [
+		"---",
+		...front,
+		"status: ready",
+		"parent: demo",
+		"sources:",
+		...sources.map((s) => `  - ${s}`),
+		"---",
+		"",
+	].join("\n");
+}
+
+/** Writes `SEAM` of the plant at `root` as `seamText` gives it for `sources`. */
+export async function writeSeam(root: string, sources: readonly string[]): Promise<void> {
+	await writeFile(join(root, SEAM), seamText(sources));
+}
 
 /** The readings the tests' systemd-run writes into the folder of each scope it starts. */
 export const SCOPE_READINGS = { memoryPeakBytes: 52_428_800, cpuMicroseconds: 2_500_000, oomKills: 0 } as const;

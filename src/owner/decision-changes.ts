@@ -86,8 +86,14 @@ type DecidePlan = { readonly root: string; readonly form: Form; readonly quote: 
  * closed (R-180).
  */
 type Recorded = { readonly entry: DecisionEntry; readonly answered: DecidedAnswer | undefined };
-/** The ticket `decide --answers` opened to record the answer in `docs/`: its number, its file, and its commit (R-074). */
-export type OpenedTicket = WrittenTicket & { readonly commit: string | undefined };
+/**
+ * The ticket `decide --answers` opened to record the answer in `docs/`: its number, its file, and its commit (R-074),
+ * with the line of each source of the picture map that commit rewrote (R-167).
+ */
+export type OpenedTicket = WrittenTicket & {
+	readonly commit: string | undefined;
+	readonly rewritten: readonly string[];
+};
 /**
  * What `limen decide` did: the entry it wrote, or the one a cut run wrote, and, with `--answers`, the question that
  * entry closed (R-180) and the ticket that records the answer in `docs/` (R-074).
@@ -557,7 +563,7 @@ async function openRecordingTicket(answered: DecidedAnswer, cwd: string): Promis
 		const what = `ticket ${written.code}, which records it in docs/, is written in ${written.path} but not committed`;
 		throw notOpened(answered, what, error, commit);
 	});
-	return { ...written, commit: committed.commit };
+	return { ...written, commit: committed.commit, rewritten: committed.rewritten };
 }
 
 /**
@@ -588,8 +594,12 @@ export function recordedLine(entry: DecisionEntry): string {
 	return `${entry.id} is recorded: ${oneLine(entry.decision)} (${entry.scope}, until ${entry.until})${supersedes}`;
 }
 
-/** The line `limen decide --answers` prints of the ticket `ticket` it opened to record the entry `entry` in `docs/`. */
+/**
+ * The line `limen decide --answers` prints of the ticket `ticket` it opened to record the entry `entry` in `docs/`,
+ * then the line of each source of the picture map its commit rewrote.
+ */
 export function openedLine(entry: DecisionEntry, ticket: OpenedTicket): string {
 	const commit = ticket.commit === undefined ? "" : `, committed in ${ticket.commit}`;
-	return `${ticket.code} is opened to record ${entry.id} in docs/: ${ticket.path}${commit}.`;
+	const opened = `${ticket.code} is opened to record ${entry.id} in docs/: ${ticket.path}${commit}.`;
+	return [opened, ...ticket.rewritten].join("\n");
 }

@@ -1,7 +1,7 @@
 // The test dataset of test/picture/picture-model.test.ts: map files that reach each check of the model's reader, with
 // the tickets and the board that join them. `dataset-model.json` beside it holds the model that R-080's starting commit
-// built from them, less its bodies and its schema, so the split of the builder is checked on every other field (R-080
-// Decision 7 (1)).
+// built from them, less its bodies, its schema and the status mark of its board entry, which R-167 removed, so the
+// split of the builder is checked on every other field (R-080 Decision 7 (1)).
 import type { PictureFile } from "../../../src/picture/picture-model.ts";
 import { withOutcome } from "../../../src/picture/picture-model.ts";
 import type { BoardEntry } from "../../../src/spec/board.ts";
@@ -215,7 +215,7 @@ const TICKET_FILES: ReadonlyArray<{ readonly path: string; readonly text: string
 ];
 
 /** The board's entries of the tickets, by lower-case number. */
-const BOARD: ReadonlyMap<string, BoardEntry> = new Map([["f001", { section: "NOW", state: "ACTIVE", line: 5 }]]);
+const BOARD: ReadonlyMap<string, BoardEntry> = new Map([["f001", { section: "NOW", line: 5 }]]);
 
 /** The cited paths that exist in the test project's root. */
 const EXISTING: ReadonlySet<string> = new Set(["README.md", "src/core.ts"]);

@@ -7,8 +7,10 @@
 // Limen command commits ticket files on the checkout's branch, which `limen ticket commit`, the tickets step and the
 // board step of `limen migrate` (src/spec/ticket-migration.ts, R-140 Change 2, T-25 (1); src/spec/board-migration.ts,
 // R-164), `limen spec fix` and a review's filing (src/job/filing.ts, R-070) take too; each such commit carries the
-// board generated from its own tree (src/spec/board.ts, T-23), and each such command refuses before it writes while the
-// board has an uncommitted edit or is an older one a person wrote (`boardRefusal`, T-01, T-38), but `limen migrate`,
+// board generated from its own tree (src/spec/board.ts, T-23), one that changes a ticket's file is followed, with the
+// picture module on, by the rewrite of the map's sources to HEAD's ticket folders that its command gives it
+// (`HeadCommit.mapSources`, R-167), and each such command refuses before it writes while the board has an uncommitted
+// edit or is an older one a person wrote (`boardRefusal`, T-01, T-38), but `limen migrate`,
 // which converts an older one, and the filing, a step after a job's end that changes the board only when HEAD's is
 // stale and fails, to be tried again, when the checkout cannot follow. The ticket commands and `limen spec fix` refuse
 // first inside a job's scope, since only Limen's commands on the project's `main` write the board (`boardCommand`, T-23,
@@ -20,8 +22,8 @@ import { basename, dirname, join } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
 import type { MainMover } from "../config.ts";
 import { limitValue } from "../limit-registry.ts";
-import { type Operation, type StateView, stateChanged } from "../operation.ts";
-import { environmentError, failureOf, isRefusal, type LimenError, type Refusal, refused } from "../outcome.ts";
+import { type Operation, type StateView, stateChanged, stepFailure } from "../operation.ts";
+import { environmentError, failureOf, isRefusal, LimenError, type Refusal, refused } from "../outcome.ts";
 import {
 	addFoldersToIndex,
 	blobText,
@@ -54,7 +56,15 @@ import { frontMatterText, parseFrontMatter } from "./front-matter.ts";
 import { archiveRows } from "./series.ts";
 import { TICKET_FOLDER_NAME } from "./ticket-number.ts";
 import { OUTCOME_FILE, outcomeRefusal } from "./ticket-outcome.ts";
-import { LANES, type Lane, laneFolders, readTickets, type TicketFolder, type TicketRecord } from "./tickets.ts";
+import {
+	LANES,
+	type Lane,
+	laneFolders,
+	readTickets,
+	type TicketFolder,
+	type TicketRecord,
+	ticketFileLane,
+} from "./tickets.ts";
 
 /** The reason `limen land` gives its closing commit, before the job's id: `Close <codes>: landed by <id>`. */
 const LANDED_BY = "landed by ";
@@ -435,7 +445,7 @@ export function unparsedRefusal(tickets: readonly TicketRecord[], next: string |
  * What a close did: the folders it moved, and in a Git repository its commit, short (`commit`) and full (`sha`); the
  * day it gave the tickets as their `landed` date; and each old folder that still exists, since it holds files git does
  * not track, ignored or untracked (one a hook made), which the checkout's catch-up leaves where they are (R-037,
- * Decision 19 and review round 2, G3).
+ * Decision 19 and review round 2, G3); and the line of each source of the picture map its commit rewrote (R-167).
  */
 export type TicketsClosed = {
 	readonly moved: readonly string[];
@@ -443,6 +453,7 @@ export type TicketsClosed = {
 	readonly sha?: string;
 	readonly day: string;
 	readonly stayed: readonly string[];
+	readonly rewritten: readonly string[];
 };
 
 /** The line of a close's output for an old ticket folder that `TicketsClosed.stayed` names. */
@@ -462,7 +473,8 @@ export function stayedLine(folder: string): string {
  * <id>` or `Limen-Command: ticket done <codes>`), by which the owner channel covers the commit (R-055, D-182 (2)), and
  * `by` that command, which the commit names to the hook on `main` (src/project/main-guard.ts, R-156). `outcome` is the
  * text of the `outcome.md` the close writes into each ticket's folder for its `landed` day, from what the command
- * knows (src/spec/ticket-outcome.ts, R-065 Change 6).
+ * knows (src/spec/ticket-outcome.ts, R-065 Change 6). `mapSources` is the rewrite of the picture map's sources after
+ * its commit (`HeadCommit.mapSources`, R-167).
  */
 export type CloseRequest<Added> = {
 	readonly root: () => string;
@@ -474,6 +486,7 @@ export type CloseRequest<Added> = {
 	readonly by: "land" | "ticket done";
 	readonly trailer: (codes: readonly string[]) => string;
 	readonly outcome: (ticket: TicketRecord, day: string) => string;
+	readonly mapSources: SourceRewrite;
 	readonly added?: (view: StateView, close: TicketClose) => Promise<Added | Refusal>;
 };
 
@@ -502,7 +515,7 @@ export function closeOperation<Added = undefined>(
 		lock: (close) => ({ file: join(close.root, ".limen", "ticket-lanes") }),
 		apply: async (close) => {
 			const trailer = request.trailer(close.tickets.map((ticket) => ticket.code));
-			const options = { again, by: request.by, trailer, outcome: request.outcome };
+			const options = { again, by: request.by, trailer, outcome: request.outcome, mapSources: request.mapSources };
 			return { ...(await applyTicketClose(close, options)), added: close.added };
 		},
 		again,
@@ -515,7 +528,7 @@ export function closeOperation<Added = undefined>(
  * `options.trailer` after a blank line, made by `commitMoves` before anything visible changes; in a root that is no Git
  * repository, a workspace's, the folders move and the board is written in place (`moveInPlace`). `options.again` is
  * the `next` of a failure that running the close again mends; `options.by` the command that closes, which the commit
- * names to the hook on `main`.
+ * names to the hook on `main`; `options.mapSources` the rewrite of the picture map's sources after the commit.
  */
 export async function applyTicketClose(
 	close: TicketClose,
@@ -524,6 +537,7 @@ export async function applyTicketClose(
 		readonly by: "land" | "ticket done";
 		readonly trailer: string;
 		readonly outcome: (ticket: TicketRecord, day: string) => string;
+		readonly mapSources: SourceRewrite;
 	},
 ): Promise<TicketsClosed> {
 	const { root, tickets, today } = close;
@@ -533,11 +547,11 @@ export async function applyTicketClose(
 		return { from, to: doneFolder(from, today), lane: "done", key: "landed", day: today, outcome };
 	});
 	if (moves.length === 0) {
-		return { moved: [], day: today, stayed: [] };
+		return { moved: [], day: today, stayed: [], rewritten: [] };
 	}
 	if (close.head === null) {
 		await moveInPlace(root, moves);
-		return { moved: moves.map(({ to }) => to), day: today, stayed: [] };
+		return { moved: moves.map(({ to }) => to), day: today, stayed: [], rewritten: [] };
 	}
 	const codes = close.tickets.map((ticket) => ticket.code).join(", ");
 	const made = await commitMoves(root, close.head, moves, {
@@ -547,8 +561,10 @@ export async function applyTicketClose(
 		again: options.again,
 		by: options.by,
 		behind: (step, error) => checkoutBehind(root, codes, step, error),
+		mapSources: options.mapSources,
 	});
-	return { moved: moves.map(({ to }) => to), commit: made.short, sha: made.commit, day: today, stayed: made.stayed };
+	const { short, commit, stayed, rewritten } = made;
+	return { moved: moves.map(({ to }) => to), commit: short, sha: commit, day: today, stayed, rewritten };
 }
 
 /** The front-matter date a lane move writes into its ticket: the day it landed, started or was dropped. */
@@ -589,22 +605,22 @@ export async function moveInPlace(root: string, moves: readonly LaneMove[]): Pro
 	await writeBoardInPlace(root);
 }
 
-/** What a commit of lane moves is named by, the command that makes it, and what it does on a failure, as `HeadCommit`. */
-export type MoveWords = Pick<HeadCommit, "message" | "what" | "whole" | "again" | "by" | "behind">;
+/** What a commit of lane moves is named by, its command, its failures and its rewrite of the map, as `HeadCommit`. */
+export type MoveWords = Pick<HeadCommit, "message" | "what" | "whole" | "again" | "by" | "behind" | "mapSources">;
 
 /**
  * The commit of `moves` in a Git repository (A-021, A-057's pattern), made by `commitOnHead` from `head`: the folders
  * moved with their date and their `outcome.md` (`moveEntries`), and the board of the tree after the moves; the message is
  * the subject and, after a blank line, the trailer of the command, before any hook runs. It returns the commit with
- * each old folder that still exists, since it holds files git does not track, which the checkout's catch-up leaves where
- * they are (R-037, Decision 19).
+ * the map's sources it rewrote and each old folder that still exists, since it holds files git does not track, which
+ * the checkout's catch-up leaves where they are (R-037, Decision 19).
  */
 export async function commitMoves(
 	root: string,
 	head: string,
 	moves: readonly LaneMove[],
 	words: MoveWords,
-): Promise<CommitStep & { readonly stayed: readonly string[] }> {
+): Promise<HeadCommitted & { readonly stayed: readonly string[] }> {
 	const made = await commitOnHead({ root, head, entries: (index) => moveEntries(root, moves, index), ...words });
 	return { ...made, stayed: moves.filter(({ from }) => existsSync(join(root, from))).map(({ from }) => from) };
 }
@@ -622,7 +638,7 @@ export async function commitHandMove(
 	head: string,
 	move: LaneMove,
 	words: MoveWords,
-): Promise<CommitStep> {
+): Promise<HeadCommitted> {
 	const folders = [move.to, move.from];
 	let held = head;
 	return commitOnHead({
@@ -710,6 +726,22 @@ export type CommitStep = {
 };
 
 /**
+ * A commit `commitOnHead` made, with the line of each source of the picture map that it rewrote after the commit to a
+ * ticket's folder the commit moved (`HeadCommit.mapSources`, R-167), which its command prints; none while the module is
+ * off.
+ */
+export type HeadCommitted = CommitStep & { readonly rewritten: readonly string[] };
+
+/**
+ * The rewrite of the picture map's sources of the project at `root` to HEAD's ticket folders, with a line for each
+ * source it rewrote: `rewriteMapSources` of src/spec/map-check.ts, the seam to the Picture module, which a command that
+ * moves a ticket's folder passes to its commit. This module does not import the seam, since a job's end imports it
+ * (src/job/filing.ts, src/integrations/herdr.ts) and so never reaches the seam's import call (gate 2 §7 D3,
+ * test/structure.test.ts).
+ */
+export type SourceRewrite = (root: string) => Promise<readonly string[]>;
+
+/**
  * A commit a Limen command makes on the branch of the checkout at `root`. `head` is the HEAD its checks read: the
  * commit's only parent, and the one commit the branch moves from. `entries` gives the index entries the commit
  * changes, from the temporary index `index` read from `head`. `message` is the whole message, its trailer last, before
@@ -718,7 +750,10 @@ export type CommitStep = {
  * commit on the branch whose checkout could not follow. `follow` brings the checkout to the commit, `followCommit`
  * when it is not given; `limen ticket commit`, whose commit is made of the checkout's own files, brings only the index
  * of the paths it changed (`indexFollows`). `by` is the Limen command that makes the commit, which its move of the
- * branch names to the hook on `main` (src/project/main-guard.ts, R-156).
+ * branch names to the hook on `main` (src/project/main-guard.ts, R-156). `mapSources` is the rewrite of the picture
+ * map's sources that runs after a commit that changes a ticket's file (R-167 Change 2): every command that moves or
+ * commits a ticket's folder gives it, and a commit that changes no ticket's file, a review's filing or a board alone,
+ * gives null; a required field, so no caller leaves it out unseen.
  */
 export type HeadCommit = {
 	readonly root: string;
@@ -731,6 +766,7 @@ export type HeadCommit = {
 	readonly by: MainMover;
 	readonly behind: (step: CommitStep, error: unknown) => LimenError;
 	readonly follow?: (step: CommitStep) => void;
+	readonly mapSources: SourceRewrite | null;
 };
 
 /**
@@ -740,9 +776,11 @@ export type HeadCommit = {
  * `head`, through the hooks `git commit -m` runs before it
  * commits, then the branch moved from `head` by compare-and-swap, so until then nothing but git's object store holds
  * any of it; only then does the checkout follow (`made.follow`, else `followCommit`). A HEAD that left `head` ends it
- * in STATE_CHANGED with nothing moved.
+ * in STATE_CHANGED with nothing moved. A commit that changes a ticket's file, so a ticket folder may have moved, then
+ * has the picture map's sources rewritten to HEAD's folders by the rewrite `made.mapSources` gives (`mapAfter`, R-167
+ * Change 2), here, where the board is written, so every command that moves a folder carries it (T-25).
  */
-export async function commitOnHead(made: HeadCommit): Promise<CommitStep> {
+export async function commitOnHead(made: HeadCommit): Promise<HeadCommitted> {
 	const { root, head } = made;
 	const scratch = await mkdtemp(join(tmpdir(), "limen-commit-"));
 	let built: { readonly commit: string; readonly subject: string };
@@ -761,7 +799,30 @@ export async function commitOnHead(made: HeadCommit): Promise<CommitStep> {
 	} catch (error) {
 		throw made.behind(step, error);
 	}
-	return step;
+	return { ...step, rewritten: await mapAfter(made, step) };
+}
+
+/**
+ * The picture map's sources of the project at `made.root` rewritten by `made.mapSources` after the commit `step` when
+ * it changed a ticket's file; none for a commit of other files, or one that gives no rewrite. A failure there keeps its
+ * class and code and says first that the commit is on the branch, with `limen spec fix`, which rewrites the sources
+ * again, in `next` (T-01, T-38 (3)).
+ */
+async function mapAfter(made: HeadCommit, step: CommitStep): Promise<readonly string[]> {
+	const { root, mapSources } = made;
+	if (mapSources === null || !step.paths.some((path) => ticketFileLane(path) !== undefined)) {
+		return [];
+	}
+	return mapSources(root).catch((error: unknown) => {
+		const failure = failureOf(stepFailure(error));
+		throw new LimenError({
+			class: failure.class,
+			code: failure.code,
+			message: `the commit ${step.short} is on the branch of ${root}, but the picture map's sources were not rewritten after it: ${failure.message}`,
+			next: "limen spec fix",
+			cause: error,
+		});
+	});
 }
 
 /**

@@ -914,7 +914,8 @@ async function createSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
 /**
  * The base commit of a spawn's job: for a worker whose planned ticket moves, HEAD of its repository after the start's
  * commit, read under the lock of the ticket lanes that the start takes, so the job's worktree holds the ticket in
- * `active/` (R-181); the base its validate read for any other.
+ * `active/` (R-181); the base its validate read for any other. The spawn says each source of the picture map that
+ * the start's commit rewrote, as `limen ticket start` does (R-167).
  */
 async function startedBase(plan: SpawnPlan): Promise<string> {
 	const { start, place } = plan;
@@ -923,6 +924,9 @@ async function startedBase(plan: SpawnPlan): Promise<string> {
 	}
 	const move = async () => {
 		const moved = await start.operation.apply(start.plan);
+		for (const line of moved.rewritten) {
+			plan.out.line(line);
+		}
 		return moved.commit === undefined ? plan.baseCommit : spawnBaseCommit(place.repository);
 	};
 	const lock = start.operation.lock?.(start.plan);

@@ -206,6 +206,8 @@ async function fileOnMain(plan: FilingPlan, record: JobRecord, again: string | n
 		whole: "the filing",
 		again,
 		by: "file-review",
+		// It adds a review file alone and moves no ticket's folder, and a job's end never reaches the Picture seam (R-167).
+		mapSources: null,
 		behind: (made, error) =>
 			commitBehind(
 				repository,

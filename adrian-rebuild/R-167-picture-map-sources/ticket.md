@@ -105,3 +105,11 @@ Settled by `limen-rebuild-102` on 2026-12-10 under D-183, from the code at `c839
    data model for Adrian's future UI, and the section is data the board alone states in that form.
 5. The manual loses the sentence code now does, and gains none (T-09); no taste item remains, so the ticket runs
    `delegated` at night.
+
+Review round 1 (`review.md`), findings to fix, settled by `limen-rebuild-103` on 2026-12-10 under D-183:
+6. Note 1: the header comment of `src/spec/ticket-check.ts` is wrapped again at the file's width, its words kept.
+7. Note 5: in `templates/modules/picture/manual.md` the word "only" goes from "land refuses only a changed ticket whose
+   `touches:` names a place the map lacks", which land's refusal of a map source made false (D-121); no word is added
+   (T-09), and Change 5's "nothing else of the file changes" yields to that one word. `outcome.md` → Deviations says
+   so, its Open point on the sentence goes, and its Change 2 line says that land's close keeps a null `next` when the
+   rewrite fails (review note 2, accepted).

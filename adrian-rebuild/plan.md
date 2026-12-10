@@ -4120,7 +4120,7 @@ Columns:
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
-| R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | ready |
+| R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086 | L | pair | day-after | — | — | — | planned |
 | R-082 | Lint debt, casts and swallowed errors reach zero | 9 | T-27, T-01, T-25, D-196 | R-080 | L | delegated | night | — | — | — | planned |
 | R-083 | Test files are named after their subject | 9 | T-29 | R-080 | M | delegated | night | — | — | — | planned |
@@ -6139,27 +6139,13 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-102` (2026-12-10): `close-previous` closed `limen-rebuild-101`; `log-previous` moved 1 paragraph.
-- R-078's sheet (`.night/sheets/Q-163.md`, untracked) went through two independent checks of D-250 (4) (b), each a
-  fresh `general-purpose` subagent. Check 1 found its question (a second route for the researchers) settled by AU-118,
-  which the sheet had missed, and false or idle claims in its pros and cons; check 2 found the next question (where
-  research is filed) settled by D-183 and two precedents (`spec/quality/`, the author's `spec/research/`). No question
-  went to Adrian, so no Q-163 was asked and no push sent; Q-163 is free. D-251 records the split (R-199–R-202, R-078
-  the prompt texts) and fourteen settled choices.
-- Live fact for `decision-check/outcome.md` → Open point 2: Claude Code 2.1.341 ran both `Agent` calls asynchronously
-  although neither set `run_in_background`; the tool result at launch reads "Async agent launched successfully", and
-  the report came after it as a hand-back message and a `<task-notification>` holding the call's `tool-use-id`. So
-  `decision-guard.mjs` (`checkOf`, `completedCalls`) took a check as complete at its launch, before it ran.
-- Fixed by a `Tools:` commit (`evidence/decision-async/`): such a check counts once its end reaches the session, as
-  the launched agent's report, or a `completed` task notification delivered idle or during a turn, read by its header.
-  Review: round 1 `FAIL` (the idle shape unread), round 2 `PASS`, round 3 `PASS` (the rename and comments made after
-  round 2 had been committed without a round, against D-053 (2); round 3 found no change of behaviour); tests 134/134,
-  4 of the 5 new ones fail on `HEAD`'s guard; on this session's transcript the guard blocks before the report and
-  passes right after it. Rounds 1 and 2 ran without the Agent call's `effort: high` that D-161 (c) and D-177 set for
-  the reviewer and the inventories (a cost deviation); round 3 passed it.
-- R-167's question settled by D-252 (no model job for Picture's residue), so it went to no one. R-167's `ticket.md`
-  written from the code at `c839674e` (facts gathered by the main session, S): `ready` for a night, its Decisions 1–5.
-- Handover at about 40 % of context to `limen-rebuild-103`, at a safe point after `cdbfb0c1`.
+`limen-rebuild-103` (2026-12-10): `close-previous` closed `limen-rebuild-102`; `log-previous` moved 1 paragraph.
+- R-167 `done` by day: gate 3726/3726 (tools 836/836), 15 of 235 tests fail at `HEAD`; review PASS in round 1 with
+  two notes to fix (a prompt sentence false after the change, D-121; a comment line), made by a fresh implementer
+  (D-220 (4)); round 2 PASS, its one note (`outcome.md` lacked `## Fails before`, which the main session had missed in
+  step 4) fixed by the main session (D-053 (2)). Deviation: the rewrite reaches `commitOnHead` from each caller
+  (`HeadCommit.mapSources`), since a job's end may not import the Picture seam (gate 2 §7 D3).
+- `ticket.md` for R-199 and R-200 drafted from the code at `d3a0dcfd`, to be written after R-167's commit.
 
 Next (for `limen-rebuild-103`, the handover of `limen-rebuild-102`; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
 and R-199–R-202 `planned`):

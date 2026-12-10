@@ -27,7 +27,11 @@ const TRAILER = "Limen-Command: ticket done F001";
 const outcome = (ticket: { readonly code: string; readonly title: string }, day: string) =>
 	`# ${ticket.code} · ${ticket.title}\n\nLanded: ${day}\n`;
 
-/** What the close of the plant's ticket F001 on `DAY` is asked, with no command that runs it again. */
+/**
+ * What the close of the plant's ticket F001 on `DAY` is asked, with no command that runs it again, and a rewrite of the
+ * map's sources that does nothing: this process has no published copy to read the picture module's switch from, and
+ * the rewrite is proved by test/picture/ticket-map.test.ts and the CLI's land and ticket tests (R-167).
+ */
 function requestF001(root: string) {
 	return {
 		root: () => root,
@@ -38,6 +42,7 @@ function requestF001(root: string) {
 		by: "ticket done" as const,
 		trailer: () => TRAILER,
 		outcome,
+		mapSources: async () => [],
 	};
 }
 
@@ -69,6 +74,7 @@ test("a close commits on HEAD alone the moved ticket with its landed date and ou
 		sha: git(p.root, "rev-parse", "HEAD"),
 		day: DAY,
 		stayed: [],
+		rewritten: [],
 		added: undefined,
 	});
 	assert.deepEqual(

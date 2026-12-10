@@ -4,7 +4,9 @@
 // tabs, or refuses before anything moves (T-38), and run again goes on with the markers an earlier close owes; start,
 // drop and commit each make one commit of the ticket, or move its folder in a workspace with no Git, or refuse with
 // nothing changed (R-065); a ticket's estimate, which new writes and which commit and check keep fixed once a commit
-// holds the ticket (R-145); and every command that writes the board refuses inside a job's scope (R-187).
+// holds the ticket (R-145); every command that writes the board refuses inside a job's scope (R-187); and with the
+// picture module on, a move and spec fix rewrite each map source at a ticket's old folder, and check refuses one that
+// names a folder HEAD holds elsewhere or nowhere (R-167).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -32,10 +34,13 @@ import {
 	type Plant,
 	plant,
 	recordTab,
+	SEAM,
+	seamText,
 	spawnJob,
 	TICKET,
 	waitJob,
 	writeRecord,
+	writeSeam,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -2109,5 +2114,106 @@ test("TICKETS_UNCOMMITTED: ticket renumber of a ticket whose folder has uncommit
 		[run.status, readOutcome(run), snapshot(p.root)],
 		[1, { class: "refused", code: "TICKETS_UNCOMMITTED", next: "limen ticket commit F002" }, before],
 		run.stderr,
+	);
+});
+
+// R-167, A-045: before it a lane move left every map source that cited the ticket's old folder, which the coordinator
+// found with grep and fixed by hand.
+test("ticket start rewrites each map source at the ticket's planned folder to its active folder, keeping the file inside it, and names each", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const [from, to] = [dirname(PLANNED), dirname(STARTED)];
+	await writeSeam(p.root, [`${from}/`, `${from}/notes.md`, "README.md"]);
+	const run = limen(p, ["ticket", "start", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			outputText(run)
+				.split("\n")
+				.filter((line) => line.startsWith("map: ")),
+			await readFile(join(p.root, SEAM), "utf8"),
+		],
+		[
+			0,
+			[`map: ${SEAM}:10: ${from}/ → ${to}/`, `map: ${SEAM}:11: ${from}/notes.md → ${to}/notes.md`],
+			seamText([`${to}/`, `${to}/notes.md`, "README.md"]),
+		],
+		run.stderr,
+	);
+});
+
+// R-167, A-072: "fixed" and "passes land" are one check, so ticket check refuses a map source that limen spec fix
+// rewrites; before R-167 land only warned of one, for the tickets its branch changed, and ticket check never read it.
+test("MAP_SOURCE_MOVED: ticket check while a map source names a ticket's old folder exits 1, names the source's file and line, has limen spec fix in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	await writeSeam(p.root, ["README.md", "spec/features/planned/F001-demo/ticket.md"]);
+	await ticketBranch(p, "next", { [PLANNED]: PLANNED_TEXT });
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "next"]);
+	const error = `error ${SEAM}:11: map.source-moved: "spec/features/planned/F001-demo/ticket.md"; F001-demo is at spec/features/active/F001-demo; fix: limen spec fix`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(error), snapshot(p.root)],
+		[1, { class: "refused", code: "MAP_SOURCE_MOVED", next: "limen spec fix" }, true, before],
+		run.stderr,
+	);
+});
+
+// R-167 Decision 3: no Limen command can know where such a source should point, so the refusal names no command.
+test("MAP_SOURCE_GONE: ticket check while a map source names a ticket folder no lane holds exits 1, names the source's file and line with the fix to edit it, has no next, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	await writeSeam(p.root, ["spec/features/active/F009-gone/"]);
+	await ticketBranch(p, "next", { [PLANNED]: PLANNED_TEXT });
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "next"]);
+	const error = `error ${SEAM}:10: map.source-gone: "spec/features/active/F009-gone/"; HEAD holds no ticket folder F009-gone; fix: edit or remove the source in the map`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(error), snapshot(p.root)],
+		[1, { class: "refused", code: "MAP_SOURCE_GONE", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// R-167 → Migration: a map written before R-167 cites a ticket's old lane, which the first spec fix rewrites.
+test("limen spec fix: rewrites a map source at a ticket's old lane though the board matches, says so, and ticket check then passes", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	await writeSeam(p.root, ["spec/features/planned/F001-demo/ticket.md"]);
+	await ticketBranch(p, "next", { [PLANNED]: PLANNED_TEXT });
+	const fix = limen(p, ["spec", "fix"]);
+	const check = limen(p, ["ticket", "check", "next"]);
+	assert.deepEqual(
+		[fix.status, outputText(fix), await readFile(join(p.root, SEAM), "utf8"), check.status, readOutcome(check)],
+		[
+			0,
+			`spec/build.md: already matches spec/features/\nmap: ${SEAM}:10: spec/features/planned/F001-demo/ticket.md → ${TICKET}\n`,
+			seamText([TICKET]),
+			0,
+			{ class: "ok", code: null, next: null },
+		],
+		`${fix.stderr}${check.stderr}`,
+	);
+});
+
+// A-048: with the module off the core never reads the map, so neither a move nor the check touches a source in it.
+test("A-048: with the picture module off, ticket start leaves a map source at the ticket's planned folder as it was, and ticket check refuses nothing for it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	await writeSeam(p.root, [`${dirname(PLANNED)}/notes.md`]);
+	const start = limen(p, ["ticket", "start", "F002"]);
+	git(p.root, "branch", "same");
+	const check = limen(p, ["ticket", "check", "same"]);
+	assert.deepEqual(
+		[
+			start.status,
+			await readFile(join(p.root, SEAM), "utf8"),
+			check.status,
+			outputText(check).trimEnd().split("\n").at(-1),
+		],
+		[0, seamText([`${dirname(PLANNED)}/notes.md`]), 0, "ticket check: 0 changed tickets on same pass against main"],
+		`${start.stderr}${check.stderr}`,
 	);
 });

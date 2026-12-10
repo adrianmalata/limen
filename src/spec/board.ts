@@ -8,7 +8,7 @@
 // output (`commitOnHead`, src/spec/lanes.ts), and so does `limen spec fix` (src/spec/spec-fix.ts); `limen ticket check`
 // and land refuse a board that differs from it (`checkBoard`, src/spec/ticket-check.ts, A-072). A board with no
 // generated header is an older one a person wrote, which no command overwrites (T-01). `readBoard` is the Picture
-// module's reader of the board's older format, its emoji marks, until R-167 reads the generated one.
+// module's reader of the generated board: each ticket's section and line, which its model's work items keep (R-167).
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -186,21 +186,24 @@ export async function checkoutBoard(root: string): Promise<string | undefined> {
 	return existsSync(path) ? readFile(path, "utf8") : undefined;
 }
 
+/** A ticket's line on the board: the section that holds it, as its heading names it, and its line from 1. */
 export interface BoardEntry {
 	section: string;
-	state: string;
 	line: number;
 }
 
-const SECTIONS: ReadonlySet<string> = new Set(["NOW", "NEXT", "PARKED", "DROPPED", "PROVEN"]);
-const ENTRY = new RegExp(
-	`^- \`(${TICKET_FORM})-[a-z0-9]+(?:-[a-z0-9]+)*\` \\(\\p{Extended_Pictographic}\\uFE0F? ([A-Z][A-Z0-9_-]*)\\):`,
-	"u",
-);
+/** The sections of the board that name tickets, one line each (`ticketLine`). */
+const TICKET_SECTIONS: ReadonlySet<string> = new Set(["Now", "Next", "Proven", "Dropped"]);
+/** A ticket's line, `- <title> (FNNN)`, then ` · <date>` in Proven and Dropped; the number is the last in parentheses. */
+const TICKET_LINE = new RegExp(`^- .* \\((${TICKET_FORM})\\)(?: · \\S+)?$`);
 
-/** Each ticket's first entry on the board of the project at `root`, by its lower-case number; none without a board. */
+/**
+ * Each ticket's first line on the board of the project at `root`, as the generator writes it (`ticketLine`), with its
+ * section, by its lower-case number; none without a board. A line of Milestone, the count of Proven's earlier tickets
+ * and a section's `- none` name no ticket.
+ */
 export async function readBoard(root: string): Promise<Map<string, BoardEntry>> {
-	const text = await readFile(join(root, "spec", "build.md"), "utf8").catch((error: unknown) => {
+	const text = await readFile(join(root, BOARD), "utf8").catch((error: unknown) => {
 		if (hasCode(error, "ENOENT")) {
 			return "";
 		}
@@ -209,14 +212,13 @@ export async function readBoard(root: string): Promise<Map<string, BoardEntry>> 
 	const lines = text.split(/\r?\n/);
 	const entries = new Map<string, BoardEntry>();
 	for (const { name, start, end } of sections(lines)) {
-		if (!SECTIONS.has(name)) {
+		if (!TICKET_SECTIONS.has(name)) {
 			continue;
 		}
 		for (let index = start + 1; index < end; index++) {
-			const [, code, state] = ENTRY.exec(lines[index] ?? "") ?? [];
-			const id = code?.toLowerCase();
-			if (id !== undefined && state !== undefined && !entries.has(id)) {
-				entries.set(id, { section: name, state, line: index + 1 });
+			const id = TICKET_LINE.exec(lines[index] ?? "")?.[1]?.toLowerCase();
+			if (id !== undefined && !entries.has(id)) {
+				entries.set(id, { section: name, line: index + 1 });
 			}
 		}
 	}

@@ -248,7 +248,7 @@
 				"slug": "alpha",
 				"title": "Alpha reads the core",
 				"lane": "active",
-				"board": { "section": "NOW", "state": "ACTIVE", "line": 5 },
+				"board": { "section": "NOW", "line": 5 },
 				"purpose": "The core is read once.",
 				"outcome": "The core is read once. A second sentence.",
 				"touches": ["demo.core"],

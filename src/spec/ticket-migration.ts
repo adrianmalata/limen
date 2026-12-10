@@ -31,7 +31,8 @@ import {
 	treeFiles,
 } from "../project/git.ts";
 import { type FrontMatter, frontMatterLine, frontMatterText, isTicketKey, parseFrontMatter } from "./front-matter.ts";
-import { type CommitStep, commitBehind, commitOnHead } from "./lanes.ts";
+import { commitBehind, commitOnHead, type HeadCommitted } from "./lanes.ts";
+import { rewriteMapSources } from "./map-check.ts";
 import { type Lane, ticketFileLane, ticketFolderOf } from "./tickets.ts";
 
 /** A line the step cannot convert: its number from 1 in the text with LF line endings, what is wrong, and the fix. */
@@ -66,8 +67,15 @@ export type ChangedTicket = {
 	readonly request?: DatedRequest;
 };
 
-/** What a run of the step made: its commit, short, and the request of each open ticket's question by its path. */
-export type TicketRun = { readonly commit: string; readonly requests: ReadonlyMap<string, HeldRequest> };
+/**
+ * What a run of the step made: its commit, short, the request of each open ticket's question by its path, and the line
+ * of each source of the picture map its commit rewrote (R-167).
+ */
+export type TicketRun = {
+	readonly commit: string;
+	readonly requests: ReadonlyMap<string, HeldRequest>;
+	readonly rewritten: readonly string[];
+};
 
 /**
  * The step's plan for the project at `root`. `tracked` is whether `root` is a Git repository, whose HEAD tracks the
@@ -545,7 +553,7 @@ export async function migrateTickets(plan: TicketPlan): Promise<TicketRun | unde
 	const opened = [...requests.values()].filter((held) => held.opened).map(({ question }) => question.id);
 	const whole = opened.length > 0 ? "the migration but its requests to the owner" : "the migration";
 	const words = (short: string) => ({ commit: `the commit ${short} of the tickets migration`, whole: "the migration" });
-	let made: CommitStep;
+	let made: HeadCommitted;
 	try {
 		made = await commitOnHead({
 			root,
@@ -558,11 +566,12 @@ export async function migrateTickets(plan: TicketPlan): Promise<TicketRun | unde
 			by: "migrate",
 			// What finishes it is git's, as for `limen ticket done`: a run again would find the ticket files behind HEAD.
 			behind: (step, error) => commitBehind(root, words(step.short), step, error, null),
+			mapSources: rewriteMapSources,
 		});
 	} catch (error) {
 		throw keptRequests(error, opened);
 	}
-	return { commit: made.short, requests };
+	return { commit: made.short, requests, rewritten: made.rewritten };
 }
 
 /**
@@ -611,8 +620,8 @@ function keptRequests(error: unknown, opened: readonly string[]): unknown {
 /**
  * The report's lines of the step: each ticket it changes, or with `dryRun` would change, with each change and the
  * request of its question; each line it cannot convert and each ticket file the checkout changes, which only a dry run
- * reports, since a run refuses on them; then the counts, with the commit and the requests of `run`; or why the step
- * did nothing in a folder that is no Git repository.
+ * reports, since a run refuses on them; then the counts, with the commit and the requests of `run`, and each source of
+ * the picture map its commit rewrote; or why the step did nothing in a folder that is no Git repository.
  */
 export function ticketLines(plan: TicketPlan, dryRun: boolean, run: TicketRun | undefined): string[] {
 	if (!plan.tracked) {
@@ -631,6 +640,7 @@ export function ticketLines(plan: TicketPlan, dryRun: boolean, run: TicketRun | 
 		),
 		...stopLines(plan),
 		`tickets: ${parts.length > 0 ? parts.join("; ") : "nothing to change"}`,
+		...(run?.rewritten ?? []),
 	];
 }
 

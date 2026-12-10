@@ -1,8 +1,9 @@
 // src/commands/land.ts: `limen land` through the CLI, its steps `merged`, `closed` and `cleaned` in the job's record
 // and a run again that goes on from the first one not recorded (A-021, R-103), the worktree with unlanded work that it
 // keeps (A-001), the `landed` marker it writes (A-002), the merge git merge would make, built outside the checkout
-// (R-187), the close of the ticket the job's record names, which refuses or fails, the board's commit of a land that
-// closes nothing (R-187), the land of a survey's notes with no review (T-34 (2), R-071), the job's Herdr tabs it closes,
+// (R-187), the close of the ticket the job's record names, which refuses or fails, and rewrites the map's sources of its
+// folder (R-167), the board's commit of a land that closes nothing (R-187), the land of a survey's notes with no review
+// (T-34 (2), R-071), the job's Herdr tabs it closes,
 // and no test-line cap without the limits file's testLineCap (T-11).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -30,11 +31,14 @@ import {
 	recordTab,
 	release,
 	republish,
+	SEAM,
+	seamText,
 	spawnJob,
 	TICKET,
 	until,
 	waitJob,
 	writeRecord,
+	writeSeam,
 } from "../plant.ts";
 import { type Snapshot, snapshot } from "../snapshot.ts";
 
@@ -240,6 +244,27 @@ test("land's closing commit ends its message with the trailer Limen-Command: lan
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.equal(git(p.root, "log", "-1", "--format=%B"), `Close F001: landed by ${id}\n\nLimen-Command: land ${id}`);
+});
+
+// R-167, A-045: before it the closing commit left the map's sources at the ticket's active folder, which land warned of
+// only at the next land of a branch that changed the ticket.
+test("land's closing commit rewrites the map source of the ticket's active folder to its done folder, and land names it", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(p.cleanup);
+	await writeSeam(p.root, [TICKET]);
+	const id = ticketJob(p);
+	await landable(p, id);
+	const run = limen(p, ["land", id]);
+	const closed = `${doneFolder(dirname(TICKET), localDay())}/ticket.md`;
+	assert.deepEqual(
+		[
+			run.status,
+			outputText(run).includes(`\nland: map: ${SEAM}:10: ${TICKET} → ${closed}\n`),
+			await readFile(join(p.root, SEAM), "utf8"),
+		],
+		[0, true, seamText([closed])],
+		run.stderr,
+	);
 });
 
 // A-021: before R-103 the record held only the merge, so a land that failed after it could not say what was left.

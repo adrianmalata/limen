@@ -1,8 +1,9 @@
 // The land of a done job (A-021, T-26 (2)): an operation of the runner (T-38) whose apply takes three steps, each
 // recorded in the job's record once it holds (R-103): `merged`, the merge onto the checked-out branch of the branch's
 // commit that land's conditions over the records (src/job/land-conditions.ts, R-071), the refusal of owner files
-// (R-054) and of a change of the board (R-165), the board check of main, the ticket check, the test-line cap and the
-// refusals of its ticket close read (R-055, Decision 9), built outside the checkout as git merge would make it, and the
+// (R-054) and of a change of the board (R-165), the board check of main, the check of the picture map's sources
+// (R-167), the ticket check, the test-line cap and the refusals of its ticket close read (R-055, Decision 9), built
+// outside the checkout as git merge would make it, and the
 // target moved to it by the one mover of `main` from the HEAD validate held, by compare-and-swap (R-187), with the
 // `landed` marker (A-002) and where the target was before it (R-055);
 // `closed`, the close of the job's active ticket that `limen ticket done` makes, the one its record names (R-071),
@@ -90,7 +91,8 @@ import {
 	type TicketClose,
 	type TicketsClosed,
 } from "../spec/lanes.ts";
-import { checkBoard, landTicketCheck } from "../spec/ticket-check.ts";
+import { rewriteMapSources } from "../spec/map-check.ts";
+import { checkBoard, checkMapSources, landTicketCheck } from "../spec/ticket-check.ts";
 import { type LandFacts, landedOutcome } from "../spec/ticket-outcome.ts";
 import { laneFolders } from "../spec/tickets.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
@@ -347,7 +349,8 @@ function checkNoteClose(request: LandRequest, features: readonly string[] | unde
  * a branch and a base, the checked-out branch as the target, no staged change, commits to land, no uncommitted file,
  * ignored ones included, on a path the merge changes, no commit a hold moved off the target, the conditions the records
  * hold of the commit it merges (a passed run, a PASS and every Judgment met, `checkLandConditions`, R-071), no owner
- * file and no board the merge changes, the board of the target's HEAD as its ticket folders generate it (A-072), the
+ * file and no board the merge changes, the board of the target's HEAD as its ticket folders generate it (A-072), with
+ * the picture module on no source of its map at a ticket folder that HEAD does not hold (`checkMapSources`, R-167), the
  * strict ticket check, the test-line cap, and, unless `--keep-open`, the close's own refusals. A land run again after
  * its merge makes none of them, so it goes on whatever the records say since (R-184 review note 5). The branch's
  * commit is resolved once, as a held fact, and every check and the merge take that commit, so a process still writing
@@ -394,6 +397,7 @@ async function mergeChecks(
 		);
 	}
 	await view.hold(`the board of ${root}`, () => checkBoard(root));
+	await view.hold(`the picture map's sources of ${root}`, () => checkMapSources(root));
 	await checkLandGates(repository, root, { branch, tip }, id, out, request.again);
 	const features = request.keepOpen ? undefined : await closingTickets(root, id, record, request.again);
 	checkNoteClose(request, features);
@@ -552,6 +556,9 @@ async function closeStep(
 	for (const folder of closed.stayed) {
 		out.line(`land: ${stayedLine(folder)}`);
 	}
+	for (const line of closed.rewritten) {
+		out.line(`land: ${line}`);
+	}
 	await writeMarker(jobDir, { closed: { sha: closed.sha ?? null, at: new Date().toISOString() } });
 }
 
@@ -579,6 +586,7 @@ function closeRequest(
 		by: "land",
 		trailer: () => commandTrailer("land", id),
 		outcome: (ticket, day) => landedOutcome(ticket, day, facts),
+		mapSources: rewriteMapSources,
 		added: async () => notActiveRefusal(root, id, close.features, again),
 	};
 }
@@ -633,6 +641,8 @@ function boardOperation(plan: LandPlan, again: string): Operation<string | null,
 				by: "land",
 				behind: (step, error) =>
 					commitBehind(root, { commit: `the commit ${step.short} of ${BOARD}`, whole }, step, error, again),
+				// Its commit changes the board alone, so no ticket's folder moves with it (R-167).
+				mapSources: null,
 			});
 			return made.commit;
 		},

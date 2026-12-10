@@ -8760,3 +8760,50 @@ R-077, R-078 and R-167 `planned`):
    line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove
    or move files (`rm`, `mv` denied): a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write
    temporary files only in the scratchpad. A `changes.md` entry's Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-102` (2026-12-10): `close-previous` closed `limen-rebuild-101`; `log-previous` moved 1 paragraph.
+- R-078's sheet (`.night/sheets/Q-163.md`, untracked) went through two independent checks of D-250 (4) (b), each a
+  fresh `general-purpose` subagent. Check 1 found its question (a second route for the researchers) settled by AU-118,
+  which the sheet had missed, and false or idle claims in its pros and cons; check 2 found the next question (where
+  research is filed) settled by D-183 and two precedents (`spec/quality/`, the author's `spec/research/`). No question
+  went to Adrian, so no Q-163 was asked and no push sent; Q-163 is free. D-251 records the split (R-199–R-202, R-078
+  the prompt texts) and fourteen settled choices.
+- Live fact for `decision-check/outcome.md` → Open point 2: Claude Code 2.1.341 ran both `Agent` calls asynchronously
+  although neither set `run_in_background`; the tool result at launch reads "Async agent launched successfully", and
+  the report came after it as a hand-back message and a `<task-notification>` holding the call's `tool-use-id`. So
+  `decision-guard.mjs` (`checkOf`, `completedCalls`) took a check as complete at its launch, before it ran.
+- Fixed by a `Tools:` commit (`evidence/decision-async/`): such a check counts once its end reaches the session, as
+  the launched agent's report, or a `completed` task notification delivered idle or during a turn, read by its header.
+  Review: round 1 `FAIL` (the idle shape unread), round 2 `PASS`, round 3 `PASS` (the rename and comments made after
+  round 2 had been committed without a round, against D-053 (2); round 3 found no change of behaviour); tests 134/134,
+  4 of the 5 new ones fail on `HEAD`'s guard; on this session's transcript the guard blocks before the report and
+  passes right after it. Rounds 1 and 2 ran without the Agent call's `effort: high` that D-161 (c) and D-177 set for
+  the reviewer and the inventories (a cost deviation); round 3 passed it.
+- R-167's question settled by D-252 (no model job for Picture's residue), so it went to no one. R-167's `ticket.md`
+  written from the code at `c839674e` (facts gathered by the main session, S): `ready` for a night, its Decisions 1–5.
+- Handover at about 40 % of context to `limen-rebuild-103`, at a safe point after `cdbfb0c1`.
+
+Next (for `limen-rebuild-103`, the handover of `limen-rebuild-102`; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
+and R-199–R-202 `planned`):
+1. `ticket.md` for R-199 and R-200 (M, no open dependency; D-251 holds their decisions; facts gathered by the main
+   session for M, D-161 (b)), each `ready` for a night beside R-167. By day a `ready` ticket may also run at once
+   (protocol by day, the memory "Day: tickets, not night prep"): R-167 first. Reviews and inventories pass the Agent
+   call's `effort: high` (D-161 (c), D-177).
+2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
+   design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
+   `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock is held (D-102 (5)); a
+   new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md` included, before a fresh or a
+   resumed implementer (D-035, D-240). The handover after `limen-rebuild-102` is `limen-rebuild-103`. A reviewer's
+   line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove
+   or move files (`rm`, `mv` denied): a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write
+   temporary files only in the scratchpad. A `changes.md` entry's Measurement names an M-NN (`check.mjs`).

@@ -2,16 +2,18 @@
 // check` runs it on demand. Both check first that the board, `spec/build.md`, is the one the ticket folders of main's
 // HEAD generate (`checkBoard`, A-072, T-23): only Limen's commands write it, and land's closing commit writes it itself
 // (R-165 Decision (3)), so what `limen spec fix` leaves as it is passes land. With the picture module on it also checks
-// each changed ticket's `touches:` against the map, through the one seam of src/spec/map-check.ts (A-048); with it off
-// the map is never read. Each changed planned or active ticket's `## Acceptance` must hold typed criteria (A-031 (1),
-// R-063). The check of one ticket's own text, `checkTicketText`, is the one that `limen ticket commit` and a spawn run
-// too (R-065 Decision 7 (b)). T-22's rules of a ticket's body (src/spec/ticket-rules.ts, R-155) run in it only on a
-// planned or active ticket that a branch adds, changes or moves, whose text `limen ticket commit` commits, or that
-// `limen ticket start` takes from `active/` after a hand move; never at a spawn, at the start of a ticket in `planned/`
-// or in the reader of every ticket, so a ticket written before them holds back no work until it changes (R-155
-// Decisions 1, 5 and 6). A ticket's estimate stays as the first commit of the ticket holds it (D-204 (1)): one
-// function, `keptEstimate`, compares the text with the one a commit holds for its number, HEAD's for `limen ticket
-// commit` and a start from a hand move, the target's, `main`, for the branch check here (R-145 Change 4).
+// every source of the map that names a ticket's folder against HEAD's folders, which `limen spec fix` rewrites, so that
+// too passes once fixed (`checkMapSources`, R-167), and each changed ticket's `touches:` against the map, both through
+// the one seam of src/spec/map-check.ts (A-048); with it off the map is never read. Each changed planned or active
+// ticket's `## Acceptance` must hold typed criteria (A-031 (1), R-063). The check of one ticket's own text,
+// `checkTicketText`, is the one that `limen ticket commit` and a spawn run too (R-065 Decision 7 (b)). T-22's rules of
+// a ticket's body (src/spec/ticket-rules.ts, R-155) run in it only on a planned or active ticket that a branch adds,
+// changes or moves, whose text `limen ticket commit` commits, or that `limen ticket start` takes from `active/` after a
+// hand move; never at a spawn, at the start of a ticket in `planned/` or in the reader of every ticket, so a ticket
+// written before them holds back no work until it changes (R-155 Decisions 1, 5 and 6). A ticket's estimate stays as
+// the first commit of the ticket holds it (D-204 (1)): one function, `keptEstimate`, compares the text with the one a
+// commit holds for its number, HEAD's for `limen ticket commit` and a start from a hand move, the target's, `main`, for
+// the branch check here (R-145 Change 4).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -33,7 +35,7 @@ import {
 import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
 import { BOARD, boardDiffers } from "./board.ts";
 import { type FrontMatter, parseFrontMatter } from "./front-matter.ts";
-import { pictureMapCheck } from "./map-check.ts";
+import { mapSourceProblems, pictureMapCheck } from "./map-check.ts";
 import { nextFreeCode, takenElsewhere } from "./series.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
 import { type DocsReader, type RuleProblem, ruleMessage, ticketRules } from "./ticket-rules.ts";
@@ -164,9 +166,28 @@ export async function checkBoard(root: string): Promise<undefined> {
 }
 
 /**
+ * The check of the picture map's sources of the project at `root` (A-072, R-167 Change 3): every source that names a
+ * ticket's folder, not only a changed ticket's, against the ticket folders of HEAD (`mapSourceProblems`, through the
+ * one seam of src/spec/map-check.ts, so a project with the module off reads no map). It refuses with each source's
+ * line: MAP_SOURCE_GONE, `next` null, while one names a folder HEAD holds nowhere, since only a person knows where it
+ * should point (T-37); else MAP_SOURCE_MOVED, with `limen spec fix`, which rewrites each, in `next`. It only reads, so
+ * land's validate and `limen ticket check` run it before anything is written (T-38, T-04).
+ */
+export async function checkMapSources(root: string): Promise<undefined> {
+	const problems = await mapSourceProblems(root);
+	if (problems.length === 0) {
+		return undefined;
+	}
+	const gone = problems.some((problem) => problem.code === "map.source-gone");
+	const head = `the picture map's sources name ticket folders that HEAD of ${root} does not hold:`;
+	const message = [head, ...problems.map((problem) => problem.line)].join("\n");
+	throw gone ? refused("MAP_SOURCE_GONE", message) : refused("MAP_SOURCE_MOVED", message, "limen spec fix");
+}
+
+/**
  * `limen ticket check`: the land gate on demand, so a hand merge can check a branch before it reaches main: the board
- * of main first (`checkBoard`), then the tickets the branch changes. A failing ticket is a refusal (D-028): its lines go
- * to stderr, then the refusal that `main` ends with.
+ * of main first (`checkBoard`), then the picture map's sources (`checkMapSources`), then the tickets the branch
+ * changes. A failing ticket is a refusal (D-028): its lines go to stderr, then the refusal that `main` ends with.
  */
 export async function checkBranchTickets(named: string | undefined, cwd: string, out: CommandText): Promise<void> {
 	if (named?.startsWith("-")) {
@@ -182,6 +203,7 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 		);
 	}
 	await checkBoard(plant);
+	await checkMapSources(plant);
 	const job =
 		branch.startsWith("limen/") && existsSync(join(plant, ".limen", "jobs", branch.slice("limen/".length)))
 			? branch.slice("limen/".length)
@@ -223,7 +245,7 @@ export async function landTicketCheck(
 		return { ok: true, tickets, lines: [] };
 	}
 	const map = await pictureMapCheck(root);
-	const fromMap = map ? await map.mapPlaces(repository, root, branch, tickets) : undefined;
+	const fromMap = map ? await map.mapPlaces(root) : undefined;
 	const lines = [...(fromMap?.lines ?? [])];
 	const tip = await mkdtemp(join(tmpdir(), "limen-land-"));
 	try {

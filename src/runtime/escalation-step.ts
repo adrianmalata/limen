@@ -147,8 +147,9 @@ function standingOf(root: string, record: EscalationRecord, lanes: TicketLanes):
 /**
  * The owner's `record` applied to the unresolved escalation of `ticket` in the project at `root`, its line returned:
  * `round` resolves the question; `abandon` abandons each finished job of the ticket that holds unlanded work, whose
- * lines go to `out`, drops the ticket, which a ticket in `dropped/` already needs no commit for (`dropOperation`), then
- * resolves the question. Each leaves the wake `escalation` after the resolution.
+ * lines go to `out`, drops the ticket, which a ticket in `dropped/` already needs no commit for (`dropOperation`), with
+ * the line of each source of the picture map its commit rewrote to `out` too (R-167), then resolves the question. Each
+ * leaves the wake `escalation` after the resolution.
  */
 async function apply(root: string, record: EscalationRecord, ticket: string, out: CommandText): Promise<string> {
 	const id = record.question;
@@ -171,6 +172,9 @@ async function apply(root: string, record: EscalationRecord, ticket: string, out
 	const moved = await waiting(id, () =>
 		runOperation(dropOperation({ root: () => root, code: ticket, again: AGAIN }, why)),
 	);
+	for (const line of moved.rewritten) {
+		out.line(`drop of ${ticket}: ${line}`);
+	}
 	await resolveEscalation(root, id, "abandon");
 	await leaveProjectWake(root, "escalation", id);
 	const jobs = works.length === 1 ? "1 job" : `${works.length} jobs`;

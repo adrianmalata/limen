@@ -123,6 +123,8 @@ async function commitBoard(plan: BoardPlan, planned: string): Promise<string> {
 		by: "migrate",
 		// What finishes it is git's, as for the tickets step: a run again would find the board behind HEAD.
 		behind: (step, error) => commitBehind(root, words(step.short), step, error, null),
+		// Its commit changes the board alone, so no ticket's folder moves with it (R-167).
+		mapSources: null,
 	});
 	return fileAtCommit(root, made.commit, BOARD) ?? planned;
 }
