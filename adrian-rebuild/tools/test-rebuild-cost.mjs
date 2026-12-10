@@ -2,8 +2,8 @@
    prawdziwych transkryptach Claude Code; jeden test sprawdza jeden mechanizm (T-29). Pokrywa: id wiadomości liczone
    raz w pliku i między plikami, linie sidechain transkryptu głównego, wagi i zapis cache bez podziału TTL, okno po
    pierwszym wywołaniu API przebiegu, role z `effort` i rolę `unknown` bez meta.json, statystyki roli, podział kosztu
-   i grupy treści implementera, linie nieznanego kształtu, raport, `--out`, domyślny folder oraz wyjścia z kodem 2.
-   Stan: działa. */
+   i grupy treści implementera (Bash według polecenia, odczyt zapisanego wyniku pod grupą jego wywołania), linie
+   nieznanego kształtu, raport, `--out`, domyślny folder oraz wyjścia z kodem 2. Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-rebuild-cost.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -241,9 +241,114 @@ test("the implementer's tool results group by Read path in adrian-rebuild/ with 
 		"Read src/": [2, 1],
 		"Read ./": [1, 1],
 		"Read (outside the repository)": [3, 1],
-		Bash: [4, 1],
+		"Bash ls": [4, 1],
 		Grep: [5, 1],
 	});
+});
+
+test("the implementer's Bash results group by command: node --test, a tool of tools/, grep, the file readers, git's and npm's subcommand", () => {
+	const dir = project();
+	const commands = [
+		"node --test test/job/synthesis.test.ts",
+		"node --test test/cli/land.test.ts",
+		"node adrian-rebuild/tools/check.mjs",
+		"git grep -n x -- src",
+		"grep -rn x src",
+		"sed -n 1,20p src/quote.ts",
+		"cat src/quote.ts",
+		"git diff --stat",
+		"npx tsc --noEmit",
+		"npm run check",
+		"node bin/limen status",
+		"wc -l src/quote.ts",
+	];
+	implementer(dir, [
+		...commands.flatMap((command, index) => [
+			agentCall({ content: [toolUse(`b${index}`, "Bash", { command })] }),
+			result(`b${index}`, "x".repeat(4), true),
+		]),
+		agentCall({ content: [toolUse("b-none", "Bash")] }),
+		result("b-none", "x".repeat(4), true),
+		agentCall({}),
+	]);
+	const groups = Object.fromEntries(measure(dir).implementer.groups.map(({ name, results }) => [name, results]));
+	assert.deepEqual(groups, {
+		"Bash node --test": 2,
+		"Bash tools/check.mjs": 1,
+		"Bash grep": 2,
+		"Bash sed/cat/head/tail": 2,
+		"Bash git diff": 1,
+		"Bash npx tsc": 1,
+		"Bash npm run": 1,
+		"Bash node bin/limen": 1,
+		"Bash wc": 1,
+		"Bash (no command)": 1,
+	});
+});
+
+/** The group of each Bash command of an implementer run, with its count of results. */
+function bashGroups(commands) {
+	const dir = project();
+	implementer(dir, [
+		...commands.flatMap((command, index) => [
+			agentCall({ content: [toolUse(`c${index}`, "Bash", { command })] }),
+			result(`c${index}`, "x".repeat(4), true),
+		]),
+		agentCall({}),
+	]);
+	return Object.fromEntries(measure(dir).implementer.groups.map(({ name, results }) => [name, results]));
+}
+
+test("a Bash command's leading cd, variable assignments and timeout are passed over to the command it runs", () => {
+	assert.deepEqual(
+		bashGroups([
+			"cd limen && node --test test/quote.test.ts",
+			"S=scratchpad; cat $S/notes.txt",
+			"F=x.txt A=1 sed -n 1,5p $F",
+			"timeout 600 node --test test/cli/land.test.ts",
+		]),
+		{ "Bash node --test": 2, "Bash sed/cat/head/tail": 2 },
+	);
+});
+
+test("a group shows a path outside the repository by its last part, quoted or not, from / or from ~", () => {
+	assert.deepEqual(
+		bashGroups([
+			"/usr/bin/git status",
+			"node /home/someone/scripts/peaks.mjs",
+			'node "/home/someone/scripts/quoted.mjs"',
+			"node ~/scripts/tilde.mjs",
+			"'/home/someone/bin/tool' --flag",
+		]),
+		{
+			"Bash git status": 1,
+			"Bash node peaks.mjs": 1,
+			"Bash node quoted.mjs": 1,
+			"Bash node tilde.mjs": 1,
+			"Bash tool": 1,
+		},
+	);
+});
+
+test("a Read of a result Claude Code saved to a file counts under the group of the call that made it, read back", () => {
+	const dir = project();
+	const saved = "/home/someone/.claude/projects/p/s1/tool-results/b0abc.txt";
+	implementer(dir, [
+		agentCall({ content: [toolUse("t1", "Bash", { command: "node --test test/cli/land.test.ts" })] }),
+		result("t1", `Output too large (90KB). Full output saved to: ${saved}\n\nPreview (first 2KB):\nok`, true),
+		agentCall({ content: [read("t2", saved)] }),
+		result("t2", "y".repeat(400), true),
+		agentCall({ content: [read("t3", "/home/someone/other.txt")] }),
+		result("t3", "z".repeat(4), true),
+		agentCall({}),
+	]);
+	const groups = Object.fromEntries(measure(dir).implementer.groups.map(({ name, tokens }) => [name, tokens]));
+	assert.deepEqual(Object.keys(groups).sort(), [
+		"Bash node --test",
+		"Bash node --test (read back)",
+		"Read (outside the repository)",
+	]);
+	near(groups["Bash node --test (read back)"], 100);
 });
 
 test("a tool result costs its tokens once at its run's mean write weight and 0.05 on each later call", () => {
@@ -260,7 +365,7 @@ test("a tool result costs its tokens once at its run's mean write weight and 0.0
 		result("t4", "d".repeat(40), true),
 	]);
 	const costs = Object.fromEntries(measure(dir).implementer.groups.map(({ name, cost }) => [name, cost]));
-	near(costs.Bash, 100 * (1.625 + 0.05 * 2));
+	near(costs["Bash (no command)"], 100 * (1.625 + 0.05 * 2));
 	near(costs.Grep, 40 * (1.625 + 0.05));
 	near(costs.Glob, 8 * 1.625);
 	near(costs.Write, 0);

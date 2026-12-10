@@ -3,7 +3,8 @@
    5, odczyt cache 0,05, zapis cache 1,25 przy TTL 5 minut albo 2 przy 1 godzinie). Raport podaje okno czasu (po
    pierwszym wywołaniu API przebiegu), udział, przebiegi, średni koszt, średnią liczbę wywołań i medianę szczytu
    kontekstu każdej roli (`main`, `agentType` z `effort`), a dla rebuild-implementer podział kosztu i grupy treści
-   wyników narzędzi; linie nieznanego kształtu pomija i liczy. Zastępuje jednorazowe skrypty sesji 79
+   wyników narzędzi, wyniki Bash według polecenia, a odczyt zapisanego dużego wyniku pod grupą wywołania, które go
+   dało; linie nieznanego kształtu pomija i liczy. Zastępuje jednorazowe skrypty sesji 79
    (evidence/cost-2026-12-04.md), żeby zmierzyć D-220 (2) i (3) tą samą metodą. Stan: działa; test
    w tools/test-rebuild-cost.mjs. */
 // Usage: node adrian-rebuild/tools/rebuild-cost.mjs [--dir <folder>] [--since <ISO time>] [--until <ISO time>]
@@ -62,29 +63,103 @@ const classesOf = (tokens) => ({
 	output: tokens.output * WEIGHT.output,
 });
 
-/** The bytes of a tool result's text: the string, or the text blocks of a list; an image or other block counts 0. */
-function textBytes(content) {
+/** A tool result's text: the string, or the text blocks of a list joined; an image or other block adds nothing. */
+function resultText(content) {
 	if (typeof content === "string") {
-		return Buffer.byteLength(content);
+		return content;
 	}
 	return Array.isArray(content)
-		? content.reduce((sum, block) => sum + (typeof block?.text === "string" ? Buffer.byteLength(block.text) : 0), 0)
-		: 0;
+		? content.map((block) => (typeof block?.text === "string" ? block.text : "")).join("")
+		: "";
+}
+
+/** The bytes of a tool result's text (`resultText`). */
+const textBytes = (content) => Buffer.byteLength(resultText(content));
+
+// The file readers of `plan.md` → `## Commands`, one group, since each prints a file's lines.
+const FILE_READERS = new Set(["sed", "cat", "head", "tail"]);
+// Commands whose second word names what they do.
+const SUBCOMMANDS = new Set(["git", "npm", "npx"]);
+// Claude Code's line in a result it saved to a file whole, which a later Read reads back.
+const SAVED = /saved to: (\S+)/;
+// A variable's assignment, which `commandWords` passes over at a command's start, as it does `timeout <limit>`.
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+/**
+ * The words of the command a Bash call runs: its first part (split at `&&`, `||`, `;` and `|`) that is not a `cd` or
+ * assignments alone, with leading assignments and `timeout <limit>` passed over, so the group names the command and
+ * not the folder or a variable's value.
+ */
+function commandWords(command) {
+	for (const part of command.split(/&&|\|\||;|\|/)) {
+		const words = part
+			.trim()
+			.split(/\s+/)
+			.filter((word) => word !== "");
+		while (ASSIGNMENT.test(words[0] ?? "") || (words[0] === "timeout" && words.length > 2)) {
+			words.splice(0, words[0] === "timeout" ? 2 : 1);
+		}
+		if (words.length > 0 && words[0] !== "cd") {
+			return words;
+		}
+	}
+	return [];
+}
+
+/**
+ * A word as a group names it, its quotes taken off: a path from `/` or `~` by its last part, so no group names a home
+ * folder or a seat path.
+ */
+function groupWord(word) {
+	const bare = word.replace(/^["']|["']$/g, "");
+	return bare.startsWith("/") || bare.startsWith("~") ? bare.slice(bare.lastIndexOf("/") + 1) : bare;
+}
+
+/**
+ * The group of a Bash result by its command's first words (evidence/cost-2026-12-09.md → Reading 2): `node --test`,
+ * a tool of `adrian-rebuild/tools/` by its name, `grep` and `git grep` as one, the file readers as one, git's, npm's
+ * and npx's subcommand, `node` with its script, else the first word.
+ */
+function bashGroup(command) {
+	const [rawFirst, rawSecond = ""] = typeof command === "string" ? commandWords(command) : [];
+	if (rawFirst === undefined) {
+		return "Bash (no command)";
+	}
+	const first = groupWord(rawFirst);
+	const second = groupWord(rawSecond);
+	if (first === "grep" || (first === "git" && second === "grep")) {
+		return "Bash grep";
+	}
+	if (FILE_READERS.has(first)) {
+		return "Bash sed/cat/head/tail";
+	}
+	if (first === "node" && second.startsWith("adrian-rebuild/tools/")) {
+		return `Bash tools/${second.slice("adrian-rebuild/tools/".length)}`;
+	}
+	return first === "node" || SUBCOMMANDS.has(first) ? `Bash ${first} ${second}`.trimEnd() : `Bash ${first}`;
 }
 
 /**
  * The content group of a tool result by the call that produced it: a Read of a file of `adrian-rebuild/` by its path,
- * a ticket folder shown as `R-*`; a Read elsewhere in the repository by its top folder; any other tool by its name.
+ * a ticket folder shown as `R-*`; a Read of a result Claude Code saved to a file by the group of the call that made
+ * it, read back; a Read elsewhere in the repository by its top folder; a Bash result by its command (`bashGroup`); any
+ * other tool by its name.
  */
-function groupOf(use) {
+function groupOf(use, saved) {
 	if (use === undefined) {
 		return "(no tool call found)";
+	}
+	if (use.name === "Bash") {
+		return bashGroup(use.command);
 	}
 	if (use.name !== "Read") {
 		return typeof use.name === "string" ? use.name : "(no tool name)";
 	}
 	if (typeof use.path !== "string") {
 		return "Read (no file_path)";
+	}
+	if (saved.has(use.path)) {
+		return `${saved.get(use.path)} (read back)`;
 	}
 	const inside = relative(REPO, resolve(REPO, use.path));
 	if (inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
@@ -120,7 +195,7 @@ function takeCall(run, value, state) {
 	}
 	// One message id spans several lines, one per content block, so every line can hold a tool call of the message.
 	for (const block of contentOf(message).filter((item) => item?.type === "tool_use")) {
-		state.uses.set(block.id, { name: block.name, path: block.input?.file_path });
+		state.uses.set(block.id, { name: block.name, path: block.input?.file_path, command: block.input?.command });
 	}
 	if (!state.seen.has(message.id)) {
 		state.seen.add(message.id);
@@ -128,15 +203,22 @@ function takeCall(run, value, state) {
 	}
 }
 
-/** The tool results of a `user` line, each with its tokens (bytes / 4), its group and the calls made before it. */
+/**
+ * The tool results of a `user` line, each with its tokens (bytes / 4), its group and the calls made before it; a
+ * result Claude Code saved to a file leaves its path with its group, for the Read that reads it back.
+ */
 function takeResults(run, value, state) {
 	if (!isObject(value.message)) {
 		run.unknown += 1;
 		return;
 	}
 	for (const block of contentOf(value.message).filter((item) => item?.type === "tool_result")) {
-		const group = groupOf(state.uses.get(block.tool_use_id));
+		const group = groupOf(state.uses.get(block.tool_use_id), state.saved);
 		run.results.push({ tokens: textBytes(block.content) / 4, group, after: run.calls.length });
+		const path = SAVED.exec(resultText(block.content))?.[1];
+		if (path !== undefined) {
+			state.saved.set(path, group);
+		}
 	}
 }
 
@@ -146,7 +228,7 @@ function takeResults(run, value, state) {
  */
 function readRun(file) {
 	const run = { ...file, calls: [], results: [], unknown: 0 };
-	const state = { seen: new Set(), uses: new Map() };
+	const state = { seen: new Set(), uses: new Map(), saved: new Map() };
 	for (const [index, line] of readFileSync(file.path, "utf8").split("\n").entries()) {
 		const value = line.trim() === "" ? undefined : parseJson(`${file.path}:${index + 1}`, line);
 		if (value === undefined || (file.main && value?.isSidechain === true)) {
