@@ -1,11 +1,11 @@
-// `limen picture build --strict`: a map with an error diagnostic is refused through the final line, and a refused build
-// writes nothing, its `--json` model included (T-38, D-061).
+// `limen picture build`: `--strict` refuses a map with an error diagnostic and writes nothing, its `--json` model
+// included (T-38, D-061), and the model pins the project's open requests (R-080).
 import assert from "node:assert/strict";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { outputText, readOutcome } from "../final-line.ts";
-import { limen, plant } from "../plant.ts";
+import { git, limen, plant } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 /** A module node whose id does not match its file name, an error of the map. */
@@ -82,6 +82,74 @@ test("limen picture build: --json of a map with no error writes the model and sa
 	const model = JSON.parse(await readFile(join(p.root, ".limen/model/picture.json"), "utf8"));
 	assert.equal(model.nodes.length > 0, true);
 	assert.match(run.stdout, new RegExp(`; wrote ${join(p.root, ".limen/model/picture.json")}\n`));
+});
+
+/**
+ * The coordinator's open questions about the plant's ticket F001, as `limen ask` writes their files: a request and a
+ * decision.
+ */
+const QUESTIONS = [
+	{
+		id: "Q-001",
+		kind: "request",
+		asked: "2026-12-05T08:00:00.000Z",
+		question: "Do you give a GitHub token?",
+		ticket: "F001",
+		need: "a GitHub token with read access",
+		without: "the poller stays off",
+	},
+	{
+		id: "Q-002",
+		kind: "decision",
+		asked: "2026-12-06T09:00:00.000Z",
+		question: "Export dates in UTC or in local time?",
+		ticket: "F001",
+		know: "the ticket names no time zone",
+		options: ["UTC", "local time"],
+		recommend: "a",
+		because: "the files are compared across machines",
+		rule: "the owner picks the date format",
+	},
+] as const;
+/** The pin of the request Q-001 on F001's work item, which touches the module demo.place (R-080 Change 1). */
+const REQUEST_PIN = { work: "f001", date: "2026-12-05", text: "Do you give a GitHub token?", scope: "demo.place" };
+
+/** Writes `QUESTIONS` into the coordinator's question folder of the checkout at `root`. */
+async function writeQuestions(root: string): Promise<void> {
+	await mkdir(join(root, ".limen", "questions"), { recursive: true });
+	for (const question of QUESTIONS) {
+		await writeFile(join(root, ".limen", "questions", `${question.id}.json`), `${JSON.stringify(question)}\n`);
+	}
+}
+
+// R-080 Change 2 and Decision 3: the model pins the open requests of the records; a decision stays in limen status.
+test("limen picture build: --json pins an open request about a ticket of the model on its work item, and no open decision about it", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	await writeQuestions(p.root);
+	const run = limen(p, ["picture", "build", "--json", ".limen/model/picture.json"]);
+	assert.equal(run.status, 0, run.stderr);
+	const model = JSON.parse(await readFile(join(p.root, ".limen/model/picture.json"), "utf8"));
+	assert.deepEqual(model.pins.requests, [REQUEST_PIN]);
+});
+
+// R-080 Change 2 and Decision 7 (5): a job worktree holds no question of its own, so the build reads the requests of the
+// primary checkout, as `picture serve` reads its jobs. The run carries the project as a job's environment does, so the
+// module switch is the project's (Decision 2).
+test("limen picture build: in a linked worktree with --dir naming the map, --json pins the open requests of the primary checkout", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	await writeQuestions(p.root);
+	const worktree = join(p.parent, "worktree");
+	git(p.root, "worktree", "add", "-q", "--detach", worktree, "HEAD");
+	const json = join(p.parent, "picture.json");
+	const run = limen(p, ["picture", "build", "--dir", join(p.root, ".limen/picture"), "--json", json], {
+		cwd: worktree,
+		env: { LIMEN_CONTEXT_ROOT: p.root },
+	});
+	assert.equal(run.status, 0, run.stderr);
+	const model = JSON.parse(await readFile(json, "utf8"));
+	assert.deepEqual(model.pins.requests, [REQUEST_PIN]);
 });
 
 // Before R-092 a map path that is a file ended in a plain Error, UNTYPED.

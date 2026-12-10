@@ -23,7 +23,10 @@ export type MapCheck = {
 		branch: string,
 		tickets: readonly string[],
 	) => Promise<MapPlaces>;
-	/** Each place of a ticket's `touches:` that `places` lacks, as an error at its list item. */
+	/**
+	 * Each place of a ticket's `touches:` that `places` lacks, as an error at its list item, and each active ticket that
+	 * names no place, as a warning (R-080 Decision 5).
+	 */
 	readonly checkTickets: (tickets: readonly TicketRecord[], places: ReadonlySet<string>) => Diagnostic[];
 	/** Refuses the `touches` of `limen ticket new` that name a place the map of the checkout or the project lacks. */
 	readonly checkTouches: (root: string, project: string, touches: readonly string[]) => Promise<void>;

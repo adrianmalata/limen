@@ -92,7 +92,7 @@ test("a finished job shows its end for an hour, then leaves the page", () => {
 	const failed = { state: "failed", finishedAt, stopReason: "error: overloaded" };
 	assert.deepEqual(seen(failed), ["failed", "error: overloaded", ""]);
 	assert.equal(seen({ state: "stopped", finishedAt: finishedAt - 1 }), undefined);
-	assert.deepEqual(jobActivity(job({}), NOW)?.work, ["f932", "f780"]);
+	assert.deepEqual(jobActivity(job({}), NOW)?.work, ["F932", "F780"]);
 });
 
 test("the reader reads a job folder by its owner, its log and its session", async () => {
@@ -154,11 +154,11 @@ test("a coordinator's workers and a group's teams nest as one tree with their st
 	const parents = { boss: null, c1: null, helper: "boss", orphan: null, w1: "c1", w2: null };
 	assert.deepEqual(Object.fromEntries(snapshot.jobs.map((live) => [live.id, live.parent])), parents);
 	// A group worker's label names no feature; it still works on the group's feature.
-	assert.deepEqual(snapshot.jobs.find((live) => live.id === "w1")?.work, ["f929"]);
+	assert.deepEqual(snapshot.jobs.find((live) => live.id === "w1")?.work, ["F929"]);
 	assert.deepEqual(snapshot.groups, [
 		{
 			id: "g1",
-			work: ["f929"],
+			work: ["F929"],
 			feature: "F929-biome",
 			deadline: "2026-10-09T09:15:00.000Z",
 			teams: [

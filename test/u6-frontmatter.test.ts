@@ -1,10 +1,10 @@
-// U6: the hand-written front matter parser and the Markdown renderer read untrusted ticket and map files.
-// Malformed lines are reported at their line without overwriting good values; prototype keys stay plain data;
-// raw HTML and executable links never reach the page.
+// U6: the hand-written front matter parser and the Markdown reader read untrusted map files. Malformed lines are
+// reported at their line without overwriting good values; prototype keys stay plain data; inline Markdown becomes plain
+// text, and a link to another scheme stays as written.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseFrontmatter } from "../src/picture/frontmatter.ts";
-import { renderMarkdown } from "../src/picture/markdown.ts";
+import { inlineText } from "../src/picture/markdown.ts";
 
 test("malformed lines are reported at their own line and never overwrite the first good value", () => {
 	const parsed = parseFrontmatter(
@@ -25,11 +25,12 @@ test("quoted lists keep their commas and quotes; prototype keys are ordinary dat
 	assert.deepEqual(parsed.data.items, [JSON.parse('{"__proto__":"item","title":"A: B"}')]);
 });
 
-test("Markdown never emits raw HTML or executable links but keeps safe links and formatting", () => {
-	const html = renderMarkdown(
-		'<img src=x onerror="alert(1)">\n\n[a](javascript:alert) [b](JaVaScRiPt:alert) [c](data:text/html,evil) [d](vbscript:x) [safe](https://example.com)\n\n**Strong** and `code`.\n\n```html\n<script>alert(1)</script>\n```',
+// R-080: the model keeps no HTML, so the summaries' plain text stays what it was when it was cut from rendered HTML.
+test("inlineText gives the plain text of emphasis, code and links, and keeps a link to another scheme as written", () => {
+	const markdown =
+		'**Strong**, *em*, __under__ and _low_ with `a < b`, [a **link**](https://example.com "t"), [rel](docs/a.md) or [bad](javascript:alert) and [c](data:text/html,evil) \\*kept\\* R&amp;D <img src=x>\nnext **a**_b_ a**b**c snake_case_name `open';
+	assert.equal(
+		inlineText(markdown),
+		"Strong, em, under and low with a < b, a link, rel or [bad](javascript:alert) and [c](data:text/html,evil) *kept* R&amp;D <img src=x> next ab abc snake_case_name `open",
 	);
-	assert.doesNotMatch(html, /<img|<script|href=["']?\s*(?:javascript|data|vbscript):/i);
-	assert.match(html, /href="https:\/\/example\.com"/);
-	assert.match(html, /<strong>Strong<\/strong> and <code>code<\/code>/);
 });

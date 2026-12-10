@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
-import { checkTickets, withOutcome } from "../src/picture/picture-model.ts";
+import test, { type TestContext } from "node:test";
+import { withOutcome } from "../src/picture/picture-model.ts";
 import { readTickets } from "../src/spec/tickets.ts";
 
 const tickets: Record<string, string> = {
@@ -42,31 +42,32 @@ wrong-on: 2026-10-04
 	"dropped/2026-10/F788-gone": "# F788 · Dropped ticket\n",
 };
 
-test("each ticket fault is reported at its own file and line with a fix, and the valid fields still load", async (t) => {
+/** A folder below the OS temporary folder that holds `tickets` in their lanes, removed after the test `t`. */
+async function ticketRoot(t: TestContext): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), "u1-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	for (const [folder, text] of Object.entries(tickets)) {
 		await mkdir(join(root, "spec/features", folder), { recursive: true });
 		await writeFile(join(root, "spec/features", folder, "ticket.md"), text);
 	}
-	const read = await readTickets(root);
-	const diagnostics = [...read.diagnostics, ...checkTickets(read.tickets, new Set(["plant.viewer"]))];
-	const found = diagnostics.map((d) => `${d.level} ${d.code} ${d.source}:${d.line}`).sort();
+	return root;
+}
+
+// The places of `touches:` are the Picture module's to check (A-048), so the core reader names no unknown place.
+test("each ticket fault is reported at its own file and line with a fix, and the valid fields still load", async (t) => {
+	const read = await readTickets(await ticketRoot(t));
+	const found = read.diagnostics.map((d) => `${d.level} ${d.code} ${d.source}:${d.line}`).sort();
 	const at = (level: string, code: string, folder: string, line: number) =>
 		`${level} ${code} spec/features/${folder}/ticket.md:${line}`;
 	assert.deepEqual(
 		found,
 		[
-			at("error", "ticket.unknown-touch", "active/F780-place", 4),
 			at("error", "ticket.bad-field", "active/F781-fields", 2),
 			at("error", "ticket.bad-field", "active/F781-fields", 3),
 			at("error", "ticket.bad-field", "active/F781-fields", 4),
-			at("warn", "ticket.no-touches", "active/F781-fields", 3),
 			at("error", "ticket.bad-field", "active/F781-fields", 5),
 			at("error", "ticket.bad-field", "active/F782-flags", 3),
-			at("warn", "ticket.no-touches", "active/F782-flags", 1),
 			at("error", "ticket.bad-field", "active/F789-dated", 3),
-			at("warn", "ticket.no-touches", "active/F789-dated", 1),
 			at("error", "ticket.no-front-matter", "active/F783-legacy", 1),
 			at("error", "ticket.bad-field", "active/F785-duplicate", 4),
 			at("error", "ticket.bad-field", "active/F786-unclosed", 1),
@@ -76,7 +77,7 @@ test("each ticket fault is reported at its own file and line with a fix, and the
 			at("warn", "ticket.duplicate-id", "done/2026-10/F778-older", 1),
 		].sort(),
 	);
-	for (const item of diagnostics) {
+	for (const item of read.diagnostics) {
 		assert.match(item.message, /; fix: \S/);
 	}
 
@@ -89,6 +90,16 @@ test("each ticket fault is reported at its own file and line with a fix, and the
 	assert.deepEqual(byId.get("f781")?.wrong, { problem: "This is wrong.", on: "2026-10-06" });
 	assert.deepEqual([byId.get("f782")?.wrong, byId.get("f783")?.title], [null, "Legacy ticket"]);
 	assert.deepEqual(byId.get("f785")?.wrong, { problem: "The context is lost.", on: "2026-10-04" });
+});
+
+// A-048: `touches:` is optional and only the Picture module warns of its absence, so a project with Picture off gets no
+// warning for it (R-080 Decision 5).
+test("the core reader gives no ticket.no-touches for an active ticket without touches", async (t) => {
+	const read = await readTickets(await ticketRoot(t));
+	assert.deepEqual(
+		read.diagnostics.filter((d) => d.code === "ticket.no-touches").map((d) => d.source),
+		[],
+	);
 });
 
 // T-21 (2), R-075 Change 3: a question for the owner is an open request record, so the reader knows no key for it, and

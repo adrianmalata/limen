@@ -1,0 +1,830 @@
+{
+	"mapped": {
+		"generatedAt": "2026-10-07T00:00:00Z",
+		"project": {
+			"id": "demo",
+			"rootId": "demo",
+			"revision": "0123456789abcdef0123456789abcdef01234567",
+			"title": "Demo",
+			"status": "ready",
+			"sources": ["README.md", "gone.md"],
+			"summary": "The demo project holds two modules.",
+			"meta": { "owner": "team-a" }
+		},
+		"nodes": [
+			{
+				"id": "Bad_Id",
+				"title": "Bad",
+				"kind": "module",
+				"parent": null,
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "nodes/Bad_Id.md",
+				"children": [],
+				"depth": 0,
+				"meta": {}
+			},
+			{
+				"id": "demo.badline",
+				"title": "Bad line",
+				"kind": "module",
+				"parent": null,
+				"status": "ready",
+				"summary": "Body after a bad line.",
+				"sources": [],
+				"source": "nodes/demo.badline.md",
+				"children": [],
+				"depth": 0,
+				"meta": {}
+			},
+			{
+				"id": "demo.core",
+				"title": "Core",
+				"kind": "module",
+				"parent": null,
+				"status": "partial",
+				"summary": "Core reads config and writes state.",
+				"sources": ["src/core.ts"],
+				"source": "nodes/demo.core.md",
+				"children": ["demo.core.parser"],
+				"depth": 0,
+				"meta": { "extra": "kept" }
+			},
+			{
+				"id": "demo.core.parser",
+				"title": "Parser",
+				"kind": "module",
+				"parent": "demo.core",
+				"status": "done",
+				"summary": "The parser reads <tags> & entities.",
+				"sources": [],
+				"source": "nodes/demo.core.parser.md",
+				"children": [],
+				"depth": 1,
+				"meta": {}
+			},
+			{
+				"id": "demo.orphan",
+				"title": "demo.orphan",
+				"kind": "module",
+				"parent": null,
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "nodes/demo.orphan.md",
+				"children": [],
+				"depth": 0,
+				"meta": {}
+			},
+			{
+				"id": "demo.loop-a",
+				"title": "Loop A",
+				"kind": "module",
+				"parent": null,
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "nodes/demo.loop-a.md",
+				"children": ["demo.loop-b"],
+				"depth": 0,
+				"meta": {}
+			},
+			{
+				"id": "demo.loop-b",
+				"title": "Loop B",
+				"kind": "module",
+				"parent": "demo.loop-a",
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "nodes/demo.loop-b.md",
+				"children": [],
+				"depth": 1,
+				"meta": {}
+			},
+			{
+				"id": "demo.misnamed",
+				"title": "Misnamed",
+				"kind": "module",
+				"parent": null,
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "nodes/misnamed.md",
+				"children": [],
+				"depth": 0,
+				"meta": {}
+			},
+			{
+				"id": "demo.ui",
+				"title": "UI",
+				"kind": "module",
+				"parent": null,
+				"status": "stub",
+				"summary": "The UI draws [a link](javascript:alert) and another.",
+				"sources": [],
+				"source": "nodes/demo.ui.md",
+				"children": [],
+				"depth": 0,
+				"meta": {}
+			},
+			{
+				"id": "demo.other",
+				"title": "demo.other",
+				"kind": "service",
+				"parent": null,
+				"status": "stub",
+				"summary": "",
+				"sources": [],
+				"source": "nodes/demo.other.md",
+				"children": [],
+				"depth": 0,
+				"meta": {}
+			},
+			{
+				"id": "demo.nokind",
+				"title": "No kind",
+				"kind": "",
+				"parent": null,
+				"status": "stub",
+				"summary": "",
+				"sources": [],
+				"source": "nodes/demo.nokind.md",
+				"children": [],
+				"depth": 0,
+				"meta": {}
+			}
+		],
+		"edges": [
+			{
+				"id": "demo.core-calls-ui",
+				"from": "demo.core",
+				"to": "demo.ui",
+				"kind": "calls",
+				"title": "demo.core-calls-ui",
+				"status": "ready",
+				"summary": "Core calls the UI over HTTP.",
+				"sources": [],
+				"source": "edges/demo.core-calls-ui.md",
+				"meta": {}
+			},
+			{
+				"id": "demo.odd",
+				"from": "demo.ui",
+				"to": "demo.core",
+				"kind": "pokes",
+				"title": "demo.odd",
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "edges/demo.odd.md",
+				"meta": {}
+			}
+		],
+		"features": [
+			{
+				"id": "demo.badfeature",
+				"title": "Bad",
+				"kind": "feature",
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "features/demo.badfeature.md",
+				"meta": {},
+				"touches": []
+			},
+			{
+				"id": "demo.nofeature",
+				"title": "None",
+				"kind": "feature",
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "features/demo.nofeature.md",
+				"meta": {},
+				"touches": []
+			},
+			{
+				"id": "limen.feature.f002",
+				"title": "Beta",
+				"kind": "feature",
+				"status": "ready",
+				"summary": "Beta crosses the core.",
+				"sources": [],
+				"source": "features/limen.feature.f002.md",
+				"meta": {},
+				"touches": ["demo.core"]
+			}
+		],
+		"journeys": [
+			{
+				"id": "demo.flow",
+				"title": "Flow",
+				"kind": "journey",
+				"status": "ready",
+				"summary": "Start.",
+				"sources": [],
+				"source": "journeys/demo.flow.md",
+				"meta": {},
+				"steps": ["demo", "demo.core"]
+			},
+			{
+				"id": "demo.short",
+				"title": "Short",
+				"kind": "journey",
+				"status": "ready",
+				"summary": "",
+				"sources": [],
+				"source": "journeys/demo.short.md",
+				"meta": {},
+				"steps": ["demo"]
+			}
+		],
+		"work": [
+			{
+				"id": "f001",
+				"code": "F001",
+				"slug": "alpha",
+				"title": "Alpha reads the core",
+				"lane": "active",
+				"board": { "section": "NOW", "state": "ACTIVE", "line": 5 },
+				"purpose": "The core is read once.",
+				"outcome": "The core is read once. A second sentence.",
+				"touches": ["demo.core"],
+				"touchSource": "ticket",
+				"opened": "2026-10-01",
+				"landed": null,
+				"wrong": { "problem": "The parser drops a comment.", "on": "2026-10-03" },
+				"path": "spec/features/active/F001-alpha/ticket.md",
+				"mapFeature": null
+			},
+			{
+				"id": "f002",
+				"code": "F002",
+				"slug": "beta",
+				"title": "Beta has no places",
+				"lane": "active",
+				"board": null,
+				"purpose": "",
+				"outcome": "",
+				"touches": ["demo.core"],
+				"touchSource": "map",
+				"opened": "2026-10-02",
+				"landed": null,
+				"wrong": null,
+				"path": "spec/features/active/F002-beta/ticket.md",
+				"mapFeature": "limen.feature.f002"
+			},
+			{
+				"id": "f003",
+				"code": "F003",
+				"slug": "gamma",
+				"title": "Gamma crosses two modules",
+				"lane": "done",
+				"board": null,
+				"purpose": "",
+				"outcome": "",
+				"touches": ["demo.core", "demo.ui"],
+				"touchSource": "ticket",
+				"opened": "2026-09-20",
+				"landed": "2026-10-04",
+				"wrong": null,
+				"path": "spec/features/done/2026-10/F003-gamma/ticket.md",
+				"mapFeature": null
+			},
+			{
+				"id": "f004",
+				"code": "F004",
+				"slug": "delta",
+				"title": "Delta stays in the core",
+				"lane": "done",
+				"board": null,
+				"purpose": "",
+				"outcome": "",
+				"touches": ["demo.core", "demo.core.parser"],
+				"touchSource": "ticket",
+				"opened": null,
+				"landed": "2026-10-04",
+				"wrong": null,
+				"path": "spec/features/done/2026-10/F004-delta/ticket.md",
+				"mapFeature": null
+			},
+			{
+				"id": "f005",
+				"code": "F005",
+				"slug": "epsilon",
+				"title": "Epsilon is planned",
+				"lane": "planned",
+				"board": null,
+				"purpose": "",
+				"outcome": "",
+				"touches": [],
+				"touchSource": "none",
+				"opened": "2026-10-05",
+				"landed": null,
+				"wrong": null,
+				"path": "spec/features/planned/F005-epsilon/ticket.md",
+				"mapFeature": null
+			},
+			{
+				"id": "f006",
+				"code": "F006",
+				"slug": "zeta",
+				"title": "Zeta writes touches on one line",
+				"lane": "active",
+				"board": null,
+				"purpose": "",
+				"outcome": "",
+				"touches": [],
+				"touchSource": "none",
+				"opened": "2026-10-06",
+				"landed": null,
+				"wrong": null,
+				"path": "spec/features/active/F006-zeta/ticket.md",
+				"mapFeature": null
+			},
+			{
+				"id": "f007",
+				"code": "F007",
+				"slug": "eta",
+				"title": "Eta touches the project",
+				"lane": "active",
+				"board": null,
+				"purpose": "",
+				"outcome": "",
+				"touches": ["demo"],
+				"touchSource": "ticket",
+				"opened": "2026-10-07",
+				"landed": null,
+				"wrong": null,
+				"path": "spec/features/active/F007-eta/ticket.md",
+				"mapFeature": null
+			}
+		],
+		"pins": {
+			"changed": [
+				{ "work": "f003", "date": "2026-10-04", "text": "Gamma crosses two modules", "scope": "2 places in 2 modules" },
+				{ "work": "f004", "date": "2026-10-04", "text": "Delta stays in the core", "scope": "Core" }
+			],
+			"wrong": [{ "work": "f001", "date": "2026-10-03", "text": "The parser drops a comment.", "scope": "Core" }]
+		},
+		"days": [
+			{ "date": "2026-10-07", "items": [{ "work": "f007", "kind": "opened", "text": "Eta touches the project" }] },
+			{
+				"date": "2026-10-06",
+				"items": [{ "work": "f006", "kind": "opened", "text": "Zeta writes touches on one line" }]
+			},
+			{ "date": "2026-10-05", "items": [{ "work": "f005", "kind": "opened", "text": "Epsilon is planned" }] },
+			{
+				"date": "2026-10-04",
+				"items": [
+					{ "work": "f003", "kind": "landed", "text": "Gamma crosses two modules" },
+					{ "work": "f004", "kind": "landed", "text": "Delta stays in the core" }
+				]
+			},
+			{ "date": "2026-10-03", "items": [{ "work": "f001", "kind": "wrong", "text": "The parser drops a comment." }] },
+			{ "date": "2026-10-02", "items": [{ "work": "f002", "kind": "opened", "text": "Beta has no places" }] },
+			{ "date": "2026-10-01", "items": [{ "work": "f001", "kind": "opened", "text": "Alpha reads the core" }] },
+			{ "date": "2026-09-20", "items": [{ "work": "f003", "kind": "opened", "text": "Gamma crosses two modules" }] }
+		],
+		"diagnostics": [
+			{
+				"level": "warn",
+				"code": "edge.contains",
+				"message": "containment comes from \"parent\", not from edges; edge dropped",
+				"source": "edges/demo.contains.md",
+				"id": "demo.contains",
+				"line": 10
+			},
+			{
+				"level": "error",
+				"code": "edge.dangling",
+				"message": "to \"demo.missing\" is not a node; edge dropped",
+				"source": "edges/demo.dangling.md",
+				"id": "demo.dangling",
+				"line": 9
+			},
+			{
+				"level": "error",
+				"code": "edge.missing-field",
+				"message": "missing required field \"relation\"; edge dropped",
+				"source": "edges/demo.incomplete.md",
+				"id": "demo.incomplete",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "edge.missing-field",
+				"message": "missing required field \"to\"; edge dropped",
+				"source": "edges/demo.incomplete.md",
+				"id": "demo.incomplete",
+				"line": null
+			},
+			{
+				"level": "warn",
+				"code": "edge.unknown-relation",
+				"message": "relation \"pokes\" is not one of depends-on, hosts, calls, implements, generates, reads, writes, composes; kept",
+				"source": "edges/demo.odd.md",
+				"id": "demo.odd",
+				"line": 10
+			},
+			{
+				"level": "warn",
+				"code": "edge.self",
+				"message": "from and to are the same node; edge dropped",
+				"source": "edges/demo.self.md",
+				"id": "demo.self",
+				"line": 9
+			},
+			{
+				"level": "warn",
+				"code": "edge.feature",
+				"message": "edge touches the feature \"limen.feature.f002\"; edge dropped",
+				"source": "edges/demo.to-feature.md",
+				"id": "demo.to-feature",
+				"line": 9
+			},
+			{
+				"level": "info",
+				"code": "edge.plant",
+				"message": "edge touches the plant \"demo\"; edge dropped",
+				"source": "edges/demo.to-plant.md",
+				"id": "demo.to-plant",
+				"line": 9
+			},
+			{
+				"level": "error",
+				"code": "edge.missing-field",
+				"message": "missing required field \"kind\"; file skipped",
+				"source": "edges/nokind.md",
+				"id": "nokind",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "feature.bad-field",
+				"message": "\"touches\" must be a list of ids",
+				"source": "features/demo.badfeature.md",
+				"id": "demo.badfeature",
+				"line": 8
+			},
+			{
+				"level": "error",
+				"code": "feature.missing-field",
+				"message": "missing required field \"touches\"",
+				"source": "features/demo.nofeature.md",
+				"id": "demo.nofeature",
+				"line": null
+			},
+			{
+				"level": "warn",
+				"code": "feature.unknown-touch",
+				"message": "\"demo.nowhere\" is not a module; entry ignored",
+				"source": "features/limen.feature.f002.md",
+				"id": "limen.feature.f002",
+				"line": 8
+			},
+			{
+				"level": "warn",
+				"code": "journey.unknown-step",
+				"message": "\"demo.gone\" is not a place; entry ignored",
+				"source": "journeys/demo.flow.md",
+				"id": "demo.flow",
+				"line": 8
+			},
+			{
+				"level": "error",
+				"code": "journey.bad-field",
+				"message": "\"steps\" must contain at least 2 ids",
+				"source": "journeys/demo.short.md",
+				"id": "demo.short",
+				"line": 8
+			},
+			{
+				"level": "error",
+				"code": "node.bad-id",
+				"message": "id \"Bad_Id\" must start with a lowercase letter and use dot-separated letters, digits or hyphens without a leading hyphen",
+				"source": "nodes/Bad_Id.md",
+				"id": "Bad_Id",
+				"line": 4
+			},
+			{
+				"level": "error",
+				"code": "parse.frontmatter",
+				"message": "file does not start with a \"---\" frontmatter fence; file skipped",
+				"source": "nodes/broken.md",
+				"id": null,
+				"line": 1
+			},
+			{
+				"level": "error",
+				"code": "parse.frontmatter",
+				"message": "nested lists and maps are not supported in inline lists",
+				"source": "nodes/demo.badline.md",
+				"id": "demo.badline",
+				"line": 9
+			},
+			{
+				"level": "warn",
+				"code": "schema.version",
+				"message": "missing \"schema: architecture-map/1\"",
+				"source": "nodes/demo.core.parser.md",
+				"id": "demo.core.parser",
+				"line": null
+			},
+			{
+				"level": "warn",
+				"code": "node.bad-status",
+				"message": "status \"done\" is not one of ready, partial, stub; kept",
+				"source": "nodes/demo.core.parser.md",
+				"id": "demo.core.parser",
+				"line": 6
+			},
+			{
+				"level": "error",
+				"code": "node.kind-directory",
+				"message": "kind \"edge\" does not belong in nodes; file skipped",
+				"source": "nodes/demo.edge-in-nodes.md",
+				"id": "demo.edge-in-nodes",
+				"line": 3
+			},
+			{
+				"level": "error",
+				"code": "node.parent-cycle",
+				"message": "parent chain forms a cycle (demo.loop-a -> demo.loop-b -> demo.loop-a); \"demo.loop-a\" is shown as a top-level block",
+				"source": "nodes/demo.loop-a.md",
+				"id": "demo.loop-a",
+				"line": 8
+			},
+			{
+				"level": "warn",
+				"code": "source.missing",
+				"message": "source \"gone.md\" does not exist in the project root",
+				"source": "nodes/demo.md",
+				"id": "demo",
+				"line": 10
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"kind\"",
+				"source": "nodes/demo.nokind.md",
+				"id": "demo.nokind",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"parent\"",
+				"source": "nodes/demo.nokind.md",
+				"id": "demo.nokind",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"status\"",
+				"source": "nodes/demo.nokind.md",
+				"id": "demo.nokind",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"parent\"",
+				"source": "nodes/demo.orphan.md",
+				"id": "demo.orphan",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "node.bad-field",
+				"message": "\"title\" must be a single value",
+				"source": "nodes/demo.orphan.md",
+				"id": "demo.orphan",
+				"line": 6
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"title\"",
+				"source": "nodes/demo.orphan.md",
+				"id": "demo.orphan",
+				"line": 6
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"status\"",
+				"source": "nodes/demo.other.md",
+				"id": "demo.other",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"title\"",
+				"source": "nodes/demo.other.md",
+				"id": "demo.other",
+				"line": null
+			},
+			{
+				"level": "warn",
+				"code": "schema.version",
+				"message": "schema \"architecture-map/2\" is not \"architecture-map/1\"; read as architecture-map/1",
+				"source": "nodes/demo.other.md",
+				"id": "demo.other",
+				"line": 2
+			},
+			{
+				"level": "warn",
+				"code": "node.unknown-kind",
+				"message": "kind \"service\" is not one of plant, module, edge, feature, journey; kept as a node",
+				"source": "nodes/demo.other.md",
+				"id": "demo.other",
+				"line": 3
+			},
+			{
+				"level": "error",
+				"code": "node.project-mismatch",
+				"message": "project \"other\" is not \"demo\"",
+				"source": "nodes/demo.other.md",
+				"id": "demo.other",
+				"line": 5
+			},
+			{
+				"level": "error",
+				"code": "plant.multiple",
+				"message": "a second plant; \"demo\" (nodes/demo.md) is the project root; this file is ignored",
+				"source": "nodes/demo.plant2.md",
+				"id": "demo.plant2",
+				"line": 3
+			},
+			{
+				"level": "error",
+				"code": "node.bad-field",
+				"message": "\"parent\" of a plant must be null",
+				"source": "nodes/demo.plant2.md",
+				"id": "demo.plant2",
+				"line": 8
+			},
+			{
+				"level": "error",
+				"code": "plant.bad-revision",
+				"message": "\"revision\" must be a full 40-character hexadecimal commit SHA; ignored",
+				"source": "nodes/demo.plant2.md",
+				"id": "demo.plant2",
+				"line": 9
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"parent\"",
+				"source": "nodes/demo.plant3.md",
+				"id": "demo.plant3",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "plant.multiple",
+				"message": "a second plant; \"demo\" (nodes/demo.md) is the project root; this file is ignored",
+				"source": "nodes/demo.plant3.md",
+				"id": "demo.plant3",
+				"line": 3
+			},
+			{
+				"level": "error",
+				"code": "node.unknown-parent",
+				"message": "parent \"demo.nowhere\" is not a node; shown as a top-level block",
+				"source": "nodes/demo.ui.md",
+				"id": "demo.ui",
+				"line": 8
+			},
+			{
+				"level": "warn",
+				"code": "node.bad-field",
+				"message": "\"sources\" items must be single values; item ignored",
+				"source": "nodes/demo.ui.md",
+				"id": "demo.ui",
+				"line": 9
+			},
+			{
+				"level": "error",
+				"code": "node.duplicate-id",
+				"message": "id \"demo.core\" is already defined in nodes/demo.core.md; file skipped",
+				"source": "nodes/dup.md",
+				"id": "demo.core",
+				"line": 4
+			},
+			{
+				"level": "error",
+				"code": "node.file-name",
+				"message": "file name must be \"demo.misnamed.md\"",
+				"source": "nodes/misnamed.md",
+				"id": "demo.misnamed",
+				"line": 4
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"id\"; file skipped",
+				"source": "nodes/noid.md",
+				"id": null,
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "ticket.unknown-touch",
+				"message": "unknown place id \"demo.missing\"; fix: replace it with the id: of a module or plant file in the map's nodes/ folder",
+				"source": "spec/features/active/F001-alpha/ticket.md",
+				"id": "f001",
+				"line": 4
+			},
+			{
+				"level": "warn",
+				"code": "ticket.no-touches",
+				"message": "active ticket has no touches; fix: add a \"touches:\" block with verified map place ids when known",
+				"source": "spec/features/active/F002-beta/ticket.md",
+				"id": "f002",
+				"line": 1
+			},
+			{
+				"level": "error",
+				"code": "ticket.bad-field",
+				"message": "touches must be a block list of place ids; fix: put each place id on its own indented \"- id\" line",
+				"source": "spec/features/active/F006-zeta/ticket.md",
+				"id": "f006",
+				"line": 3
+			},
+			{
+				"level": "warn",
+				"code": "ticket.no-touches",
+				"message": "active ticket has no touches; fix: add a \"touches:\" block with verified map place ids when known",
+				"source": "spec/features/active/F006-zeta/ticket.md",
+				"id": "f006",
+				"line": 3
+			}
+		]
+	},
+	"unplanted": {
+		"generatedAt": "2026-10-08T12:34:56Z",
+		"project": {
+			"id": "solo",
+			"rootId": null,
+			"revision": null,
+			"title": "solo",
+			"status": "stub",
+			"sources": [],
+			"summary": "",
+			"meta": {}
+		},
+		"nodes": [
+			{
+				"id": "solo.core",
+				"title": "Solo",
+				"kind": "module",
+				"parent": null,
+				"status": "stub",
+				"summary": "",
+				"sources": [],
+				"source": "nodes/solo.core.md",
+				"children": [],
+				"depth": 0,
+				"meta": {}
+			}
+		],
+		"edges": [],
+		"features": [],
+		"journeys": [],
+		"work": [],
+		"pins": { "changed": [], "wrong": [] },
+		"days": [],
+		"diagnostics": [
+			{
+				"level": "error",
+				"code": "plant.missing",
+				"message": "no file has \"kind: plant\"; the project has no root node",
+				"source": null,
+				"id": null,
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"parent\"",
+				"source": "nodes/solo.core.md",
+				"id": "solo.core",
+				"line": null
+			},
+			{
+				"level": "error",
+				"code": "node.missing-field",
+				"message": "missing required field \"status\"",
+				"source": "nodes/solo.core.md",
+				"id": "solo.core",
+				"line": null
+			}
+		]
+	}
+}

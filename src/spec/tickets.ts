@@ -4,8 +4,9 @@
 // needs one; a done or dropped one is history and may have none (R-140 Change 4, R-061 Decision 4). A fault in a ticket
 // is a diagnostic at its file and line with a fix, never a throw; a read that fails for another reason than a missing
 // file throws (T-01). It keeps a ticket's estimate as written when it has the one form `ESTIMATE` (D-204 (1), R-145),
-// which `limen ticket new --estimate` takes too. It checks only the syntax of `touches:`; the Picture module checks its
-// places against the map while it is on (src/spec/map-check.ts), and reads the same records for its model. It also
+// which `limen ticket new --estimate` takes too. It checks only the syntax of `touches:`, which is optional; the Picture
+// module checks its places against the map while it is on (src/spec/map-check.ts), warns there of an active ticket that
+// names none (R-080 Decision 5), and reads the same records for its model. It also
 // names the open tickets whose `## Acceptance` is missing or untyped, for the report of `limen migrate` (R-063). The
 // board's generator reads the same records from the ticket files of a commit's tree (`ticketRecords`,
 // src/spec/board.ts, T-23).
@@ -53,6 +54,8 @@ export interface TicketRecord {
 	body: string;
 	touches: string[];
 	touchLines: Record<string, number>;
+	/** The line of its `touches:` key; null when it has none. Picture warns there for an active ticket with no place. */
+	touchesLine: number | null;
 	opened: string | null;
 	/** The expected time from its start to its land as written, `<n>h` or `<n>d`; null for none or another value. */
 	estimate: string | null;
@@ -286,6 +289,7 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 		body: front.body,
 		touches: [],
 		touchLines: {},
+		touchesLine: null,
 		opened: null,
 		estimate: null,
 		landed: null,
@@ -309,10 +313,6 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 	readTouches(ticket, front, report);
 	readMilestone(ticket, front, report);
 	readWrong(ticket, front, report);
-	if (lane === "active" && ticket.touches.length === 0) {
-		const fix = 'add a "touches:" block with verified map place ids when known';
-		report("warn", "ticket.no-touches", "active ticket has no touches", fix, front.keyLines.get("touches") ?? 1);
-	}
 	return ticket;
 }
 
@@ -379,7 +379,8 @@ function readTouches(ticket: TicketRecord, front: FrontMatter, report: Report): 
 		return;
 	}
 	const fix = 'put each place id on its own indented "- id" line';
-	const first = front.keyLines.get("touches") ?? 1;
+	ticket.touchesLine = front.keyLines.get("touches") ?? null;
+	const first = ticket.touchesLine ?? 1;
 	if (typeof touches === "string") {
 		report("error", "ticket.bad-field", "touches must be a block list of place ids", fix, first);
 		return;

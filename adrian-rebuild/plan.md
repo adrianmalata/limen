@@ -4021,7 +4021,7 @@ Columns:
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
-| R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | ready |
+| R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224 | R-080, R-165 | S | delegated | night | — | — | — | planned |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086 | L | pair | day-after | — | — | — | planned |
 | R-082 | Lint debt, casts and swallowed errors reach zero | 9 | T-27, T-01, T-25, D-196 | R-080 | L | delegated | night | — | — | — | planned |
@@ -6053,6 +6053,17 @@ to `state-log.md`. HEAD `751cbfd6`; since the tickets' facts of `154e9d4b` only 
   `TICKET_NUMBER`; `newestAddition` in topo order; a test split); note 2 (forged ticket-number closes still add to the
   count) accepted. Round 3 `PASS`, three notes in `outcome.md` → Open points (D-092). Gate 3697/3697, tools 800/800;
   `fails-before.mjs` 26 of 336 at HEAD.
+- R-080 `done` (commit `R-080:`), started at `8884c69b` (its facts of `154e9d4b` hold: R-079 touched none of its
+  paths). The model holds record data only: Markdown `body` and `project.description`, schema
+  `architecture-map-model/4`, `pins.requests` and the day kind `requested` from the primary checkout's open requests;
+  the HTML renderer is cut; `ticket.no-touches` lives in Picture's `checkTickets`; `namedWork` uses `ticketNumbersIn`;
+  `buildModel` and `readRecord` split (T-27 (1)). Two `BLOCKED`s settled as **night defaults**: Decision 6 (manual.md
+  keeps one source comment, `removed by R-167 (A-045)` on line 1, as `templates/judge.md:2` marks parts of a section;
+  T-09's test refuses a second source line without a heading), Decision 8 ("place ids" in `specs.md`; the T-18 test
+  refuses "plant"); Decision 7 confirms the first implementer's readings. Round 1 `PASS`, six notes: F1–F3 as **night
+  defaults** Decisions 9–11 (a CLI test of Change 2 from the project and a linked worktree; the contract's two Picture
+  rules; "place ids" in `docs/picture.md`). Round 2 `PASS`, three notes accepted, in `outcome.md` → Open points. Gate
+  3708/3708, tools 800/800; `fails-before.mjs` 12 of 29 at HEAD.
 
 Next (for the night run of 2026-12-09 to 10 and then the session of 2026-12-10, D-227; stage 8: R-192–R-197 `done`):
 1. Night: the `ready` tickets, in dependency order: R-079, R-080 and R-198 (three independent branches, D-054 (1);

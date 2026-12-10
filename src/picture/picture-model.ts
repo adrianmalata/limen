@@ -20,7 +20,7 @@ interface RecordNode {
 	source: string;
 	lines: Record<string, number>;
 	meta: Record<string, unknown>;
-	bodyHtml: string;
+	body: string;
 	summary: string;
 	parent: string | null;
 	revision: string | null;
@@ -41,7 +41,7 @@ interface PictureNode {
 	status: string;
 	summary: string;
 	sources: string[];
-	bodyHtml: string;
+	body: string;
 	source: string;
 	children: string[];
 	depth: number;
@@ -55,7 +55,7 @@ interface PictureEdge {
 	title: string;
 	status: string;
 	summary: string;
-	bodyHtml: string;
+	body: string;
 	sources: string[];
 	source: string;
 	meta: Record<string, unknown>;
@@ -67,7 +67,7 @@ interface PictureFeature {
 	status: string;
 	summary: string;
 	sources: string[];
-	bodyHtml: string;
+	body: string;
 	source: string;
 	meta: Record<string, unknown>;
 	touches: string[];
@@ -79,7 +79,7 @@ interface PictureJourney {
 	status: string;
 	summary: string;
 	sources: string[];
-	bodyHtml: string;
+	body: string;
 	source: string;
 	meta: Record<string, unknown>;
 	steps: string[];
@@ -110,9 +110,19 @@ export interface PicturePin {
 	scope: string;
 }
 
+/**
+ * An open question of kind `request` to the owner as the model pins it (R-080 Decision 3): the number of the ticket it
+ * is about, when it was asked, and its text.
+ */
+export interface PictureRequest {
+	readonly ticket: string;
+	readonly asked: string;
+	readonly question: string;
+}
+
 export interface PictureDay {
 	date: string;
-	items: { work: string; kind: "opened" | "landed" | "wrong"; text: string }[];
+	items: { work: string; kind: "opened" | "landed" | "wrong" | "requested"; text: string }[];
 }
 export interface PictureModel {
 	schema: string;
@@ -125,7 +135,7 @@ export interface PictureModel {
 		status: string;
 		sources: string[];
 		summary: string;
-		descriptionHtml: string;
+		description: string;
 		meta: Record<string, unknown>;
 	};
 	nodes: PictureNode[];
@@ -133,12 +143,13 @@ export interface PictureModel {
 	features: PictureFeature[];
 	journeys: PictureJourney[];
 	work: PictureWork[];
-	pins: { changed: PicturePin[]; wrong: PicturePin[] };
+	pins: { changed: PicturePin[]; wrong: PicturePin[]; requests: PicturePin[] };
 	days: PictureDay[];
 	diagnostics: Diagnostic[];
 }
 
-// Pure model builder for architecture-map/1 datasets and the offline viewer.
+// The model of an architecture-map/1 dataset with its tickets, its board and the owner's open requests: record data
+// only, each body as Markdown and nothing rendered, for a reader of `limen picture build --json` (G1.4, R-080).
 // Pure and total: takes file texts, returns the model, never throws on bad data.
 // Every defect becomes a diagnostic and the model stays usable: unknown parents
 // become top-level, parent cycles break at the smallest id, bad edges drop.
@@ -150,13 +161,14 @@ import type { BoardEntry } from "../spec/board.ts";
 import { sectionNamed } from "../spec/sections.ts";
 import { type Diagnostic, ID_PATTERN, type TicketRecord } from "../spec/tickets.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
-import { inlineText, proseBlocks, renderMarkdown } from "./markdown.ts";
+import { inlineText, proseBlocks } from "./markdown.ts";
 
 /** The diagnostic of the core's ticket reader (src/spec/tickets.ts), which the map's checks report too. */
 export type { Diagnostic };
 
 export const INPUT_SCHEMA = "architecture-map/1";
-export const MODEL_SCHEMA = "architecture-map-model/3";
+/** The model's shape: `/4` holds each body as Markdown and the pins of the owner's open requests (R-080). */
+export const MODEL_SCHEMA = "architecture-map-model/4";
 export const KINDS = ["plant", "module", "edge", "feature", "journey"];
 export const RELATIONS = ["depends-on", "hosts", "calls", "implements", "generates", "reads", "writes", "composes"];
 export const STATUSES = ["ready", "partial", "stub"];
@@ -180,6 +192,8 @@ const KIND_DIRECTORIES = [
 	{ kind: "feature", directory: "features", keys: FEATURE_KEYS },
 	{ kind: "journey", directory: "journeys", keys: JOURNEY_KEYS },
 ] as const;
+/** The path of a file the model reads: a Markdown file directly inside one of the graph directories. */
+const GRAPH_FILE = /^(nodes|edges|features|journeys)\/[^/]+\.md$/;
 const OWNER_LINE = /^owner:[ \t]*(\S.*?)[ \t]*$/;
 /** The most characters of a place's summary, the first sentence of its body (T-10). */
 const SUMMARY_MAX = limitValue("picture-summary-characters");
@@ -205,10 +219,24 @@ export function withOutcome(ticket: TicketRecord): PictureTicket {
 	return { ...ticket, outcome, purpose };
 }
 
-/** Unknown map place ids are errors at the YAML list item, never silent links. */
+/**
+ * The map's check of tickets (R-061 Decision 2): each place of a ticket's `touches:` that `placeIds` lacks is an error at
+ * its list item, never a silent link, and an active ticket that names no place warns at its `touches:` key or line 1.
+ * `touches:` is optional and only Picture maintains it, so the core reader gives neither (A-048, R-080 Decision 5).
+ */
 export function checkTickets(tickets: readonly TicketRecord[], placeIds: ReadonlySet<string>): Diagnostic[] {
 	const diagnostics: Diagnostic[] = [];
 	for (const ticket of tickets) {
+		if (ticket.lane === "active" && ticket.touches.length === 0) {
+			diagnostics.push({
+				level: "warn",
+				code: "ticket.no-touches",
+				message: 'active ticket has no touches; fix: add a "touches:" block with verified map place ids when known',
+				source: ticket.path,
+				id: ticket.id,
+				line: ticket.touchesLine ?? 1,
+			});
+		}
 		for (const place of ticket.touches) {
 			if (!placeIds.has(place)) {
 				diagnostics.push({
@@ -225,8 +253,10 @@ export function checkTickets(tickets: readonly TicketRecord[], placeIds: Readonl
 	return diagnostics;
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: picture model builder
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: same split as the line above
+/**
+ * The model of the map `files` with `tickets`, `board` and the owner's open `requests`, each fault among its
+ * diagnostics after `diagnostics`; `now` sets its time, else the newest day of its work does.
+ */
 export function buildModel({
 	files,
 	diagnostics = [],
@@ -234,12 +264,15 @@ export function buildModel({
 	exists,
 	tickets = [],
 	board,
+	requests = [],
 }: {
 	files: readonly PictureFile[];
 	diagnostics?: readonly Diagnostic[];
 	now?: Date;
 	tickets?: readonly PictureTicket[];
 	board?: ReadonlyMap<string, BoardEntry>;
+	/** The owner's open requests; each one whose ticket is a work item's gives that item a pin and a day item. */
+	requests?: readonly PictureRequest[];
 	/** Answers whether a cited path exists under the project root; when omitted, sources are not checked. */
 	exists?: ((path: string) => boolean) | undefined;
 }): PictureModel {
@@ -247,73 +280,22 @@ export function buildModel({
 	const diag: Report = (level, code, message, source = null, id = null, line = null) => {
 		diags.push({ level, code, message, source, id, line });
 	};
-
-	const byId = new Map<string, RecordNode>();
-	for (const file of [...files].sort((a, b) => cmp(a.source, b.source))) {
-		const rec = readRecord(file, diag, byId);
-		if (rec) {
-			byId.set(rec.id, rec);
-		}
-	}
-	const records = [...byId.values()];
+	const records = readRecords(files, diag);
 	if (exists) {
-		for (const r of records) {
-			for (const path of r.sources) {
-				if (!exists(path)) {
-					diag(
-						"warn",
-						"source.missing",
-						`source "${path}" does not exist in the project root`,
-						r.source,
-						r.id,
-						r.lines.sources ?? null,
-					);
-				}
-			}
-		}
+		checkSources(records, exists, diag);
 	}
-
 	const plants = records.filter((r) => r.kind === "plant");
+	const plant = rootPlant(plants, diag);
 	const plantIds = new Set(plants.map((p) => p.id));
-	const plant = plants[0] ?? null;
-	if (!plant) {
-		diag("error", "plant.missing", 'no file has "kind: plant"; the project has no root node');
-	} else {
-		for (const extra of plants.slice(1)) {
-			diag(
-				"error",
-				"plant.multiple",
-				`a second plant; "${plant.id}" (${plant.source}) is the project root; this file is ignored`,
-				extra.source,
-				extra.id,
-				extra.lines.kind ?? null,
-			);
-		}
-	}
-
 	const projectId = plant ? plant.project : (records.find((r) => r.project)?.project ?? "");
-	if (projectId) {
-		for (const r of records) {
-			if (r.project && r.project !== projectId) {
-				diag(
-					"error",
-					"node.project-mismatch",
-					`project "${r.project}" is not "${projectId}"`,
-					r.source,
-					r.id,
-					r.lines.project ?? null,
-				);
-			}
-		}
-	}
-
-	const features = records.filter((r) => r.kind === "feature");
-	const journeys = records.filter((r) => r.kind === "journey");
+	checkProjects(records, projectId, diag);
 	const nodes = new Map(
 		records.filter((r) => !["plant", "edge", "feature", "journey"].includes(r.kind)).map((r) => [r.id, r]),
 	);
 	resolveParents(nodes, plantIds, diag);
 	const ordered = orderNodes(nodes);
+	const features = records.filter((r) => r.kind === "feature");
+	const journeys = records.filter((r) => r.kind === "journey");
 	const edges = buildEdges(
 		records.filter((r) => r.kind === "edge"),
 		nodes,
@@ -327,40 +309,164 @@ export function buildModel({
 	if (tickets.length) {
 		diags.push(...checkTickets(tickets, places));
 	}
-	const featureModels: PictureFeature[] = features.map((r) => ({
-		id: r.id,
-		title: r.title,
-		kind: "feature",
-		status: r.status,
-		summary: r.summary,
-		sources: r.sources,
-		bodyHtml: r.bodyHtml,
-		source: r.source,
-		meta: r.meta,
-		touches: resolveOverlayList(r, "touches", modules, diag),
-	}));
-	const journeyModels: PictureJourney[] = journeys.map((r) => ({
-		id: r.id,
-		title: r.title,
-		kind: "journey",
-		status: r.status,
-		summary: r.summary,
-		sources: r.sources,
-		bodyHtml: r.bodyHtml,
-		source: r.source,
-		meta: r.meta,
-		steps: resolveOverlayList(r, "steps", places, diag),
-	}));
-	const featureById = new Map(featureModels.map((feature) => [feature.id, feature]));
-	const nodeTitles = new Map(ordered.map((node) => [node.id, node.title]));
-	const topModule = new Map<string, string>();
-	for (const node of ordered) {
-		topModule.set(node.id, node.parent ? (topModule.get(node.parent) ?? node.parent) : node.id);
+	const featureModels = features.map((r) => featureModel(r, resolveOverlayList(r, "touches", modules, diag)));
+	const journeyModels = journeys.map((r) => journeyModel(r, resolveOverlayList(r, "steps", places, diag)));
+	const work = workItems(tickets, places, new Map(featureModels.map((feature) => [feature.id, feature])), board);
+	const { pins, days } = datedItems(work, requests, pinScope(ordered, plant?.title));
+	diags.sort(diagCmp);
+	return {
+		schema: MODEL_SCHEMA,
+		generatedAt: now ? now.toISOString().replace(/\.\d{3}Z$/, "Z") : `${days[0]?.date ?? "1970-01-01"}T00:00:00Z`,
+		project: projectModel(plant, projectId),
+		nodes: ordered.map(nodeModel),
+		edges,
+		features: featureModels,
+		journeys: journeyModels,
+		work,
+		pins,
+		days,
+		diagnostics: diags,
+	};
+}
+
+/** The records of `files` in the order of their paths; a file that cannot be used is left out with its diagnostic. */
+function readRecords(files: readonly PictureFile[], diag: Report): RecordNode[] {
+	const byId = new Map<string, RecordNode>();
+	for (const file of [...files].sort((a, b) => cmp(a.source, b.source))) {
+		const rec = readRecord(file, diag, byId);
+		if (rec) {
+			byId.set(rec.id, rec);
+		}
 	}
-	const work: PictureWork[] = [...tickets]
+	return [...byId.values()];
+}
+
+/** A warning for each cited source of `records` that does not exist in the project root. */
+function checkSources(records: readonly RecordNode[], exists: (path: string) => boolean, diag: Report): void {
+	for (const r of records) {
+		for (const path of r.sources) {
+			if (!exists(path)) {
+				diag(
+					"warn",
+					"source.missing",
+					`source "${path}" does not exist in the project root`,
+					r.source,
+					r.id,
+					r.lines.sources ?? null,
+				);
+			}
+		}
+	}
+}
+
+/** The first of `plants`, the project's root; an error when there is none, and for each further one, which is ignored. */
+function rootPlant(plants: readonly RecordNode[], diag: Report): RecordNode | null {
+	const [plant] = plants;
+	if (plant === undefined) {
+		diag("error", "plant.missing", 'no file has "kind: plant"; the project has no root node');
+		return null;
+	}
+	for (const extra of plants.slice(1)) {
+		diag(
+			"error",
+			"plant.multiple",
+			`a second plant; "${plant.id}" (${plant.source}) is the project root; this file is ignored`,
+			extra.source,
+			extra.id,
+			extra.lines.kind ?? null,
+		);
+	}
+	return plant;
+}
+
+/** An error for each record whose project is not `projectId`, when there is one. */
+function checkProjects(records: readonly RecordNode[], projectId: string, diag: Report): void {
+	if (!projectId) {
+		return;
+	}
+	for (const r of records) {
+		if (r.project && r.project !== projectId) {
+			diag(
+				"error",
+				"node.project-mismatch",
+				`project "${r.project}" is not "${projectId}"`,
+				r.source,
+				r.id,
+				r.lines.project ?? null,
+			);
+		}
+	}
+}
+
+/** The project of the model: its plant's fields, or a stub named after `projectId` when it has no plant. */
+function projectModel(plant: RecordNode | null, projectId: string): PictureModel["project"] {
+	if (!plant) {
+		return {
+			id: projectId,
+			rootId: null,
+			revision: null,
+			title: projectId,
+			status: "stub",
+			sources: [],
+			summary: "",
+			description: "",
+			meta: {},
+		};
+	}
+	return {
+		id: projectId,
+		rootId: plant.id,
+		revision: plant.revision,
+		title: plant.title,
+		status: plant.status,
+		sources: plant.sources,
+		summary: plant.summary,
+		description: plant.body,
+		meta: plant.meta,
+	};
+}
+
+function nodeModel(n: RecordNode): PictureNode {
+	return {
+		id: n.id,
+		title: n.title,
+		kind: n.kind,
+		parent: n.parent,
+		status: n.status,
+		summary: n.summary,
+		sources: n.sources,
+		body: n.body,
+		source: n.source,
+		children: n.children,
+		depth: n.depth,
+		meta: n.meta,
+	};
+}
+
+function featureModel(r: RecordNode, touches: string[]): PictureFeature {
+	const { id, title, status, summary, sources, body, source, meta } = r;
+	return { id, title, kind: "feature", status, summary, sources, body, source, meta, touches };
+}
+
+function journeyModel(r: RecordNode, steps: string[]): PictureJourney {
+	const { id, title, status, summary, sources, body, source, meta } = r;
+	return { id, title, kind: "journey", status, summary, sources, body, source, meta, steps };
+}
+
+/**
+ * The work items of `tickets`, by number and path: each one's places are those of its `touches:` that the map holds, or
+ * when it names none, those of the map's feature for its number.
+ */
+function workItems(
+	tickets: readonly PictureTicket[],
+	places: ReadonlySet<string>,
+	features: ReadonlyMap<string, PictureFeature>,
+	board: ReadonlyMap<string, BoardEntry> | undefined,
+): PictureWork[] {
+	return [...tickets]
 		.sort((a, b) => cmp(a.id, b.id) || cmp(a.path, b.path))
 		.map((ticket) => {
-			const feature = featureById.get(`limen.feature.${ticket.id}`);
+			const feature = features.get(`limen.feature.${ticket.id}`);
 			const touches = ticket.touches.length ? ticket.touches.filter((id) => places.has(id)) : (feature?.touches ?? []);
 			return {
 				id: ticket.id,
@@ -380,7 +486,48 @@ export function buildModel({
 				mapFeature: feature?.id ?? null,
 			};
 		});
-	const pins: PictureModel["pins"] = { changed: [], wrong: [] };
+}
+
+/**
+ * The scope of a pin of a work item that touches `touches`: the title of its one place, the plant's for the plant; the
+ * title of the one top-level module its places share; or how many places in how many modules; none without a place.
+ */
+function pinScope(
+	ordered: readonly RecordNode[],
+	plantTitle: string | undefined,
+): (touches: readonly string[]) => string {
+	const titles = new Map(ordered.map((node) => [node.id, node.title]));
+	const topModule = new Map<string, string>();
+	for (const node of ordered) {
+		topModule.set(node.id, node.parent ? (topModule.get(node.parent) ?? node.parent) : node.id);
+	}
+	return (touches) => {
+		const [first] = touches;
+		if (first !== undefined && touches.length === 1) {
+			return titles.get(first) ?? plantTitle ?? "";
+		}
+		if (touches.length <= 1) {
+			return "";
+		}
+		const modules = new Set(touches.map((id) => topModule.get(id) ?? id));
+		const [module] = modules;
+		return module !== undefined && modules.size === 1
+			? (titles.get(module) ?? "")
+			: `${touches.length} places in ${modules.size} modules`;
+	};
+}
+
+/**
+ * The pins and the days of `work`, each newest first: a landed item is a changed pin, a known problem a wrong one, and
+ * an open request whose ticket is an item's code a requests pin dated by the day it was asked (R-080 Decision 3); each
+ * of them, and an item's opening, is an item of its day. A request that names no ticket of `work` gives nothing.
+ */
+function datedItems(
+	work: readonly PictureWork[],
+	requests: readonly PictureRequest[],
+	scopeOf: (touches: readonly string[]) => string,
+): { pins: PictureModel["pins"]; days: PictureDay[] } {
+	const pins: PictureModel["pins"] = { changed: [], wrong: [], requests: [] };
 	const dayItems = new Map<string, PictureDay["items"]>();
 	const addDay = (date: string, item: PictureDay["items"][number]): void => {
 		const items = dayItems.get(date) ?? [];
@@ -388,18 +535,7 @@ export function buildModel({
 		dayItems.set(date, items);
 	};
 	for (const item of work) {
-		let scope = "";
-		const [first] = item.touches;
-		if (first !== undefined && item.touches.length === 1) {
-			scope = nodeTitles.get(first) ?? plant?.title ?? "";
-		} else if (item.touches.length > 1) {
-			const modules = new Set(item.touches.map((id) => topModule.get(id) ?? id));
-			const [module] = modules;
-			scope =
-				module !== undefined && modules.size === 1
-					? (nodeTitles.get(module) ?? "")
-					: `${item.touches.length} places in ${modules.size} modules`;
-		}
+		const scope = scopeOf(item.touches);
 		if (item.opened) {
 			addDay(item.opened, { work: item.id, kind: "opened", text: item.title });
 		}
@@ -412,174 +548,184 @@ export function buildModel({
 			addDay(item.wrong.on, { work: item.id, kind: "wrong", text: item.wrong.problem });
 		}
 	}
+	const byCode = new Map(work.map((item) => [item.code, item]));
+	for (const request of requests) {
+		const item = byCode.get(request.ticket);
+		if (item !== undefined) {
+			const date = request.asked.slice(0, 10);
+			pins.requests.push({ work: item.id, date, text: request.question, scope: scopeOf(item.touches) });
+			addDay(date, { work: item.id, kind: "requested", text: request.question });
+		}
+	}
 	const newest = (a: PicturePin, b: PicturePin): number => cmp(b.date, a.date) || cmp(a.work, b.work);
 	pins.changed.sort(newest);
 	pins.wrong.sort(newest);
+	pins.requests.sort(newest);
 	const days: PictureDay[] = [...dayItems]
 		.sort(([a], [b]) => cmp(b, a))
 		.map(([date, items]) => ({
 			date,
 			items: items.sort((a, b) => cmp(a.work, b.work) || cmp(a.kind, b.kind)),
 		}));
-	const newestDate = days[0]?.date;
+	return { pins, days };
+}
 
-	diags.sort(diagCmp);
-	return {
-		schema: MODEL_SCHEMA,
-		generatedAt: now ? now.toISOString().replace(/\.\d{3}Z$/, "Z") : `${newestDate ?? "1970-01-01"}T00:00:00Z`,
-		project: plant
-			? {
-					id: projectId,
-					rootId: plant.id,
-					revision: plant.revision,
-					title: plant.title,
-					status: plant.status,
-					sources: plant.sources,
-					summary: plant.summary,
-					descriptionHtml: plant.bodyHtml,
-					meta: plant.meta,
-				}
-			: {
-					id: projectId,
-					rootId: null,
-					revision: null,
-					title: projectId,
-					status: "stub",
-					sources: [],
-					summary: "",
-					descriptionHtml: "",
-					meta: {},
-				},
-		nodes: ordered.map((n) => ({
-			id: n.id,
-			title: n.title,
-			kind: n.kind,
-			parent: n.parent,
-			status: n.status,
-			summary: n.summary,
-			sources: n.sources,
-			bodyHtml: n.bodyHtml,
-			source: n.source,
-			children: n.children,
-			depth: n.depth,
-			meta: n.meta,
-		})),
-		edges,
-		features: featureModels,
-		journeys: journeyModels,
-		work,
-		pins,
-		days,
-		diagnostics: diags,
-	};
+/**
+ * What the readers of one map file share: its path, its front matter's fields and their lines, the report, and the id
+ * its front matter names as text, which a diagnostic of a field carries.
+ */
+interface FileReading {
+	readonly source: string;
+	readonly data: Record<string, unknown>;
+	readonly lines: Record<string, number>;
+	readonly diag: Report;
+	readonly guessId: string | null;
 }
 
 /** One file → record, or null when the file cannot be used (unparseable, no id, duplicate id). */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: picture record reader
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: same split as the line above
-function readRecord(file: PictureFile, diag: Report, byId: Map<string, RecordNode>): RecordNode | null {
+function readRecord(file: PictureFile, diag: Report, byId: ReadonlyMap<string, RecordNode>): RecordNode | null {
 	const { source } = file;
-	if (!/^(nodes|edges|features|journeys)\/[^/]+\.md$/.test(source)) {
+	if (!GRAPH_FILE.test(source)) {
 		return null;
 	}
 	const fm = parseFrontmatter(file.text);
-	const data = fm.data;
-	const guessId = typeof data.id === "string" ? data.id : null;
+	const guessId = typeof fm.data.id === "string" ? fm.data.id : null;
 	for (const error of fm.errors) {
 		diag("error", "parse.frontmatter", error.message + (fm.ok ? "" : "; file skipped"), source, guessId, error.line);
 	}
 	if (!fm.ok) {
 		return null;
 	}
-
-	const at = (key: string) => fm.lines[key] ?? null;
-	const text = (key: string) => {
-		const v = data[key];
-		if (v !== null && typeof v === "object") {
-			diag("error", "node.bad-field", `"${key}" must be a single value`, source, guessId, at(key));
-			return "";
-		}
-		return scalar(v);
-	};
-
-	const kind = text("kind");
-	const isEdge = kind === "edge";
-	const isOverlay = kind === "feature" || kind === "journey";
+	const reading: FileReading = { source, data: fm.data, lines: fm.lines, diag, guessId };
+	const kind = textField(reading, "kind");
 	const kindDirectory = KIND_DIRECTORIES.find((entry) => entry.kind === kind);
-	const directory = kindDirectory?.directory ?? "nodes";
-	if (!source.startsWith(`${directory}/`)) {
-		const graph = source.slice(0, source.indexOf("/"));
-		const prefix = KIND_DIRECTORIES.find((entry) => entry.directory === graph)?.kind ?? "node";
-		diag(
-			"error",
-			kind ? "node.kind-directory" : `${prefix}.missing-field`,
-			kind ? `kind "${kind}" does not belong in ${graph}; file skipped` : 'missing required field "kind"; file skipped',
-			source,
-			guessId,
-			at("kind"),
-		);
+	if (!inKindDirectory(reading, kind, kindDirectory?.directory ?? "nodes")) {
 		return null;
 	}
-	const prefix = isEdge || isOverlay ? kind : "node";
-	const missing = (key: string, tail = "") =>
-		diag("error", `${prefix}.missing-field`, `missing required field "${key}"${tail}`, source, guessId, at(key));
+	const prefix = kind === "edge" || kind === "feature" || kind === "journey" ? kind : "node";
+	const id = readId(reading, prefix, byId);
+	if (id === null) {
+		return null;
+	}
+	const rec = commonRecord(reading, id, kind, prefix);
+	readBody(rec, fm.data, kindDirectory?.keys ?? NODE_KEYS, fm.body);
+	readKindFields(rec, reading, prefix);
+	return rec;
+}
 
-	const id = text("id");
+/** The line of `key` in the file's front matter, or null. */
+function lineOf(file: FileReading, key: string): number | null {
+	return file.lines[key] ?? null;
+}
+
+/** The single value of `key` as text; "" with an error when it is a list or a map. */
+function textField(file: FileReading, key: string): string {
+	const v = file.data[key];
+	if (v !== null && typeof v === "object") {
+		file.diag(
+			"error",
+			"node.bad-field",
+			`"${key}" must be a single value`,
+			file.source,
+			file.guessId,
+			lineOf(file, key),
+		);
+		return "";
+	}
+	return scalar(v);
+}
+
+/** An error that the required field `key` is missing, `tail` after it, with the code of the file's kind `prefix`. */
+function missingField(file: FileReading, prefix: string, key: string, tail = ""): void {
+	const message = `missing required field "${key}"${tail}`;
+	file.diag("error", `${prefix}.missing-field`, message, file.source, file.guessId, lineOf(file, key));
+}
+
+/** Whether the file sits in `directory`, its kind's; an error when it does not, and the file is skipped. */
+function inKindDirectory(file: FileReading, kind: string, directory: string): boolean {
+	const { source } = file;
+	if (source.startsWith(`${directory}/`)) {
+		return true;
+	}
+	const graph = source.slice(0, source.indexOf("/"));
+	const prefix = KIND_DIRECTORIES.find((entry) => entry.directory === graph)?.kind ?? "node";
+	file.diag(
+		"error",
+		kind ? "node.kind-directory" : `${prefix}.missing-field`,
+		kind ? `kind "${kind}" does not belong in ${graph}; file skipped` : 'missing required field "kind"; file skipped',
+		source,
+		file.guessId,
+		lineOf(file, "kind"),
+	);
+	return false;
+}
+
+/**
+ * The file's id, with an error for its form and for a file name that is not it; null, and the file skipped, when it has
+ * none or `byId` holds it already.
+ */
+function readId(file: FileReading, prefix: string, byId: ReadonlyMap<string, RecordNode>): string | null {
+	const { source } = file;
+	const id = textField(file, "id");
 	if (!id) {
-		missing("id", "; file skipped");
+		missingField(file, prefix, "id", "; file skipped");
 		return null;
 	}
+	const at = lineOf(file, "id");
 	const first = byId.get(id);
 	if (first) {
-		diag(
+		file.diag(
 			"error",
 			"node.duplicate-id",
 			`id "${id}" is already defined in ${first.source}; file skipped`,
 			source,
 			id,
-			at("id"),
+			at,
 		);
 		return null;
 	}
 	if (!ID_PATTERN.test(id)) {
-		diag(
+		file.diag(
 			"error",
 			"node.bad-id",
 			`id "${id}" must start with a lowercase letter and use dot-separated letters, digits or hyphens without a leading hyphen`,
 			source,
 			id,
-			at("id"),
+			at,
 		);
 	}
 	if (basename(source) !== `${id}.md`) {
-		diag("error", "node.file-name", `file name must be "${id}.md"`, source, id, at("id"));
+		file.diag("error", "node.file-name", `file name must be "${id}.md"`, source, id, at);
 	}
+	return id;
+}
 
-	const schema = text("schema");
+/**
+ * The record of the file `id` of `kind` with its common fields, each missing one an error and a missing title or status
+ * defaulted, and a warning for a schema, a status or a kind the model does not know.
+ */
+function commonRecord(file: FileReading, id: string, kind: string, prefix: string): RecordNode {
+	const { source, diag } = file;
+	const schema = textField(file, "schema");
 	if (schema !== INPUT_SCHEMA) {
-		diag(
-			"warn",
-			"schema.version",
-			schema
-				? `schema "${schema}" is not "${INPUT_SCHEMA}"; read as ${INPUT_SCHEMA}`
-				: `missing "schema: ${INPUT_SCHEMA}"`,
-			source,
-			id,
-			at("schema"),
-		);
+		const message = schema
+			? `schema "${schema}" is not "${INPUT_SCHEMA}"; read as ${INPUT_SCHEMA}`
+			: `missing "schema: ${INPUT_SCHEMA}"`;
+		diag("warn", "schema.version", message, source, id, lineOf(file, "schema"));
 	}
-
 	const rec: RecordNode = {
 		id,
 		kind,
-		project: text("project"),
-		title: text("title"),
-		status: text("status"),
-		sources: readSources(data.sources, (msg) => diag("warn", "node.bad-field", msg, source, id, at("sources"))),
+		project: textField(file, "project"),
+		title: textField(file, "title"),
+		status: textField(file, "status"),
+		sources: readSources(file.data.sources, (msg) =>
+			diag("warn", "node.bad-field", msg, source, id, lineOf(file, "sources")),
+		),
 		source,
-		lines: fm.lines,
+		lines: file.lines,
 		meta: Object.create(null) as Record<string, unknown>,
-		bodyHtml: "",
+		body: "",
 		summary: "",
 		parent: null,
 		revision: null,
@@ -594,95 +740,106 @@ function readRecord(file: PictureFile, diag: Report, byId: Map<string, RecordNod
 	};
 	for (const key of ["kind", "project", "title", "status"] as const) {
 		if (!rec[key]) {
-			missing(key);
+			missingField(file, prefix, key);
 		}
 	}
-	if (!rec.title) {
-		rec.title = id;
-	}
+	rec.title ||= id;
 	if (!rec.status) {
 		rec.status = "stub";
 	} else if (!STATUSES.includes(rec.status)) {
-		diag(
-			"warn",
-			"node.bad-status",
-			`status "${rec.status}" is not one of ${STATUSES.join(", ")}; kept`,
-			source,
-			id,
-			at("status"),
-		);
+		const message = `status "${rec.status}" is not one of ${STATUSES.join(", ")}; kept`;
+		diag("warn", "node.bad-status", message, source, id, lineOf(file, "status"));
 	}
 	if (rec.kind && !KINDS.includes(rec.kind)) {
-		diag(
-			"warn",
-			"node.unknown-kind",
-			`kind "${rec.kind}" is not one of ${KINDS.join(", ")}; kept as a node`,
-			source,
-			id,
-			at("kind"),
-		);
+		const message = `kind "${rec.kind}" is not one of ${KINDS.join(", ")}; kept as a node`;
+		diag("warn", "node.unknown-kind", message, source, id, lineOf(file, "kind"));
 	}
+	return rec;
+}
 
-	const known = kindDirectory?.keys ?? NODE_KEYS;
+/**
+ * Keeps each field of `data` outside `known` as metadata, a trailing `owner:` line of `markdown` as `meta.owner`, and
+ * the rest of `markdown` as the record's body, with its first sentence as the summary.
+ */
+function readBody(rec: RecordNode, data: Record<string, unknown>, known: Record<string, true>, markdown: string): void {
 	for (const [k, v] of Object.entries(data)) {
 		if (!Object.hasOwn(known, k)) {
 			rec.meta[k] = v;
 		}
 	}
-	const body = splitOwner(fm.body);
+	const body = splitOwner(markdown);
 	if (body.owner !== null) {
 		rec.meta.owner = body.owner;
 	}
-	rec.bodyHtml = renderMarkdown(body.markdown);
+	rec.body = body.markdown;
 	rec.summary = firstSentence(body.markdown);
+}
 
-	if (isEdge) {
-		for (const key of ["from", "to", "relation"] as const) {
-			rec[key] = text(key);
-		}
-		const absent = (["from", "to", "relation"] as const).filter((k) => !rec[k]);
-		for (const key of absent) {
-			missing(key, "; edge dropped");
-		}
-		rec.complete = absent.length === 0;
-	} else if (isOverlay) {
-		const key = kind === "feature" ? "touches" : "steps";
-		if (!Object.hasOwn(data, key)) {
-			missing(key);
-		} else {
-			rec[key] = readOverlayList(data[key], kind === "feature" ? 1 : 2, (message) =>
-				diag("error", `${kind}.bad-field`, `"${key}" ${message}`, source, id, at(key)),
-			);
-		}
+/** Reads the fields of the record's kind: an edge's ends, an overlay's list, a plant's parent and revision, a parent. */
+function readKindFields(rec: RecordNode, file: FileReading, prefix: string): void {
+	if (rec.kind === "edge") {
+		readEdge(rec, file, prefix);
+	} else if (rec.kind === "feature" || rec.kind === "journey") {
+		readOverlay(rec, file, prefix);
 	} else if (rec.kind === "plant") {
-		rec.parent = null;
-		if (!Object.hasOwn(data, "parent")) {
-			missing("parent");
-		} else if (data.parent !== null) {
-			diag("error", "node.bad-field", '"parent" of a plant must be null', source, id, at("parent"));
-		}
-		if (Object.hasOwn(data, "revision")) {
-			if (typeof data.revision === "string" && /^[0-9a-fA-F]{40}$/.test(data.revision)) {
-				rec.revision = data.revision.toLowerCase();
-			} else {
-				diag(
-					"error",
-					"plant.bad-revision",
-					'"revision" must be a full 40-character hexadecimal commit SHA; ignored',
-					source,
-					id,
-					at("revision"),
-				);
-			}
-		}
+		readPlant(rec, file, prefix);
 	} else {
-		rec.parent = text("parent") || null;
-		if (!Object.hasOwn(data, "parent")) {
-			missing("parent");
+		rec.parent = textField(file, "parent") || null;
+		if (!Object.hasOwn(file.data, "parent")) {
+			missingField(file, prefix, "parent");
 		}
 	}
+}
 
-	return rec;
+/** Sets an edge's `from`, `to` and `relation`; a missing one is an error, and the edge is dropped. */
+function readEdge(rec: RecordNode, file: FileReading, prefix: string): void {
+	for (const key of ["from", "to", "relation"] as const) {
+		rec[key] = textField(file, key);
+	}
+	const absent = (["from", "to", "relation"] as const).filter((k) => !rec[k]);
+	for (const key of absent) {
+		missingField(file, prefix, key, "; edge dropped");
+	}
+	rec.complete = absent.length === 0;
+}
+
+/** Sets a feature's `touches` or a journey's `steps`; a missing or malformed list is an error. */
+function readOverlay(rec: RecordNode, file: FileReading, prefix: string): void {
+	const feature = rec.kind === "feature";
+	const key = feature ? "touches" : "steps";
+	if (!Object.hasOwn(file.data, key)) {
+		missingField(file, prefix, key);
+		return;
+	}
+	rec[key] = readOverlayList(file.data[key], feature ? 1 : 2, (message) =>
+		file.diag("error", `${rec.kind}.bad-field`, `"${key}" ${message}`, file.source, rec.id, lineOf(file, key)),
+	);
+}
+
+/** A plant has no parent, which it must say with `parent: null`, and may name the full commit it describes. */
+function readPlant(rec: RecordNode, file: FileReading, prefix: string): void {
+	const { data, source } = file;
+	rec.parent = null;
+	if (!Object.hasOwn(data, "parent")) {
+		missingField(file, prefix, "parent");
+	} else if (data.parent !== null) {
+		file.diag("error", "node.bad-field", '"parent" of a plant must be null', source, rec.id, lineOf(file, "parent"));
+	}
+	if (!Object.hasOwn(data, "revision")) {
+		return;
+	}
+	if (typeof data.revision === "string" && /^[0-9a-fA-F]{40}$/.test(data.revision)) {
+		rec.revision = data.revision.toLowerCase();
+		return;
+	}
+	file.diag(
+		"error",
+		"plant.bad-revision",
+		'"revision" must be a full 40-character hexadecimal commit SHA; ignored',
+		source,
+		rec.id,
+		lineOf(file, "revision"),
+	);
 }
 
 /** Strips a trailing `owner: <x>` line (alone on its line) from the body. */
@@ -937,7 +1094,7 @@ function buildEdges(
 			title: edge.title,
 			status: edge.status,
 			summary: edge.summary,
-			bodyHtml: edge.bodyHtml,
+			body: edge.body,
 			sources: edge.sources,
 			source: edge.source,
 			meta: edge.meta,

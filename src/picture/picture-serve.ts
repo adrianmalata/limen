@@ -1,9 +1,9 @@
 // `limen picture serve`, the one streaming command (D-061 (3)): it serves this project's job activity until it is
 // stopped, so a failed read while it serves is printed when it happens.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname, join } from "node:path";
-import { gitCommonDir, repoRoot } from "../project/git.ts";
+import { join } from "node:path";
 import { activityReader } from "./activity.ts";
+import { primaryCheckoutOf } from "./primary-checkout.ts";
 
 const HOST = "127.0.0.1";
 const SERVE_PORT = 4747;
@@ -29,16 +29,9 @@ export async function serveActivity(cwd: string, port = String(SERVE_PORT)): Pro
 	return `picture: serving ${served.url}activity.json and /events; Ctrl-C stops`;
 }
 
-/**
- * The `.limen/jobs` of the primary checkout of the repository at `cwd`, so a job worktree serves the same jobs as the
- * primary checkout. `repoRoot` gives its own error outside a repository; inside one, Git always names the shared folder.
- */
+/** The `.limen/jobs` of the primary checkout of the repository at `cwd`, so a job worktree serves the same jobs. */
 function primaryJobs(cwd: string): string {
-	const common = gitCommonDir(repoRoot(cwd));
-	if (common === undefined) {
-		throw new Error(`git rev-parse --git-common-dir failed in ${cwd}`);
-	}
-	return join(dirname(common), ".limen", "jobs");
+	return join(primaryCheckoutOf(cwd), ".limen", "jobs");
 }
 
 /**
@@ -88,7 +81,7 @@ export async function servePicture(options: ServeOptions): Promise<{ url: string
 	const reader = setInterval(() => {
 		void refresh();
 	}, READ_MS);
-	// A named event, not an SSE comment: the page sees it and can tell a stalled feed from a quiet one.
+	// A named event, not an SSE comment, so a client of the feed sees it and can tell a stalled feed from a quiet one.
 	const pinger = setInterval(() => {
 		for (const client of clients) {
 			client.write(`event: ping\ndata: {"at":"${new Date().toISOString()}"}\n\n`);

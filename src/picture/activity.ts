@@ -6,6 +6,7 @@ import { type JobRecord, jobFolders, progressPath, readProgress, readRecord, rec
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { platform } from "../platform/platform.ts";
 import { ownerState, startingJob } from "../runtime/liveness.ts";
+import { ticketNumbersIn } from "../spec/ticket-number.ts";
 
 export type LiveState =
 	| "starting"
@@ -20,8 +21,8 @@ export type LiveState =
 export type LiveJob = {
 	readonly id: string;
 	readonly label: string;
-	/** Picture work ids the label or id names, lowercase: `f932`. A label can name two features. A group member also
-	 * works on its group's feature, whatever its coordinator named it. */
+	/** The ticket numbers the label or id names, upper-cased as `TICKET_FORM` writes them: `F932`, a work item's `code`. A
+	 * label can name two tickets. A group member also works on its group's feature, whatever its coordinator named it. */
 	readonly work: readonly string[];
 	readonly engine: string;
 	readonly model: string;
@@ -208,8 +209,9 @@ export function toolWords(tool: string, detail: string): string {
 	return words ?? (name ? `using ${name}` : "using a tool");
 }
 
+/** The ticket numbers that `label` and the job id `id` name, upper-cased, each once (src/spec/ticket-number.ts). */
 export function namedWork(label: string, id: string): string[] {
-	return [...new Set(`${label}\n${id}`.match(/\bF\d+\b/gi)?.map((feature) => feature.toLowerCase()))];
+	return [...new Set(ticketNumbersIn(`${label}\n${id}`))];
 }
 
 /** Reads every job folder below `jobsRoot`. Keeps what never changes between reads: owner checks, models, long-finished jobs. */

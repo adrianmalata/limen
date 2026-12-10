@@ -2,8 +2,8 @@
 idzie jako Markdown, renderer HTML w `src/picture/markdown.ts` znika, schemat dostaje numer
 `architecture-map-model/4`, a otwarte prośby do właściciela wracają jako przypięcia z rekordów pytań. Ostrzeżenie
 `ticket.no-touches` przechodzi z rdzenia do Picture, więc przy wyłączonym Picture brak `touches:` niczego nie zgłasza.
-Stan: gotowy na noc (ready); decyzje techniczne rozstrzygnięte przez sesję według D-183, do ewentualnej zmiany przez
-Adriana. -->
+Decyzje techniczne 1–5 rozstrzygnięte przez sesję według D-183; 6–11 (dwa BLOCKED i poprawki z recenzji) to domyślne
+decyzje nocy do potwierdzenia. Stan: zamknięty (done) w nocy 9/10.12. -->
 
 # R-080 Picture serves record data only; `touches:` is optional
 
@@ -182,3 +182,46 @@ Settled on 2026-12-09 by `limen-rebuild-101` while writing this ticket, under D-
 4. The Markdown fields are named `body` and `project.description`, the words the dataset's own files use.
 5. `ticket.no-touches` lives in `checkTickets`, so `picture build`, `limen ticket check` and land give it with Picture
    on and a map, and the core never does.
+
+Settled on 2026-12-10 by the night run under D-183 and D-186, from the first implementer's `BLOCKED` (before any edit)
+and the readings it listed; night defaults for Adrian to confirm:
+6. `templates/modules/picture/manual.md` stays one section with one source comment, line 1 `<!-- source: G1.4, A-048,
+   removed by R-167 (A-045) -->`, in place of Change 7's second source line before the second paragraph, which
+   `test/templates.test.ts` (T-09: one source comment per section, right under its heading) refuses in a file with no
+   heading. A `removed by R-NNN (<ID>)` marker names the passage that `<ID>` sourced, not the whole section:
+   `templates/judge.md:2` carries two such markers for parts of one section, and this file's line 1 at HEAD marks
+   R-080's passage while R-080 rewrites one sentence and keeps the rest. So R-167 still finds its passage (the lane
+   move's map sources, A-045), and no heading, a new name in a role text, is added. Rejected: a heading before the
+   second paragraph (a new name and a line in the coordinator's context while Picture is on); dropping the R-167
+   marker.
+7. The readings the first implementer listed stand: (1) T-27 (1) ("a ticket that changes a function with a debt
+   suppression removes it in the same ticket"): `buildModel` and `readRecord` are split so their `split pending`
+   suppressions go, and a test compares the model built from a test dataset with HEAD's on every field but the bodies
+   and the new pins; (2) `inlineText` keeps today's plain text, the check of a link's target kept under a plain name;
+   (3) `checkTickets` warns `ticket.no-touches` for every active ticket without `touches`, at the line of its
+   `touches:` key or line 1; (4) a request's ticket is `questionTicket(entry)`; (5) `readPicture` and `picture serve`
+   share one lookup of the primary checkout in `src/picture/` (serve's `primaryJobs` builds on it), not a second copy
+   (T-25 (1)); `src/project/summary.ts`'s own `primaryCheckout`, another contract, stays, an open point; (6) the
+   golden `test/runtime/context-message/worker-picture.md` follows the new `worker.md`; (7) `docs/jobs.md`'s sentence
+   that an active ticket without `touches` warns, and the ticket template's hand-copy sentence, are `outcome.md` →
+   Open points for R-081.
+8. (2026-12-10, the night run under D-183, from the second implementer's `BLOCKED` after Changes 1–6 and 9's code; a
+   night default) Change 7's `specs.md` line says "place ids" in place of "module or plant ids": "… in `touches:`, place
+   ids from the map's `nodes/` files; omit it when no place is known. …", the rest word for word. The test "T-18: no
+   package text names the owner human, the project plant or the seat machine" (`test/templates.test.ts`) refuses
+   "plant" in a package text, and the module's own texts already name them places (`templates/modules/picture/
+   worker.md`: "Place ids: the `id:` lines of the files in …/nodes/"; `templates/picture/CONTRACT.md`: "Places: the
+   plant root and its modules"). Rejected: "module or project ids" (read as the `project:` field); an exception in the
+   T-18 test.
+
+Settled on 2026-12-10 by the night run, from review round 1 (`review.md`), under D-183; night defaults for Adrian to
+confirm:
+9. F1 (note 1): Change 2 gets its test (T-28 (4)), in `test/cli/picture.test.ts`: in a project with Picture on and a
+   map, `limen picture build --json <file>` puts into `pins.requests` an open request record about a ticket of the
+   model, and no open question of another kind about the same ticket (a `decision`); run from a linked worktree of
+   that project with `--dir` naming the map, it reads the primary checkout's open requests the same way.
+10. F2 (note 3): `templates/picture/CONTRACT.md` → "Ticket front matter": "Picture adds one rule while it is on" names
+    both of Picture's rules, the unknown place id (`ticket.unknown-touch`, error) and an active ticket with no
+    `touches` while a map exists (`ticket.no-touches`, warning), in the section's own words otherwise.
+11. F3 (Decision 8's word in the docs): `docs/picture.md`'s "Only pass `--touches` for module or plant ids you
+    verified in the map's `nodes/` files" says "place ids", as `specs.md` does.

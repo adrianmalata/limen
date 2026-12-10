@@ -1519,3 +1519,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; no metric covers the coordinator's reply to the quality wake, with the module off on every project)
 - Commit: R-079
 - Rollback: git revert $(git log --format=%H --grep='^R-079:' adrian-rebuild --)
+
+## 2026-12-10 R-080 Picture serves record data only; `touches:` is optional
+- What: `src/picture/picture-model.ts` (Markdown `body` and `project.description` in place of HTML, schema `architecture-map-model/4`, `pins.requests` and the day kind `requested` from open requests, `ticket.no-touches` in `checkTickets`; `buildModel` and `readRecord` split, their debt suppressions gone), `src/picture/markdown.ts` (the HTML renderer cut; `inlineText` keeps its plain text), `src/picture/picture-build.ts` (the primary checkout's open requests), `src/picture/primary-checkout.ts` (new, shared with `src/picture/picture-serve.ts`), `src/picture/activity.ts` (`ticketNumbersIn`), `src/spec/tickets.ts` (no `ticket.no-touches`; `touchesLine`), `src/spec/front-matter.ts`, `src/spec/map-check.ts`, `templates/modules/picture/manual.md`, `specs.md`, `worker.md`, `templates/picture/CONTRACT.md`, `docs/picture.md`; tests in `test/picture/picture-model.test.ts` (with the fixtures of `test/picture/picture-model/`), `test/cli/picture.test.ts`, `test/picture/activity.test.ts`, `test/u1-ticket-diagnostics.test.ts`, `test/u6-frontmatter.test.ts`, `test/u11-live-activity.test.ts`, the golden `test/runtime/context-message/worker-picture.md`
+- Why: G1.4, A-048, D-249 (2); T-25, T-27 (1), T-28
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-080.gate` → exit 0 (3708/3708, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-080.fails` → exit 0 (12 of 29 fail at HEAD); review PASS in round 2, after one fix round (night defaults, `ticket.md` → Decisions 6–11)
+- Measurement: unmeasured (plan.md → Measurement: M-01 and M-13, the Picture parts of the context messages at the stage close; M-10, the new tests in the gate's time; no reader of the model exists and Picture is off on every project)
+- Commit: R-080
+- Rollback: git revert $(git log --format=%H --grep='^R-080:' adrian-rebuild --)

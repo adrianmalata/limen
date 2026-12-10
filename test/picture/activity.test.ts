@@ -1,4 +1,4 @@
-// src/picture/activity.ts: what the picture page shows of a stopped job's reason.
+// src/picture/activity.ts: what the job activity shows of a stopped job's reason, and the tickets a job works on.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type JobFiles, jobActivity } from "../../src/picture/activity.ts";
@@ -32,4 +32,10 @@ const failed = (reason: string): JobFiles => ({
 test("the page shows the first 160 characters of a failed job's longer reason", () => {
 	const reason = `pi exited 1: ${"r".repeat(200)}`;
 	assert.equal(jobActivity(failed(reason), NOW)?.doing, reason.slice(0, 160));
+});
+
+// R-080 Change 5: a job's tickets are read as every reader of a ticket number reads them (src/spec/ticket-number.ts).
+test("a label naming f123 links the ticket F123, and an F with two digits names no ticket", () => {
+	const job = { ...failed("stopped"), label: "fix f123 and F45 for F0067", id: "2026-12-05-f124-1a2b3c4d" };
+	assert.deepEqual(jobActivity(job, NOW)?.work, ["F123", "F0067", "F124"]);
 });

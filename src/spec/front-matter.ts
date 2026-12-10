@@ -4,8 +4,9 @@
 // refused at its line with a fix, and so are a byte-order mark, a carriage return, a duplicate key, a value that starts
 // with a quote, `[` or `{`, and a key outside `TICKET_KEYS`. The parser goes on after a refused line, so each one is
 // named and the other keys are still read. Its reading of one line, `frontMatterLine`, is the one the tickets step of
-// `limen migrate` reads a refused line by (src/spec/ticket-migration.ts, R-140). The map's front matter, a wider
-// grammar, is Picture's own (src/picture/frontmatter.ts) until R-080. This module imports nothing.
+// `limen migrate` reads a refused line by (src/spec/ticket-migration.ts, R-140). The map's front matter is another
+// format, with lists of maps and inline lists, so it is Picture's own grammar with its own parser
+// (src/picture/frontmatter.ts, R-080 Decision 1). This module imports nothing.
 
 /**
  * The keys a ticket's front matter may hold (R-061 Decisions 6 and 7): the map places it touches, the section of the
