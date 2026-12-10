@@ -6265,12 +6265,12 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-105` (2026-12-10, after the night's first run, which ended `no-ticket` at 21:01): `log-previous` moved
-1 paragraph (the night run's entry).
-- D-257: R-204 and R-205 made `ready` from the drafts written outside the repository while the night ran, checked at
-  `a5159e5c` (the night changed none of their paths); R-209's night defaults, Decisions 3 and 4, listed to Adrian.
-  Handover at 41 % of context in the gap between the runs (D-227 (2), D-167), so `limen-rebuild-106` restarts the
-  night.
+`limen-rebuild-106` (2026-12-10, from 21:02, in the gap after the night's first run): `close-previous` closed
+`limen-rebuild-105`; `log-previous` moved 1 paragraph (`limen-rebuild-105`'s entry).
+- D-024's preflight for the restart of D-257 and D-227 (2): `test-night.mjs` 44/44, `test-handover.mjs` 28/28, no
+  `.night/lock` and no `night.mjs` running, a new `claude -p` listed `rebuild-implementer` and `rebuild-reviewer`;
+  this commit pushed, so `HEAD` equals `origin/adrian-rebuild` on a clean tree. The night restarts with R-204 and
+  R-205 `ready`, `--until 07:00`.
 
 Next (for `limen-rebuild-106`, the handover of `limen-rebuild-105`; stage 8: R-192–R-201, R-203, R-209, R-212,
 R-079, R-080 and R-167 `done`; R-204 and R-205 `ready`; R-077, R-078, R-202, R-206–R-208, R-210 and R-211 `planned`):
