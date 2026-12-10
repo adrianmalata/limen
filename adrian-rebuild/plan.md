@@ -4113,8 +4113,8 @@ Columns:
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | done |
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | done |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122, D-251 | R-044, R-071, R-199 | L | delegated | night | yes | pi | 8.1 | planned |
-| R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | planned |
-| R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044 | M | delegated | night | — | — | — | planned |
+| R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | ready |
+| R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | ready |
 | R-201 | The research account runs a queued question in a sandbox and fetches its cited sources | 8 | G1.11, G2, A-004, D-251 | R-200 | M | delegated | night | — | systemd | 8.2 | planned |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201 | M | delegated | night | yes | — | 8.2 | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
@@ -5175,6 +5175,16 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   and `ticket commit` commits on HEAD's branch, so phase 10's smoke job and every ticket spawn need `main`; and
   `docs/seat/README.md` → On the box step 3 (`npm install && npm link`) contradicts phase 4's "Never `npm link` a
   worker clone".
+- R-201 (R-200 `ticket.md` → Out of scope, Decision 1; D-251 (7)): the scanner service scans every request of the
+  spool again with R-200's `scanQuestion` (`src/research/scanner.ts`), since a job of the agents' account can write the
+  spool past `limen research submit`; the spool's request is `<spool>/<project id>.<folder>.json`
+  (`src/research/requests.ts`), and the spool folder's owner and modes are the install's. A refused request is moved
+  out of the spool with its reason where R-202 reads it.
+- R-202 (R-200 `ticket.md` → Out of scope, Decision 6; D-251 (6), (10)): the wake of the service's refusal (a project
+  wake of its own kind); the states of a question's record after `queued` (`.limen/research/<folder>.json`), which
+  free its job slot at the judgment's filing or at a refusal or failure; `limen status`'s line for a question; and the
+  help line and module summary of D-251 (6) once Limen files the reports. R-199's `unsettled` counts a `resolved`
+  divergence without a proven citation as open (R-199 Decision 8).
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6145,7 +6155,10 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
   (D-220 (4)); round 2 PASS, its one note (`outcome.md` lacked `## Fails before`, which the main session had missed in
   step 4) fixed by the main session (D-053 (2)). Deviation: the rewrite reaches `commitOnHead` from each caller
   (`HeadCommit.mapSources`), since a job's end may not import the Picture seam (gate 2 §7 D3).
-- `ticket.md` for R-199 and R-200 drafted from the code at `d3a0dcfd`, to be written after R-167's commit.
+- R-199 and R-200 `ready`, their `ticket.md` written from the code at `d1cbdc93` (facts gathered by the main session,
+  M, D-161 (b)), their choices settled under D-183 in each `## Decisions`: among them R-200 runs the scanner at the
+  submit too, besides R-201's service (T-10, T-37), and depends on R-199 for the one reader of a source's form (T-25);
+  notes for R-201 and R-202 in `## Tickets`. Next: R-199 by day.
 
 Next (for `limen-rebuild-103`, the handover of `limen-rebuild-102`; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
 and R-199–R-202 `planned`):
