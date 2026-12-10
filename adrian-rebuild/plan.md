@@ -4120,7 +4120,7 @@ Columns:
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
-| R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224 | R-080, R-165 | S | delegated | night | — | — | — | planned |
+| R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | ready |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086 | L | pair | day-after | — | — | — | planned |
 | R-082 | Lint debt, casts and swallowed errors reach zero | 9 | T-27, T-01, T-25, D-196 | R-080 | L | delegated | night | — | — | — | planned |
 | R-083 | Test files are named after their subject | 9 | T-29 | R-080 | M | delegated | night | — | — | — | planned |
@@ -6156,14 +6156,15 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
   guard; on this session's transcript the guard blocks before the report and passes right after it. Both review rounds
   ran without the Agent call's `effort: high` that D-161 (c) and D-177 set for the reviewer and the inventories (a cost
   deviation; the next calls pass it).
-- R-167's question settled by D-252 (no model job for Picture's residue), so it went to no one.
+- R-167's question settled by D-252 (no model job for Picture's residue), so it went to no one. R-167's `ticket.md`
+  written from the code at `c839674e` (facts gathered by the main session, S): `ready` for a night, its Decisions 1–5.
 
 Next (for `limen-rebuild-102` and its handover; stage 8: R-192–R-198, R-079 and R-080 `done`; R-077, R-078, R-167
 and R-199–R-202 `planned`):
-1. `ticket.md` for R-167 (S; its facts gathered by the main session, D-161 (b)): `limen spec fix` rewrites Picture's
-   map `sources:` paths on a lane move, and `ticket check` refuses a source that is gone (A-045, A-072, D-252); its
-   passage in `templates/modules/picture/manual.md` is marked `removed by R-167 (A-045)` on line 1 (R-080 Decision 6).
-   Then `ticket.md` for R-199 and R-200 (no open dependency; D-251 holds their decisions). Each `ready` for a night.
+1. `ticket.md` for R-199 and R-200 (M, no open dependency; D-251 holds their decisions; facts gathered by the main
+   session for M, D-161 (b)), each `ready` for a night beside R-167. By day a `ready` ticket may also run at once
+   (protocol by day, the memory "Day: tickets, not night prep"): R-167 first. Reviews and inventories pass the Agent
+   call's `effort: high` (D-161 (c), D-177).
 2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
    design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
    `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
