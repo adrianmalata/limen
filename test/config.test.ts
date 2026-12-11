@@ -170,6 +170,7 @@ const INVENTORY = {
 		"LIMEN_RESEARCH_SPOOL",
 		"LIMEN_RESEARCH_STATE",
 		"LIMEN_RESEARCH_RUN",
+		"LIMEN_RESEARCH_FILE_REPOSITORIES",
 		"LIMEN_PACKAGE_ROOT",
 		"LIMEN_TEST_MODE",
 		"LIMEN_CRITERIA_MINUTE_MS",
@@ -696,6 +697,16 @@ test("LIMEN_RESEARCH_RUN is a test knob, read only in test mode, that names the 
 	assert.equal(testKnob("LIMEN_RESEARCH_RUN"), undefined);
 	process.env.LIMEN_TEST_MODE = "1";
 	assert.equal(testKnob("LIMEN_RESEARCH_RUN"), "/elsewhere/run");
+});
+
+// R-211 Change 1, B13, T-03: the research fetch clones a named repository by https alone; a test's local repository
+// takes git's file protocol, which only this knob, in test mode, allows.
+test("LIMEN_RESEARCH_FILE_REPOSITORIES is a test knob, read only in test mode, that names the folder of the fetch's local repositories", (t) => {
+	assert.equal(ENVIRONMENT.LIMEN_RESEARCH_FILE_REPOSITORIES.kind, "test");
+	withEnvironment(t, { LIMEN_RESEARCH_FILE_REPOSITORIES: "/elsewhere/repositories", LIMEN_TEST_MODE: "0" });
+	assert.equal(testKnob("LIMEN_RESEARCH_FILE_REPOSITORIES"), undefined);
+	process.env.LIMEN_TEST_MODE = "1";
+	assert.equal(testKnob("LIMEN_RESEARCH_FILE_REPOSITORIES"), "/elsewhere/repositories");
 });
 
 /** A research run's facts (src/research/engine-run.ts). */

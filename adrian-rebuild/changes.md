@@ -1640,3 +1640,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the research runs' failure kinds; the sandbox, the cgroup and the login are seat step 8.2)
 - Commit: R-210
 - Rollback: git revert $(git log --format=%H --grep='^R-210:' adrian-rebuild --) (with the research module off on every project nothing on disk depends on it; on a seat with step 8.2 done, `systemctl disable --now` of the runner's timer first)
+
+## 2026-12-11 R-211 Code fetches each cited source of a report into a folder it makes after the engine ended
+- What: `src/research/fetch.ts` (new: a collected `done` researcher run's cited keys through `normalSource`, each URL by `fetch` with covered redirects only, each repository file by a blobless clone and `git cat-file blob`, files named by the key's SHA-256, the index `sources.json` written last), `src/research/runs.ts` (the sources folder, the index, the clones' folder and the reader `fetchedSources`), `src/research/sources.ts` (`repositoryFile` exported, user info refused), `seat/research-account.ts` (the missing index starts the fetch, one fetch a scan run, before any later hand-off), `seat/units.ts` (the scan's bound 1,320 s from the registry), `src/limit-registry.ts` (four limits), `src/config.ts` (the test knob `LIMEN_RESEARCH_FILE_REPOSITORIES`); `docs/seat/README.md`, `docs/setup.md`; tests in 7 files of `test/`
+- Why: G1.11, T-35, D-251 (4), D-255; `ticket.md` → Decisions 1–9
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-211.gate` → exit 0 (4063/4063, tools 869/869); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-211.fails` → exit 0 (13 of 111 tests of the 7 changed files fail at HEAD); review PASS in round 2, after one fix round (Decision 9)
+- Measurement: unmeasured (plan.md → Measurement: M-11, the research runs' failure kinds; git under the scan unit, a real https clone and Node's `fetch` from the research account are seat step 8.2)
+- Commit: R-211
+- Rollback: git revert $(git log --format=%H --grep='^R-211:' adrian-rebuild --) (with the research module off on every project nothing on disk depends on it; a run's `sources/` and `sources.json` beside its `end.json` are left for the scan's state to keep)

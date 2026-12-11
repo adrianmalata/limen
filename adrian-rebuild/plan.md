@@ -4283,7 +4283,7 @@ Columns:
 | R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | done |
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | done |
-| R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | planned |
+| R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | done |
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
 | R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
@@ -5377,7 +5377,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-077 and R-202 (R-199 `review.md` → Round 1, note 3; A-008, T-10): a reason of `parseSynthesis`
   (`src/job/synthesis.ts`) names a divergence's ID, and one of `checkCitation` and `unsettled`
   (`src/research/sources.ts`) a citation's source, each text the model wrote with no length limit; the ticket whose
-  wake carries such a reason caps or leaves out those values, by a limit of the registry.
+  wake carries such a reason caps or leaves out those values, by a limit of the registry. A cited source that
+  `URL.parse` refuses keeps its text in `checkCitation`'s reason, user info included (R-211 `review.md` → Round 1,
+  note 1), so leaving the source out covers that too.
 - R-077 (R-208 `review.md` → Round 2, note 3, and `outcome.md` → Open points 2 and 3; D-092): the coordinator's group
   module text, `templates/modules/group/manual.md` line 4 at R-208, still teaches `--team ENGINE:PROVIDER/MODEL:THINKING`
   and a continuation's route choices, though since R-208 a group start takes its teams from `routes.json`'s `team` list
@@ -6349,20 +6351,13 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-108` (2026-12-11, by day): `close-previous` closed `limen-rebuild-107`; `log-previous` moved 2
-paragraphs.
-- The course check's sheet (`.night/sheets/Q-168.md`, untracked) went through three independent checks of D-250 (4)
-  (b), versions 1–4; the checkers disagreed whether the sources settle groups and R-167, so all five questions went to
-  Adrian and the loop of checks ended there (z. 1). He asked how research works and what "no workers" means in a group;
-  the session explained both from `docs/groups.md`, `templates/modules/research/manual.md` and G1.11/B2c. His answers
-  are D-260: Q-168 (a), Q-169 (a), Q-170 (a) (superseding D-259 (3)'s measurements before a1.0.0), Q-171 (a), Q-172 (a);
-  the hold on stage 8 ends. His file of v1.x candidates is not in the repository (T-17).
-- The `Tools:` change of D-259 (1) (`evidence/course-check/`): `tools/course.mjs` with `test-course.mjs` (27 tests),
-  `check.mjs` prints the `course:` line and requires a `Vision:` line in every open ticket's `ticket.md`; `## Vision`
-  numbered V-1–V-9 (no word changed), the template's `Vision:` line, the course check as a sub-item of step 2 of
-  Closing a stage. Implemented by `rebuild-implementer`; review PASS in round 1 with six notes, four fixed by the main
-  session (`isFix` shared by three callers, a label named twice refused, the step's form, the Vision intro), two
-  accepted (`review.md`).
+`limen-rebuild-109` (2026-12-11, by day): `close-previous` closed `limen-rebuild-108`; `log-previous` moved 1
+paragraph.
+- R-211 `done`: `ticket.md` from the draft, checked at `368084c1` (no change of `src`, `seat` or `test` since R-210),
+  with Decisions 4–8 settled by this session (the missing index starts the fetch, so a cut scan resumes; one key's
+  time covers its redirects or its clone and `cat-file`; a body over the cap is `failed`; `git cat-file blob`; clones
+  live for one run's fetch). Gate 4063/4063; review PASS in round 2 after one fix round of tests (Decision 9); round
+  1's note 1 went to R-202's note, round 2's two notes to `outcome.md` → Open points.
 
 Next (for `limen-rebuild-109`, the handover of `limen-rebuild-108`, by day; stage 8: R-192–R-201, R-203–R-210, R-212,
 R-079, R-080 and R-167 `done`; R-211, R-213, R-202, R-077 and R-078 `planned`, kept by D-260 (1) and (2)):

@@ -170,6 +170,11 @@ export const ENVIRONMENT = {
 		carries:
 			"a folder in place of /var/lib/limen-research-run, the research runner's state, which holds each run's work folder",
 	},
+	LIMEN_RESEARCH_FILE_REPOSITORIES: {
+		kind: "test",
+		carries:
+			"a folder whose <host>/<path> the research fetch clones by git's file protocol in place of the named https://<host>/<path>",
+	},
 	LIMEN_PACKAGE_ROOT: {
 		kind: "test",
 		carries:

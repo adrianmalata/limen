@@ -11,8 +11,10 @@
  * line and no refusal, since it names no project, and a temporary file of the atomic-write module stays. The scan finds
  * the copy by the project's id, which the reader checked against the request's root, since its unit hides every home.
  * Then the scan, which runs no model, advances each queued question (src/research/runs.ts): it hands the runner run 1,
- * collects a run the runner ended, and hands it run 2 once run 1 is done. The runner, a unit of its own in a sandbox,
- * runs one hand-off's engine a run (src/research/engine-run.ts). Nothing files a report yet: that is R-202's.
+ * collects a run the runner ended, fetches the cited sources of a done run into its results folder
+ * (src/research/fetch.ts, R-211), and hands it run 2 once run 1 is done and its sources are fetched. The runner, a unit
+ * of its own in a sandbox, runs one hand-off's engine a run (src/research/engine-run.ts). Nothing files a report yet:
+ * that is R-202's.
  *
  *   node /opt/limen/seat/research-account.ts scan
  *       the scan's service, every minute, on the research account
@@ -35,6 +37,7 @@ import { moduleOnInCopy, switchPlace } from "../src/project/modules.ts";
 import { copyRootOf } from "../src/project/published-copy.ts";
 import { copyJobRoute, type JobRoute } from "../src/project/routes.ts";
 import { runResearchRun } from "../src/research/engine-run.ts";
+import { fetchSources } from "../src/research/fetch.ts";
 import {
 	entryKind,
 	type QuestionRequest,
@@ -51,6 +54,7 @@ import {
 	collectRun,
 	endPath,
 	handOffName,
+	hasSourcesIndex,
 	type RunEnd,
 	type RunKey,
 	readCollected,
@@ -405,10 +409,17 @@ function step(run: Runner, argv: readonly [string, ...string[]], doing: string):
 }
 
 /**
+ * Whether this scan run may still fetch a collected run's sources: it fetches those of at most one run, so its unit's
+ * bound holds one report's keys at their time each (R-211 Change 4, seat/units.ts).
+ */
+type FetchSlot = { free: boolean };
+
+/**
  * One run of the scan's service (R-201 Change 3, R-210 Change 2): each file of the spool in name order but a temporary
  * one, each on its own, with one journal line for what became of it; then each queued question in name order, which it
- * advances (`advance`). A file it cannot take stays in the spool, and a question it cannot advance in the queue, for
- * the next run, and each is named once every other one is done, with exit 4, so one never stops the rest (z. 10).
+ * advances (`advance`), fetching the sources of at most one collected run (R-211). A file it cannot take stays in the
+ * spool, and a question it cannot advance in the queue, for the next run, and each is named once every other one is
+ * done, with exit 4, so one never stops the rest (z. 10).
  */
 async function scan(said: string[]): Promise<void> {
 	const spool = spoolFolder();
@@ -422,9 +433,10 @@ async function scan(said: string[]): Promise<void> {
 		}
 	}
 	const stalled: string[] = [];
+	const slot: FetchSlot = { free: true };
 	for (const name of await queuedNames()) {
 		try {
-			await advance(name, said);
+			await advance(name, said, slot);
 		} catch (error) {
 			stalled.push(printable(reason(error), "escape"));
 		}
@@ -447,9 +459,11 @@ async function scan(said: string[]): Promise<void> {
  * each change, naming the project's id and the run's number, never the question or its folder. Run `n` is the lowest
  * of 1 and 2 with no collected run: a collected run whose state is `failed` stops the question, which R-202 settles,
  * and so does a question whose two runs are collected; the hand-off of a collected run goes, one a run before this one
- * left too. A question that does not read throws, naming its project at most.
+ * left too. A collected run whose sources are not fetched yet gets them before the question goes on, and while `slot`
+ * went to another run the question waits for the next scan (`sourcesSettled`, R-211 Decision 4). A question that does
+ * not read throws, naming its project at most.
  */
-async function advance(name: string, said: string[]): Promise<void> {
+async function advance(name: string, said: string[], slot: FetchSlot): Promise<void> {
 	const queued = await readQueuedRequest(name);
 	if (queued === undefined) {
 		return;
@@ -461,7 +475,7 @@ async function advance(name: string, said: string[]): Promise<void> {
 		const run: RunKey = { project: queued.project, folder: queued.folder, n };
 		const collected = await readCollected(run);
 		if (collected === undefined) {
-			await advanceRun(queued, run, said);
+			await advanceRun(queued, run, said, slot);
 			return;
 		}
 		if ("why" in collected) {
@@ -471,19 +485,41 @@ async function advance(name: string, said: string[]): Promise<void> {
 			await removeHandOff(handOffName(run));
 			said.push(`removed the hand-off of ${runWords(run)}, which is collected`);
 		}
-		if (collected.state === "failed") {
+		if (collected.state === "failed" || !(await sourcesSettled(queued, collected, said, slot))) {
 			return;
 		}
 	}
 }
 
 /**
+ * Whether the collected run `end` of `queued` lets its question go on: true for a run whose sources need no fetch, a
+ * `failed` one or one of another role than `researcher`, and for one whose index is there; else, while `slot` is free,
+ * it takes the slot, fetches the run's sources (src/research/fetch.ts), with one journal line of the counts, which
+ * names no URL, path or quote, and is true; false, fetching nothing, once the slot went to another run. The missing
+ * index starts the fetch, not the step of the collection, so a scan cut between the two fetches at its next run
+ * before any later hand-off of the question (R-211 Decision 4, V-3).
+ */
+async function sourcesSettled(queued: QueuedRequest, end: RunEnd, said: string[], slot: FetchSlot): Promise<boolean> {
+	if (end.role !== "researcher" || end.state !== "done" || (await hasSourcesIndex(end))) {
+		return true;
+	}
+	if (!slot.free) {
+		return false;
+	}
+	slot.free = false;
+	const { fetched, failed } = await fetchSources(end, queued.question);
+	said.push(`fetched the sources of ${runWords(end)}: ${fetched} fetched, ${failed} failed`);
+	return true;
+}
+
+/**
  * Advances the run `run` of `queued`, which no collected run holds: with no hand-off, it hands the run to the
  * runner, role `researcher`; once the runner's work folder of the run holds an end file, it collects the end through
  * its reader, an end the reader rejects, or of another role, as `failed`, kind `internal`, with the reason, removes
- * the hand-off and, after a `done` run 1, hands run 2 at once.
+ * the hand-off, fetches the sources of a `done` run while `slot` is free (`sourcesSettled`) and, after a `done` run 1
+ * whose sources are fetched, hands run 2 at once.
  */
-async function advanceRun(queued: QueuedRequest, run: RunKey, said: string[]): Promise<void> {
+async function advanceRun(queued: QueuedRequest, run: RunKey, said: string[], slot: FetchSlot): Promise<void> {
 	const name = handOffName(run);
 	const handOff = await readHandOff(name);
 	if (handOff === undefined) {
@@ -510,7 +546,7 @@ async function advanceRun(queued: QueuedRequest, run: RunKey, said: string[]): P
 	said.push(
 		`collected ${runWords(run)}: ${end.failure === null ? end.state : `${end.state}, kind ${end.failure.kind}`}`,
 	);
-	if (run.n === 1 && end.state === "done") {
+	if (end.state === "done" && (await sourcesSettled(queued, end, said, slot)) && run.n === 1) {
 		await handOver(queued, { ...run, n: 2 }, said);
 	}
 }

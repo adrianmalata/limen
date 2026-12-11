@@ -3,7 +3,9 @@
 // its advance of each queued question's runs (R-201, R-210).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -20,6 +22,8 @@ import {
 import { PLANT_LIMITS } from "../../src/project/limits.ts";
 import { PLANT_ROUTES } from "../../src/project/routes.ts";
 import {
+	collectedPath,
+	collectRun,
 	endPath,
 	handOffName,
 	type RunEnd,
@@ -347,6 +351,9 @@ const scan = (f: Fixture) => runResearch(input(f, ["scan"]));
 
 /** The journal line of a hand-off of run `n` of a question of the project `project`, which names no folder. */
 const handed = (project: string, n: number) => `handed run ${n} of a question of project ${project} to the runner`;
+/** The journal line of the fetch of run `n`'s sources, with its counts, which names no URL, path or quote (R-211). */
+const fetchedLine = (project: string, n: number, counts: string) =>
+	`fetched the sources of run ${n} of a question of project ${project}: ${counts}`;
 
 test("a scan writes a valid request whole into the queue with the researcher route of its project's copy, and removes it from the spool", async (t) => {
 	const f = await fixture(t);
@@ -526,9 +533,12 @@ test("a scan without a spool folder exits 4 and names the install", async (t) =>
 	assert.match(ran.stderr, /install --account <research account> --agents <agents' account>/);
 });
 
-/** A question of `f`'s project, queued by a scan, which hands run 1 to the runner; its request and its run 1. */
-async function queuedQuestion(t: TestContext, f: Fixture) {
-	const { request, name } = requestOf(await project(t, f));
+/**
+ * A question of `f`'s project, `question` in the folder `folder` unless others are given, queued by a scan, which
+ * hands run 1 to the runner; its request and its run 1.
+ */
+async function queuedQuestion(t: TestContext, f: Fixture, question = QUESTION, folder?: string) {
+	const { request, name } = requestOf(await project(t, f), question, folder);
 	await spoolFile(f, name, JSON.stringify(request));
 	assert.equal((await scan(f)).code, 0);
 	const run: RunKey = { project: request.project, folder: request.folder, n: 1 };
@@ -578,7 +588,15 @@ test("a scan collects a run whose work folder holds an end file, removes its han
 	const ran = await scan(f);
 	assert.deepEqual(
 		[ran.code, ran.stdout],
-		[0, `collected run 1 of a question of project ${request.project}: done\n${handed(request.project, 2)}\n`],
+		[
+			0,
+			[
+				`collected run 1 of a question of project ${request.project}: done`,
+				fetchedLine(request.project, 1, "0 fetched, 0 failed"),
+				handed(request.project, 2),
+				"",
+			].join("\n"),
+		],
 		ran.stderr,
 	);
 	assert.deepEqual(await readCollected(run), end);
@@ -605,7 +623,11 @@ test("a scan collects run 2 and then waits: a question with both runs collected 
 	await scan(f);
 	await runnerEnd({ ...run, n: 2 }, {});
 	const ran = await scan(f);
-	assert.deepEqual([ran.code, ran.stdout], [0, `collected run 2 of a question of project ${request.project}: done\n`]);
+	const lines = [`collected run 2 of a question of project ${request.project}: done`];
+	assert.deepEqual(
+		[ran.code, ran.stdout],
+		[0, [...lines, fetchedLine(request.project, 2, "0 fetched, 0 failed"), ""].join("\n")],
+	);
 	const last = await scan(f);
 	assert.deepEqual([last.code, last.stdout], [0, ""]);
 	assert.deepEqual(await readdir(join(f.state, "runs")), []);
@@ -667,6 +689,134 @@ test("a scan removes the hand-off of a collected run that an earlier scan left, 
 		[0, `removed the hand-off of run 1 of a question of project ${request.project}, which is collected\n`],
 	);
 	assert.equal(await readHandOff(handOffName(run)), undefined);
+});
+
+/** A local server of pages, each `the page says so`, for the test `t`: its origin and the path of each request. */
+async function pages(t: TestContext): Promise<{ readonly base: string; readonly asked: string[] }> {
+	const asked: string[] = [];
+	const server = createServer((request, response) => {
+		asked.push(request.url ?? "");
+		response.end("the page says so");
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	t.after(() => server.close());
+	const address = server.address();
+	assert.ok(address !== null && typeof address === "object", "the server listens on a port");
+	return { base: `http://127.0.0.1:${address.port}`, asked };
+}
+
+/** The index of the fetched sources of the collected `run`, as JSON, or undefined while there is none. */
+async function sourcesIndex(run: RunKey): Promise<unknown> {
+	const text = await readFile(join(collectedPath(run), "..", "sources.json"), "utf8").catch(() => undefined);
+	return text === undefined ? undefined : JSON.parse(text);
+}
+
+/** A question that names the pages of `base`, and a report of a run that cites one of them. */
+const pageQuestion = (base: string) => `Does the page say so? Read ${base}/docs/`;
+const pageReport = (base: string) => `It does: ${base}/docs/a "the page says so"`;
+
+// R-211 Change 1, Decision 4: the scan, which runs no model, fetches a done run's cited sources once the engine ended,
+// and before it writes any later hand-off of the question.
+test("a scan fetches a done run's cited sources before it hands run 2, with one journal line of the counts", async (t) => {
+	const f = await fixture(t);
+	const site = await pages(t);
+	const { request, run } = await queuedQuestion(t, f, pageQuestion(site.base));
+	await runnerEnd(run, { report: pageReport(site.base) });
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout],
+		[
+			0,
+			[
+				`collected run 1 of a question of project ${request.project}: done`,
+				fetchedLine(request.project, 1, "1 fetched, 0 failed"),
+				handed(request.project, 2),
+				"",
+			].join("\n"),
+		],
+		ran.stderr,
+	);
+	assert.deepEqual(site.asked, ["/docs/a"]);
+	const index = await sourcesIndex(run);
+	assert.ok(JSON.stringify(index).includes('"status":"fetched"'), JSON.stringify(index));
+});
+
+// AC-7, V-3: the missing index starts the fetch, so a scan cut between a run's collection and its index's write ends,
+// at the next scan, in an index before any later hand-off of its question.
+test("a scan cut after it collected a run fetches the run's sources at its next run, before it hands run 2", async (t) => {
+	const f = await fixture(t);
+	const site = await pages(t);
+	const { request, run } = await queuedQuestion(t, f, pageQuestion(site.base));
+	await collectRun(await runnerEnd(run, { report: pageReport(site.base) }));
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout],
+		[
+			0,
+			[
+				`removed the hand-off of run 1 of a question of project ${request.project}, which is collected`,
+				fetchedLine(request.project, 1, "1 fetched, 0 failed"),
+				handed(request.project, 2),
+				"",
+			].join("\n"),
+		],
+		ran.stderr,
+	);
+	assert.deepEqual(site.asked, ["/docs/a"]);
+});
+
+// R-211 Change 4: one fetched run a scan run keeps the scan unit's bound finite, so a second waits for the next run.
+test("a scan fetches the sources of one collected run a run, and another question's run waits for the next scan with no hand-off", async (t) => {
+	const f = await fixture(t);
+	const site = await pages(t);
+	const queued = [
+		await queuedQuestion(t, f, pageQuestion(site.base), "2026-12-11-a"),
+		await queuedQuestion(t, f, pageQuestion(site.base), "2026-12-11-b"),
+	];
+	// The scan takes the queue in name order, which the projects' ids decide.
+	const named = ({ request }: (typeof queued)[number]) => `${request.project}.${request.folder}.json`;
+	const [first, second] = queued.sort((one, other) => (named(one) < named(other) ? -1 : 1));
+	assert.ok(first !== undefined && second !== undefined);
+	for (const { run } of [first, second]) {
+		await runnerEnd(run, { report: pageReport(site.base) });
+	}
+	const ran = await scan(f);
+	const [one, two] = [first.request.project, second.request.project];
+	assert.deepEqual(
+		[ran.code, ran.stdout.split("\n")],
+		[
+			0,
+			[
+				`collected run 1 of a question of project ${one}: done`,
+				fetchedLine(one, 1, "1 fetched, 0 failed"),
+				handed(one, 2),
+				`collected run 1 of a question of project ${two}: done`,
+				"",
+			],
+		],
+		ran.stderr,
+	);
+	assert.deepEqual(
+		[await sourcesIndex(second.run), await readHandOff(handOffName({ ...second.run, n: 2 }))],
+		[undefined, undefined],
+	);
+	const next = await scan(f);
+	assert.deepEqual(
+		[next.code, next.stdout],
+		[0, `${fetchedLine(two, 1, "1 fetched, 0 failed")}\n${handed(two, 2)}\n`],
+		next.stderr,
+	);
+});
+
+test("a scan fetches nothing for a collected failed run: it writes no index", async (t) => {
+	const f = await fixture(t);
+	const site = await pages(t);
+	const { run } = await queuedQuestion(t, f, pageQuestion(site.base));
+	const failure = { kind: "timeout", detail: "timeout after 60000ms" } as const;
+	await runnerEnd(run, { state: "failed", failure, report: pageReport(site.base) });
+	assert.equal((await scan(f)).code, 0);
+	assert.deepEqual([await sourcesIndex(run), site.asked], [undefined, []]);
 });
 
 test("run with no hand-off exits 0 and says nothing, and run with words exits 2", async (t) => {

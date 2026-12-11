@@ -4,10 +4,12 @@
 // under a named URL, or a file of a named repository at that revision by a path this module's rule allows, and its
 // quote stands exactly in the text fetched for it (src/quote.ts, the test of A-034); any other citation is `guessed`,
 // T-08's word for a claim with no proof, with a reason in Limen's words that names the source and never the quote
-// (A-008). Pure: it reads and writes nothing; the fetch and its folder are R-201's, so the caller gives the fetched text
-// as a function (R-199 Decision 9), and R-200's scanner, R-201's fetch and R-202's filing read through this module. The
-// fetch reads and keys a source only by the normal form this module gives it, the form the check compared, so a source
-// is never fetched by the text a model wrote (R-199 Decision 14).
+// (A-008). Pure: it reads and writes nothing; the fetch and its folder are R-211's (src/research/fetch.ts,
+// src/research/runs.ts), so the caller gives the fetched text as a function (R-199 Decision 9), and R-200's scanner,
+// R-211's fetch and R-202's filing read through this module. The fetch reads and keys a source only by the normal form
+// this module gives it, the form the check compared, and splits a repository's file by this module's rule
+// (`repositoryFile`), so a source is never fetched by the text a model wrote (R-199 Decision 14). A cited URL with a
+// user name or a password gets no form, since its form would carry what the model wrote to the named host (R-211 B15).
 import type { Synthesis } from "../job/synthesis.ts";
 import type { CERTAINTIES } from "../job/verdict.ts";
 import { quoteStands } from "../quote.ts";
@@ -20,8 +22,11 @@ export type Source =
 /** A citation `<source> "<quote>"` of a text, with its line number from 1. */
 export type Citation = { readonly source: string; readonly quote: string; readonly line: number };
 
-/** The text the fetch saved for a cited source, by the source's normal form (`normalSource`), or none (R-201). */
+/** The text the fetch saved for a cited source, by the source's normal form (`normalSource`), or none (R-211). */
 export type Fetched = (form: string) => string | undefined;
+
+/** A repository's file as a citation or its normal form names it: the repository's URL, the revision and the path. */
+export type RepositoryFile = { readonly repository: string; readonly revision: string; readonly path: string };
 
 /** A claim's certainty, T-08's vocabulary, of which code gives a citation two (R-199 Decision 7). */
 type Certainty = (typeof CERTAINTIES)[number];
@@ -112,7 +117,7 @@ export function checkCitation(citation: Citation, named: readonly Source[], fetc
 
 /**
  * The normal form of `citation`'s source when the question's sources `named` cover it, else none. It is the one key by
- * which R-201's fetch reads a source and saves its text, and by which `checkCitation` looks that text up, so the fetch
+ * which R-211's fetch reads a source and saves its text, and by which `checkCitation` looks that text up, so the fetch
  * reads what the check compared (R-199 Decision 14, T-25).
  */
 export function normalSource(citation: Citation, named: readonly Source[]): string | undefined {
@@ -122,7 +127,7 @@ export function normalSource(citation: Citation, named: readonly Source[]): stri
 
 /**
  * True when `path` is a path a repository's file may have: relative, with no `%` and no `\`, and no empty, `.` or `..`
- * segment, so neither a fetch that decodes it nor one that reads `\` as a separator leaves the revision's tree. R-201's
+ * segment, so neither a fetch that decodes it nor one that reads `\` as a separator leaves the revision's tree. R-211's
  * fetch takes a repository's file only by this rule (R-199 Decision 11, T-25).
  */
 export function isRepositoryPath(path: string): boolean {
@@ -154,16 +159,36 @@ export function unsettled(
 }
 
 /**
+ * The repository, revision and path of a repository's file as `text`, a citation's source or its normal form, names it:
+ * what stands before the first `@` followed by 7 to 40 lower-case hexadecimal digits and a `:`, those digits, and what
+ * follows the `:`; none for any other text. The one split of that form, which `sourceCoverage` and R-211's fetch take
+ * alike, so the fetch splits a key as the check did (T-25).
+ */
+export function repositoryFile(text: string): RepositoryFile | undefined {
+	const [, repository, revision, path] = REPOSITORY_FILE.exec(text) ?? [];
+	return repository === undefined || revision === undefined || path === undefined
+		? undefined
+		: { repository, revision, path };
+}
+
+/**
  * The normal form of the source `source` when the question's sources `named` cover it, or why they do not (R-199
- * Decision 14). A repository's file must be of a named repository at that revision, by a path the rule of
- * `isRepositoryPath` allows; its form is the repository's parsed URL, `@`, the revision, `:` and the path. Any other
- * source must be a URL that a named URL covers; its form is its parsed `href` without the fragment, so the parser has
- * resolved its dot segments, a host's letter case and a default port before the fetch reads it.
+ * Decision 14). A repository's file must be of a named repository at that revision, whose URL holds no user name or
+ * password, by a path the rule of `isRepositoryPath` allows; its form is the repository's parsed URL, `@`, the
+ * revision, `:` and the path. Any other source must be a URL with no user name or password that a named URL covers;
+ * its form is its parsed `href` without the fragment, so the parser has resolved its dot segments, a host's letter case
+ * and a default port before the fetch reads it. A reason for user info names the source not at all, since its text
+ * holds the user name or the password (R-211 B15, A-008).
  */
 function sourceCoverage(source: string, named: readonly Source[]): SourceCoverage {
-	const [, repository, revision, path] = REPOSITORY_FILE.exec(source) ?? [];
-	if (repository !== undefined && revision !== undefined && path !== undefined) {
-		const url = URL.parse(repository)?.href;
+	const file = repositoryFile(source);
+	if (file !== undefined) {
+		const { repository, revision, path } = file;
+		const parsed = URL.parse(repository);
+		if (parsed !== null && holdsUserInfo(parsed)) {
+			return { reason: "a cited repository's URL holds a user name or a password, which the fetch never sends" };
+		}
+		const url = parsed?.href;
 		const ours =
 			url !== undefined &&
 			named.some((one) => one.kind === "repository" && one.revision === revision && URL.parse(one.url)?.href === url);
@@ -175,11 +200,19 @@ function sourceCoverage(source: string, named: readonly Source[]): SourceCoverag
 			: { reason: `${source} names a path that is blank or absolute, or holds a %, a \\ or an empty, . or .. segment` };
 	}
 	const cited = URL.parse(source);
+	if (cited !== null && holdsUserInfo(cited)) {
+		return { reason: "a cited URL holds a user name or a password, which the fetch never sends" };
+	}
 	if (cited === null || !named.some((one) => one.kind === "url" && covers(one.url, cited))) {
 		return { reason: `${source} is neither a URL the question names nor a URL under one` };
 	}
 	cited.hash = "";
 	return { form: cited.href };
+}
+
+/** True when `url` holds a user name or a password, which its `href` would carry to its host. */
+function holdsUserInfo(url: URL): boolean {
+	return url.username !== "" || url.password !== "";
 }
 
 /**

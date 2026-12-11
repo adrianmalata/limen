@@ -8,14 +8,20 @@
 // by the request's `folder`, which a job of the agents' account chooses (Decision 2), and is the engine's working
 // folder; the runner writes the run's end file into it once, when its engine has ended and no other process of its unit
 // is left (B8). The scan collects that end into `results/<project id>.<folder>/<n>/end.json` of its own state folder,
-// which the agents' side reads (R-202) and no engine of the runner's unit can write (B7). Every file another account or
-// an engine can write is read through the capped read of src/research/requests.ts and a boundary validator, and a
-// reason names a field, never a value (A-008).
+// which the agents' side reads (R-202) and no engine of the runner's unit can write (B7). Once a done researcher's run
+// is collected, the scan's fetch (src/research/fetch.ts, R-211) makes `sources/` beside its end, once, keeps each cited
+// source there as the SHA-256 hex of its key, the normal form of src/research/sources.ts, and writes the index
+// `sources.json` beside it last, so the index's presence marks the fetch ended; this module alone names that folder,
+// those files and the index, writes them and reads them back for R-202's check (`fetchedSources`, R-199 Decision 9),
+// and names the fetch's clones' folder of the scan's state. Every file another account or an engine can write is read
+// through the capped read of src/research/requests.ts and a boundary validator, and a reason names a field, never a
+// value (A-008).
 import { createHash } from "node:crypto";
-import { readdir, rm } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { lstat, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
-import { at, isoTime, matching, nullOr, numberIn, object, oneOf, parseJson, string } from "../boundary.ts";
+import { arrayOf, at, isoTime, matching, nullOr, numberIn, object, oneOf, parseJson, string } from "../boundary.ts";
 import { testKnob } from "../config.ts";
 import { FAILURE_KINDS, type FailureKind } from "../job/record.ts";
 import { limitValue } from "../limit-registry.ts";
@@ -36,6 +42,7 @@ import {
 	researchFileText,
 	researchState,
 } from "./requests.ts";
+import type { Fetched } from "./sources.ts";
 
 /** The name of the runner's state folder in `/var/lib`, its unit's `StateDirectory=` (Decision 7). */
 export const RESEARCH_RUN_NAME = "limen-research-run";
@@ -49,6 +56,18 @@ const WORK = "work";
 const RESULTS = "results";
 /** The end file's name, in a work folder and in a collected run's folder. */
 const END = "end.json";
+/** The folder of a collected run's fetched sources, beside its end file (R-211). */
+const SOURCES_FOLDER = "sources";
+/** The index of a collected run's fetched sources, beside its end file; it is there once the fetch ended. */
+const SOURCES_INDEX = "sources.json";
+/** The folder of the scan's state that holds the clones of one run's fetch, removed when that fetch ends (R-211). */
+const CLONES = "clones";
+/** The most bytes of a fetched source the fetch keeps, and of a file of a run's sources the reader reads (T-10). */
+const SOURCE_BYTES = limitValue("research-source-bytes");
+/** The statuses of a source in a run's index: kept in its file, or failed with a reason. */
+const SOURCE_STATUSES = ["fetched", "failed"] as const;
+const INDEX_FIELDS = ["version", "sources"];
+const INDEXED_FIELDS = ["form", "file", "status", "bytes", "reason"];
 /** The version of a hand-off and of an end file; a field added later is optional for this version. */
 const VERSION = 1;
 /**
@@ -111,6 +130,25 @@ export type RunEnd = RunKey & {
 };
 /** Why a file of a run is none of its kind, in words that hold no text of the file (A-008). */
 export type NoRun = NoRequest;
+/**
+ * A cited source's line of a run's index: its key, the normal form of src/research/sources.ts, and, when the fetch kept
+ * it, its file in `sources/` and its bytes, or else the reason it failed, in Limen's words (A-008).
+ */
+export type IndexedSource =
+	| {
+			readonly form: string;
+			readonly file: string;
+			readonly status: "fetched";
+			readonly bytes: number;
+			readonly reason: null;
+	  }
+	| {
+			readonly form: string;
+			readonly file: null;
+			readonly status: "failed";
+			readonly bytes: null;
+			readonly reason: string;
+	  };
 
 /** The runner's state folder: the seat's, or in test mode the folder the knob LIMEN_RESEARCH_RUN names. */
 export function runState(): string {
@@ -289,9 +327,14 @@ export async function readEnd(path: string, run: RunKey): Promise<RunEnd | NoRun
 	return end;
 }
 
+/** The folder of the collected run `run` in the scan's state, which holds its end file, its index and its sources. */
+function collectedFolder(run: RunKey): string {
+	return join(researchState(), RESULTS, `${run.project}.${run.folder}`, String(run.n));
+}
+
 /** The end file of the collected run `run` in the scan's state. */
 export function collectedPath(run: RunKey): string {
-	return join(researchState(), RESULTS, `${run.project}.${run.folder}`, String(run.n), END);
+	return join(collectedFolder(run), END);
 }
 
 /** The collected run `run`, or why its file is none; undefined while the scan has not collected it. */
@@ -308,6 +351,133 @@ export async function collectRun(end: RunEnd): Promise<void> {
 	const path = collectedPath(end);
 	await makeDurableFolder(join(path, ".."), 0o755);
 	await atomicWrite(path, jsonText(endFields(end)), { mode: 0o644, exclusive: true });
+}
+
+/** The file name of the fetched source whose key is `form`: the SHA-256 hex of the key, never a text of the key. */
+function sourceName(form: string): string {
+	return createHash("sha256").update(form).digest("hex");
+}
+
+/** The sources folder of the collected run `run`. */
+function sourcesFolder(run: RunKey): string {
+	return join(collectedFolder(run), SOURCES_FOLDER);
+}
+
+/** The index of the collected run `run`'s fetched sources. */
+function sourcesIndexPath(run: RunKey): string {
+	return join(collectedFolder(run), SOURCES_INDEX);
+}
+
+/** Whether the collected run `run` holds its index of fetched sources, the mark that its fetch ended. */
+export async function hasSourcesIndex(run: RunKey): Promise<boolean> {
+	try {
+		await lstat(sourcesIndexPath(run));
+		return true;
+	} catch (error) {
+		if (missingPath(error)) {
+			return false;
+		}
+		throw error;
+	}
+}
+
+/**
+ * Makes the sources folder of the collected run `run`, mode 0755 as the collected run's, so the agents' side reads it,
+ * and syncs its name: undefined once made, or, making nothing, what stands at its name, a folder an earlier fetch made
+ * or anything else, not followed through a link. The folder is made once, after the engine ended, and never reused
+ * (R-211 Decision 2).
+ */
+export async function makeSourcesFolder(run: RunKey): Promise<Stats | undefined> {
+	const folder = sourcesFolder(run);
+	try {
+		await mkdir(folder, { mode: 0o755 });
+	} catch (error) {
+		if (hasCode(error, "EEXIST")) {
+			return await lstat(folder);
+		}
+		throw error;
+	}
+	// The folder is there, so this only syncs the run's folder, which keeps the new name through a crash.
+	await makeDurableFolder(folder);
+	return undefined;
+}
+
+/**
+ * Keeps `bytes`, fetched for the key `form`, in the run's sources folder as the SHA-256 hex of the key: a new file of
+ * mode 0644 written whole by the atomic-write module's exclusive write, which follows no link and fails with EEXIST on
+ * any entry of its name, so no file is written twice or through a link (B14). Its line of the index.
+ */
+export async function keepSource(run: RunKey, form: string, bytes: Uint8Array): Promise<IndexedSource> {
+	const file = sourceName(form);
+	await atomicWrite(join(sourcesFolder(run), file), bytes, { mode: 0o644, exclusive: true });
+	return { form, file, status: "fetched", bytes: bytes.byteLength, reason: null };
+}
+
+/** The index line of the key `form`, which the fetch did not keep, for `reason`. */
+export function failedSource(form: string, reason: string): IndexedSource {
+	return { form, file: null, status: "failed", bytes: null, reason };
+}
+
+/**
+ * Writes the index of the run's fetched sources, `sources`, beside its end file: a new file of mode 0644, written
+ * whole and once, last of the fetch, so its presence marks the fetch ended (R-211 Change 1).
+ */
+export async function writeSourcesIndex(run: RunKey, sources: readonly IndexedSource[]): Promise<void> {
+	const lines = sources.map(({ form, file, status, bytes, reason }) => ({ form, file, status, bytes, reason }));
+	const text = jsonText({ version: VERSION, sources: lines });
+	await atomicWrite(sourcesIndexPath(run), text, { mode: 0o644, exclusive: true });
+}
+
+/**
+ * The fetched sources of the collected run `run` as R-202's check reads them (`checkCitation`, R-199 Decision 9): a key
+ * the index names `fetched` gives its file's text, read without following a link and within `SOURCE_BYTES`; any other
+ * key gives none, and so does every key of a run whose index is missing, does not read, or names a file that is not
+ * its key's, and a key whose file is missing, a link, of another kind or larger (R-211 Change 2).
+ */
+export async function fetchedSources(run: RunKey): Promise<Fetched> {
+	const texts = new Map<string, string>();
+	for (const source of (await readSourcesIndex(run)) ?? []) {
+		const text = source.file === null ? undefined : await sourceFileText(join(sourcesFolder(run), source.file));
+		if (text !== undefined) {
+			texts.set(source.form, text);
+		}
+	}
+	return (form) => texts.get(form);
+}
+
+/** The lines of the run's index; undefined when it is missing, does not read, or names a file that is not its key's. */
+async function readSourcesIndex(run: RunKey): Promise<IndexedSource[] | undefined> {
+	const path = sourcesIndexPath(run);
+	const text = await sourceFileText(path);
+	if (text === undefined) {
+		return undefined;
+	}
+	const index = parseJson(path, text, indexOf);
+	if (index instanceof LimenError) {
+		return undefined;
+	}
+	return index.every((source) => source.file === null || source.file === sourceName(source.form)) ? index : undefined;
+}
+
+/**
+ * The text of the file of a run's sources at `path`, its index or a kept source, through the capped read within
+ * `SOURCE_BYTES`; undefined when it is missing, a link, of another kind or larger.
+ */
+async function sourceFileText(path: string): Promise<string | undefined> {
+	try {
+		const text = await researchFileText(path, SOURCE_BYTES, "a file of a run's sources");
+		return typeof text === "string" ? text : undefined;
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	}
+}
+
+/** The folder of the scan's state that holds the clones of one run's fetch, removed when that fetch ends (R-211). */
+export function clonesFolder(): string {
+	return join(researchState(), CLONES);
 }
 
 /** A run's fields of a hand-off or an end file at `field`. */
@@ -344,6 +514,36 @@ function endOf(value: unknown, field: string): RunEnd {
 		report: nullOr(string)(fields.get("report"), at(field, "report")),
 		startedAt: nullOr(isoTime)(fields.get("startedAt"), at(field, "startedAt")),
 		endedAt: isoTime(fields.get("endedAt"), at(field, "endedAt")),
+	};
+}
+
+/** The validator of a run's index of fetched sources: its version and its lines. */
+function indexOf(value: unknown, field: string): IndexedSource[] {
+	const fields = object(INDEX_FIELDS)(value, field);
+	oneOf([VERSION])(fields.get("version"), at(field, "version"));
+	return arrayOf(indexedSourceOf)(fields.get("sources"), at(field, "sources"));
+}
+
+/** The validator of a line of the index: a key `fetched` with its file and bytes, or `failed` with its reason. */
+function indexedSourceOf(value: unknown, field: string): IndexedSource {
+	const fields = object(INDEXED_FIELDS)(value, field);
+	const form = string(fields.get("form"), at(field, "form"));
+	const none = oneOf([null]);
+	if (oneOf(SOURCE_STATUSES)(fields.get("status"), at(field, "status")) === "fetched") {
+		return {
+			form,
+			file: string(fields.get("file"), at(field, "file")),
+			status: "fetched",
+			bytes: numberIn({ integer: true, min: 0 })(fields.get("bytes"), at(field, "bytes")),
+			reason: none(fields.get("reason"), at(field, "reason")),
+		};
+	}
+	return {
+		form,
+		file: none(fields.get("file"), at(field, "file")),
+		status: "failed",
+		bytes: none(fields.get("bytes"), at(field, "bytes")),
+		reason: string(fields.get("reason"), at(field, "reason")),
 	};
 }
 

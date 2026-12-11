@@ -11,9 +11,14 @@ import {
 	collectedPath,
 	collectRun,
 	endPath,
+	failedSource,
+	fetchedSources,
 	type HandOff,
 	handOffName,
 	handOffNames,
+	hasSourcesIndex,
+	keepSource,
+	makeSourcesFolder,
 	type RunEnd,
 	readCollected,
 	readEnd,
@@ -23,6 +28,7 @@ import {
 	workFolder,
 	writeEnd,
 	writeHandOff,
+	writeSourcesIndex,
 } from "../../src/research/runs.ts";
 import { withEnvironment } from "../environment.ts";
 
@@ -210,4 +216,98 @@ test("a collected run goes to results/<project>.<folder>/<n>/end.json of the sca
 		[0o755, 0o755, 0o755, 0o644],
 	);
 	await assert.rejects(collectRun({ ...END, report: "another" }), { code: "EEXIST" });
+});
+
+/** A page the question names, the text the fetch kept of it, and a page whose fetch failed. */
+const PAGE = "https://nodejs.org/api/url.html";
+const PAGE_TEXT = "URL.parse(input) returns null when input cannot be parsed.\n";
+const MISSING = "https://nodejs.org/api/other.html";
+/** The folder of the collected run `RUN` in the state folder `state`, which holds its end, its index and its sources. */
+const runFolder = (state: string) => join(state, "results", `${PROJECT}.${FOLDER}`, "1");
+/** The file of a kept source: the SHA-256 hex of its key in the run's `sources/`. */
+const sourceFile = (state: string, form: string) =>
+	join(runFolder(state), "sources", createHash("sha256").update(form).digest("hex"));
+
+/** The collected run `RUN` with its sources folder, `PAGE` kept and `MISSING` failed, indexed as the fetch does. */
+async function fetchedRun(): Promise<void> {
+	await collectRun(END);
+	assert.equal(await makeSourcesFolder(RUN), undefined);
+	const kept = await keepSource(RUN, PAGE, Buffer.from(PAGE_TEXT));
+	await writeSourcesIndex(RUN, [kept, failedSource(MISSING, "the server answered 404")]);
+}
+
+// R-211 Change 2, R-199 Decision 9: R-202's check looks a text up by the key the fetch kept it under.
+test("a collected run's fetched sources are found by their key, and a failed key or another form finds nothing", async (t) => {
+	const f = await fixture(t);
+	assert.equal(await hasSourcesIndex(RUN), false);
+	await fetchedRun();
+	assert.equal(await hasSourcesIndex(RUN), true);
+	const fetched = await fetchedSources(RUN);
+	assert.deepEqual(
+		[fetched(PAGE), fetched(MISSING), fetched("https://nodejs.org/api/")],
+		[PAGE_TEXT, undefined, undefined],
+	);
+	assert.equal(await readFile(sourceFile(f.state, PAGE), "utf8"), PAGE_TEXT);
+	assert.deepEqual(JSON.parse(await readFile(join(runFolder(f.state), "sources.json"), "utf8")), {
+		version: 1,
+		sources: [
+			{ form: PAGE, file: createHash("sha256").update(PAGE).digest("hex"), status: "fetched", bytes: 59, reason: null },
+			{ form: MISSING, file: null, status: "failed", bytes: null, reason: "the server answered 404" },
+		],
+	});
+});
+
+// Decision 2: the folder is made once, so a second make finds what is there and makes nothing.
+test("a run's sources folder is made once, mode 0755, and a second make gives what stands there", async (t) => {
+	const f = await fixture(t);
+	await collectRun(END);
+	assert.equal(await makeSourcesFolder(RUN), undefined);
+	assert.equal((await stat(join(runFolder(f.state), "sources"))).mode & 0o777, 0o755);
+	assert.equal((await makeSourcesFolder(RUN))?.isDirectory(), true);
+});
+
+// B14: a kept source is written once, so no later write changes the text a quote is checked in.
+test("a kept source is never replaced: a second keep of its key fails with EEXIST and leaves the first", async (t) => {
+	const f = await fixture(t);
+	await collectRun(END);
+	assert.equal(await makeSourcesFolder(RUN), undefined);
+	await keepSource(RUN, PAGE, Buffer.from("x"));
+	await assert.rejects(keepSource(RUN, PAGE, Buffer.from("y")), { code: "EEXIST" });
+	assert.equal(await readFile(sourceFile(f.state, PAGE), "utf8"), "x");
+});
+
+test("a symbolic link at a fetched source's file finds nothing, though it leads to the text", async (t) => {
+	const f = await fixture(t);
+	await fetchedRun();
+	const elsewhere = join(f.state, "elsewhere");
+	await writeFile(elsewhere, PAGE_TEXT);
+	await rm(sourceFile(f.state, PAGE));
+	await symlink(elsewhere, sourceFile(f.state, PAGE));
+	assert.equal((await fetchedSources(RUN))(PAGE), undefined);
+});
+
+test("a run with no index, an index that does not read, or an index whose file is not its key's finds nothing", async (t) => {
+	const f = await fixture(t);
+	await fetchedRun();
+	const index = join(runFolder(f.state), "sources.json");
+	const written = await readFile(index, "utf8");
+	await rm(index);
+	assert.equal((await fetchedSources(RUN))(PAGE), undefined);
+	await writeFile(index, "not json");
+	assert.equal((await fetchedSources(RUN))(PAGE), undefined);
+	await writeFile(index, written.replace(/"file": "[0-9a-f]+"/, `"file": "${"0".repeat(64)}"`));
+	assert.equal((await fetchedSources(RUN))(PAGE), undefined);
+	await writeFile(index, written);
+	assert.equal((await fetchedSources(RUN))(PAGE), PAGE_TEXT);
+});
+
+// T-10: the reader reads no source larger than the fetch keeps.
+test("a fetched source of 5,242,881 bytes finds nothing, and one of 5,242,880 bytes is found", async (t) => {
+	const f = await fixture(t);
+	await fetchedRun();
+	const cap = limitValue("research-source-bytes");
+	await writeFile(sourceFile(f.state, PAGE), "a".repeat(cap));
+	assert.equal((await fetchedSources(RUN))(PAGE)?.length, 5_242_880);
+	await writeFile(sourceFile(f.state, PAGE), "a".repeat(cap + 1));
+	assert.equal((await fetchedSources(RUN))(PAGE), undefined);
 });

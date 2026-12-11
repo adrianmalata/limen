@@ -23,6 +23,7 @@ import {
 	researchUnits,
 	unitUser,
 } from "../../seat/units.ts";
+import { limitMilliseconds, limitValue } from "../../src/limit-registry.ts";
 
 const ACCOUNT = "alerts-test";
 
@@ -248,7 +249,7 @@ test("limen-research-scan.service renders as its golden text: a oneshot scan on 
 			"StateDirectory=limen-research",
 			"StateDirectoryMode=0755",
 			"ReadWritePaths=/var/spool/limen-research",
-			"TimeoutStartSec=120",
+			"TimeoutStartSec=1320",
 			"NoNewPrivileges=yes",
 			"ProtectSystem=strict",
 			"ProtectHome=yes",
@@ -256,6 +257,14 @@ test("limen-research-scan.service renders as its golden text: a oneshot scan on 
 			"",
 		].join("\n"),
 	);
+});
+
+// R-211 Change 4, Decision 3: a scan run fetches the sources of at most one collected run, each key within its time, so
+// the unit's bound is the scan's own 120 s and one report's keys at their time each, from the registry.
+test("the research scan's unit is stopped after 120 s plus research-sources times research-fetch-seconds, 1,320 s", () => {
+	const bound = 120 + (limitValue("research-sources") * limitMilliseconds("research-fetch-seconds")) / 1000;
+	assert.equal(bound, 1320);
+	assert.ok(research(RESEARCH_SERVICE).split("\n").includes(`TimeoutStartSec=${bound}`));
 });
 
 // B6: a timer never starts a second run of its oneshot while one runs, so the scan takes one file at a time.

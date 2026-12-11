@@ -9,7 +9,7 @@
  * and the owner channel's token and entries.
  */
 import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
-import { limitMilliseconds } from "../src/limit-registry.ts";
+import { limitMilliseconds, limitValue } from "../src/limit-registry.ts";
 import { RESEARCH_STORES } from "../src/platform/engine-install.ts";
 import { renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
 import { COPY_FOLDER } from "../src/project/published-copy.ts";
@@ -260,6 +260,15 @@ export const RESEARCH_SERVICE = "limen-research-scan.service";
 export const RESEARCH_TIMER = "limen-research-scan.timer";
 /** What the research scan's service runs, by absolute paths: root's Node and the deployed checkout (D-010). */
 const RESEARCH_RUN = "/usr/bin/node /opt/limen/seat/research-account.ts scan";
+/** The seconds of a scan run's own work: the spool, the queue, the hand-offs and the collected runs. */
+const SCAN_SECONDS = 120;
+/**
+ * The scan's bound, its `TimeoutStartSec=` in seconds: its own work, and the fetch of one collected run's sources, the
+ * most a scan run fetches, at most `research-sources` keys of `research-fetch-seconds` each (R-211 Change 4,
+ * Decision 3), from the registry, so a fetch is never cut by the unit while every key keeps its time.
+ */
+const SCAN_BOUND_SECONDS =
+	SCAN_SECONDS + (limitValue("research-sources") * limitMilliseconds("research-fetch-seconds")) / 1000;
 /** The first line of each research scan unit; at most 100 characters, as every line Limen generates (T-10). */
 const RESEARCH_HEADER =
 	"# Written by /opt/limen/seat/research-account.ts install; seat/deploy.ts rewrites it at each tag.";
@@ -278,9 +287,10 @@ const RUN_BOUND_SECONDS = limitMilliseconds("research-run-minutes") / 1000;
  * The research scan's and the research runner's services and timers for the research account `account` (R-201,
  * R-210, G2 B2c), each a oneshot run a minute after boot and a minute after each run ends, so no run of either starts
  * while one runs (B6). The scan runs no model; it sees no home and writes only its state folder, which holds the queue,
- * the refusals, the hand-offs and the collected runs, and the spool, whose files it removes. Its state folder has mode
- * 0755 and its umask is 0022, so the agents' side reads `refused/` and `results/` (B4); the queue and the hand-offs
- * are folders of mode 0700 (src/research/requests.ts, src/research/runs.ts).
+ * the refusals, the hand-offs, the collected runs with their fetched sources and the fetch's clones (R-211), and the
+ * spool, whose files it removes. Its state folder has mode 0755 and its umask is 0022, so the agents' side reads
+ * `refused/` and `results/` (B4); the queue, the hand-offs and the clones are folders of mode 0700
+ * (src/research/requests.ts, src/research/runs.ts, src/research/fetch.ts).
  */
 export function researchUnits(account: string): readonly UnitDefinition[] {
 	if (!accountName(account)) {
@@ -312,7 +322,7 @@ function researchScanUnits(account: string): readonly UnitDefinition[] {
 						["StateDirectory", RESEARCH_STATE_NAME],
 						["StateDirectoryMode", "0755"],
 						["ReadWritePaths", RESEARCH_SPOOL],
-						["TimeoutStartSec", "120"],
+						["TimeoutStartSec", String(SCAN_BOUND_SECONDS)],
 						["NoNewPrivileges", "yes"],
 						["ProtectSystem", "strict"],
 						["ProtectHome", "yes"],

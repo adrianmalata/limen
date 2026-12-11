@@ -9441,3 +9441,55 @@ answers below):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-108` (2026-12-11, by day): `close-previous` closed `limen-rebuild-107`; `log-previous` moved 2
+paragraphs.
+- The course check's sheet (`.night/sheets/Q-168.md`, untracked) went through three independent checks of D-250 (4)
+  (b), versions 1–4; the checkers disagreed whether the sources settle groups and R-167, so all five questions went to
+  Adrian and the loop of checks ended there (z. 1). He asked how research works and what "no workers" means in a group;
+  the session explained both from `docs/groups.md`, `templates/modules/research/manual.md` and G1.11/B2c. His answers
+  are D-260: Q-168 (a), Q-169 (a), Q-170 (a) (superseding D-259 (3)'s measurements before a1.0.0), Q-171 (a), Q-172 (a);
+  the hold on stage 8 ends. His file of v1.x candidates is not in the repository (T-17).
+- The `Tools:` change of D-259 (1) (`evidence/course-check/`): `tools/course.mjs` with `test-course.mjs` (27 tests),
+  `check.mjs` prints the `course:` line and requires a `Vision:` line in every open ticket's `ticket.md`; `## Vision`
+  numbered V-1–V-9 (no word changed), the template's `Vision:` line, the course check as a sub-item of step 2 of
+  Closing a stage. Implemented by `rebuild-implementer`; review PASS in round 1 with six notes, four fixed by the main
+  session (`isFix` shared by three callers, a label named twice refused, the step's form, the Vision intro), two
+  accepted (`review.md`).
+
+Next (for `limen-rebuild-109`, the handover of `limen-rebuild-108`, by day; stage 8: R-192–R-201, R-203–R-210, R-212,
+R-079, R-080 and R-167 `done`; R-211, R-213, R-202, R-077 and R-078 `planned`, kept by D-260 (1) and (2)):
+0. First read `## Vision` (D-259 (1)). Then the lowest `planned` ticket of stage 8 whose dependencies are `done`, by
+   their `Depends`: R-211 (after R-210) and R-213 (after R-207), then R-202 (after R-211). R-211's `ticket.md` from its
+   draft `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md` (its `<HEAD after R-210>` is `763a83e0`; check
+   at the HEAD), R-213's from `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md` (checked at `1981002f`;
+   check at the HEAD); R-202's from `evidence/inventories/R-201.md` and the notes of `## Tickets` (D-254, D-255). Every
+   new `ticket.md` has its `Vision:` line after the title (`check.mjs` refuses one without it); a ticket whose API
+   names `pi` or `bridge` quotes the vendored code (D-209 (1)). A night is asked about only in the evening (D-054 (1));
+   it starts after D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no
+   `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p`
+   listing `rebuild-implementer` and `rebuild-reviewer`), as `nohup node adrian-rebuild/tools/night.mjs --until <time>`
+   with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)).
+1. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)),
+   R-077's from `evidence/inventories/R-077.md` §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is
+   answered first writes the synthesis rule's section (D-254 (3)).
+2. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`;
+   no stage waits for a seat measurement (D-260 (3)).
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-109` is
+   `limen-rebuild-110`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).

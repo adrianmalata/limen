@@ -10,6 +10,7 @@ import {
 	isRepositoryPath,
 	namedSources,
 	normalSource,
+	repositoryFile,
 	unsettled,
 	withoutUrls,
 } from "../../src/research/sources.ts";
@@ -326,6 +327,71 @@ test("a source the question's sources do not cover has no normal form, so the fe
 	assert.deepEqual(
 		sources.map((source) => normalSource(cited(source, "returns null"), NAMED)),
 		sources.map(() => undefined),
+	);
+});
+
+/** The fixture's fetched texts, which record each form a check reads into `read`. */
+function recording(read: string[]): (form: string) => string | undefined {
+	return (form) => {
+		read.push(form);
+		return fetched(form);
+	};
+}
+
+// B15, R-211 Change 3: a normal form with user info would carry what the model wrote to the named host, so no
+// citation that holds one gets a form, and its reason names neither the user name nor the password (A-008).
+test("a cited URL with a user name or a password is guessed with a reason that names neither, and has no normal form", () => {
+	const sources = [
+		"https://someone:hunter2@example.com/docs/y",
+		"https://someone@example.com/docs/y",
+		"https://:hunter2@example.com/docs/y",
+	];
+	const read: string[] = [];
+	const checks = sources.map((source) => checkCitation(cited(source, "returns null"), NAMED, recording(read)));
+	const reason = "a cited URL holds a user name or a password, which the fetch never sends";
+	assert.deepEqual(
+		checks,
+		sources.map(() => ({ certainty: "guessed", reason })),
+	);
+	assert.deepEqual(
+		[sources.map((source) => normalSource(cited(source, "returns null"), NAMED)), read],
+		[sources.map(() => undefined), []],
+	);
+});
+
+test("a file of a named repository whose URL holds a user name or a password is guessed with a reason that names neither, and has no normal form", () => {
+	const source = "https://someone:hunter2@github.com/example/repo@0123abc:docs/setup.md";
+	const named = namedSources(`${QUESTION} and https://someone:hunter2@github.com/example/repo@0123abc`);
+	const read: string[] = [];
+	const check = checkCitation(cited(source, "run the smoke job"), named, recording(read));
+	assert.deepEqual(check, {
+		certainty: "guessed",
+		reason: "a cited repository's URL holds a user name or a password, which the fetch never sends",
+	});
+	assert.deepEqual([normalSource(cited(source, "run the smoke job"), named), read], [undefined, []]);
+});
+
+// R-211 Change 3, T-25: the fetch splits a key by the rule the check used, so the module writes that rule once.
+test("repositoryFile splits a repository file's form into its repository, revision and path, and gives none for any other text", () => {
+	assert.deepEqual(
+		[
+			repositoryFile("https://github.com/example/repo@0123abc:docs/setup.md"),
+			repositoryFile("https://github.com/example/repo@0123abc:"),
+		],
+		[
+			{ repository: "https://github.com/example/repo", revision: "0123abc", path: "docs/setup.md" },
+			{ repository: "https://github.com/example/repo", revision: "0123abc", path: "" },
+		],
+	);
+	const others = [
+		"https://example.com/docs/y",
+		"https://github.com/example/repo@0123abc",
+		"https://github.com/example/repo@0123ABC:docs",
+		"https://github.com/example/repo@0123ab:docs",
+	];
+	assert.deepEqual(
+		others.map((text) => repositoryFile(text)),
+		others.map(() => undefined),
 	);
 });
 

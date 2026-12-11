@@ -33,6 +33,8 @@ type Unit =
 	| "comments"
 	| "files"
 	| "paths"
+	| "sources"
+	| "redirects"
 	| "units"
 	| "percent"
 	| "bits"
@@ -642,6 +644,51 @@ const ENTRIES = {
 			"the research scan collects a larger end file of a run as failed, kind internal, and reads no more of it; the runner reads no larger hand-off",
 		source: "T-10",
 		test: { file: "test/research/runs.test.ts", title: "an end file of 1,048,577 bytes is no end" },
+	},
+	"research-sources": {
+		value: 20,
+		unit: "sources",
+		enforcedAt: [{ path: "src/research/fetch.ts", at: "SOURCES" }],
+		reason:
+			"the research scan fetches at most this many cited sources of a report and records the rest failed; its unit is stopped after 120 s and this many times research-fetch-seconds",
+		source: "T-10",
+		test: { file: "test/research/fetch.test.ts", title: "T-10: a report's keys past the 20th fail, naming the cap" },
+	},
+	"research-source-bytes": {
+		value: 5 * 1024 * 1024,
+		unit: "bytes",
+		enforcedAt: [
+			{ path: "src/research/fetch.ts", at: "SOURCE_BYTES" },
+			{ path: "src/research/runs.ts", at: "SOURCE_BYTES" },
+		],
+		reason:
+			"the research scan records a cited source with a larger body failed and keeps none of it, and the reader of a run's fetched sources reads no larger file",
+		source: "T-10",
+		test: {
+			file: "test/research/fetch.test.ts",
+			title: "T-10: a body of 5,242,880 bytes is kept, and one of 5,242,881 bytes fails with no file",
+		},
+	},
+	"research-fetch-seconds": {
+		value: 60,
+		unit: "seconds",
+		enforcedAt: [{ path: "src/research/fetch.ts", at: "KEY_MS" }],
+		reason:
+			"the research scan ends the fetch of a cited source, its redirects, or its repository's clone and read, after this and records it failed",
+		source: "T-10",
+		test: { file: "test/research/fetch.test.ts", title: "T-10: a key whose fetch passes its time fails" },
+	},
+	"research-fetch-hops": {
+		value: 5,
+		unit: "redirects",
+		enforcedAt: [{ path: "src/research/fetch.ts", at: "HOPS" }],
+		reason:
+			"the research scan follows at most this many redirects of a cited URL, each to a URL the question's sources cover, and records it failed past them",
+		source: "T-10",
+		test: {
+			file: "test/research/fetch.test.ts",
+			title: "T-10: five redirects within the named sources are followed, and a sixth fails the key",
+		},
 	},
 	"sleep-seconds": {
 		value: 30,

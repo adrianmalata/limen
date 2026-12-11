@@ -227,6 +227,23 @@ test("the registry holds research-run-minutes, 180 minutes, for the runner's uni
 	);
 });
 
+// R-211 Change 4, Decision 3: the research fetch's four caps, each enforced where the fetch keeps a source, and the
+// byte cap where the reader reads one too.
+test("the registry holds the research fetch's four limits, each with its value, unit and place in src/research/", () => {
+	const ids = ["research-sources", "research-source-bytes", "research-fetch-seconds", "research-fetch-hops"];
+	const entries = ids.map((id) => LIMITS.find((limit) => limit.id === id));
+	const fetch = (at: string) => ({ path: "src/research/fetch.ts", at });
+	assert.deepEqual(
+		entries.map((entry) => [entry?.value, entry?.unit, entry?.enforcedAt, entry?.source]),
+		[
+			[20, "sources", [fetch("SOURCES")], "T-10"],
+			[5_242_880, "bytes", [fetch("SOURCE_BYTES"), { path: "src/research/runs.ts", at: "SOURCE_BYTES" }], "T-10"],
+			[60, "seconds", [fetch("KEY_MS")], "T-10"],
+			[5, "redirects", [fetch("HOPS")], "T-10"],
+		],
+	);
+});
+
 // R-210 Decision 6, D-251 (13): the runner's unit hides the published copy's limits file, so the runner reads the
 // registry's tool cap and its 80 % steer.
 test("deadline-steer-percent and tool-calls name the research runner as a place beside the job's wrapper", () => {
