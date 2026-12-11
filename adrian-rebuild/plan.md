@@ -4201,11 +4201,11 @@ Columns:
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | done |
 | R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | done |
-| R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | planned |
-| R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | planned |
+| R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | ready |
+| R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | ready |
 | R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | planned |
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
-| R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | planned |
+| R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | ready |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | planned |
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
@@ -6265,54 +6265,32 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-10/11, until 07:00, started 21:04 by `night.mjs`, the restart of D-257): `log-previous` moved 1
-paragraph of the section to `state-log.md` (`limen-rebuild-106`'s entry). HEAD `9aa17dee`; since R-204's and R-205's
-facts of `a5159e5c` only `State:` commits.
-- R-204 `done` (commit `R-204:`), started at `9aa17dee`. A delivery is the header `[limen-group-delivery:<token>]` and
-  one `JSON.stringify` line (`events` with author = team, job, kind, length, text; `omitted`; `retained` when above 0;
-  `evidence`), U+0085, U+2028 and U+2029 escaped too (outcome → Deviations 1); the hook reads a token only from a line
-  that is the header alone (one `DELIVERY_HEADER`), and `tool_result` returns `structuredContent` beside the new
-  content. Round 1 `PASS`, six notes: one fixed by the main session in `docs/groups.md` (`job`, D-053 (2)), five
-  without change (`review.md`). Gate 3869/3869, tools 840/840; `fails-before.mjs` 7 of 18 at HEAD. No night default:
-  its Decisions 1 and 2 are `limen-rebuild-105`'s, under D-183 and D-186.
-- R-205 `done` (commit `R-205:`), started at `3972b42d` (its facts of `a5159e5c` held; only `docs/groups.md:101` moved
-  to `:103` after R-204, corrected in `ticket.md`). `limen group land <group>` makes a `group-land` job (no engine,
-  `ROLE_NO_ENGINE` for spawn and continue) `done` at creation on `limen/<id>` at the final job's tip, no worktree;
-  its done end writes the criteria run, the ticket's reviewer reviews it, `limen land` merges it; `landsGroup` and
-  `landJob` optional (D-079); a rerun prints the recorded job. Three review rounds, each `PASS`, two of fixes by
-  fresh implementers: round 1's note 2 (land's `REVIEW_FAILED` after a FAIL of the land job named a continuation that
-  refuses `JOB_NO_WORKTREE` with no `next`) became Decision 5, and the two refusals of the kind round 2's implementer
-  found became Decision 6, added to the same round before its review (every land and continue refusal now names the
-  ticket's worker spawn, and `JOB_NO_WORKTREE` of the land job names it in `next`); round 2's notes 1 and 2 (`group
-  close` failing after its write on a damaged land job record; a `--note` over 120 words) became Decisions 7 and 8,
-  the last round. The ticket's Rollback was false for job records (Decision 4, text only). Gate 3901/3901, tools
-  840/840; `fails-before.mjs` 39 of 111 at HEAD. Open, in `outcome.md` → Open points: commands outside land and
-  continue (`CRITERIA_FAILED` and `CRITERIA_NOT_RUN` on a reviewer spawn, `UNLANDED_WORK`, `ticket check`'s fix line,
-  the one-more-round wake, `limen status`) still name a continuation of the land job; each chain now ends in the
-  worker spawn through `JOB_NO_WORKTREE`, without the instruction. No night default.
-- No `ready` ticket is left in stage 8, so the night ends with `no-ticket`; no question for Adrian.
+`limen-rebuild-106` (2026-12-11, at the end of the night's second run, `no-ticket` at 00:56): `log-previous` moved 1
+paragraph (the night run's entry).
+- D-257: R-206, R-207 and R-210 made `ready` from the drafts written outside the repository while the night ran,
+  checked at `86d1918b` (line references brought up to date; R-206 takes the two lines of R-205's open point on its
+  wake's path, `CRITERIA_FAILED` and the one-more-round wake, its Decision 3). Each `ticket.md` → `## Decisions` holds
+  the session's choices settled under D-183 and D-186, each Adrian's to overturn: R-207 Decision 1 (the member's hold
+  by `agent_before_settle`, read from the vendored Pi code, so D-254 (3)'s fallback is not built), R-210 Decisions 1-8
+  (among them the chain of hand-offs in the scan's state, the work folder named by a hash, `research-run-minutes` 180
+  and `research-end-bytes` 1 MiB, the stall watch out of scope), R-206 Decisions 1-3.
 
-Next (for `limen-rebuild-106` at the runner's end, by D-257; stage 8: R-192–R-201, R-203–R-205, R-209, R-212, R-079,
-R-080 and R-167 `done`; none `ready`; R-077, R-078, R-202, R-206–R-208, R-210 and R-211 `planned`):
-0. The night run ended `no-ticket` after R-204 and R-205 (`.night/status.json`); by D-257 the session checks its drafts
-   of R-207 (after R-204), R-206 (after R-205) and R-210 at the new HEAD, makes them `ready` and restarts the night
-   with `--until 07:00`. R-206's `ticket.md` weighs the wake lines of R-205's open point (the one-more-round wake names
-   a continuation of the land job) and R-205's `group land` `next` (the review spawn, whose `CRITERIA_FAILED` names that
-   continuation). Done before, by D-257 and D-227 (2): D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
-   `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean
-   tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`), then `nohup node
-   adrian-rebuild/tools/night.mjs --until 07:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`,
-   as a background task (D-102 (2)); no question to Adrian, whose D-257 asked for the restarts. While it runs, draft
-   outside the repository the `ticket.md` of the tickets its end unblocks: R-207 after R-204, R-206 after R-205, R-210
-   (R-201 and R-209 `done`) at once; at its end make them `ready` and restart, until 07:00.
+Next (for the night run, then `limen-rebuild-106` or its handover; stage 8: R-192–R-201, R-203–R-205, R-209, R-212,
+R-079, R-080 and R-167 `done`; R-206, R-207 and R-210 `ready`; R-077, R-078, R-202, R-208 and R-211 `planned`):
+0. The night of D-257 restarts until 07:00 with R-206, R-207 and R-210 `ready`, after D-024's preflight
+   (`node --test adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no `.night/lock` and no `night.mjs`
+   running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing `rebuild-implementer` and
+   `rebuild-reviewer`), as `nohup node adrian-rebuild/tools/night.mjs --until 07:00` with stdout and stderr appended
+   to `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)). While it runs, the session drafts outside the
+   repository the `ticket.md` of the tickets its end unblocks: R-208 after R-206, R-211 after R-210; at its end, before
+   07:00, it checks them at the new HEAD, makes them `ready` and restarts with the same `--until` (D-227 (2)).
 1. By day, or at the runner's end by D-257, the lowest `planned` ticket of stage 8 whose dependencies are `done`:
-   R-204 (M, pi), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
+   R-208, R-211, R-202 by their `Depends`. Each `ticket.md`
    is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for
    R-203–R-208; `evidence/inventories/R-201.md` §1–§4(b), whose parts R-209–R-211 are, for R-209–R-211) and the notes of
    `## Tickets` that name the ticket or the one it came from (D-254, D-255 map them); a ticket whose API names `pi` or
    `bridge` quotes the vendored code (D-209 (1)). The choices of D-254 (2) and (3) and D-255 (2) are settled; a ticket
-   quotes those it relies on. R-204 and R-205 are drafted outside the repository while the night runs (D-257). B16's
-   refusal while the research runner is active is R-210's (R-209 `ticket.md` → Decision 2).
+   quotes those it relies on. R-208 and R-211 are drafted outside the repository while the night runs (D-257).
 2. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)), R-077's
    from the inventory's §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is answered first writes
    the synthesis rule's section (D-254 (3)).
