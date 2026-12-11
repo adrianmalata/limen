@@ -1,6 +1,7 @@
 // src/research/requests.ts: the one reader of a request in the spool, which the research account's scan takes it
 // through (R-201 Change 3): a request it reads, and each file it finds no request, named in words that hold none of
-// the file's text (A-008); and the queued request the scan writes with its runs' routes and reads back (R-214).
+// the file's text (A-008); the queued request the scan writes with its runs' routes and reads back (R-214); and a
+// question's record in each of its states, one of R-200's form among them (R-202).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -168,4 +169,89 @@ test("a queued request whose routes are those of two runs only is none, and the 
 	assert.deepEqual(await readQueued(t, { ...REQUEST, routes: ROUTES.slice(0, 2) }), {
 		why: "a queued request whose routes are not one for each run of its question, two researchers and a judge",
 	});
+});
+
+/** A record of R-200's form: its six fields, state queued (R-202 Migration). */
+const R200_RECORD = {
+	version: 1,
+	folder: FOLDER,
+	question: QUESTION,
+	submitted: "2026-12-10T09:00:00.000Z",
+	session: null,
+	state: "queued",
+} as const;
+
+/** A new project folder for the test `t` whose `.limen/research/` holds each of `records` under its folder's name. */
+async function withRecords(t: TestContext, records: readonly Readonly<Record<string, unknown>>[]): Promise<string> {
+	const root = await realpath(await mkdtemp(join(tmpdir(), "limen-research-records-")));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	await mkdir(join(root, ".limen", "research"), { recursive: true });
+	for (const record of records) {
+		await writeFile(join(root, ".limen", "research", `${String(record.folder)}.json`), JSON.stringify(record));
+	}
+	return root;
+}
+
+// R-202 Migration, B7: version 1 keeps R-200's records, and a field added later is optional.
+test("a record of R-200's form reads as queued, with none of the fields of a later state", async (t) => {
+	const { questionRecords } = await import("../../src/research/requests.ts");
+	const root = await withRecords(t, [R200_RECORD]);
+	assert.deepEqual(questionRecords(root), [R200_RECORD]);
+});
+
+const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
+// B7: done, refused and failed end a question, each with the fields that say how.
+test("records of the states after queued read with their fields: done with its filed files and its judgment's count, refused with its refusal, failed with its failure and a pending filing", async (t) => {
+	const { questionRecords } = await import("../../src/research/requests.ts");
+	const filed = (folder: string, file: string) => ({ path: `spec/research/${folder}/${file}`, commit: COMMIT });
+	const done = {
+		...R200_RECORD,
+		folder: "2026-12-10-a",
+		state: "done",
+		filed: ["report-1.md", "report-2.md", "judgment.md"].map((file) => filed("2026-12-10-a", file)),
+		judgment: { open: 2, line: null },
+	};
+	const refused = {
+		...R200_RECORD,
+		folder: "2026-12-10-b",
+		state: "refused",
+		refusal: { code: "RESEARCH_SECRET", message: "word 5 of the question has the form of a random key" },
+	};
+	const failed = {
+		...R200_RECORD,
+		folder: "2026-12-10-c",
+		state: "failed",
+		filed: [filed("2026-12-10-c", "report-1.md")],
+		pending: { file: "report-2.md", reason: "the checkout is off main (FILING_NOT_ON_MAIN)" },
+		failure: { kind: "timeout", detail: "run 2: timeout after 60000ms" },
+	};
+	const root = await withRecords(t, [done, refused, failed]);
+	assert.deepEqual(questionRecords(root), [done, refused, failed]);
+});
+
+// T-27 (2): a record whose state and fields disagree is damaged, so no reader guesses which one holds.
+test("a record whose state and fields disagree, or whose filed file is no file of its folder, is BAD_DATA naming the field", async (t) => {
+	const { questionRecords } = await import("../../src/research/requests.ts");
+	const cases: ReadonlyArray<readonly [Readonly<Record<string, unknown>>, string]> = [
+		[{ state: "refused" }, "refusal"],
+		[{ state: "failed" }, "failure"],
+		[{ state: "done" }, "judgment"],
+		[{ refusal: { code: "MODULE_OFF", message: "off" } }, "refusal"],
+		[{ filed: [{ path: "spec/research/2026-12-10-other/report-1.md", commit: COMMIT }] }, "filed.0.path"],
+	];
+	const fields: unknown[] = [];
+	for (const [changed] of cases) {
+		const root = await withRecords(t, [{ ...R200_RECORD, ...changed }]);
+		try {
+			questionRecords(root);
+			fields.push("read");
+		} catch (error) {
+			fields.push(error instanceof Error && "field" in error ? [Reflect.get(error, "code"), error.field] : error);
+		}
+	}
+	assert.deepEqual(
+		fields,
+		cases.map(([, field]) => ["BAD_DATA", field]),
+	);
 });

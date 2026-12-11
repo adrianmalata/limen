@@ -3,7 +3,8 @@ czyta stan konta research dla każdego otwartego pytania projektu i zapisuje na 
 raport 1, raport 2 i ocenę sędziego, każdy w osobnym commicie objętym jednym wpisem pokrycia, z nagłówkiem, który
 podaje wynik sprawdzenia każdego cytatu i liczbę otwartych rozbieżności; nieudana próba czeka z powodem i wraca co
 minutę. Pytanie przechodzi w stan `done`, `refused` albo `failed`, co zwalnia jego slot; skaner zakłada folder wyników
-przy kolejkowaniu i sprząta stare wpisy. Stan: napisany 11.12 z inwentarza R-202, sprawdzony przy `a001cf94` (po R-214), gotowy na noc. -->
+przy kolejkowaniu i sprząta stare wpisy. Stan: napisany 11.12 z inwentarza R-202, sprawdzony przy `a001cf94` (po R-214);
+zamknięty w nocy 11/12.12 po dwóch rundach recenzji (Decyzje 1 i 2, rozstrzygnięte przez noc, do zmiany przez Adriana). -->
 
 # R-202 Limen files a question's reports and judgment on main with each citation's check, and frees its slot
 Vision: V-1, V-3
@@ -154,3 +155,27 @@ deployed checkout, so the rule is deployed before any filing commit (research is
 `git revert $(git log --format=%H --grep='^R-202:' adrian-rebuild)`.
 
 ## Decisions
+
+Settled by the night run of 2026-12-11/12 under D-183 and D-186, each Adrian's to overturn:
+1. **Review round 1's notes to fix** (`review.md` → Round 1, notes 1, 2 and 4; the round-2 fixes, by a fresh
+   `rebuild-implementer`):
+   (1) T-28: a test of `lostRequest`'s guard (`src/runtime/research-step.ts`): a `queued` question submitted more than
+   two sweep periods ago, with no request in the spool and no refusal but with its results folder, stays `queued`
+   after the step and holds its slot; the test fails once the `hasResultsFolder` check is removed.
+   (2) T-29 (3): the prune test (`test/seat/research-account.test.ts`, "T-10: a scan prunes results and refusals older
+   than 14 days once a day, and keeps those of a question the queue holds") becomes three tests, one a mechanism, each
+   named after its own behaviour: entries of `results/` and `refused/` older than `research-results-days` go and
+   younger ones stay; the results of a question `queue/` still holds stay however old; a second scan the same day
+   prunes nothing (the once-a-day stamp).
+   (3) D-121, each sentence true at this commit: `sweepProject`'s doc comment (`src/runtime/sweeping.ts`) names the
+   research step in its place among the steps; `src/spec/lanes.ts`'s header names `board: "unchanged"`, a research
+   filing's commit keeping HEAD's board; `src/project/modules.ts`'s comment on `research` says what runs and files a
+   queued question now (the research account's runner since R-210, the agents' sweep's research step since R-202),
+   with no "yet". `src/project/modules.ts` joins the files the change touches.
+   Notes 3, 5, 6 and 7 need no change (`review.md`).
+2. **Review round 2's note 1** (`review.md` → Round 2): Change 3's "a file already on `main` with its header after a
+   cut try counts as filed" is met by the file's title, its first line (`# Report <n> of <folder>` or `# Judgment of
+   <folder>`), which names one file of one question; no code change. A check of the whole header would hold the
+   question `pending` with FILING_NAME_TAKEN, and its slot, for good once a deployment between the cut try and the next
+   changed the header's form (V-3), against a case only a hand-made commit at that path makes (`outcome.md` →
+   Deviation 9). Notes 2–4 confirm Decision 1.

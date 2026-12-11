@@ -7,12 +7,14 @@
 // reads it (Decision 1). The runner's state folder is its own (Decision 7): a run's work folder there is named by the
 // SHA-256 of its hand-off's name, never by the request's `folder`, which a job of the agents' account chooses
 // (Decision 2), and is the engine's working folder; the runner writes the run's end file into it once, when its engine
-// has ended and no other process of its unit is left (B8). The scan collects that end into
-// `results/<project id>.<folder>/<n>/end.json` of its own state folder, which the agents' side reads (R-202) and no
-// engine of the runner's unit can write (B7). Once a done researcher's run is collected, the scan's fetch
-// (src/research/fetch.ts, R-211) makes `sources/` beside its end, once, keeps each cited source there as the SHA-256
-// hex of its key, the normal form of src/research/sources.ts, and writes the index `sources.json` beside it last, so
-// the index's presence marks the fetch ended; this module alone names that folder, those files and the index, writes
+// has ended and no other process of its unit is left (B8). The scan makes a question's results folder,
+// `results/<project id>.<folder>/` of its own state folder, when it queues the question, and collects each run's end,
+// with the route its hand-off gave it, into `<n>/end.json` there, which the agents' side reads (R-202) and no engine of
+// the runner's unit can write (B7); it prunes old results folders once a day. Once a done researcher's run is
+// collected, the scan's fetch (src/research/fetch.ts, R-211) makes `sources/` beside its end, once, keeps each cited
+// source there as the SHA-256 hex of its key, the normal form of src/research/sources.ts, and writes the index
+// `sources.json` beside it last, so the index's presence marks the fetch ended; this module alone names that folder,
+// those files and the index, writes
 // them, gives their paths to the judge's task (`sourcesFolder`, `sourcesIndexPath`, R-214) and reads them back for
 // R-202's check (`fetchedSources`, R-199 Decision 9), and names the fetch's clones' folder of the scan's state. The
 // judge's run gets no fetch: R-202 checks its citations against its researchers' (B4 (a)). Every file another account
@@ -23,7 +25,19 @@ import type { Stats } from "node:fs";
 import { lstat, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
-import { arrayOf, at, isoTime, matching, nullOr, numberIn, object, oneOf, parseJson, string } from "../boundary.ts";
+import {
+	arrayOf,
+	at,
+	isoTime,
+	matching,
+	nullOr,
+	numberIn,
+	object,
+	oneOf,
+	optional,
+	parseJson,
+	string,
+} from "../boundary.ts";
 import { testKnob } from "../config.ts";
 import { FAILURE_KINDS, type FailureKind } from "../job/record.ts";
 import { limitValue } from "../limit-registry.ts";
@@ -107,6 +121,7 @@ const END_FIELDS = [
 	"report",
 	"startedAt",
 	"endedAt",
+	"route",
 ];
 const FAILURE_FIELDS = ["kind", "detail"];
 
@@ -124,8 +139,9 @@ export type RunFailure = { readonly kind: FailureKind; readonly detail: string }
 /**
  * A run's end as the runner writes it once into its work folder and the scan collects it: `done` with no failure, or
  * `failed` with one; the reset time only of a `quota` failure, from the engine's result alone (A-016 (1)); the report,
- * the last non-empty assistant text of Pi's stream, null when there was none; and when the run started, null for a run
- * the runner found cut (`reaped`, Decision 4), and ended.
+ * the last non-empty assistant text of Pi's stream, null when there was none; when the run started, null for a run
+ * the runner found cut (`reaped`, Decision 4), and ended; and the route its hand-off gave it, which the scan adds when
+ * it collects the run, so the agents' side names it in the filed report's header (R-202), and the runner never writes.
  */
 export type RunEnd = RunKey & {
 	readonly version: typeof VERSION;
@@ -136,6 +152,7 @@ export type RunEnd = RunKey & {
 	readonly report: string | null;
 	readonly startedAt: string | null;
 	readonly endedAt: string;
+	readonly route?: JobRoute;
 };
 /** Why a file of a run is none of its kind, in words that hold no text of the file (A-008). */
 export type NoRun = NoRequest;
@@ -301,10 +318,11 @@ export async function writeEnd(work: string, end: RunEnd): Promise<boolean> {
 	}
 }
 
-/** `end`'s fields in the order the file holds them. */
+/** `end`'s fields in the order the file holds them, its route last when it has one. */
 function endFields(end: RunEnd): RunEnd {
-	const { version, project, folder, n, role, state, failure, resetAt, report, startedAt, endedAt } = end;
-	return { version, project, folder, n, role, state, failure, resetAt, report, startedAt, endedAt };
+	const { version, project, folder, n, role, state, failure, resetAt, report, startedAt, endedAt, route } = end;
+	const fields = { version, project, folder, n, role, state, failure, resetAt, report, startedAt, endedAt };
+	return route === undefined ? fields : { ...fields, route };
 }
 
 /**
@@ -360,6 +378,57 @@ export async function collectRun(end: RunEnd): Promise<void> {
 	const path = collectedPath(end);
 	await makeDurableFolder(join(path, ".."), 0o755);
 	await atomicWrite(path, jsonText(endFields(end)), { mode: 0o644, exclusive: true });
+}
+
+/** The results folder of the question `folder` of the project `project`, `results/<project id>.<folder>/`. */
+function resultsFolder(question: Pick<RunKey, "project" | "folder">): string {
+	return join(researchState(), RESULTS, `${question.project}.${question.folder}`);
+}
+
+/**
+ * Makes the results folder of `question`, mode 0755, as the scan does when it queues the question's request, before it
+ * removes the spool's file, so the agents' side finds the request, its refusal or this folder at every moment (R-202
+ * B8 (a)).
+ */
+export async function makeResultsFolder(question: Pick<RunKey, "project" | "folder">): Promise<void> {
+	await makeDurableFolder(resultsFolder(question), 0o755);
+}
+
+/** Whether the scan made the results folder of `question`, not followed through a link. */
+export async function hasResultsFolder(question: Pick<RunKey, "project" | "folder">): Promise<boolean> {
+	try {
+		return (await lstat(resultsFolder(question))).isDirectory();
+	} catch (error) {
+		if (missingPath(error)) {
+			return false;
+		}
+		throw error;
+	}
+}
+
+/** The folders of the questions of the project `project` whose results folder the scan made, in order. */
+export async function resultFolders(project: string): Promise<string[]> {
+	const prefix = `${project}.`;
+	return (await namesIn(join(researchState(), RESULTS)))
+		.filter((name) => name.startsWith(prefix) && FOLDER.test(name.slice(prefix.length)))
+		.map((name) => name.slice(prefix.length));
+}
+
+/**
+ * Removes each results folder last changed before the time `before`, in milliseconds, but one of a question `queued`
+ * names, `<project id>.<folder>.json`, which may still run, so no prune makes the scan hand its run 1 again (B10 (a));
+ * how many it removed.
+ */
+export async function pruneResults(before: number, queued: ReadonlySet<string>): Promise<number> {
+	const folder = join(researchState(), RESULTS);
+	let removed = 0;
+	for (const name of await namesIn(folder)) {
+		if (!queued.has(`${name}.json`) && (await lstat(join(folder, name))).mtimeMs < before) {
+			await rm(join(folder, name), { recursive: true, force: true });
+			removed += 1;
+		}
+	}
+	return removed;
 }
 
 /** The file name of the fetched source whose key is `form`: the SHA-256 hex of the key, never a text of the key. */
@@ -516,6 +585,7 @@ function handOffOf(value: unknown, field: string): HandOff {
 /** The validator of an end file. */
 function endOf(value: unknown, field: string): RunEnd {
 	const fields = object(END_FIELDS)(value, field);
+	const route = optional(queuedRouteOf)(fields.get("route"), at(field, "route"));
 	return {
 		version: oneOf([VERSION])(fields.get("version"), at(field, "version")),
 		...runKeyOf(fields, field),
@@ -526,6 +596,7 @@ function endOf(value: unknown, field: string): RunEnd {
 		report: nullOr(string)(fields.get("report"), at(field, "report")),
 		startedAt: nullOr(isoTime)(fields.get("startedAt"), at(field, "startedAt")),
 		endedAt: isoTime(fields.get("endedAt"), at(field, "endedAt")),
+		...(route === undefined ? {} : { route }),
 	};
 }
 

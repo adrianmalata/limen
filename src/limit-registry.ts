@@ -690,6 +690,30 @@ const ENTRIES = {
 			title: "T-10: five redirects within the named sources are followed, and a sixth fails the key",
 		},
 	},
+	"research-reason-characters": {
+		value: 200,
+		unit: "characters",
+		enforcedAt: [{ path: "src/job/filing.ts", at: "REASON_CHARACTERS" }],
+		reason:
+			"a filed research report's or judgment's header cuts a guessed citation's reason, which names the cited source as the model wrote it, to this length with a visible …",
+		source: "T-10",
+		test: {
+			file: "test/job/filing.test.ts",
+			title: "T-10: a guessed citation's reason longer than 200 characters is cut to 200",
+		},
+	},
+	"research-results-days": {
+		value: 14,
+		unit: "days",
+		enforcedAt: [{ path: "seat/research-account.ts", at: "RESULTS_MS" }],
+		reason:
+			"the research scan removes, once a day, a question's results and refusal older than this, but those of a question it still runs; a result the agents' sweep has not filed by then is lost",
+		source: "T-10",
+		test: {
+			file: "test/seat/research-account.test.ts",
+			title: "T-10: a scan prunes results and refusals older than 14 days",
+		},
+	},
 	"sleep-seconds": {
 		value: 30,
 		unit: "seconds",

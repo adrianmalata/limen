@@ -134,8 +134,8 @@ export const GROUPS: readonly Group[] = [
 		module: true,
 		summary: "a folder outside Git with several Git repositories; each job works in one (--repo)",
 	},
-	// R-200 Decision 11: true while a question is only queued; R-202 sets D-251 (6)'s line once Limen files reports.
-	{ object: "research", module: true, summary: "questions for the research account, each naming its sources" },
+	// R-200 Decision 11, R-202 (4(a) 1): what a question gives once Limen files its reports and judgment.
+	{ object: "research", module: true, summary: "questions answered from the sources they name" },
 ];
 /**
  * D-122 (1), T-19 (5): `limen init` writes every module off, and no `limen` command switches one on; the owner switches
@@ -1646,7 +1646,8 @@ const RESEARCH: readonly Entry[] = [
 		object: "research",
 		kind: "change",
 		visibility: "public",
-		summary: "queue a question whose sources it names, for the research account",
+		// D-251 (6): the help line, verbatim, once Limen files a question's results (R-202).
+		summary: "queue a question whose sources it names; Limen files two reports and a judgment in spec/research/",
 		schema: [
 			{
 				positional: "question",

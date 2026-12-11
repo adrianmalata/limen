@@ -1,17 +1,23 @@
 // src/job/filing.ts: Limen files a done review's verdict on main (A-035, R-070): the filing its end writes, the commit
 // of `limen file-review` with the file it adds, a second review of one round, a run again, a try that committed and
 // recorded nothing, a checkout that is not on main, a try of a filing that ended not filed, and the ends that get no
-// filing.
+// filing; and a research question's reports and judgment, their headers and citation checks, and a cut try (R-202).
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { emptyRecord, type JobRecord } from "../../src/job/record.ts";
 import type { Review } from "../../src/job/verdict.ts";
 import { judgeTips } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
+import type { QuestionRecord } from "../../src/research/requests.ts";
+import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
+import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	commitWithBoard,
 	editRecord,
 	git,
 	jobDir,
@@ -20,6 +26,7 @@ import {
 	limen,
 	type Plant,
 	plant,
+	repository,
 	reviewReply,
 	reviewToFile,
 	spawnJob,
@@ -375,4 +382,199 @@ test("a reviewer whose reply gives no verdict, whose record has no ticket or no 
 		},
 		{ due: [null, 1, true], none: [undefined, undefined, undefined, undefined, undefined] },
 	);
+});
+
+/** The folder of the research question of the filing tests below, and its question, which names one source. */
+const RESEARCH = "2026-12-11-does-the-page-say-so";
+const QUESTION = "Does the page say so? Read https://example.org/docs/";
+/** The route each run of the filing tests below ran on, as the scan collects it with the run. */
+const RUN_ROUTE = { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: 2_700_000 } as const;
+
+/** A project on main with a generated board, and its id, with a research state folder for the test `t`. */
+async function researchProject(t: TestContext): Promise<{ readonly root: string; readonly project: string }> {
+	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-research-filing-")));
+	t.after(() => rm(parent, { recursive: true, force: true }));
+	const root = join(parent, "repo");
+	await repository(root);
+	await mkdir(join(root, "spec"));
+	await commitWithBoard(root, "board");
+	await mkdir(join(parent, "state"));
+	withEnvironment(t, { LIMEN_RESEARCH_STATE: join(parent, "state") });
+	return { root, project: coordinatorId(root) };
+}
+
+/**
+ * Collects run `n` of the question of `project`, done with `report`, as the scan does, and for runs 1 and 2 the index
+ * of the sources it fetched, `sources` by their normal form.
+ */
+async function collectedRun(
+	project: string,
+	n: number,
+	report: string,
+	sources: Readonly<Record<string, string>> = {},
+): Promise<void> {
+	const runs = await import("../../src/research/runs.ts");
+	const run = { project, folder: RESEARCH, n };
+	await runs.collectRun({
+		version: 1,
+		...run,
+		role: n === 3 ? "judge" : "researcher",
+		state: "done",
+		failure: null,
+		resetAt: null,
+		report,
+		startedAt: "2026-12-11T10:00:00.000Z",
+		endedAt: "2026-12-11T10:20:00.000Z",
+		route: RUN_ROUTE,
+	});
+	if (n < 3) {
+		await runs.makeSourcesFolder(run);
+		const kept = [];
+		for (const [form, text] of Object.entries(sources)) {
+			kept.push(await runs.keepSource(run, form, Buffer.from(text)));
+		}
+		await runs.writeSourcesIndex(run, kept);
+	}
+}
+
+/** The question's record, queued. */
+const QUESTION_RECORD: QuestionRecord = {
+	version: 1,
+	folder: RESEARCH,
+	question: QUESTION,
+	submitted: "2026-12-11T09:00:00.000Z",
+	session: null,
+	state: "queued",
+};
+
+/** The header lines every research file of run `n` of the question opens with after its title and blank line. */
+function runHeader(n: number): string[] {
+	return [
+		`- Folder: ${RESEARCH}`,
+		`- Run: ${n}`,
+		`- Role: ${n === 3 ? "judge" : "researcher"}`,
+		"- Route: pi-claude/claude-opus-5-5 high",
+		"- End: done",
+	];
+}
+
+/** The subject, the trailer and the paths of the commit `commit` of the repository at `root`, and its parents. */
+function researchCommit(root: string, commit: string) {
+	return {
+		subject: git(root, "log", "-1", "--format=%s", commit),
+		trailer: git(root, "log", "-1", "--format=%(trailers:key=Limen-Command,valueonly)", commit),
+		paths: git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit).split("\n"),
+		parents: git(root, "rev-list", "--parents", "-n", "1", commit).split(" ").slice(1),
+	};
+}
+
+// A-046, A-035's form: Limen files the report, a header from its own data and the final message verbatim, and each
+// citation's certainty checked against the question's sources and the run's fetched ones (T-35 (2)).
+test("a report is filed as report-<n>.md: its title, a header of Limen's data with each citation's certainty, a blank line and the final message verbatim", async (t) => {
+	const { fileResearch } = await import("../../src/job/filing.ts");
+	const { root, project } = await researchProject(t);
+	const report = [
+		'The page says so: https://example.org/docs/a "the page says so"',
+		'Elsewhere: https://other.example/x "a quote"',
+	].join("\n");
+	await collectedRun(project, 1, report, { "https://example.org/docs/a": "the page says so" });
+	const before = git(root, "rev-parse", "main");
+	const placed = await fileResearch(root, QUESTION_RECORD, "report-1.md", null);
+	const main = git(root, "rev-parse", "main");
+	const path = `spec/research/${RESEARCH}/report-1.md`;
+	const text = [
+		`# Report 1 of ${RESEARCH}`,
+		"",
+		...runHeader(1),
+		"- Citation 1, line 1: proven",
+		"- Citation 2, line 2: guessed: https://other.example/x is neither a URL the question names nor a URL under one",
+		"",
+		report,
+		"",
+	].join("\n");
+	assert.deepEqual(
+		{ placed, commit: researchCommit(root, main), text: readFileSync(join(root, path), "utf8") },
+		{
+			placed: { kind: "committed", path, commit: main },
+			commit: {
+				subject: `Research ${RESEARCH}: report 1`,
+				trailer: `file-research ${RESEARCH}`,
+				paths: [path],
+				parents: [before],
+			},
+			text,
+		},
+	);
+});
+
+// T-10, B14: a reason of checkCitation names the cited source verbatim, with no length of its own.
+test("T-10: a guessed citation's reason longer than 200 characters is cut to 200 in the filed header", async (t) => {
+	const { fileResearch } = await import("../../src/job/filing.ts");
+	const { root, project } = await researchProject(t);
+	const source = `https://other.example/${"a".repeat(250)}`;
+	await collectedRun(project, 1, `See ${source} "a quote"`);
+	await fileResearch(root, QUESTION_RECORD, "report-1.md", null);
+	const reason = `${source} is neither a URL the question names nor a URL under one`;
+	const head = "- Citation 1, line 1: guessed: ";
+	const lines = git(root, "show", `main:spec/research/${RESEARCH}/report-1.md`).split("\n");
+	const shown = (lines.find((line) => line.startsWith(head)) ?? "").slice(head.length);
+	assert.deepEqual([[...shown].length, shown], [200, `${reason.slice(0, 199)}…`]);
+});
+
+// B4 (a), B13: the judgment's citations are checked against runs 1 and 2's fetched sources together, and its count is
+// its open divergences and its resolved ones that the fetched sources do not prove (R-199 Decision 8).
+test("a judgment is filed as judgment.md with its open count, its citations checked against the fetched sources of runs 1 and 2 together", async (t) => {
+	const { fileResearch } = await import("../../src/job/filing.ts");
+	const { root, project } = await researchProject(t);
+	await collectedRun(project, 1, "report 1", { "https://example.org/docs/b": "the page says no" });
+	await collectedRun(project, 2, "report 2", { "https://example.org/docs/a": "the page says so" });
+	const judgment = [
+		'D1: resolved: https://example.org/docs/a "the page says so"',
+		"D2: open: the first report / the second report",
+		'D3: resolved: https://example.org/docs/b "the page says so"',
+	].join("\n");
+	await collectedRun(project, 3, judgment);
+	const placed = await fileResearch(root, QUESTION_RECORD, "judgment.md", null);
+	const text = [
+		`# Judgment of ${RESEARCH}`,
+		"",
+		...runHeader(3),
+		"- Open divergences: 2",
+		"- Citation 1, line 1: proven",
+		"- Citation 2, line 3: guessed: the quote does not stand, exactly and not blank, in the text fetched from https://example.org/docs/b",
+		"",
+		judgment,
+		"",
+	].join("\n");
+	assert.deepEqual(
+		[placed.judgment, readFileSync(join(root, `spec/research/${RESEARCH}/judgment.md`), "utf8")],
+		[{ open: 2, line: null }, text],
+	);
+});
+
+// R-199 Decision 3: a result that breaks the form is no synthesis, never a count of zero.
+test("a judgment that is no synthesis is filed with the number of the line that breaks its form, and no count", async (t) => {
+	const { fileResearch } = await import("../../src/job/filing.ts");
+	const { root, project } = await researchProject(t);
+	await collectedRun(project, 1, "report 1");
+	await collectedRun(project, 2, "report 2");
+	await collectedRun(project, 3, "Both reports agree.\nD1: resolved:");
+	const placed = await fileResearch(root, QUESTION_RECORD, "judgment.md", null);
+	const lines = git(root, "show", `main:spec/research/${RESEARCH}/judgment.md`).split("\n");
+	assert.deepEqual(
+		[placed.judgment, lines.slice(2, 9)],
+		[{ open: null, line: 2 }, [...runHeader(3), "- Synthesis: none, line 2 breaks its form", ""]],
+	);
+});
+
+// T-38 (3): a try that committed and then failed before the record was written is finished by the next try, which
+// finds the file on main by its title and makes no second commit.
+test("a try of a research file whose path main holds with the file's title records that file and its commit, and commits nothing", async (t) => {
+	const { fileResearch } = await import("../../src/job/filing.ts");
+	const { root, project } = await researchProject(t);
+	await collectedRun(project, 1, "report 1");
+	const first = await fileResearch(root, QUESTION_RECORD, "report-1.md", null);
+	const main = git(root, "rev-parse", "main");
+	const again = await fileResearch(root, QUESTION_RECORD, "report-1.md", null);
+	assert.deepEqual([again, git(root, "rev-parse", "main")], [{ kind: "found", path: first.path, commit: main }, main]);
 });

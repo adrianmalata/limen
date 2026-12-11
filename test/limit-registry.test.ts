@@ -246,6 +246,21 @@ test("the registry holds the research fetch's four limits, each with its value, 
 
 // R-210 Decision 6, D-251 (13): the runner's unit hides the published copy's limits file, so the runner reads the
 // registry's tool cap and its 80 % steer.
+// R-202 Change 9, B10 (a), B14: a guessed citation's reason in a filed header, and how long the research state keeps a
+// question's results and refusal.
+test("the registry holds research-reason-characters, 200 characters, for the filed headers, and research-results-days, 14 days, for the scan's prune", () => {
+	const entries = ["research-reason-characters", "research-results-days"].map((id) =>
+		LIMITS.find((limit) => limit.id === id),
+	);
+	assert.deepEqual(
+		entries.map((entry) => [entry?.value, entry?.unit, entry?.enforcedAt]),
+		[
+			[200, "characters", [{ path: "src/job/filing.ts", at: "REASON_CHARACTERS" }]],
+			[14, "days", [{ path: "seat/research-account.ts", at: "RESULTS_MS" }]],
+		],
+	);
+});
+
 test("deadline-steer-percent and tool-calls name the research runner as a place beside the job's wrapper", () => {
 	const places = ["deadline-steer-percent", "tool-calls"].map((id) =>
 		LIMITS.find((limit) => limit.id === id)?.enforcedAt.map(({ path }) => path),

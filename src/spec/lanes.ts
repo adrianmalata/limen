@@ -6,15 +6,18 @@
 // goes through the one writer (src/spec/front-matter.ts). Its way of committing, `commitOnHead`, is the one way a
 // Limen command commits ticket files on the checkout's branch, which `limen ticket commit`, the tickets step and the
 // board step of `limen migrate` (src/spec/ticket-migration.ts, R-140 Change 2, T-25 (1); src/spec/board-migration.ts,
-// R-164), `limen spec fix` and a review's filing (src/job/filing.ts, R-070) take too; each such commit carries the
-// board generated from its own tree (src/spec/board.ts, T-23), one that changes a ticket's file is followed, with the
-// picture module on, by the rewrite of the map's sources to HEAD's ticket folders that its command gives it
-// (`HeadCommit.mapSources`, R-167), and each such command refuses before it writes while the board has an uncommitted
-// edit or is an older one a person wrote (`boardRefusal`, T-01, T-38), but `limen migrate`,
-// which converts an older one, and the filing, a step after a job's end that changes the board only when HEAD's is
-// stale and fails, to be tried again, when the checkout cannot follow. The ticket commands and `limen spec fix` refuse
-// first inside a job's scope, since only Limen's commands on the project's `main` write the board (`boardCommand`, T-23,
-// R-187); land, which writes the board after a merge that closes nothing, takes `commitOnHead` too.
+// R-164), `limen spec fix`, a review's filing (src/job/filing.ts, R-070) and the seat sweep's filing of a research
+// question's file of `spec/research/` (R-202) take too; each such commit carries the board generated from its own tree
+// (src/spec/board.ts, T-23), but a research question's, whose `board: "unchanged"` keeps HEAD's board as it is, stale
+// or missing, since its trailer covers its own file alone (src/project/coverage-rule.ts); one that changes a ticket's
+// file is followed, with the picture module on, by the rewrite of the map's sources to HEAD's ticket folders that its
+// command gives it (`HeadCommit.mapSources`, R-167), and each such command refuses before it writes while the board
+// has an uncommitted edit or is an older one a person wrote (`boardRefusal`, T-01, T-38), but `limen migrate`, which
+// converts an older one, and the two filings: a review's, a step after a job's end that changes the board only when
+// HEAD's is stale, and a research question's, a step of the seat sweep that never changes it; each fails, to be tried
+// again, when the checkout cannot follow. The ticket commands and `limen spec fix` refuse first inside a job's scope,
+// since only Limen's commands on the project's `main` write the board (`boardCommand`, T-23, R-187); land, which writes
+// the board after a merge that closes nothing, takes `commitOnHead` too.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -767,11 +770,17 @@ export type HeadCommit = {
 	readonly behind: (step: CommitStep, error: unknown) => LimenError;
 	readonly follow?: (step: CommitStep) => void;
 	readonly mapSources: SourceRewrite | null;
+	/**
+	 * `unchanged` for a commit that changes no ticket's folder and whose trailer covers its own files alone, a research
+	 * question's file (D-251 (9), R-202): its tree keeps HEAD's board as it is, stale or missing.
+	 */
+	readonly board?: "unchanged";
 };
 
 /**
  * Makes `made`'s commit, the one way of the close, of the ticket commands, of the tickets migration, of `limen spec
- * fix` and of a review's filing (A-021, A-057's pattern, T-25 (1)), with the board its tree generates (T-23): built in
+ * fix` and of a review's or a research question's filing (A-021, A-057's pattern, T-25 (1)), with the board its tree
+ * generates (T-23), or HEAD's for a commit whose `board` is `unchanged`: built in
  * a temporary index from its
  * `head`, through the hooks `git commit -m` runs before it
  * commits, then the branch moved from `head` by compare-and-swap, so until then nothing but git's object store holds
@@ -843,7 +852,9 @@ async function commitObject(
 	const hooks = { ...indexEnvironment(index), GIT_EDITOR: ":" };
 	const hook = (name: string, args: readonly string[]) => passHook(made, { name, args, env: hooks });
 	hook("pre-commit", []);
-	editIndex(root, index, boardEntries(root, index));
+	if (made.board !== "unchanged") {
+		editIndex(root, index, boardEntries(root, index));
+	}
 	const tree = indexTree(root, index);
 	const file = join(scratch, "COMMIT_EDITMSG");
 	await atomicWrite(file, made.message);

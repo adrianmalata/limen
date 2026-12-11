@@ -1,9 +1,9 @@
 // `limen research submit` (src/research/submission.ts): the registered coordinator's question, queued for the research
 // account as its record in the project's `.limen/research/` and its request in the spool, under a folder name built
 // from its words (D-251 (3), (7)); each refusal with the snapshot and the spool unchanged (T-38); and the job slot a
-// queued question holds, against another question and a spawn (D-251 (10), R-200).
+// queued question holds, against another question and a spawn, until it ends (D-251 (10), R-200, R-202).
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -235,7 +235,7 @@ test("MODULE_OFF: a submit with the research module off exits 1, names the file 
 /** The MAX_JOBS line of a start `what` while the one research question `folder` holds the one slot of the plant. */
 function questionHolds(r: Research, folder: string, what: string): string {
 	const { link } = copyLayout(r.p.root, r.p.env.LIMEN_COPY_ROOT);
-	return `maxJobs is 1 in ${link}/.agents/limen/limits.json, and 1 research question holds a slot: ${folder} (research question); ${what} would make 2 jobs run at once, so it refuses until the owner raises maxJobs through the owner channel's land-owner\n`;
+	return `maxJobs is 1 in ${link}/.agents/limen/limits.json, and 1 research question holds a slot: ${folder} (research question); ${what} would make 2 jobs run at once, so it refuses until a research question ends or the owner raises maxJobs through the owner channel's land-owner\n`;
 }
 
 // D-251 (10): a question holds one job slot of its project from its submit on, as a job does.
@@ -266,6 +266,40 @@ test("MAX_JOBS: a spawn while a queued question holds the last slot exits 1, nam
 		[1, { class: "refused", code: "MAX_JOBS", next: "limen status" }, questionHolds(r, folder, "this start"), before],
 		run.stderr,
 	);
+});
+
+/** Writes `fields` over the record of the question `folder` of the plant, as the research step ends it (R-202). */
+function ended(r: Research, folder: string, fields: Readonly<Record<string, unknown>>): void {
+	const file = join(r.p.root, ".limen", "research", `${folder}.json`);
+	const record = json(file);
+	writeFileSync(file, JSON.stringify({ ...(typeof record === "object" ? record : {}), ...fields }));
+}
+
+// D-251 (10), R-202 Change 2: a question holds its slot until it ends, done, refused or failed, and no longer.
+test("a question that ended done, refused or failed holds no slot: the next submit takes the last one", async (t) => {
+	const r = await researching(t, { maxJobs: 1 });
+	const commit = "0123456789abcdef0123456789abcdef01234567";
+	const ends: ReadonlyArray<(folder: string) => Readonly<Record<string, unknown>>> = [
+		(folder) => ({
+			state: "done",
+			filed: ["report-1.md", "report-2.md", "judgment.md"].map((file) => ({
+				path: `spec/research/${folder}/${file}`,
+				commit,
+			})),
+			judgment: { open: 0, line: null },
+		}),
+		() => ({ state: "refused", refusal: { code: "RESEARCH_SECRET", message: "a key's form" } }),
+		() => ({ state: "failed", failure: { kind: "timeout", detail: "run 1: timeout after 60000ms" } }),
+	];
+	const statuses: number[] = [];
+	let folder = queuedFolder(submit(r, QUESTION));
+	for (const end of ends) {
+		ended(r, folder, end(folder));
+		const next = submit(r, QUESTION);
+		statuses.push(next.status);
+		folder = next.status === 0 ? queuedFolder(next) : folder;
+	}
+	assert.deepEqual(statuses, [0, 0, 0]);
 });
 
 // T-38 (3), R-200 Decision 10 (9): the record is written first, and a request the spool refuses removes it again.

@@ -2,8 +2,9 @@
 // project share the seat's subscription window, and jobs started beside each other hit its limit together. A research
 // question holds one slot of its project from its submit on, as a job does (D-251 (10)): its record on the agents' side
 // while it is `queued` (src/research/requests.ts), as the question waits in the spool, then in the research account's
-// queue while its researchers run there (seat/research-account.ts), and nothing frees it yet. Every path that starts a
-// job asks the one check here
+// queue while its researchers and its judge run there (seat/research-account.ts), until the seat sweep's research step
+// ends it `done` at its judgment's filing, `refused` or `failed` (src/runtime/research-step.ts, R-202). Every path that
+// starts a job asks the one check here
 // in its validate (T-25 (1)): spawn, which the GitHub jobs and a team's member launches go through, continue, which the
 // seat sweep's resume goes through, group start for all its team jobs at once, and research submit. The check is a fact
 // the runner reads again under the jobs lock, where the job or the question is created, so two starts that both found
@@ -59,8 +60,8 @@ async function slotHolders(view: StateView, root: string): Promise<Holder[]> {
 /**
  * MAX_JOBS's message, one line, as the seat sweep's line of a resume it holds back repeats it: maxJobs and its file,
  * how many jobs and research questions hold a slot and each of them, how many jobs `what` would make run, and what lets
- * a start through: a job's end, or, while only questions hold the slots, the owner alone, since nothing frees a
- * question's slot until R-202 files its judgment.
+ * a start through: the end of a job or a research question that holds one, which the seat sweep's research step writes
+ * for a question (R-202), or the owner's raise of maxJobs.
  */
 function slotsMessage(refusal: {
 	readonly max: number;
@@ -81,6 +82,7 @@ function slotsMessage(refusal: {
 		holders.length === 0
 			? "no job holds a slot"
 			: `${counted} ${holders.length === 1 ? "holds a slot" : "hold a slot each"}: ${named}`;
-	const until = jobs === 0 ? "the owner raises maxJobs" : "a job ends or the owner raises maxJobs";
+	const ends = [...(jobs === 0 ? [] : ["a job"]), ...(questions === 0 ? [] : ["a research question"])].join(" or ");
+	const until = ends === "" ? "the owner raises maxJobs" : `${ends} ends or the owner raises maxJobs`;
 	return `maxJobs is ${max} in ${file}, and ${held}; ${what} would make ${holders.length + starting} jobs run at once, so it refuses until ${until} through the owner channel's land-owner`;
 }

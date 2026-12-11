@@ -398,6 +398,38 @@ test("a commit whose trailer names file-review F001 is held as uncovered when it
 	assert.deepEqual(reasons, Array(6).fill("uncovered"));
 });
 
+/** The folder of a research question on main, as the research step files its three files there (D-251 (3)). */
+const RESEARCH = "spec/research/2026-12-11-does-the-page-say-so";
+
+// D-251 (9), R-202 Change 5: the research step files a question's two reports and its judgment, each in a commit of its
+// own with the trailer `file-research <folder>`, which covers those three paths alone.
+test("a commit whose trailer names file-research <folder> is covered while it adds report-1.md, report-2.md or judgment.md of spec/research/<folder>/", async (t) => {
+	const reasons: unknown[] = [];
+	for (const file of ["report-1.md", "report-2.md", "judgment.md"]) {
+		const { root, base } = await fixture(t);
+		await commandCommit(root, "file-research 2026-12-11-does-the-page-say-so", { [`${RESEARCH}/${file}`]: "# R\n" });
+		reasons.push(judged(root, base, []).blocked?.reason ?? "covered");
+	}
+	assert.deepEqual(reasons, Array(3).fill("covered"));
+});
+
+test("a commit whose trailer names file-research <folder> is held as uncovered when it changes the board, another file of the folder, another question's folder or a file below it", async (t) => {
+	const reasons: unknown[] = [];
+	for (const files of [
+		{ [`${RESEARCH}/report-1.md`]: "# R\n", "spec/build.md": "# Board\n\nF001\n" },
+		{ [`${RESEARCH}/notes.md`]: "# R\n" },
+		{ [`${RESEARCH}/report-3.md`]: "# R\n" },
+		{ "spec/research/2026-12-11-another/report-1.md": "# R\n" },
+		{ [`${RESEARCH}/old/report-1.md`]: "# R\n" },
+		{ "src/report-1.md": "# R\n" },
+	]) {
+		const { root, base } = await fixture(t);
+		await commandCommit(root, "file-research 2026-12-11-does-the-page-say-so", files);
+		reasons.push(judged(root, base, []).blocked?.reason ?? "covered");
+	}
+	assert.deepEqual(reasons, Array(6).fill("uncovered"));
+});
+
 // R-055, Decision 14 (F2): an empty hand commit passed the trailer rule and the temporary rule, both true of no path.
 test("a commit that changes no path is covered by no trailer", async (t) => {
 	for (const message of ["an empty commit by hand", "Close F001: landed\n\nLimen-Command: ticket done F001"]) {

@@ -5,17 +5,20 @@
  * job of that account can write the spool past the submit, and of the runner, which runs a queued question's
  * researchers and its judge. A scan takes the spool's files one at a time in name order through the one reader of a
  * request, which follows no link. A request whose project's published copy has the research module on and the routes
- * of its runs, the researchers' and the judge's, and which the scanner passes (src/research/scanner.ts), is written
- * whole with those routes into the account's queue; any other request leaves its refusal's code and message, with no
- * text of the question (A-008), in `refused/`, where the agents' side reads it (R-202); either way the spool's file
- * goes after the write. Any other entry goes with a journal line and no refusal, since it names no project, and a
- * temporary file of the atomic-write module stays. The scan finds the copy by the project's id, which the reader
- * checked against the request's root, since its unit hides every home. Then the scan, which runs no model, advances
- * each queued question (src/research/runs.ts): it hands the runner run 1, collects a run the runner ended, fetches the
- * cited sources of a done researcher's run into its results folder (src/research/fetch.ts, R-211), hands it run 2 once
- * run 1 is done and its sources are fetched, and run 3, the judge's, once run 2 is too (§6, R-214). The runner, a unit
- * of its own in a sandbox, runs one hand-off's engine a run (src/research/engine-run.ts). Nothing files a report or
- * the judgment yet: that is R-202's.
+ * of its runs, the researchers' and the judge's, and which the scanner passes (src/research/scanner.ts), gets its
+ * results folder and is written whole with those routes into the account's queue; any other request leaves its
+ * refusal's code and message, with no text of the question (A-008), in `refused/`, where the agents' side reads it
+ * (R-202); either way the spool's file goes after the writes, so the agents' side always finds one of the three. Any
+ * other entry goes with a journal line and no refusal, since it names no project, and a temporary file of the
+ * atomic-write module stays. The scan finds the copy by the project's id, which the reader checked against the
+ * request's root, since its unit hides every home. Then the scan, which runs no model, advances each queued question
+ * (src/research/runs.ts): it hands the runner run 1, collects a run the runner ended with the route it was handed,
+ * fetches the cited sources of a done researcher's run into its results folder (src/research/fetch.ts, R-211), hands
+ * it run 2 once run 1 is done and its sources are fetched, and run 3, the judge's, once run 2 is too (§6, R-214); it
+ * removes the question from the queue once run 3 is collected or a run failed with a kind other than `quota`, and once
+ * a day prunes old results and refusals (R-202 B10 (a)). The runner, a unit of its own in a sandbox, runs one
+ * hand-off's engine a run (src/research/engine-run.ts). The agents' seat sweep files the collected reports and the
+ * judgment on the project's `main` (src/runtime/research-step.ts, R-202).
  *
  *   node /opt/limen/seat/research-account.ts scan
  *       the scan's service, every minute, on the research account
@@ -27,10 +30,12 @@
  *       root, from seat/deploy.ts: this version's units
  */
 import { existsSync, realpathSync, type Stats } from "node:fs";
-import { lstat, readdir, realpath, rmdir, stat, unlink } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, rmdir, stat, unlink } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
+import { atomicWrite } from "../src/atomic-write.ts";
+import { limitMilliseconds } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
@@ -41,6 +46,7 @@ import { runResearchRun } from "../src/research/engine-run.ts";
 import { fetchSources } from "../src/research/fetch.ts";
 import {
 	entryKind,
+	pruneRefusals,
 	type QuestionRequest,
 	type QueuedRequest,
 	queuedNames,
@@ -49,6 +55,8 @@ import {
 	readQueuedRequest,
 	readSpoolRequest,
 	refuseRequest,
+	removeQueued,
+	researchState,
 	spoolFolder,
 } from "../src/research/requests.ts";
 import {
@@ -57,6 +65,8 @@ import {
 	handOffName,
 	hasSourcesIndex,
 	JUDGE_RUN,
+	makeResultsFolder,
+	pruneResults,
 	RESEARCHER_RUNS,
 	type RunEnd,
 	type RunKey,
@@ -244,7 +254,7 @@ async function install(input: ResearchInput, accounts: Accounts, said: string[])
 	}
 	said.push(
 		`enabled ${RESEARCH_TIMER}: each minute it queues or refuses the spool's requests, hands a queued question's runs to the runner and collects each run that ended`,
-		`enabled ${RESEARCH_RUN_TIMER}: each minute it runs one handed run's engine in its sandbox, a researcher's or the judge's; nothing files a report or the judgment yet (R-202)`,
+		`enabled ${RESEARCH_RUN_TIMER}: each minute it runs one handed run's engine in its sandbox, a researcher's or the judge's, whose report the agents' seat sweep files`,
 	);
 }
 
@@ -444,6 +454,11 @@ async function scan(said: string[]): Promise<void> {
 			stalled.push(printable(reason(error), "escape"));
 		}
 	}
+	try {
+		await pruneOnceADay(said);
+	} catch (error) {
+		stalled.push(printable(`the prune of old results: ${reason(error)}`, "escape"));
+	}
 	const failures = [
 		...(problems.length > 0
 			? [`the scan could not take ${counted(problems.length, "file")} of ${spool}, left there:`, ...problems]
@@ -457,6 +472,36 @@ async function scan(said: string[]): Promise<void> {
 	}
 }
 
+/** How old a question's results folder and refusal are before the daily prune removes them (T-10, B10 (a)). */
+const RESULTS_MS = limitMilliseconds("research-results-days");
+/** The file of the scan's state that holds the time, ISO, of its last prune. */
+const PRUNED = "pruned";
+/** How old the last prune is before the next is due; a constant, as no setting chooses it. */
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * The scan's daily prune (B10 (a), R-202): once its stamp is absent, unreadable, a day old or in the future, it removes
+ * each results folder and each refusal older than `RESULTS_MS`, but the results of a question the queue still holds,
+ * which may run on, then writes the stamp, with one journal line of the counts when it removed any. The agents' sweep
+ * files a question's results within minutes, so a sweep down longer than the limit loses them (the ticket's Risk).
+ */
+async function pruneOnceADay(said: string[]): Promise<void> {
+	const stamp = join(researchState(), PRUNED);
+	const last = existsSync(stamp) ? Date.parse((await readFile(stamp, "utf8")).trim()) : Number.NaN;
+	const age = Date.now() - last;
+	if (age >= 0 && age < DAY_MS) {
+		return;
+	}
+	const before = Date.now() - RESULTS_MS;
+	const results = await pruneResults(before, new Set(await queuedNames()));
+	const refusals = await pruneRefusals(before);
+	await atomicWrite(stamp, new Date().toISOString(), { mode: 0o644 });
+	if (results + refusals > 0) {
+		const days = Math.round(RESULTS_MS / DAY_MS);
+		said.push(`pruned ${counted(results, "result")} and ${counted(refusals, "refusal")} older than ${days} days`);
+	}
+}
+
 /** A question's runs in their order: its two researchers', then its judge's (§6, R-214). */
 const QUESTION_RUNS: readonly number[] = [...RESEARCHER_RUNS, JUDGE_RUN];
 
@@ -464,8 +509,9 @@ const QUESTION_RUNS: readonly number[] = [...RESEARCHER_RUNS, JUDGE_RUN];
  * Advances the queued question `name` of `queue/` (R-210 Change 2, Decision 1, R-214 Change 3), with one journal line
  * in `said` for each change, naming the project's id and the run's number, never the question or its folder. Run `n`
  * is the lowest of its runs, 1 and 2 its researchers' and 3 its judge's, with no collected run: a collected run whose
- * state is `failed` stops the question, which R-202 settles, and so does a question whose three runs are collected,
- * which R-202 files; the hand-off of a collected run goes, one a run before this one left too. A collected
+ * state is `failed` stops the question, which the agents' research step then ends, and so does a question whose three
+ * runs are collected, whose judgment it files (R-202); either leaves the queue (`lastRun`) but a run the 5-hour limit
+ * stopped; the hand-off of a collected run goes, one a run before this one left too. A collected
  * researcher's run whose sources are not fetched yet gets them before the question goes on, and while `slot` went to
  * another run the question waits for the next scan (`sourcesSettled`, R-211 Decision 4), so the judge is handed only
  * once both researchers' runs are collected `done` with their indexes. A question that does not read throws, naming its
@@ -483,7 +529,7 @@ async function advance(name: string, said: string[], slot: FetchSlot): Promise<v
 		const run: RunKey = { project: queued.project, folder: queued.folder, n };
 		const collected = await readCollected(run);
 		if (collected === undefined) {
-			await advanceRun(queued, run, said, slot);
+			await advanceRun(queued, name, run, said, slot);
 			return;
 		}
 		if ("why" in collected) {
@@ -493,10 +539,33 @@ async function advance(name: string, said: string[], slot: FetchSlot): Promise<v
 			await removeHandOff(handOffName(run));
 			said.push(`removed the hand-off of ${runWords(run)}, which is collected`);
 		}
+		if (await lastRun(name, collected, said)) {
+			return;
+		}
 		if (collected.state === "failed" || !(await sourcesSettled(queued, collected, said, slot))) {
 			return;
 		}
 	}
+}
+
+/**
+ * Whether the collected run `end` of the queued question `name` leaves the question no run, the judge's run or one
+ * that failed with a kind other than `quota`, which the 5-hour limit's re-queue takes up (R-216): then the question's
+ * file of `queue/` goes, with a journal line that names the project's id alone (B10 (a)).
+ */
+async function lastRun(name: string, end: RunEnd, said: string[]): Promise<boolean> {
+	const why =
+		end.state === "failed" && end.failure?.kind !== "quota"
+			? `its run ${end.n} failed, kind ${end.failure?.kind ?? "unknown"}`
+			: end.n === JUDGE_RUN
+				? `its run ${end.n} is collected`
+				: undefined;
+	if (why === undefined) {
+		return false;
+	}
+	await removeQueued(name);
+	said.push(`removed the queued question of project ${end.project}: ${why}`);
+	return true;
 }
 
 /**
@@ -522,14 +591,21 @@ async function sourcesSettled(queued: QueuedRequest, end: RunEnd, said: string[]
 }
 
 /**
- * Advances the run `run` of `queued`, which no collected run holds: with no hand-off, it hands the run to the
- * runner (`handOver`); once the runner's work folder of the run holds an end file, it collects the end through
- * its reader, an end the reader rejects, or of another role, as `failed`, kind `internal`, with the reason, removes
- * the hand-off, fetches the sources of a `done` researcher's run while `slot` is free (`sourcesSettled`) and, after a
- * `done` run 1 or 2 whose sources are fetched, hands the next run at once, run 3 the judge's; a collected run 3 is the
- * question's last.
+ * Advances the run `run` of `queued`, the queued question `queuedName`, which no collected run holds: with no
+ * hand-off, it hands the run to the runner (`handOver`); once the runner's work folder of the run holds an end file,
+ * it collects the end through its reader, an end the reader rejects, or of another role, as `failed`, kind
+ * `internal`, with the reason, and with the hand-off's route (R-202), removes the hand-off, and removes the question
+ * from the queue when the run was its last (`lastRun`); else it fetches the sources of a `done` researcher's run while
+ * `slot` is free (`sourcesSettled`) and, after a `done` run 1 or 2 whose sources are fetched, hands the next run at
+ * once, run 3 the judge's.
  */
-async function advanceRun(queued: QueuedRequest, run: RunKey, said: string[], slot: FetchSlot): Promise<void> {
+async function advanceRun(
+	queued: QueuedRequest,
+	queuedName: string,
+	run: RunKey,
+	said: string[],
+	slot: FetchSlot,
+): Promise<void> {
 	const name = handOffName(run);
 	const handOff = await readHandOff(name);
 	if (handOff === undefined) {
@@ -551,12 +627,15 @@ async function advanceRun(queued: QueuedRequest, run: RunKey, said: string[], sl
 	} else {
 		end = read;
 	}
-	await collectRun(end);
+	await collectRun({ ...end, route: handOff.route });
 	await removeHandOff(name);
 	said.push(
 		`collected ${runWords(run)}: ${end.failure === null ? end.state : `${end.state}, kind ${end.failure.kind}`}`,
 	);
-	if (end.state === "done" && (await sourcesSettled(queued, end, said, slot)) && run.n < JUDGE_RUN) {
+	if (await lastRun(queuedName, end, said)) {
+		return;
+	}
+	if (end.state === "done" && (await sourcesSettled(queued, end, said, slot))) {
 		await handOver(queued, { ...run, n: run.n + 1 }, said);
 	}
 }
@@ -660,6 +739,9 @@ async function settle(request: QuestionRequest): Promise<RequestRefusal | undefi
 		await refuseRequest(request, checked.refusal);
 		return checked.refusal;
 	}
+	// First the results folder, then the queue's file, then the caller's removal of the spool's, so the agents' side
+	// finds the request, its refusal or this folder at every moment, and a record with none of them lost it (B8 (a)).
+	await makeResultsFolder(request);
 	await queueRequest(request, checked.routes);
 	return undefined;
 }

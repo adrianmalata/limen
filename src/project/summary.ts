@@ -2,7 +2,8 @@
 // and what waits for the owner, rendered over the last 7 days by the function the footer takes (src/project/owner-view.ts,
 // T-18 (3), T-15, D-244 (6)); then what runs, what waits for a decision,
 // each open question to the owner with its parts (T-21 (2), T-05 (3), R-068), each active owner decision and the count
-// of those no longer active (A-034, R-072), every finished job whose unlanded work
+// of those no longer active (A-034, R-072), each open research question with its filed files and a filing that waits
+// (R-202), every finished job whose unlanded work
 // blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
 // (A-002), each job the seat sweep cannot end (R-032), a missing published copy (R-133), whether the seat's alerts, its
 // sweep and its usage poll run (A-066, A-024, R-059), a Limen hook's refusal in a coordinator's process (T-32 (4)), and
@@ -41,6 +42,7 @@ import { decisionLines } from "../owner/decisions.ts";
 import { questionLines } from "../owner/questions.ts";
 import { platform } from "../platform/platform.ts";
 import { SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER } from "../platform/systemd-units.ts";
+import { queuedQuestions } from "../research/requests.ts";
 import { wrappedView } from "../word-cut.ts";
 import {
 	gitCommonDir,
@@ -179,6 +181,7 @@ export async function projectStatus(cwd: string, { all, ticket }: StatusFilter):
 		...(decide.length ? decide : ["  none"]),
 		...(await questionLines(root)),
 		...(await decisionLines(root)),
+		...researchLines(root),
 		...(await unlandedLines(root, ticket)),
 		...(await abandonLines(root, workspace)),
 		...heldLines(root),
@@ -234,6 +237,27 @@ function allCommand(ticket: string | undefined): string {
 /** Whether a job whose record names the ticket at `path`, none for no ticket, is listed for the number `ticket`. */
 function listed(ticket: string | undefined, path: string | undefined): boolean {
 	return ticket === undefined || (path !== undefined && ticketNumberOf(path) === ticket);
+}
+
+/**
+ * Each open research question of the project at `root`, which holds a job slot (D-251 (10), R-202 Change 7): its
+ * folder, the files the seat sweep filed on main, and the file whose filing waits with the reason of its last try,
+ * which the next sweep tries again (B6 (i)). Empty when there is none; a damaged record throws BAD_DATA, as a start's
+ * count of the slots does.
+ */
+function researchLines(root: string): string[] {
+	const open = queuedQuestions(root);
+	if (open.length === 0) {
+		return [];
+	}
+	return [
+		`Research questions (${open.length}):`,
+		...open.map(({ folder, filed, pending }) => {
+			const names = (filed ?? []).map(({ path }) => basename(path));
+			const waits = pending === undefined ? "" : ` · ${pending.file} not filed: ${pending.reason}`;
+			return `  ${folder} · filed ${names.length === 0 ? "nothing" : names.join(", ")}${waits}`;
+		}),
+	];
 }
 
 /**

@@ -307,6 +307,46 @@ test("limen status lists the subscriber folders of all job folders as one leftov
 	assert.ok(!lines[at + 2]?.includes("notify/subscribers"), run.stdout);
 });
 
+/** Writes the research question's record `record` into the project at `root`, under its folder's name. */
+function questionRecord(root: string, record: Readonly<Record<string, unknown>>): void {
+	mkdirSync(join(root, ".limen", "research"), { recursive: true });
+	writeFileSync(join(root, ".limen", "research", `${String(record.folder)}.json`), JSON.stringify(record));
+}
+
+// R-202 Change 7, B6 (i): an open question holds a slot until its judgment is filed, and a filing that failed is tried
+// each minute, so the owner sees what is filed and why the next file waits.
+test("limen status lists each open research question with the files filed and a pending filing's reason, and no ended one", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const base = {
+		version: 1,
+		question: "Q? https://example.org/",
+		submitted: "2026-12-11T09:00:00.000Z",
+		session: null,
+	};
+	const commit = "0123456789abcdef0123456789abcdef01234567";
+	questionRecord(p.root, {
+		...base,
+		folder: "2026-12-11-a",
+		state: "queued",
+		filed: [{ path: "spec/research/2026-12-11-a/report-1.md", commit }],
+		pending: { file: "report-2.md", reason: "a hook refused it (HOOK_REJECTED)" },
+	});
+	questionRecord(p.root, { ...base, folder: "2026-12-11-b", state: "queued" });
+	questionRecord(p.root, { ...base, folder: "2026-12-11-c", state: "refused", refusal: { code: "X", message: "x" } });
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = run.stdout.split("\n");
+	const at = lines.findIndex((line) => line.startsWith("Research questions"));
+	assert.deepEqual(lines.slice(at, at + 4), [
+		"Research questions (2):",
+		"  2026-12-11-a · filed report-1.md · report-2.md not filed: a hook refused it (HOOK_REJECTED)",
+		"  2026-12-11-b · filed nothing",
+		lines[at + 3],
+	]);
+	assert.ok(!run.stdout.includes("2026-12-11-c"), run.stdout);
+});
+
 test("limen status prints no Leftover files section when the project has no leftover", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());

@@ -12,8 +12,10 @@ import { copyLimits, limitsFile, PLANT_LIMITS, plantLimits } from "./limits.ts";
 
 /**
  * The modules in their order, the order of the help and of a message's module parts. `research` has its roles, its
- * texts and `limen research submit`, which queues a question for the research account, though nothing runs a queued
- * question yet (R-200, R-201). `quality` has its role's spawn, whose task Limen writes.
+ * texts and `limen research submit`, which queues a question for the research account (R-200, R-201), whose runner
+ * runs the question's two researchers and then its judge (R-210, R-214); the agents' seat sweep's research step files
+ * their reports and judgment on the project's `main` and ends the question (R-202). `quality` has its role's spawn,
+ * whose task Limen writes.
  */
 export const MODULES = ["github", "group", "picture", "workspace", "research", "quality"] as const;
 export type Module = (typeof MODULES)[number];

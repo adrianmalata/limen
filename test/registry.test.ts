@@ -281,6 +281,19 @@ test("T-19: every group a public entry belongs to has a header, and every module
 	assert.deepEqual(missing, []);
 });
 
+// D-251 (6), R-200 Decisions 6 and 11, R-202 Change 8: both research lines say what is true once Limen files a
+// question's reports and judgment.
+test("the research module's summary and research submit's summary say what a question gives once Limen files it", () => {
+	const group = GROUPS.find((candidate) => candidate.object === "research");
+	assert.deepEqual(
+		[group !== undefined && "module" in group ? group.summary : undefined, byName("research submit")?.summary],
+		[
+			"questions answered from the sources they name",
+			"queue a question whose sources it names; Limen files two reports and a judgment in spec/research/",
+		],
+	);
+});
+
 test("every removed flag of src/old-names.ts is a removed part of its command's schema", () => {
 	const absent = OLD_FLAGS.filter(
 		(old) => !byName(old.command)?.schema.some((part) => "removed" in part && part.removed === old.name.slice(2)),

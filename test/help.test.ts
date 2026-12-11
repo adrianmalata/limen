@@ -151,9 +151,8 @@ const MODULES_OFF = [
 	"      [off] the architecture map check and the job activity feed",
 	"  limen workspace init",
 	"      [off] a folder outside Git with several Git repositories; each job works in one (--repo)",
-	// R-200 Decision 11: the research module's line says what is true while its questions are only queued.
-	"  limen research submit …",
-	"      [off] questions for the research account, each naming its sources",
+	// R-200 Decision 11, R-202 (4(a) 1): Limen files a question's reports and judgment, so the line says what it gives.
+	"  limen research submit …                    [off] questions answered from the sources they name",
 ];
 /** The module lines in a project whose limits file switches the group module on and no other. */
 const MODULES_GROUP_ON = [
@@ -166,8 +165,7 @@ const MODULES_GROUP_ON = [
 	"      [off] the architecture map check and the job activity feed",
 	"  limen workspace init",
 	"      [off] a folder outside Git with several Git repositories; each job works in one (--repo)",
-	"  limen research submit …",
-	"      [off] questions for the research account, each naming its sources",
+	"  limen research submit …                    [off] questions answered from the sources they name",
 ];
 const CLOSING = [
 	"",
@@ -245,6 +243,16 @@ test("T-19: limen stats --help prints its usage line, its summary, its kind, its
 	const run = limen(["stats", "--help"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(outputText(run).split("\n"), [...STATS, ""]);
+});
+
+// D-251 (6), R-202 Change 8: the summary says what Limen does with a question, now that it files its results.
+test("T-19: limen research submit --help gives the summary that names the two reports and the judgment Limen files", () => {
+	const run = limen(["research", "submit", "--help"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.equal(
+		outputText(run).split("\n")[1],
+		"queue a question whose sources it names; Limen files two reports and a judgment in spec/research/",
+	);
 });
 
 // D-041 (6), R-103: the kind was left out of a command's help while read commands still wrote.

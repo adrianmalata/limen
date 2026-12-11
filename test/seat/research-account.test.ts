@@ -1,10 +1,11 @@
 // seat/research-account.ts: root's install of the spool and the scan's and runner's units through a recording runner,
-// the scan of each file of a temporary spool into a temporary state folder, against a project's published copy, and
-// its advance of each queued question's runs, two researchers and then the judge (R-201, R-210, R-214).
+// the scan of each file of a temporary spool into a temporary state folder, against a project's published copy, its
+// advance of each queued question's runs, two researchers and then the judge (R-201, R-210, R-214), and the results
+// folder it makes at queue time, the queue file it removes and its daily prune (R-202).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -373,6 +374,8 @@ const scan = (f: Fixture) => runResearch(input(f, ["scan"]));
 
 /** The journal line of a hand-off of run `n` of a question of the project `project`, which names no folder. */
 const handed = (project: string, n: number) => `handed run ${n} of a question of project ${project} to the runner`;
+/** The journal line of the removal of a queued question of the project `project`, which names no folder (R-202). */
+const queueGone = (project: string, why: string) => `removed the queued question of project ${project}: ${why}`;
 /** The journal line of the fetch of run `n`'s sources, with its counts, which names no URL, path or quote (R-211). */
 const fetchedLine = (project: string, n: number, counts: string) =>
 	`fetched the sources of run ${n} of a question of project ${project}: ${counts}`;
@@ -639,7 +642,8 @@ test("a scan collects a run whose work folder holds an end file, removes its han
 		],
 		ran.stderr,
 	);
-	assert.deepEqual(await readCollected(run), end);
+	// R-202: the collected run holds the route its hand-off gave it, which the filed report's header names.
+	assert.deepEqual(await readCollected(run), { ...end, route: ROUTE });
 	assert.equal(await readHandOff(handOffName(run)), undefined);
 	const second = { ...run, n: 2 };
 	assert.deepEqual(await readHandOff(handOffName(second)), {
@@ -720,7 +724,14 @@ test("a scan collects a failed run 2 and hands no judge, then and at the next sc
 	const ran = await scan(f);
 	assert.deepEqual(
 		[ran.code, ran.stdout],
-		[0, `collected run 2 of a question of project ${request.project}: failed, kind timeout\n`],
+		[
+			0,
+			[
+				`collected run 2 of a question of project ${request.project}: failed, kind timeout`,
+				queueGone(request.project, "its run 2 failed, kind timeout"),
+				"",
+			].join("\n"),
+		],
 		ran.stderr,
 	);
 	assert.deepEqual([(await scan(f)).stdout, await readdir(join(f.state, "runs"))], ["", []]);
@@ -780,7 +791,14 @@ test("a scan collects a failed run 1 and stops the question: no hand-off of run 
 	const ran = await scan(f);
 	assert.deepEqual(
 		[ran.code, ran.stdout],
-		[0, `collected run 1 of a question of project ${request.project}: failed, kind timeout\n`],
+		[
+			0,
+			[
+				`collected run 1 of a question of project ${request.project}: failed, kind timeout`,
+				queueGone(request.project, "its run 1 failed, kind timeout"),
+				"",
+			].join("\n"),
+		],
 	);
 	assert.deepEqual([(await scan(f)).stdout, await readdir(join(f.state, "runs"))], ["", []]);
 });
@@ -816,7 +834,7 @@ test("a scan collects an end file whose role is not its hand-off's as failed, ki
 test("a scan removes the hand-off of a collected run that an earlier scan left, so the runner never runs it again", async (t) => {
 	const f = await fixture(t);
 	const { request, run } = await queuedQuestion(t, f);
-	await runnerEnd(run, { state: "failed", failure: { kind: "exit", detail: "the engine exited with code 1" } });
+	await runnerEnd(run, {});
 	await scan(f);
 	await mkdir(join(f.state, "runs"), { recursive: true });
 	const handOff = { version: 1, ...run, role: "researcher", question: QUESTION, route: ROUTE };
@@ -994,6 +1012,114 @@ test("a scan that collects the judge's run 3 hands no run after it, then and at 
 	const after = await readdir(runs);
 	assert.equal((await scan(f)).code, 0);
 	assert.deepEqual([after, await readdir(runs)], [[], []]);
+});
+
+// B8 (a): the agents' side sees the spool's file, the refusal or the results folder at every moment, so a record with
+// none of them lost its request.
+test("a scan makes a queued question's results folder, mode 0755, before it removes the spool's file", async (t) => {
+	const f = await fixture(t);
+	const { request } = await queuedQuestion(t, f);
+	const results = join(f.state, "results", `${request.project}.${request.folder}`);
+	assert.deepEqual([(await stat(results)).mode & 0o777, await readdir(f.spool)], [0o755, []]);
+});
+
+// B10 (a): a question whose judge's run is collected has nothing left to run.
+test("a scan that collects the judge's run 3 removes the question's queue file", async (t) => {
+	const f = await fixture(t);
+	const { request, run } = await queuedQuestion(t, f);
+	await judgeEnded(f, run, "report 3");
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout.split("\n").at(-2), await stateNames(f, "queue")],
+		[0, queueGone(request.project, "its run 3 is collected"), []],
+		ran.stderr,
+	);
+});
+
+// B10 (a), R-216: a run the 5-hour limit stopped keeps its question queued on the research side, for its re-queue.
+test("a scan that collects a run failed with kind quota keeps the question's queue file", async (t) => {
+	const f = await fixture(t);
+	const { request, run } = await queuedQuestion(t, f);
+	await runnerEnd(run, { state: "failed", failure: { kind: "quota", detail: "the 5-hour limit" }, report: null });
+	assert.equal((await scan(f)).code, 0);
+	assert.deepEqual(await stateNames(f, "queue"), [`${request.project}.${request.folder}.json`]);
+});
+
+/** Sets the time of the entry at `path` to `days` days ago. */
+async function daysOld(path: string, days: number): Promise<void> {
+	const at = new Date(Date.now() - days * 86_400_000);
+	await utimes(path, at, at);
+}
+
+/** The names of the state folder's `results/`, none while it is not there. */
+const resultNames = (f: Fixture): Promise<string[]> => readdir(join(f.state, "results")).catch(() => []);
+
+/** Makes the results folder `name` of `f`'s state, as the scan makes one, last changed `days` days ago. */
+async function agedResults(f: Fixture, name: string, days: number): Promise<void> {
+	const folder = join(f.state, "results", name);
+	await mkdir(folder, { recursive: true });
+	await daysOld(folder, days);
+}
+
+/** Writes the refusal `name` into `f`'s state, as the scan writes one, last changed `days` days ago. */
+async function agedRefusal(f: Fixture, name: string, days: number): Promise<void> {
+	const file = join(f.state, "refused", name);
+	await mkdir(join(f.state, "refused"), { recursive: true });
+	await writeFile(file, "{}");
+	await daysOld(file, days);
+}
+
+// B10 (a), T-10: the research state keeps no result and no refusal for ever.
+test("T-10: a scan prunes results and refusals older than 14 days and keeps the younger ones", async (t) => {
+	const f = await fixture(t);
+	const project = coordinatorId(join(f.dir, "project"));
+	await agedResults(f, `${project}.2026-11-01-old`, 15);
+	await agedResults(f, `${project}.2026-11-20-new`, 13);
+	await agedRefusal(f, `${project}.2026-11-01-old.json`, 15);
+	await agedRefusal(f, `${project}.2026-11-20-new.json`, 13);
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout, await resultNames(f), await stateNames(f, "refused")],
+		[
+			0,
+			"pruned 1 result and 1 refusal older than 14 days\n",
+			[`${project}.2026-11-20-new`],
+			[`${project}.2026-11-20-new.json`],
+		],
+		ran.stderr,
+	);
+});
+
+// B10 (a): a question the queue still holds may run on, so the prune never makes the scan hand its run 1 again.
+test("a scan's prune keeps the results of a question the queue still holds, however old", async (t) => {
+	const f = await fixture(t);
+	const { request } = await queuedQuestion(t, f);
+	const held = `${request.project}.${request.folder}`;
+	await daysOld(join(f.state, "results", held), 15);
+	await agedResults(f, `${request.project}.2026-11-01-old`, 15);
+	await rm(join(f.state, "pruned"));
+	const ran = await scan(f);
+	const names = await resultNames(f);
+	assert.ok(
+		!names.includes(`${request.project}.2026-11-01-old`),
+		"the scan pruned an equally old results folder of no queued question",
+	);
+	assert.deepEqual([ran.code, names], [0, [held]], ran.stderr);
+});
+
+// B10 (a): the scan runs every minute, and its prune once a day, by the time of the last one in the state's `pruned`.
+test("a second scan the same day prunes nothing, however old an entry", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await scan(f)).code, 0);
+	const project = coordinatorId(join(f.dir, "project"));
+	await agedResults(f, `${project}.2026-11-01-old`, 15);
+	await agedRefusal(f, `${project}.2026-11-01-old.json`, 15);
+	const again = await scan(f);
+	assert.deepEqual(
+		[again.code, again.stdout, await resultNames(f), await stateNames(f, "refused")],
+		[0, "", [`${project}.2026-11-01-old`], [`${project}.2026-11-01-old.json`]],
+		again.stderr,
+	);
 });
 
 test("run with no hand-off exits 0 and says nothing, and run with words exits 2", async (t) => {

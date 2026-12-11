@@ -4,8 +4,10 @@
 // research module is off (G1.11); the scanner (src/research/scanner.ts); a free job slot of the project, which the
 // question then holds (MAX_JOBS, D-251 (10)); and the spool folder (RESEARCH_NO_SPOOL, exit code 4, R-200 Decision 5).
 // Under the jobs lock, where a job's start reads the slots again, it reads the slots and the folder's name again and
-// writes the question's record and its request (src/research/requests.ts). Nothing runs the question yet: the research
-// account's service is R-201's. Its rerun is null, so no final line carries the question's text (R-200 Decision 10 (3)).
+// writes the question's record and its request (src/research/requests.ts). The research account's scan and runner
+// then run the question (seat/research-account.ts), and the seat sweep files its reports and judgment on main and ends
+// it, which frees its slot (src/runtime/research-step.ts, R-202). Its rerun is null, so no final line carries the
+// question's text (R-200 Decision 10 (3)).
 import { statSync } from "node:fs";
 import { holdJobSlots } from "../job/job-slots.ts";
 import { jobsLock } from "../job/reference.ts";

@@ -8,7 +8,9 @@
 // commit that holds publication, then each owner change the owner landed, then each escalation the owner resolved
 // through the owner channel, when no job of the project runs (src/runtime/hold-step.ts, src/runtime/owner-step.ts,
 // src/runtime/escalation-step.ts), the wake of a quality pass due by the landings since the newest findings file
-// (src/runtime/quality-step.ts), the resume of each job the subscription limit stopped and the
+// (src/runtime/quality-step.ts), the filing of each research question's reports and judgment on main and the end of
+// each question, which frees its job slot (src/runtime/research-step.ts, R-202), the resume of each job the
+// subscription limit stopped and the
 // release of the wakes the limit kept from a coordinator
 // (src/runtime/resuming.ts), the removal of the refusal files of coordinator processes that are gone, one Herdr ring
 // for an end nobody heard of, and the read of the check runs of the published commit on GitHub, at most every 5
@@ -65,6 +67,7 @@ import { ownerStep } from "./owner-step.ts";
 import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine } from "./pruning.ts";
 import { qualityStep } from "./quality-step.ts";
 import { confirmDeadJobs, eachRecord, endLeftoverScopes, type JobFailure } from "./reap.ts";
+import { researchStep } from "./research-step.ts";
 import { resumeAfterQuota } from "./resuming.ts";
 import { retiredLine, retireMarkedJobs } from "./retiring.ts";
 import { removeDeadEntries } from "./start-queue.ts";
@@ -318,11 +321,12 @@ const counted = (steps: number) => (steps === 1 ? "one step" : `${steps} steps`)
  * The steps of one project: its dead running jobs reaped, the scopes its finished jobs left in `live` ended (none when
  * the units could not be listed), its lost runners of criteria runs and of reviews' filings started again or their work
  * recorded as ended, the owner's hold, owner changes and escalations done, its quality wake left when a pass is due,
- * its jobs due after the subscription limit resumed and its owed wakes released, the refusal files of its coordinator
- * processes that are gone removed, its unheard ends rung for, the check runs of its published commit read, and then its
- * daily steps when they are due
- * (`dailySteps`). A job that fails to read, to end or to resume, and a step that fails, are returned with where they
- * failed and the project's root, and stop neither the project's other jobs nor its other steps (z. 10, R-032 review
+ * its open research questions' reports and judgments filed on main and their ends written, which free their job slots
+ * (`researchStep`), its jobs due after the subscription limit resumed and its owed wakes released, the refusal files of
+ * its coordinator processes that are gone removed, its unheard ends rung for, the check runs of its published commit
+ * read, and then its daily steps when they are due (`dailySteps`). A job that fails to read, to end or to resume, a
+ * research question whose filing or end fails, and a step that fails, are returned with where they failed and the
+ * project's root, and stop neither the project's other jobs and questions nor its other steps (z. 10, R-032 review
  * round 1, note 8).
  */
 async function sweepProject(
@@ -371,6 +375,9 @@ async function sweepProject(
 		await qualityStep(root, out);
 		return undefined;
 	});
+	// After the escalation step and before the quota resume, so a question that ended frees its job slot for a job the
+	// resume starts in the same run (R-202 B5 (a)); its failures are named per question's record.
+	await step(() => researchStep(root, out));
 	// After the reap, so that a dead job is finalized before it can be a candidate (R-034 Decision 1).
 	await step(() => resumeAfterQuota(root, out));
 	await step(async () => {

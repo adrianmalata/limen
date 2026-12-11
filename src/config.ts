@@ -361,9 +361,10 @@ function transportValues(values: Readonly<Record<string, string>>): Readonly<Rec
 /**
  * The Limen commands that move `main`, each the value of `LIMEN_MAIN_BY` in the git call that moves it (T-22 (3),
  * D-224): `land` its merge and its closing commit, the ticket commands, the tickets step of `migrate` and `spec fix`
- * their commits, `file-review` the commit of a review's file in its ticket's folder (R-070), `replay` and the seat
- * sweep's owner step (`land-owner`) their moves, and the seat sweep's hold step (`hold`) the one move of `main` back,
- * which the hook on `main` lets pass for no other command.
+ * their commits, `file-review` the commit of a review's file in its ticket's folder (R-070), `file-research` the
+ * seat sweep's commit of a research question's file (R-202), `replay` and the seat sweep's owner step (`land-owner`)
+ * their moves, and the seat sweep's hold step (`hold`) the one move of `main` back, which the hook on `main` lets pass
+ * for no other command.
  */
 export const MAIN_MOVERS = [
 	"land",
@@ -375,6 +376,7 @@ export const MAIN_MOVERS = [
 	"migrate",
 	"spec fix",
 	"file-review",
+	"file-research",
 	"replay",
 	"hold",
 	"land-owner",

@@ -465,7 +465,9 @@ wprowadza kontrolę kursu (liczba w `check.mjs`, zimny odczyt Vision, `Vision: V
 R-214 (sędzia po obu raportach), R-202 (zapis na `main`), R-215 (wake, odmowa spawnu) i R-216 (limit 5 h); wiersz
 etapu 8 liczy 30 ticketów. Noc 11/12.12: R-213 zamknięty (steer do wstrzymanego joba zespołu dociera w czasie
 wstrzymania) i R-214 zamknięty (sędzia po obu raportach, trasy każdego przebiegu z opublikowanej kopii, raporty
-w ogrodzeniu); noc kończy się powodem `no-ticket`. -->
+w ogrodzeniu); noc kończy się powodem `no-ticket`. Po ponownym starcie tej samej nocy R-202 zamknięty (krok przeglądu
+seata zapisuje raporty i ocenę sędziego na `main` z wynikiem sprawdzenia cytatów, pytanie kończy się stanem, który
+zwalnia slot). -->
 
 
 
@@ -4302,7 +4304,7 @@ Columns:
 | R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
 | R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | done |
 | R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | done |
-| R-202 | Limen files a question's reports and judgment on main with each citation's check, and frees its slot | 8 | G1.11, A-046, §6, T-35, D-121, D-236, D-251, D-261 | R-070, R-198, R-199, R-200, R-201, R-214 | M | delegated | night | yes | — | 8.2 | ready |
+| R-202 | Limen files a question's reports and judgment on main with each citation's check, and frees its slot | 8 | G1.11, A-046, §6, T-35, D-121, D-236, D-251, D-261 | R-070, R-198, R-199, R-200, R-201, R-214 | M | delegated | night | yes | — | 8.2 | done |
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | done |
 | R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | done |
@@ -6390,17 +6392,34 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-109` (2026-12-11, by day, after the night's first run): `log-previous` moved 1 paragraph (the night
-run's entry).
-- The night run started at 17:52 ended `no-ticket` at 20:50 with R-213 and R-214 `done` (`state-log.md`, its entry);
-  `.night/questions.md` holds no new entry.
-- R-202's `ticket.md` from its draft, checked at `a001cf94` (R-214's queued `routes`, the record's `STATES` and
-  `recordOf`, the sweep's steps, the sentences that say nothing files yet), `ready`; the night restarts with the same
-  `--until 10:00` (D-227 (2)).
-- A stray file of the night outside the repository, Adrian's to remove: `! rm /tmp/r214-round2-fails-before.txt`.
+Night run (2026-12-11/12, until 10:00, started 20:52 by `night.mjs`, the restart after R-202's `ticket.md`):
+`log-previous` moved 1 paragraph of the section to `state-log.md` (`limen-rebuild-109`'s entry). HEAD `8febece7` =
+`origin/adrian-rebuild`.
+- R-202 `done` (commit `R-202:`), started at `8febece7` (no change of `src`, `seat`, `test`, `docs` or `bin` since
+  `a001cf94`, where its facts were checked). A new step of the seat sweep (`src/runtime/research-step.ts`), after the
+  quality wake and before the quota resume, under the `ticket-lanes` lock, files `report-1.md`, `report-2.md` and
+  `judgment.md` of `spec/research/<folder>/` on `main`, one commit each with the trailer `file-research <folder>` (one
+  coverage entry), each with a header of Limen's data and each citation's check (a guessed reason cut at
+  `research-reason-characters`, 200) and the judgment's open count; a failed try stays `pending` with its reason
+  (`limen status`) and is tried the next minute; a question ends `done`, `refused` or `failed` (a failed run of any
+  kind, a request lost past two sweep periods, the module off), which frees its slot. The scan makes the results
+  folder at queue time, removes the queue file after run 3 or a failure not `quota`, and prunes at
+  `research-results-days` (14) once a day. Two review rounds, each `PASS`, one of fixes; **settled by this run under
+  D-186, Adrian's to overturn** (`ticket.md` → Decisions 1 and 2): round 1's notes 1 (a test of `lostRequest`'s
+  results-folder guard), 2 (the prune test split in three, T-29 (3)) and 4 (three comments true at this commit,
+  `src/project/modules.ts` among the files); round 2's note 1, no change: a cut try's file is known by its title, not
+  its whole header (Deviation 9). The implementer's deviations 1–8 (`outcome.md`), among them the values 200 and 14
+  (D-183), `src/spec/lanes.ts`'s `board: "unchanged"` and `src/config.ts`'s `MAIN_MOVERS`. Gate 4126/4126, tools
+  869/869; `fails-before.mjs` 30 of 270 at HEAD. No night default.
+- `fails-before.mjs` showed one test R-202 does not change failing at HEAD: A-066's status test in
+  `test/cli/status.test.ts` expects the alerts' install command on one line with the checkout's absolute path, which
+  wraps in the tool's longer copy path; the gate passes it (`outcome.md` → Fails before, Open points 4). Not a flaky
+  test: it fails by the path's length, the same at every run.
+- The night ends `no-ticket`: no other ticket of stage 8 is `ready` (R-215 and R-216 wait for their `ticket.md`, R-077
+  and R-078 are `pair`).
 
-Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-201, R-203–R-214, R-079,
-R-080 and R-167 `done`; R-202 `ready`; R-215, R-216, R-077 and R-078 `planned`):
+Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-214, R-079, R-080 and
+R-167 `done`; R-215, R-216, R-077 and R-078 `planned`):
 0. First read `## Vision` (D-259 (1)). While `night.mjs` holds `.night/lock` the day session only reads (D-102 (1))
    and drafts in its scratchpad. When the runner ends (D-227): settle its `.night/questions.md` entries under D-183 and
    D-186; check R-215's and R-216's drafts (`.night/drafts/R-215-research-wake-ticket.md`,

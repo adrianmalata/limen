@@ -95,6 +95,27 @@ function isReviewFile(path: string, code: string): boolean {
 }
 
 /**
+ * The files Limen files for a research question in its folder of `spec/research/`, in their order: its two
+ * researchers' reports, then its judge's judgment (D-251 (3), R-202). The research step and the question's record
+ * take them from here, the rule that covers their commits (T-25).
+ */
+export const RESEARCH_FILES = ["report-1.md", "report-2.md", "judgment.md"] as const;
+export type ResearchFile = (typeof RESEARCH_FILES)[number];
+
+/** The path on main of the file `file` of the research question whose folder name is `folder`. */
+export function researchPath(folder: string, file: ResearchFile): string {
+	return `spec/research/${folder}/${file}`;
+}
+
+/**
+ * Whether `path` is one of the three files of the research question whose folder name is `folder`, directly in
+ * `spec/research/<folder>/` (D-251 (3), (9)): a folder of one segment, so no trailer covers a file below another's.
+ */
+function isResearchFile(path: string, folder: string): boolean {
+	return folder !== "" && !folder.includes("/") && RESEARCH_FILES.some((file) => path === researchPath(folder, file));
+}
+
+/**
  * The commands that cover their own commits, each with the paths it may change for its argument (D-182 (2)): `limen
  * land` and `limen ticket done` close tickets, so their closing commits change ticket folders and the board alone; the
  * tickets step of `limen migrate` converts ticket files and carries the board they generate, so its commit changes
@@ -104,9 +125,10 @@ function isReviewFile(path: string, code: string): boolean {
  * Change 2); `limen ticket renumber FNNN FMMM` moves its planned ticket's folder from the one number to the other and
  * writes the board (A-045, R-166); `limen spec fix`, which takes no argument (`BARE`), writes the board alone (A-045);
  * `limen file-review FNNN` adds one review file directly in its ticket's folder in any lane, and the board only when
- * HEAD's was stale (A-035, R-070). `limen replay` and the owner step's merge of a land-owner record's commit have rules
- * of their own (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a set of
- * paths.
+ * HEAD's was stale (A-035, R-070); the seat sweep's research step, as `file-research <folder>`, adds one of a research
+ * question's three files to its folder of `spec/research/`, and nothing else, not even the board (D-251 (9), R-202).
+ * `limen replay` and the owner step's merge of a land-owner record's commit have rules of their own (`replayCovered`,
+ * `ownerCovered`), since what each may change is another commit's change, not a set of paths.
  */
 const COMMANDS = {
 	land: isClosePath,
@@ -122,6 +144,7 @@ const COMMANDS = {
 	},
 	"spec fix": (path) => path === BOARD,
 	"file-review": (path, code) => path === BOARD || isReviewFile(path, code),
+	"file-research": isResearchFile,
 } as const satisfies Readonly<Record<string, (path: string, argument: string) => boolean>>;
 
 /** A command that covers its own commit by its trailer. */
