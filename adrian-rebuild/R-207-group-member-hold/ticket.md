@@ -2,7 +2,9 @@
 dostaje wyniki swoich workerów bez `limen group wait`. Hook `group-peer` w sesji członka wstrzymuje koniec tury
 zdarzeniem Pi `agent_before_settle`, dopóki żyje któryś worker jego zespołu, i podaje każdą partię zdarzeń grupy jako
 własną wiadomość `limen-*` z kontynuacją, ograniczony terminem członka. `group wait`, jego limit i pole rejestru
-`movedBy` znikają; stara nazwa odmawia z exit 2. Stan: napisany 10.12 z inwentarza R-077, sprawdzony 11.12 przy `86d1918b`, gotowy. -->
+`movedBy` znikają; stara nazwa odmawia z exit 2. Stan: napisany 10.12 z inwentarza R-077, sprawdzony 11.12 przy
+`86d1918b`, w nocy 11.12 przy `3046ebf9` po R-206 (Decyzja 3); zrobiony w nocy 11.12, z poprawkami recenzji
+(Decyzje 4 i 5). -->
 
 # R-207 A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy`
 
@@ -45,13 +47,13 @@ własną wiadomość `limen-*` z kontynuacją, ograniczony terminem członka. `g
     loop, so the boundary holds a job's run before Pi exits.
   - So mechanism (i) holds by the code: the inventory's open point 3 is answered by these lines, and the fake engine
     emulates them (Change 2); the real Pi under the bridge is checked at seat step 8.1.
-- Today at `86d1918b`: `src/commands/group-wait.ts` (`groupWaitCommand`, `waitGroup`, `waitCapped`); the registry's
-  entry `group wait` with `movedBy: "R-077"`, the only one (`src/registry.ts` lines 1579-1604, the field at lines 92
-  and 110); the limit `group-wait-seconds` (`src/limit-registry.ts` lines 241-248); `test/registry.test.ts` lines 58
+- Today at `3046ebf9` (Decision 3): `src/commands/group-wait.ts` (`groupWaitCommand`, `waitGroup`, `waitCapped`); the
+  registry's entry `group wait` with `movedBy: "R-077"`, the only one (`src/registry.ts` lines 1583-1608, the field at
+  lines 92 and 110); the limit `group-wait-seconds` (`src/limit-registry.ts` lines 241-248); `test/registry.test.ts` lines 58
   (`MOVED`), 121, 151-165 ("D-039: the moved entries are exactly …") and 361 and 369 (filters by `movedBy`);
-  `test/structure.test.ts` lines 201-226 (T-38's ratchet exempts `movedBy`) and 1971-1983 (`movedCommandFiles`, used
-  at lines 2015 and 2066); `templates/group-member.md` line 6's last sentence; `docs/groups.md` lines 60-61, 67, 71
-  and 140, `docs/commands.md` lines 15, 145 and 427, `docs/setup.md`'s limits table row, and `src/parser.ts` line 75's
+  `test/structure.test.ts` lines 201-226 (T-38's ratchet exempts `movedBy`) and 1965-1977 (`movedCommandFiles`, used
+  at lines 2009 and 2060); `templates/group-member.md` line 6's last sentence; `docs/groups.md` lines 60-61, 67, 71
+  and 140, `docs/commands.md` lines 11, 15, 145 and 427, `docs/setup.md`'s limits table row, and `src/parser.ts` line 75's
   example. A member's events come by `acceptBatch` (`src/job/group-events.ts`): its
   team's workers' terminal states and advisories as `lifecycle` events, peer findings and results; `hook/group-peer.ts`
   appends a batch to a member's tool result, acknowledges it at the `message_end` of a `toolResult` or `custom` message
@@ -82,8 +84,8 @@ własną wiadomość `limen-*` z kontynuacją, ograniczony terminem członka. `g
    open while its workers run and their results reach it as messages.
 5. **Texts**: the last sentence of `templates/group-member.md` line 6, with its `<!-- limit: group-wait-seconds -->`,
    is deleted, no word added, the `removed by R-077` marker kept; `docs/groups.md` (the two `group wait` lines of the
-   example, lines 67 and 71, and line 140's guard list), `docs/commands.md` (line 15's `group wait` clause, line 145's
-   usage, line 427 and the
+   example, lines 67 and 71, and line 140's guard list), `docs/commands.md` (line 11's sentence on the command a later
+   ticket moves, line 15's `group wait` clause, line 145's usage, line 427 and the
    internal commands' list) and `src/parser.ts` line 75's comment say what is true at this commit (D-121); help and
    context-message goldens follow.
 6. **Tests first**, failing at `HEAD` (T-28 (4)), each named after its subject (T-29): `test/hook/group-peer.test.ts`
@@ -140,3 +142,28 @@ Settled by `limen-rebuild-106` on 2026-12-10 under D-183, D-186 and D-254, each 
    lines, so its test shows the hook's side; the engine's side is seat step 8.1's.
 2. `limen group wait`'s old name has `next` null, as `limen spawn judge`'s (D-251 (6)): Limen delivers the results
    itself, so no command replaces it.
+
+The night run of 2026-12-11, at protocol step 2:
+3. The facts of `86d1918b` checked at `3046ebf9`, after R-206, which changed `src/registry.ts`, `src/limit-registry.ts`,
+   `test/structure.test.ts`, `test/registry.test.ts`, `test/cli/group.test.ts`, `test/s8-groups.test.ts`,
+   `hook/group-peer.ts`, `src/job/group-events.ts` and the docs: the registry entry moved to lines 1583-1608 and
+   `movedCommandFiles` to lines 1965-1977 with its uses at 2009 and 2060; the other places hold. `hook/group-peer.ts`
+   is a member's hook only since R-206 (no coordinator loads it), with one function per handler (`onToolResult`,
+   `onContext`, `onMessageEnd`, `onShutdown`), so the hold of Change 1 is one more such function. `docs/commands.md`
+   line 11 ("The command that a later ticket moves (`group wait`) still prints as it goes until that ticket moves
+   it.") is false after this ticket, so Change 5 names it (D-121). AC-6's and AC-7's `git grep` at `3046ebf9` find
+   only lines the ticket removes.
+
+Night run of 2026-12-11, review round 1 (`review.md`), the findings to fix in round 2 (protocol step 6):
+4. Note 1: the hold returns nothing (no entries, no `continue`) as soon as the handler's context has pending messages
+   (`ctx.hasPendingMessages()`) or its signal is aborted (`ctx.signal?.aborted`), checked before each poll, so Pi's
+   `_runBeforeSettleBoundary` continues the run for a queued steer (`result.continue ||
+   this.agent.hasQueuedMessages()`, `agent-session.js` lines 1630-1652) and settles on an abort; the next settle of
+   the continued run holds again while the condition of Change 1 holds. The vendored source: `ctx.signal` and
+   `ctx.hasPendingMessages()` in `adrian-rebuild/input/vendor/pi-coding-agent/package/dist/core/extensions/types.d.ts`
+   lines 259-264. The adapter (`src/runtime/pi-api.ts`) declares the two members it reads (T-32), the type contract
+   checks them, and the fake engine gives them. Tests: a hold with a pending message returns nothing at once; an
+   aborted signal ends the hold at its next check.
+5. Note 2: the hold polls `acceptBatch(identity, Date.now(), "skip")`, as `waitGroup` did, so a tick that meets the
+   group lock held skips to the next tick and no LOCK_TIMEOUT leaves the handler. Test: a hold whose first tick meets
+   the lock held by another process still returns the batch once the lock is free, with no error.

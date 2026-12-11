@@ -4202,7 +4202,7 @@ Columns:
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | done |
 | R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | done |
 | R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | done |
-| R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | ready |
+| R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | done |
 | R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | planned |
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | ready |
@@ -6285,16 +6285,35 @@ since the tickets' facts of `86d1918b` only the `State:` commit that made them `
   following wake silently) became Decisions 11–12. Round 3's three code notes (a read error or a FIFO at `run.json`,
   NOT_MIGRATED of the final job's record, `limen migrate` aborting on an unreadable run file) went to `outcome.md` →
   Open points (D-092), for R-208 to weigh. Gate 3928/3928, tools 840/840; `fails-before.mjs` 94 of 679 at HEAD.
+- R-207 `done` (commit `R-207:`), started at `3046ebf9` at 05:07: its facts of `86d1918b` checked after R-206 (the
+  registry entry's and `movedCommandFiles`'s places moved; `docs/commands.md` line 11 added to Change 5; its
+  `ticket.md` → Decision 3). A team job is held at Pi's `agent_before_settle` while a worker of its team runs or a batch
+  waits, and gets each batch as a hidden `limen-group-delivery` message with one more turn; `group wait`, its limit
+  and the registry's `movedBy` are gone, the old name exits 2. Two review rounds, both `PASS`, one of fixes: round 1's
+  notes 1 and 2 became Decisions 4 (the hold gives way to a queued message or an aborted signal) and 5 (`acceptBatch`
+  with `"skip"`, plus `batchPending`); note 3 (`fails-before.mjs` keeps the test tree, so the fake engine's new tests
+  pass at HEAD) fixed in `outcome.md` by the main session. Round 2's notes closed without a further round (`review.md`):
+  **open for the day session**: a `limen steer` to a held team job still waits for the next batch, since
+  `hook/steering.ts` hands an inbox entry to Pi only in a tool result or at a turn's end with no tool call, so Decision
+  4's check never sees it (with `group wait`, within 20 s); the fix is outside R-207's Change, options in its
+  `outcome.md` → Open points, recommended (b) a ticket in which the steering hook hands a pending inbox entry to Pi as
+  a steer while a run's end is held. Gate 3952/3952, tools 840/840; `fails-before.mjs` 33 of 412 at HEAD. No night
+  default.
+- R-207's commit came after 07:00, so R-210 (`ready`) is not started: the night ends with `end-time`. Night default
+  for Adrian to confirm: R-206 Decision 4 (AC-5 excludes `src/job/migration.ts`, D-054 (2) (a)).
 
-Next (for the night run, then `limen-rebuild-106` or its handover; stage 8: R-192–R-201, R-203–R-206, R-209, R-212,
-R-079, R-080 and R-167 `done`; R-207 and R-210 `ready`; R-077, R-078, R-202, R-208 and R-211 `planned`):
-0. The night of D-257 runs until 07:00 (R-206 `done`; R-207 and R-210 `ready`), after D-024's preflight
+Next (for `limen-rebuild-106` or its handover, by day; stage 8: R-192–R-201, R-203–R-207, R-209, R-212, R-079, R-080
+and R-167 `done`; R-210 `ready`; R-077, R-078, R-202, R-208 and R-211 `planned`):
+0. The night of D-257 ended with `end-time` after R-206 and R-207; R-210 stays `ready` for the next night or the day.
+   To settle first: the steer delay of a held team job (R-207 `outcome.md` → Open points, recommended (b), a ticket on
+   `hook/steering.ts`, or a note of R-208); R-206's round-3 notes in its `outcome.md` → Open points (the run file's read
+   error or FIFO, NOT_MIGRATED of the final job's record, `limen migrate` on an unreadable run file), for R-208 to
+   weigh; the night default R-206 Decision 4 for Adrian to confirm. A next night starts after D-024's preflight
    (`node --test adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no `.night/lock` and no `night.mjs`
    running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing `rebuild-implementer` and
-   `rebuild-reviewer`), as `nohup node adrian-rebuild/tools/night.mjs --until 07:00` with stdout and stderr appended
-   to `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)). While it runs, the session drafts outside the
-   repository the `ticket.md` of the tickets its end unblocks: R-208 after R-206, R-211 after R-210; at its end, before
-   07:00, it checks them at the new HEAD, makes them `ready` and restarts with the same `--until` (D-227 (2)).
+   `rebuild-reviewer`), as `nohup node adrian-rebuild/tools/night.mjs --until <time>` with stdout and stderr appended
+   to `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)), with R-210 and the tickets the day makes
+   `ready` (R-208 now that R-206 is `done`; R-211 after R-210).
 1. By day, or at the runner's end by D-257, the lowest `planned` ticket of stage 8 whose dependencies are `done`:
    R-208, R-211, R-202 by their `Depends`. Each `ticket.md`
    is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for

@@ -244,6 +244,16 @@ export const OLD_NAMES: readonly OldName[] = [
 			},
 		},
 	},
+	// D-042, R-207: a team's job held its turn open with this wait while its workers ran; the group hook now holds its run
+	// open at its end and gives it each batch as a message, so no command takes the wait's place (D-046 (1)), whatever
+	// words a member's older prompt gives.
+	{
+		name: "group wait",
+		feature: "Limen's delivery of workers' results",
+		ticket: "R-207",
+		instead: "a member's turn stays open while its workers run, and their results reach it as messages",
+		next: null,
+	},
 	// R-165, A-045, T-18: a model job fixed the ticket, board and map links after the work; the board is generated, and
 	// `limen spec fix` commits it, so any words after the name name that one command.
 	{

@@ -1,6 +1,7 @@
 // The one declaration of the Pi API that Limen's hooks use (T-32 (1)): the members of `pi` they call, the payload of
 // each event whose fields they read, the fields of the context, what the status line that a hook sets through Pi's
-// `setFooter` reads, and what an entry renderer that draws the footer or a question's block reads (R-073). A handler,
+// `setFooter` reads, what an entry renderer that draws the footer or a question's block reads (R-073), and what a
+// handler of a run's end gives Pi to append (R-207). A handler,
 // the status line's factory and an entry renderer get Pi's values unchecked and read them only through a guard here,
 // which returns the value itself or throws BAD_DATA naming the place and the field (T-27 (2), D-055 (2)). Pi reports a
 // handler's error as an
@@ -100,6 +101,22 @@ export type PiToolResultEvent = {
  * (`core/extensions/types.d.ts:848-855`).
  */
 export type PiTurnEndEvent = { readonly message: PiMessage; readonly toolResults: readonly PiMessage[] };
+const OUTCOMES = ["completed", "aborted", "error"] as const;
+/**
+ * A draft of an entry that a handler of a run's end gives Pi to append (`SessionBoundaryDraft`,
+ * `core/extensions/types.d.ts:773-798`), as a hook reads another handler's: by its type alone.
+ */
+export type PiBoundaryDraft = { readonly type: string };
+/**
+ * `agent_before_settle`, which Pi awaits at the end of a run before it settles (`core/extensions/types.d.ts:806-819`,
+ * `core/agent-session.js:1630-1652`): how the run's last turn ended, the drafts the handlers before this one gave, and
+ * whether one of them asked for one more turn.
+ */
+export type PiBeforeSettleEvent = {
+	readonly outcome: (typeof OUTCOMES)[number];
+	readonly entries: readonly PiBoundaryDraft[];
+	readonly continue: boolean;
+};
 
 /** The payload of each event whose fields a hook reads, by the event's name. */
 export type PiEvents = {
@@ -112,6 +129,7 @@ export type PiEvents = {
 	readonly tool_call: PiToolCallEvent;
 	readonly tool_result: PiToolResultEvent;
 	readonly turn_end: PiTurnEndEvent;
+	readonly agent_before_settle: PiBeforeSettleEvent;
 };
 
 /** The events a hook handles, those whose payload it does not read included. */
@@ -143,6 +161,23 @@ export type PiContextEntry = {
 export type PiBlock = { readonly block: boolean; readonly reason: string };
 /** What a `tool_result` handler returns to change the result's content, with the structured content it keeps. */
 export type PiToolResultPatch = { readonly content: PiPart[]; readonly structuredContent?: PiJson };
+/**
+ * A custom message that a handler of a run's end adds to the session (`CustomMessageEntryDraft`,
+ * `core/extensions/types.d.ts:778-784`). Pi appends it with no message_end of its own (`core/agent-session.js:633-658`,
+ * `:689-695`), so a hook sees it first in the next call's `context`, where it stands as `user` (E-11).
+ */
+export type PiCustomMessageDraft = {
+	readonly type: "custom_message";
+	readonly customType: string;
+	readonly content: string;
+	readonly display: boolean;
+};
+/**
+ * What an `agent_before_settle` handler returns (`BoundaryResult`, `core/extensions/types.d.ts:812-815`): the entries
+ * Pi appends in place of those the event gave (`core/extensions/runner.js:767-787`), and whether the run takes one more
+ * turn, which it does when the context then ends in no model message.
+ */
+export type PiBoundaryResult = { readonly entries?: PiCustomMessageDraft[]; readonly continue?: boolean };
 
 /** The context's UI. */
 export type PiUi = {
@@ -241,10 +276,22 @@ export type PiModelCost = PiCostRates & { readonly tiers?: readonly PiCostTier[]
 export type PiModel = { readonly provider: string; readonly id: string; readonly cost: PiModelCost };
 /** The context's model registry (`core/model-registry.d.ts:27`): every model Pi knows, its catalog's included. */
 export type PiModelRegistry = { getAll(): readonly PiModel[] };
+/** An abort signal as a hook reads it: whether the run was aborted. */
+export type PiAbortSignal = { readonly aborted: boolean };
 /** The fields of the context that a hook reads, in a handler, a command, a tool or the status line. */
 export type PiContext = {
 	readonly cwd: string;
 	isIdle(): boolean;
+	/**
+	 * The abort signal of the agent's loop that runs now (`core/extensions/types.d.ts:259-260`,
+	 * `core/agent-session.js:2914`); none when no loop runs, as at a run's end (`pi-agent-core/dist/agent.js:217-219`).
+	 */
+	readonly signal: PiAbortSignal | undefined;
+	/**
+	 * Whether a steer or a follow-up of the owner waits in Pi's queue (`core/extensions/types.d.ts:263-264`,
+	 * `core/agent-session.js:2056-2058`, `:2922`); a custom message that a hook queued is not counted.
+	 */
+	hasPendingMessages(): boolean;
 	readonly sessionManager: PiSessionManager;
 	readonly ui: PiUi;
 	shutdown(): void;
@@ -339,6 +386,7 @@ export interface PiApi {
 	on(event: "agent_start", handler: PiHandler): void;
 	on(event: "agent_end", handler: PiHandler): void;
 	on(event: "agent_settled", handler: PiHandler): void;
+	on(event: "agent_before_settle", handler: PiHandler<PiBoundaryResult | undefined>): void;
 	sendMessage(message: PiCustomMessage, options?: PiSendOptions): void;
 	sendUserMessage(
 		content: string,
@@ -566,12 +614,19 @@ const EVENTS: { readonly [K in keyof PiEvents]: Check } = {
 		isError: flag,
 	}),
 	turn_end: shape<PiTurnEndEvent>({ message, toolResults: listOf(message) }),
+	agent_before_settle: shape<PiBeforeSettleEvent>({
+		outcome: literal(OUTCOMES),
+		entries: listOf(shape<PiBoundaryDraft>({ type: text })),
+		continue: flag,
+	}),
 };
 
 /** The check of each context field. */
 const CONTEXT: { readonly [K in keyof PiContext]-?: Check } = {
 	cwd: text,
 	isIdle: callable,
+	signal: maybe(shape<PiAbortSignal>({ aborted: flag })),
+	hasPendingMessages: callable,
 	sessionManager: shape<PiSessionManager>({ getSessionId: callable, buildContextEntries: callable }),
 	ui: shape<PiUi>({ notify: callable, setStatus: callable }),
 	shutdown: callable,

@@ -244,13 +244,21 @@ async function processedByAncestor(
 	}
 	return false;
 }
+/**
+ * Whether a batch may wait for `identity`: a member's lifecycle change that no sweep shared yet, or an event that is
+ * eligible for it at `now`. It reads without the group's lock, so a caller whose `acceptBatch` skipped a held lock
+ * tells a batch behind the lock from none (R-207 Decision 5).
+ */
+export async function batchPending(identity: GroupIdentity, now = Date.now()): Promise<boolean> {
+	const current = await readRun(identity.run.root, identity.run.id);
+	return (await lifecycleChanges(current)).length > 0 || (await eligibleEvents(identity, now)).length > 0;
+}
 export async function acceptBatch(
 	identity: GroupIdentity,
 	now = Date.now(),
 	mode: "skip" | "wait" = "wait",
 ): Promise<EventBatch | undefined> {
-	const current = await readRun(identity.run.root, identity.run.id);
-	if (!(await lifecycleChanges(current)).length && !(await eligibleEvents(identity, now)).length) {
+	if (!(await batchPending(identity, now))) {
 		return;
 	}
 	// Delivery and the sharing of lifecycle events take one opportunistic hold, never two sweeps per tick.

@@ -54,10 +54,23 @@ const OBJECTS = [
 	"research",
 ];
 const TYPES = ["job", "ticket", "text", "path", "branch", "word"];
-// D-039, D-042 and D-096 (1): the commands a subsequent ticket moves or cuts, each with that ticket.
-const MOVED = {
-	"group wait": "R-077",
-};
+/** Every field a registry entry may hold, as `Entry` of src/registry.ts declares it. */
+const ENTRY_FIELDS: ReadonlySet<string> = new Set<keyof Entry>([
+	"name",
+	"schema",
+	"abbreviated",
+	"object",
+	"kind",
+	"visibility",
+	"caller",
+	"summary",
+	"ids",
+	"refuses",
+	"example",
+	"irreversible",
+	"eachProject",
+	"handler",
+]);
 // Change 1: the entries that return identifiers, with their keys; every other entry returns none (D-022).
 const IDS = {
 	spawn: ["job"],
@@ -118,7 +131,6 @@ test("T-19: every registry entry has every field of R-014 with an allowed value"
 			(entry.visibility === "internal") === Boolean(entry.caller?.trim()) ? "" : "visibility and caller",
 			entry.summary.trim() && !entry.summary.endsWith(".") ? "" : "summary",
 			entry.example.startsWith(`limen ${entry.name}`) ? "" : "example",
-			entry.movedBy === undefined || /^R-\d{3}$/.test(entry.movedBy) ? "" : "movedBy",
 			typeof entry.handler === "function" ? "" : "handler",
 			...entry.schema.map((part) => {
 				if ("positional" in part) {
@@ -148,20 +160,24 @@ test("spawn declares the refusals of a review whose candidate's criteria run fai
 	);
 });
 
-test("T-18: a top-level entry acts on a job, the owner or the project, and a subcommand on its group, unless it is moved", () => {
-	const misplaced = REGISTRY.filter((entry) => entry.movedBy === undefined)
-		.filter((entry) => {
-			const [first, sub] = entry.name.split(" ");
-			return sub === undefined ? !["job", "owner", "project"].includes(entry.object) : entry.object !== first;
-		})
-		.map((entry) => `${entry.name} acts on ${entry.object}`);
+// D-039: the plain rule, with no exception left.
+test("T-18: a top-level entry acts on a job, the owner or the project, and a subcommand on its group", () => {
+	const misplaced = REGISTRY.filter((entry) => {
+		const [first, sub] = entry.name.split(" ");
+		return sub === undefined ? !["job", "owner", "project"].includes(entry.object) : entry.object !== first;
+	}).map((entry) => `${entry.name} acts on ${entry.object}`);
 	assert.deepEqual(misplaced, []);
 });
 
-test("D-039: the moved entries are exactly the commands a subsequent ticket moves, with that ticket", () => {
-	const moved = REGISTRY.filter((entry) => entry.movedBy !== undefined);
-	assert.ok(moved.length > 0, "no entry is moved any more: remove the field movedBy and this exception");
-	assert.deepEqual(Object.fromEntries(moved.map((entry) => [entry.name, entry.movedBy])), MOVED);
+// D-039, D-042: the last command that a later ticket moved, group wait, went with R-207, and with it the field that
+// named that ticket and the rule's exception for it, so an entry holds only the fields `Entry` declares.
+test("D-039: every registry entry holds only the fields an entry declares, so none names a ticket that moves it", () => {
+	const extra = REGISTRY.flatMap((entry) =>
+		Object.keys(entry)
+			.filter((key) => !ENTRY_FIELDS.has(key))
+			.map((key) => `${entry.name}: ${key}`),
+	);
+	assert.deepEqual(extra, []);
 });
 
 // T-28 (3): each command marked irreversible, with its test file and the titles of its tests of running it again and
@@ -355,18 +371,18 @@ test("D-045: status and show, which no longer reap, are read commands; seat swee
 	});
 });
 
-// D-039, R-032: the ticket that moves a command leaves no entry moved by it.
-test("D-039: no registry entry is moved by R-032, which made sweep the seat's seat sweep and moved prune to R-101", () => {
+// D-039, R-032: the ticket that moves a command leaves no entry of the name it moved.
+test("D-039: the registry holds no sweep, which R-032 made the seat's seat sweep", () => {
 	assert.deepEqual(
-		REGISTRY.filter((entry) => entry.movedBy === "R-032").map((entry) => entry.name),
+		REGISTRY.filter((entry) => entry.name === "sweep").map((entry) => entry.name),
 		[],
 	);
 });
 
 // D-097 (4) (b), (k): prune, retire and the close of leftover Herdr tabs became daily steps of the seat sweep.
-test("D-039: no registry entry is moved by R-101, which made prune and close daily steps of the seat sweep", () => {
+test("D-039: the registry holds no prune and no close, which R-101 made daily steps of the seat sweep", () => {
 	assert.deepEqual(
-		REGISTRY.filter((entry) => entry.movedBy === "R-101").map((entry) => entry.name),
+		REGISTRY.filter((entry) => ["prune", "close"].includes(entry.name)).map((entry) => entry.name),
 		[],
 	);
 });
@@ -717,8 +733,6 @@ test("T-28 (1): every declared code has a test named CODE: …, except the liste
  */
 const WITHOUT_SNAPSHOT: readonly string[] = [
 	"test/cli/group.test.ts: BAD_ARGUMENT: group start without --team exits 2, names the missing flag and shows the usage line",
-	"test/cli/group.test.ts: GROUP_WAIT_MEMBERS_ONLY: a group wait outside a team that gives no group id names group status without one",
-	"test/cli/group.test.ts: GROUP_WAIT_MEMBERS_ONLY: the lead's group wait exits 1, says the lead gets the result once and names group status",
 	"test/cli/land.test.ts: JOB_NOT_EXACT: land with a job's label exits 2, names the command with the token in next and leaves the record byte-identical",
 	"test/cli/old-names.test.ts: REMOVED: a form of limen jobs with a flag names limen status --all, a ref alone names limen show <ref>, and each next is a command main runs",
 	"test/cli/old-names.test.ts: REMOVED: every removed command and subcommand on the command line exits 2 and names what replaced it",

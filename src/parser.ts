@@ -72,7 +72,7 @@ export class Parsed {
 	}
 	/**
 	 * The command line that gives these values, built from the schema so that it parses back to them: all of them, or
-	 * only the parts that `kept` names. A `next` that repeats the call, such as `group wait` past its limit (D-046 (5)).
+	 * only the parts that `kept` names. A `next` that repeats the call, such as the one STATE_CHANGED names (T-38 (2)).
 	 */
 	commandLine(kept?: readonly string[]): string {
 		return this.line(

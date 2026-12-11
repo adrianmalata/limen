@@ -1,16 +1,24 @@
-// hook/group-peer.ts: where it loads, what its tool_call handler reads, and how a member's tool results carry deliveries.
+// hook/group-peer.ts: where it loads, what its tool_call handler reads, how a member's tool results carry deliveries,
+// and how a team's job holds its run open at its end while a worker of its team runs (R-207).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import groupPeer from "../../hook/group-peer.ts";
-import type { GroupIdentity, GroupMember, GroupRun } from "../../src/job/group-cabinet.ts";
-import { acceptBatch, shareEvent } from "../../src/job/group-events.ts";
+import {
+	type GroupIdentity,
+	type GroupMember,
+	type GroupRun,
+	groupLock,
+	groupPath,
+} from "../../src/job/group-cabinet.ts";
+import { acceptBatch, observeBatch, shareEvent } from "../../src/job/group-events.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { republish, switchModules, testCopyRoot } from "../plant.ts";
+import { republish, switchModules, testCopyRoot, writeRecord } from "../plant.ts";
 
 /** The handlers that the hook registers on a fake `pi`, by the event's name. */
 function registered(): Map<string, unknown> {
@@ -19,11 +27,19 @@ function registered(): Map<string, unknown> {
 	return handlers;
 }
 
+/** The handlers the hook registers on one fake `pi`, which share that hook's deliveries, each by its event's name. */
+function hooked(): (event: string) => (payload: unknown, context: unknown) => unknown {
+	const handlers = registered();
+	return (event) => {
+		const handler = handlers.get(event);
+		assert.ok(typeof handler === "function", `the hook handles ${event}`);
+		return (payload, context) => handler(payload, context);
+	};
+}
+
 /** The handler of `event` that the hook registers on a fake `pi`. */
 function handlerOf(event: string): (payload: unknown, context: unknown) => unknown {
-	const handler = registered().get(event);
-	assert.ok(typeof handler === "function", `the hook handles ${event}`);
-	return (payload, context) => handler(payload, context);
+	return hooked()(event);
 }
 
 /** The `tool_call` handler that the hook registers on a fake `pi`. */
@@ -31,20 +47,29 @@ function toolCallHandler(): (event: unknown, context: unknown) => unknown {
 	return handlerOf("tool_call");
 }
 
+/** What a test changes in the group `memberOfGroup` writes: its stop, the team-1 job's deadline, whose job this is. */
+type GroupOptions = {
+	readonly stopped?: boolean;
+	readonly deadline?: number;
+	readonly self?: "coordinator" | "worker";
+};
+
 /**
- * A running group of two teams in a temporary project, whose team-1 member this process is, as a member job's
- * environment says; the project's root, that member and the member of team-2, each as a group identity.
+ * A running group of two teams in a temporary project, whose team-1 job, or with `self` its worker, this process is, as
+ * a member job's environment says; the project's root, the team-1 job, the member of team-2 and the team-1 worker, each
+ * as a group identity. The worker has no job record until a test writes one.
  */
-async function memberOfGroup(t: TestContext) {
+async function memberOfGroup(t: TestContext, options: GroupOptions = {}) {
 	const root = await inTemporaryProject(t, "limen-group-peer-");
 	const now = Date.now();
 	const [own, peer]: GroupMember[] = ["team-1", "team-2"].map((team) => ({
 		id: `${team}-coordinator`,
 		team,
 		role: "coordinator",
-		deadline: now + 60 * 60_000,
+		deadline: team === "team-1" ? (options.deadline ?? now + 60 * 60_000) : now + 60 * 60_000,
 	}));
 	assert.ok(own && peer);
+	const worker: GroupMember = { id: "team-1-worker", team: "team-1", role: "worker", deadline: now + 59 * 60_000 };
 	const run: GroupRun = {
 		id: "peer-group",
 		root,
@@ -58,28 +83,91 @@ async function memberOfGroup(t: TestContext) {
 		round: 0,
 		deadline: now + 60 * 60_000,
 		reserveMs: 60_000,
-		stopped: false,
+		stopped: options.stopped ?? false,
 		closed: false,
-		members: [own, peer],
+		members: [own, peer, worker],
 	};
 	await mkdir(join(root, ".limen", "groups", run.id), { recursive: true });
 	await writeFile(join(root, ".limen", "groups", run.id, "run.json"), `${JSON.stringify(run)}\n`);
+	const self = options.self === "worker" ? worker : own;
 	withEnvironment(t, {
 		LIMEN_JOB: "1",
 		LIMEN_GROUP_ID: run.id,
 		LIMEN_CONTEXT_ROOT: root,
-		LIMEN_JOB_ID: own.id,
-		LIMEN_TEAM_ID: own.team,
+		LIMEN_JOB_ID: self.id,
+		LIMEN_TEAM_ID: self.team,
 	});
 	const identity = (member: GroupMember): GroupIdentity => ({ run, member, recipient: member.id });
-	return { root, own: identity(own), peer: identity(peer) };
+	return { root, own: identity(own), peer: identity(peer), worker: identity(worker) };
+}
+
+/** The receipt of `event` for `recipient` in the cabinet of the group of `recipient`. */
+async function receiptOf(
+	recipient: GroupIdentity,
+	event: string,
+): Promise<{ readonly state: string; readonly owner?: number; readonly uncertain?: boolean }> {
+	const path = join(recipient.run.root, ".limen/groups", recipient.run.id, "receipts", recipient.recipient);
+	return JSON.parse(await readFile(join(path, `${event}.json`), "utf8"));
 }
 
 /** The state of the receipt of `event` for `recipient` in the cabinet of the group of `recipient`. */
 async function receiptState(recipient: GroupIdentity, event: string): Promise<string> {
-	const path = join(recipient.run.root, ".limen/groups", recipient.run.id, "receipts", recipient.recipient);
-	const receipt: { state: string } = JSON.parse(await readFile(join(path, `${event}.json`), "utf8"));
-	return receipt.state;
+	return (await receiptOf(recipient, event)).state;
+}
+
+/** Writes the job record of the member `member` in the state `state`. */
+async function recordState(member: GroupIdentity, state: "running" | "done"): Promise<void> {
+	await writeRecord(join(member.run.root, ".limen/jobs", member.recipient), { state });
+}
+
+/** Marks processed every batch the member `identity` has now, so none waits for it. */
+async function drained(identity: GroupIdentity): Promise<void> {
+	for (let batch = await acceptBatch(identity); batch; batch = await acceptBatch(identity)) {
+		await observeBatch(identity, batch.token, true);
+	}
+}
+
+/** Pi's agent_before_settle at the end of a run whose last turn completed, where no handler before gave anything. */
+const SETTLE = { type: "agent_before_settle", outcome: "completed", entries: [], continue: false } as const;
+
+/**
+ * Pi's context of a handler at the end of a run in `root`: by default no message waits in Pi's queue, and no signal,
+ * as Pi 1.5.1 gives none there (its agent holds a signal only while a loop runs).
+ */
+function settling(root: string, options: { readonly pending?: boolean; readonly signal?: AbortSignal } = {}) {
+	return { cwd: root, hasPendingMessages: () => options.pending ?? false, signal: options.signal };
+}
+
+/** What a hold's promise came to: its value, or the error it rejected with, so that no rejection goes unhandled. */
+async function outcomeOf(held: unknown): Promise<{ readonly value?: unknown; readonly error?: unknown }> {
+	return Promise.resolve(held).then(
+		(value) => ({ value }),
+		(error: unknown) => ({ error }),
+	);
+}
+
+/** What a hold gave: its continue and each entry's type, custom type, display and text; undefined for nothing. */
+function heldOf(value: unknown) {
+	if (value === undefined) {
+		return undefined;
+	}
+	if (!value || typeof value !== "object" || !("entries" in value) || !Array.isArray(value.entries)) {
+		assert.fail(`the hold gave no entries: ${JSON.stringify(value)}`);
+	}
+	const entries = value.entries.map(
+		(entry: {
+			readonly type?: string;
+			readonly customType?: string;
+			readonly display?: boolean;
+			content?: unknown;
+		}) => ({
+			type: entry.type,
+			customType: entry.customType,
+			display: entry.display,
+			text: typeof entry.content === "string" ? entry.content : JSON.stringify(entry.content),
+		}),
+	);
+	return { continue: "continue" in value ? value.continue : undefined, entries };
 }
 
 /** The texts of the parts of a tool result's patch the hook gave, and its structured content when it gave one. */
@@ -209,4 +297,162 @@ test("a tool result marks accepted the delivery whose header is a line of its ow
 	];
 	await handlerOf("message_end")({ message: { role: "toolResult", content } }, { cwd: root });
 	assert.deepEqual([await receiptState(own, first.id), await receiptState(own, forged.id)], ["queued", "accepted"]);
+});
+
+// A-082, R-207 Change 1: only a group's member holds; a job of no group loads no group hook.
+test("in a job that is no group's member the hook registers no handler, so it holds no run", async (t) => {
+	await inTemporaryProject(t, "limen-group-peer-");
+	withEnvironment(t, { LIMEN_JOB: "1", LIMEN_GROUP_ID: "" });
+	assert.deepEqual([...registered().keys()], []);
+});
+
+// D-042, R-207 Change 1: a team's job is itself a job whose work ends with its run, so its run stays open while a
+// worker of its team runs, and the batch reaches it as a hidden custom message of Limen's (T-16) with one more turn.
+test("the hold returns the team job's pending batch as one hidden limen-group-delivery message with continue while a worker of its team runs", async (t) => {
+	const { root, peer, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	await shareEvent(peer, "a finding");
+	const held = heldOf(await handlerOf("agent_before_settle")(SETTLE, settling(root)));
+	assert.deepEqual(
+		[held?.continue, held?.entries.map(({ type, customType, display }) => [type, customType, display])],
+		[true, [["custom_message", "limen-group-delivery", false]]],
+	);
+	assert.match(held?.entries[0]?.text ?? "", /^\[limen-group-delivery:[a-f0-9-]+\]\n.*"text":"a finding"/);
+});
+
+// R-207 Change 1, D-254 (1): a worker that ends after the team job's turn would have ended still reaches it.
+test("the hold waits for a worker of its team that ends while it holds, and returns the batch of the worker's end", async (t) => {
+	const { root, own, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	await drained(own);
+	const held = handlerOf("agent_before_settle")(SETTLE, settling(root));
+	await recordState(worker, "done");
+	const texts = heldOf(await held)?.entries.map(({ text }) => text);
+	assert.match(texts?.join("\n") ?? "", /worker team-1-worker: state done/);
+});
+
+test("the hold returns nothing once no worker of its team runs and no batch waits for the team job", async (t) => {
+	const { root, own, worker } = await memberOfGroup(t);
+	await recordState(worker, "done");
+	await drained(own);
+	assert.equal(await handlerOf("agent_before_settle")(SETTLE, settling(root)), undefined);
+});
+
+// R-207 Change 1: the hold is bounded as the wait was, by the member's deadline.
+test("the hold returns nothing past the team job's deadline, though a worker of its team runs and a batch waits", async (t) => {
+	const { root, peer, worker } = await memberOfGroup(t, { deadline: Date.now() - 1 });
+	await recordState(worker, "running");
+	await shareEvent(peer, "a finding");
+	assert.equal(await handlerOf("agent_before_settle")(SETTLE, settling(root)), undefined);
+});
+
+test("the hold returns nothing once the group is stopped, though a worker of its team runs and a batch waits", async (t) => {
+	const { root, worker } = await memberOfGroup(t, { stopped: true });
+	await recordState(worker, "running");
+	assert.equal(await handlerOf("agent_before_settle")(SETTLE, settling(root)), undefined);
+});
+
+// T-01: a run whose last turn failed ends the job with that failure, as an errored turn ended a group wait's turn.
+test("the hold returns nothing after a run whose last turn failed, though a worker of its team runs and a batch waits", async (t) => {
+	const { root, peer, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	await shareEvent(peer, "a finding");
+	assert.equal(await handlerOf("agent_before_settle")({ ...SETTLE, outcome: "error" }, settling(root)), undefined);
+});
+
+// Pi 1.5.1 keeps a handler's entries in place of the earlier ones (`core/extensions/runner.js:767-787`), so the hold
+// adds none where an earlier handler gave entries or asked for one more turn; it holds at the next end of the run.
+test("the hold adds nothing at an end of the run where an earlier handler gave an entry or asked for one more turn", async (t) => {
+	const { root, peer, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	await shareEvent(peer, "a finding");
+	const settle = handlerOf("agent_before_settle");
+	const given = { ...SETTLE, entries: [{ type: "custom", customType: "other" }] };
+	assert.deepEqual(
+		[await settle(given, settling(root)), await settle({ ...SETTLE, continue: true }, settling(root))],
+		[undefined, undefined],
+	);
+});
+
+// R-207 Change 1: a worker has no workers; its run ends with its work, so its session never holds.
+test("the hold returns nothing in a worker's session, though a worker of its team runs and a batch waits", async (t) => {
+	const { root, peer, worker } = await memberOfGroup(t, { self: "worker" });
+	await recordState(worker, "running");
+	await shareEvent(peer, "a finding");
+	assert.equal(await handlerOf("agent_before_settle")(SETTLE, settling(root)), undefined);
+});
+
+// R-207 Decision 4: Pi continues a run whose end finds a message in its queue (`core/agent-session.js:1630-1652`), so
+// the hold gives way to it at once, and the batch waits for the run's next end.
+test("the hold returns nothing at once while a message waits in Pi's queue, and leaves the batch for the next end of the run", async (t) => {
+	const { root, own, peer, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	const finding = await shareEvent(peer, "a finding");
+	assert.equal(await handlerOf("agent_before_settle")(SETTLE, settling(root, { pending: true })), undefined);
+	assert.ok((await acceptBatch(own))?.events.some(({ id }) => id === finding.id));
+});
+
+// R-207 Decision 4: the hold reads the run's abort signal before each look for a batch, so an abort ends it at the next
+// look, not at the team job's deadline.
+test("an aborted signal ends the hold at its next check, before the team job's deadline, though a worker of its team runs", async (t) => {
+	const deadline = Date.now() + 3_000;
+	const { root, own, worker } = await memberOfGroup(t, { deadline });
+	await recordState(worker, "running");
+	await drained(own);
+	const abort = new AbortController();
+	const held = outcomeOf(handlerOf("agent_before_settle")(SETTLE, settling(root, { signal: abort.signal })));
+	await delay(250);
+	abort.abort();
+	assert.deepEqual(await held, { value: undefined });
+	assert.ok(Date.now() < deadline, "the hold ended before the deadline");
+});
+
+// R-207 Decision 5: a hook skips a held group lock as `limen group wait` did, so no LOCK_TIMEOUT leaves the handler; a
+// tick that skipped it reads whether a batch waits, so the last worker's end behind the lock still comes. The lock
+// counts this test as a live owner, as it would another process.
+test("the hold skips the ticks at which the group's lock is held, and returns the batch of its last worker's end once the lock is free, with no error", async (t) => {
+	const { root, own, worker } = await memberOfGroup(t);
+	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "100" });
+	await drained(own);
+	await recordState(worker, "done");
+	const taken = Promise.withResolvers<void>();
+	const free = Promise.withResolvers<void>();
+	const holding = groupLock(groupPath(own.run), async () => {
+		taken.resolve();
+		await free.promise;
+	});
+	await taken.promise;
+	const held = outcomeOf(handlerOf("agent_before_settle")(SETTLE, settling(root)));
+	await delay(300);
+	free.resolve();
+	await holding;
+	const { value, error } = await held;
+	assert.equal(error, undefined);
+	assert.match(heldOf(value)?.entries[0]?.text ?? "", /worker team-1-worker: state done/);
+});
+
+// R-207 Change 1: a batch the hold gave is observed in the next turn's context and processed by its answer, as a tool
+// result's is.
+test("a batch the hold gave is marked processed once the team job's next turn answers it", async (t) => {
+	const { root, own, peer, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	const finding = await shareEvent(peer, "a finding");
+	const on = hooked();
+	const [message] = heldOf(await on("agent_before_settle")(SETTLE, settling(root)))?.entries ?? [];
+	const delivery = { role: "custom", customType: message?.customType, content: message?.text };
+	await on("context")({ messages: [delivery] }, { cwd: root });
+	const answer = { role: "assistant", content: [{ type: "text", text: "read" }], stopReason: "stop" };
+	await on("message_end")({ message: answer }, { cwd: root });
+	assert.equal(await receiptState(own, finding.id), "processed");
+});
+
+test("a batch the hold gave is released when the session ends before the team job's next turn reads it", async (t) => {
+	const { root, own, peer, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	const finding = await shareEvent(peer, "a finding");
+	const on = hooked();
+	await on("agent_before_settle")(SETTLE, settling(root));
+	await on("session_shutdown")({ type: "session_shutdown" }, { cwd: root });
+	const receipt = await receiptOf(own, finding.id);
+	assert.deepEqual([receipt.state, receipt.owner, receipt.uncertain], ["queued", 0, true]);
 });

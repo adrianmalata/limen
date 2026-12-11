@@ -1,6 +1,7 @@
 // The type contract of the Pi adapter (T-32 (2), D-055 (1)): a file that assigns Pi's own types to the declarations of
-// src/runtime/pi-api.ts, and the adapter's tool_result patch to Pi's handler result, compiled with the repository's
-// TypeScript against Pi's type packages at a path the caller gives, so no seat path is in the repository. Pi's types
+// src/runtime/pi-api.ts, and the adapter's tool_result patch and agent_before_settle result (R-207) to Pi's handler
+// results, compiled with the repository's TypeScript against Pi's type packages at a path the caller gives, so no seat
+// path is in the repository. Pi's types
 // import packages that are not vendored (provider SDKs, the TUI, typebox), so the contract compiles with skipLibCheck,
 // under which a type from an unresolved package becomes `any` and passes every assignment; the contract therefore also
 // proves that each type it compares checks something. A field of a union, such as Pi 1.5.1's tool_call payload, whose
@@ -29,8 +30,8 @@ const REPO_CONFIG = fileURLToPath(new URL("../../tsconfig.json", import.meta.url
 const TYPE_ROOTS = fileURLToPath(new URL("../../node_modules/@types", import.meta.url));
 
 /** The contract file. Its diagnostics name the line, so each check is one statement. */
-const CONTRACT = `import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
-import type { PiApi, PiBranchEntry, PiCommandContext, PiContext, PiContextEntry, PiContextUsage, PiCostTier, PiCurrentModel, PiCustomEntry, PiEvents, PiFooterData, PiFooterUi, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiNewSession, PiNewSessionResult, PiReplacedContext, PiSessionBranch, PiSessionEntry, PiSessionFile, PiSlashCommand, PiTheme, PiToolResultPatch, PiTui } from "ADAPTER";
+const CONTRACT = `import type { BoundaryResult, CustomMessageEntryDraft, ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
+import type { PiApi, PiBoundaryResult, PiBranchEntry, PiCommandContext, PiContext, PiContextEntry, PiContextUsage, PiCostTier, PiCurrentModel, PiCustomEntry, PiCustomMessageDraft, PiEvents, PiFooterData, PiFooterUi, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiNewSession, PiNewSessionResult, PiReplacedContext, PiSessionBranch, PiSessionEntry, PiSessionFile, PiSlashCommand, PiTheme, PiToolResultPatch, PiTui } from "ADAPTER";
 
 declare const unrelated: unique symbol;
 /** True when T checks nothing: any (also a type whose package did not resolve) or never. */
@@ -70,6 +71,8 @@ declare const customEntry: Extract<
 	{ type: "custom_message" }
 >;
 declare const patch: PiToolResultPatch;
+/** What the hold of a team job's run returns at the run's end (R-207). */
+declare const boundary: PiBoundaryResult;
 /** The context's model registry, and a model of the catalog it gives (R-129). */
 type Registry = Field<ExtensionContext, "modelRegistry">;
 type CatalogModel = Element<ReturnType<Field<Registry, "getAll">>>;
@@ -109,8 +112,9 @@ declare const branchEntry: BranchEntry;
 
 // Each type the contract compares checks something: Pi's API and context, each event the adapter reads, each field
 // of them that the adapter declares, the fields of a message and of its parts (D-146 (1): the bridge view reads a tool
-// call's id and name), those of a custom message entry, and those of a tool_result handler's result (R-043: Pi drops a
-// result's structured content that a handler does not return). Of the model registry, its getAll and a model's
+// call's id and name), those of a custom message entry, those of a tool_result handler's result (R-043: Pi drops a
+// result's structured content that a handler does not return), and those of an agent_before_settle handler's result and
+// of the custom message it gives (R-207). Of the model registry, its getAll and a model's
 // provider and id; a model's cost is required, and its fields and those of its tiers are checked where it resolves.
 export const piTypes: None<(Vacuous<ExtensionAPI> extends true ? "ExtensionAPI" : never) | (Vacuous<ExtensionContext> extends true ? "ExtensionContext" : never)> = "none";
 export const apiMembers: None<Unchecked<PiApi, ExtensionAPI, "ExtensionAPI.">> = "none";
@@ -121,6 +125,8 @@ export const messageFields: None<Unchecked<PiMessage, typeof message, "message."
 export const partFields: None<Unchecked<PiMessagePart, typeof part, "message.content.">> = "none";
 export const entryFields: None<Unchecked<PiContextEntry, typeof customEntry, "custom_message.">> = "none";
 export const patchFields: None<Unchecked<PiToolResultPatch, ToolResultEventResult, "ToolResultEventResult.">> = "none";
+export const boundaryFields: None<Unchecked<PiBoundaryResult, BoundaryResult, "BoundaryResult.">> = "none";
+export const draftFields: None<Unchecked<PiCustomMessageDraft, CustomMessageEntryDraft, "CustomMessageEntryDraft.">> = "none";
 export const registryFields: None<Unchecked<PiModelRegistry, Registry, "modelRegistry.">> = "none";
 export const modelFields: None<Unchecked<Omit<PiModel, "cost">, CatalogModel, "model.">> = "none";
 export const modelCost: None<"cost" extends keyof CatalogModel ? never : "model.cost"> = "none";
@@ -155,6 +161,7 @@ export const apiFits: PiApi = api;
 export const contextFits: PiContext = context;
 export const eventsFit: PiEvents = payloads;
 export const patchFits: ToolResultEventResult = patch;
+export const boundaryFits: BoundaryResult = boundary;
 export const footerUiFits: PiFooterUi = context.ui;
 export const tuiFits: PiTui = footerArgs[0];
 export const themeFits: PiTheme = footerArgs[1];

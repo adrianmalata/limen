@@ -1,15 +1,27 @@
 // The group hook of a group's member (A-069, A-082): it appends the member's deliveries of its group's events to its
-// tool results, marks each accepted, observed and processed by its token, and blocks Pi's `task` tool. Only a member's
-// session holds it (src/runtime/hook-set.ts): the lead is the project's registered coordinator, which hears its group
-// once, by the project's wake of the wake hook, so no coordinator's session registers a lead, starts a timer or gets a
-// delivery (A-080, D-122 (2), R-206 Change 4).
+// tool results, holds a team job's run open at its end while a worker of its team runs and gives it each batch as a
+// message (R-207), marks each delivery accepted, observed and processed by its token, and blocks Pi's `task` tool. Only
+// a member's session holds it (src/runtime/hook-set.ts): the lead is the project's registered coordinator, which hears
+// its group once, by the project's wake of the wake hook, so no coordinator's session registers a lead, starts a timer
+// or gets a delivery (A-080, D-122 (2), R-206 Change 4).
+import { setTimeout as delay } from "node:timers/promises";
 import { transport } from "../src/config.ts";
-import type { GroupIdentity } from "../src/job/group-cabinet.ts";
-import { groupIdentity } from "../src/job/group-cabinet.ts";
-import { acceptBatch, acceptTransport, observeBatch, releaseBatch } from "../src/job/group-events.ts";
+import type { GroupIdentity, GroupMember, GroupRun } from "../src/job/group-cabinet.ts";
+import { groupIdentity, readRun } from "../src/job/group-cabinet.ts";
+import {
+	acceptBatch,
+	acceptTransport,
+	batchPending,
+	type EventBatch,
+	observeBatch,
+	releaseBatch,
+} from "../src/job/group-events.ts";
+import { isTerminal } from "../src/job/job.ts";
+import { readRecord } from "../src/job/record.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";
 import {
 	type PiApi,
+	type PiBoundaryResult,
 	type PiContext,
 	type PiMessage,
 	type PiPart,
@@ -18,6 +30,11 @@ import {
 	recorded,
 } from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
+
+/** The custom type of the message in which the hold gives a team's job its batch, one of Limen's (T-16). */
+const DELIVERY_TYPE = "limen-group-delivery";
+/** How often the hold looks for the team job's next batch, as `limen group wait` looked before R-207. */
+const HOLD_POLL_MS = 100;
 
 /**
  * A delivery's header alone on its line, as src/job/group-events.ts writes it, with the delivery's token. Anchored to
@@ -35,8 +52,8 @@ function deliveryTokens(text: string): string[] {
 type Lease = { readonly identity: GroupIdentity; readonly token: string };
 
 /**
- * The deliveries of a member's session: those a tool result carries, until an answer of the model follows them; those
- * the model's context showed, by group and token; and every token the context showed once.
+ * The deliveries of a member's session: those a tool result or the hold's message carries, until an answer of the model
+ * follows them; those the model's context showed, by group and token; and every token the context showed once.
  */
 type Leases = {
 	readonly leased: Map<string, Lease>;
@@ -68,6 +85,7 @@ export default function groupPeer(pi: Pick<PiApi, "on">): void {
 	const leases: Leases = { leased: new Map(), observed: new Map(), seen: new Set() };
 	onToolCall(pi);
 	onToolResult(pi, leases);
+	onBeforeSettle(pi, leases);
 	onContext(pi, leases);
 	onMessageEnd(pi, leases);
 	onShutdown(pi, leases);
@@ -122,6 +140,95 @@ function onToolResult(pi: Pick<PiApi, "on">, { leased }: Leases): void {
 			return structuredContent === undefined ? { content: patches } : { content: patches, structuredContent };
 		}),
 	);
+}
+
+/**
+ * Holds a team job's run open at its end while a worker of its team runs or a batch for it waits (D-042, R-207): a
+ * team's job is itself a job whose work ends with its run, so Pi, which awaits this handler before it settles
+ * (`core/agent-session.js:1630-1652`), gets the job's next batch as one hidden message and one more turn, the batch
+ * leased until the job answers it, as a tool result's is. It holds never past the job's deadline, once the group is
+ * stopped or closed, after a run whose last turn failed or was aborted, which ends the job with that failure
+ * (T-01), where an earlier handler gave entries or asked for a turn, which its result would replace
+ * (`core/extensions/runner.js:767-787`), nor while a message waits in Pi's queue (`givesWay`). A worker has no workers,
+ * so its run ends with its work.
+ */
+function onBeforeSettle(pi: Pick<PiApi, "on">, { leased }: Leases): void {
+	pi.on(
+		"agent_before_settle",
+		recorded(async (raw: unknown, rawContext: unknown): Promise<PiBoundaryResult | undefined> => {
+			const event = piEvent("agent_before_settle", raw);
+			if (event.outcome !== "completed" || event.continue || event.entries.length > 0) {
+				return undefined;
+			}
+			const context = piContext("agent_before_settle", rawContext, ["cwd", "hasPendingMessages", "signal"]);
+			const [identity] = await identities(context);
+			if (identity?.member?.role !== "coordinator") {
+				return undefined;
+			}
+			const batch = await heldBatch(identity, identity.member, context);
+			if (!batch) {
+				return undefined;
+			}
+			leased.set(batch.token, { identity, token: batch.token });
+			return {
+				entries: [{ type: "custom_message", customType: DELIVERY_TYPE, content: batch.text, display: false }],
+				continue: true,
+			};
+		}),
+	);
+}
+
+/**
+ * The next batch of the group of `identity` for its team's job `member`, awaited while a worker of its team runs or a
+ * batch for it waits; none once the group is stopped or closed, past the job's deadline, or when no worker of its team
+ * runs and no batch waits. The workers are read before the batch, so a worker that ended before that read has its end
+ * in the batch. Each look skips a held group lock, as `limen group wait` did, so no LOCK_TIMEOUT leaves the handler,
+ * and a look that skipped it reads whether a batch waits behind it (R-207 Decision 5).
+ */
+async function heldBatch(
+	identity: GroupIdentity,
+	member: GroupMember,
+	context: Pick<PiContext, "hasPendingMessages" | "signal">,
+): Promise<EventBatch | undefined> {
+	for (;;) {
+		if (givesWay(context)) {
+			return undefined;
+		}
+		const run = await readRun(identity.run.root, identity.run.id);
+		if (run.stopped || run.closed || Date.now() >= member.deadline) {
+			return undefined;
+		}
+		const working = await workerRuns(run, member.team);
+		const batch = await acceptBatch(identity, Date.now(), "skip");
+		if (batch) {
+			return batch;
+		}
+		if (!(working || (await batchPending(identity)))) {
+			return undefined;
+		}
+		await delay(HOLD_POLL_MS);
+	}
+}
+
+/**
+ * Whether the hold gives way before its next look (R-207 Decision 4): a message waits in Pi's queue, with which Pi
+ * goes on when the hold returns nothing (`core/agent-session.js:1642-1648`), so the run's next end holds again; or the
+ * run's signal is aborted. Pi 1.5.1 gives a handler at a run's end no signal (`pi-agent-core/dist/agent.js:217-219`),
+ * so there an abort still waits for the hold (`core/agent-session.js:2073-2084`).
+ */
+function givesWay(context: Pick<PiContext, "hasPendingMessages" | "signal">): boolean {
+	return context.hasPendingMessages() || context.signal?.aborted === true;
+}
+
+/** Whether a worker of `team` in `run` has a job record that is not terminal. */
+async function workerRuns(run: GroupRun, team: string): Promise<boolean> {
+	for (const worker of run.members.filter((entry) => entry.role === "worker" && entry.team === team)) {
+		const record = await readRecord(`${run.root}/.limen/jobs/${worker.id}`);
+		if (record && !isTerminal(record.state)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /** Marks observed each delivery whose header the model's context shows in a tool result or a custom message, once. */

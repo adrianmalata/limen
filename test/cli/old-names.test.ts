@@ -792,6 +792,32 @@ test("REMOVED: limen rule and each of its old subcommands exit 2 with the remova
 	assert.deepEqual([snapshot(p.root, ["../.limen"]), existsSync(join(p.parent, ".limen", "rules"))], [before, false]);
 });
 
+/** The refusal of the cut group wait, written out so that a change of wording fails here. */
+const GROUP_WAIT_LINE =
+	"limen group wait was removed with Limen's delivery of workers' results (R-207); a member's turn stays open while its workers run, and their results reach it as messages";
+
+// D-042, R-207 Decision 2: a team's job holds its run open while a worker of its team runs, and each batch of the
+// group's events reaches it as a message, so no command takes the wait's place and next is null (D-046 (1)), whatever
+// words a member's older prompt gives it.
+test("REMOVED: limen group wait, with or without its old words, exits 2 with the removal line and next null, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const forms = [
+		["group", "wait"],
+		["group", "wait", "--timeout", "5s"],
+		["group", "wait", "a1b2c3d4"],
+	];
+	const before = snapshot(p.root);
+	const refused = forms.map((args) => {
+		const run = limen(p, args);
+		return [run.status, readOutcome(run), outputText(run)];
+	});
+	assert.deepEqual(
+		[refused, snapshot(p.root)],
+		[forms.map(() => [2, { class: "usage", code: "REMOVED", next: null }, `${GROUP_WAIT_LINE}\n`]), before],
+	);
+});
+
 // R-066 Change 6, A-045: `--write` rewrote NOW and PROVEN in the file; `limen spec fix` commits the whole board now.
 test("REMOVED: limen board --write exits 2, says limen spec fix commits the board, names it in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();

@@ -238,14 +238,6 @@ const ENTRIES = {
 			title: "T-10: no line of the general help or of any command's help is wider than 100 characters",
 		},
 	},
-	"group-wait-seconds": {
-		value: 20,
-		unit: "seconds",
-		enforcedAt: [{ path: "src/commands/group-wait.ts", at: "waitGroup" }],
-		reason: "a team member's group wait returns by then, so its turn stays open while its workers run",
-		source: "T-10",
-		test: { file: "test/cli/group.test.ts", title: "a member's group wait past the CLI cap exits 0, says so" },
-	},
 	"group-reserve-seconds": {
 		value: 60,
 		unit: "seconds",

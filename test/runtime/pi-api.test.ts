@@ -261,6 +261,17 @@ test("piEvent returns a turn_end with its message and tool results, and refuses 
 	]);
 });
 
+// R-207: the group hook holds a team job's run at its end only after a completed last turn, and only where no handler
+// before it gave an entry or asked for a turn, so it reads the event's outcome, entries and continue.
+test("piEvent returns an agent_before_settle with its outcome, entries and continue, and refuses one whose outcome is none of Pi's", () => {
+	const event = { type: "agent_before_settle", outcome: "completed", entries: [{ type: "custom" }], continue: false };
+	assert.equal(piEvent("agent_before_settle", event), event);
+	assert.deepEqual(where(refusal(() => piEvent("agent_before_settle", { ...event, outcome: "settled" }))), [
+		"Pi event agent_before_settle",
+		"outcome",
+	]);
+});
+
 test("piEvent refuses an event that is not an object", () => {
 	const error = refusal(() => piEvent("tool_call", "bash"));
 	assert.deepEqual(where(error), ["Pi event tool_call", ""]);
@@ -350,6 +361,21 @@ test("piContext refuses a tool context without shutdown", () => {
 
 test("piContext refuses a context that is not an object", () => {
 	assert.equal(refusal(() => piContext("session_start", undefined, ["cwd"])).field, "context");
+});
+
+// R-207 Decision 4: the hold reads the run's abort signal, which Pi gives only while its agent runs a loop.
+test("piContext takes a context with no signal or with an abort signal, and refuses a signal without its aborted flag", () => {
+	const signal = new AbortController().signal;
+	assert.equal(piContext("agent_before_settle", { signal: undefined }, ["signal"]).signal, undefined);
+	assert.equal(piContext("agent_before_settle", { signal }, ["signal"]).signal, signal);
+	const error = refusal(() => piContext("agent_before_settle", { signal: {} }, ["signal"]));
+	assert.deepEqual(where(error), ["Pi event agent_before_settle", "context.signal.aborted"]);
+});
+
+// R-207 Decision 4: the hold reads whether a message waits in Pi's queue.
+test("piContext refuses a context whose hasPendingMessages is not a function", () => {
+	const error = refusal(() => piContext("agent_before_settle", { hasPendingMessages: false }, ["hasPendingMessages"]));
+	assert.deepEqual(where(error), ["Pi event agent_before_settle", "context.hasPendingMessages"]);
 });
 
 // R-129: the communication hook copies the catalog's rates of one provider through the context's model registry.

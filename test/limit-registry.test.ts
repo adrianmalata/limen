@@ -216,6 +216,15 @@ test("the registry holds no herdr-request-bytes, since no Herdr prompt reaches a
 	);
 });
 
+// R-207, D-042: a team's job holds its run open while a worker of its team runs, bounded by its deadline, so no command
+// waits and no limit of a member's wait is left.
+test("the registry holds no limit of a member's group wait, which went with the command", () => {
+	assert.deepEqual(
+		LIMITS.filter(({ id }) => id.startsWith("group-wait")).map(({ id }) => id),
+		[],
+	);
+});
+
 test("a limit with an owner key has a place that reads that key of the project's limits file", () => {
 	const faults = LIMITS.filter(
 		({ ownerKey, enforcedAt }) =>

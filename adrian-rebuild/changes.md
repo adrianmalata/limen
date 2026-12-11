@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205, R-206. -->
+R-203, R-209, R-212, R-204, R-205, R-206, R-207. -->
 
 # Changes
 
@@ -1616,3 +1616,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the lead's one wake on the real Pi under the bridge is a check of seat step 8.1, and groups are off on every project)
 - Commit: R-206
 - Rollback: git revert $(git log --format=%H --grep='^R-206:' adrian-rebuild --) (a run started after it records no `lead`, which the old code's lead commands then refuse; none exists while groups are off, D-113)
+
+## 2026-12-11 R-207 A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy`
+- What: `hook/group-peer.ts` (`onBeforeSettle`: in a team job's session, at `agent_before_settle`, while the run is neither stopped nor closed, the deadline ahead, and a worker of its team runs or a batch waits, it polls `acceptBatch(…, "skip")` every 100 ms and returns the batch as one hidden `limen-group-delivery` custom message with `continue: true`; it gives way to a queued message or an aborted signal; the batch is leased, processed and released as a tool result's), `src/job/group-events.ts` (`batchPending`), `src/runtime/pi-api.ts` (the event, its result, `signal`, `hasPendingMessages()`, checked readers), `test/fake-engine.mjs` (Pi 1.5.1's end-of-run boundary); `git rm` of `src/commands/group-wait.ts`; the registry entry, the field `movedBy` and its test exceptions (`src/registry.ts`, `test/registry.test.ts`, `test/structure.test.ts`), the limit `group-wait-seconds` (`src/limit-registry.ts`); `limen group wait` exits 2 with `next` null (`src/old-names.ts`); `templates/group-member.md` (the sentence deleted), `src/parser.ts`, `docs/groups.md`, `docs/commands.md`, `docs/setup.md`, `CONTRIBUTING.md`; tests in `test/hook/group-peer.test.ts`, `test/s8-groups.test.ts`, `test/fake-engine.test.ts`, `test/runtime/pi-api.test.ts`, `test/runtime/pi-contract.test.ts`, `test/runtime/pi-contract.ts`, `test/cli/old-names.test.ts`, `test/cli/group.test.ts`, `test/limit-registry.test.ts`, `test/templates.test.ts`
+- Why: G1.2, D-039, D-042, D-254 (1) and (3), T-16, T-32, T-37; review findings `ticket.md` → Decisions 4 and 5
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-207.gate` → exit 0 (3952/3952, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-207.fails` → exit 0 (33 of 412 tests of the 11 changed files fail at HEAD); review PASS in round 2, after one fix round (Decisions 4 and 5)
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the hold under the real Pi and the bridge is a check of seat step 8.1, and groups are off on every project)
+- Commit: R-207
+- Rollback: git revert $(git log --format=%H --grep='^R-207:' adrian-rebuild --) (nothing on disk changes form; a team job then needs `group wait` again, which its old prompt names)

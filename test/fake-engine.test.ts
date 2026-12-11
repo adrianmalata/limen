@@ -213,6 +213,79 @@ test("a run ends with agent_end, then agent_settled", async (t) => {
 	assert.deepEqual(engineLines(dir, "seen.jsonl"), names);
 });
 
+// R-207 Change 2: Pi 1.5.1 awaits each agent_before_settle handler, appends the custom messages it returns with no
+// message_end of their own (`core/agent-session.js:633-658`, `:689-695`), and with continue runs one more turn of the
+// run (`:1515-1523`, `:1630-1652`), whose call holds the message as a user record (E-11).
+test("an agent_before_settle handler's custom message with continue enters one more call of the run as a user record, with no message_end of its own", async (t) => {
+	const message = '{ type: "custom_message", customType: "held", content: "held result", display: false }';
+	const dir = await fake(
+		t,
+		"say done",
+		`let ends = 0;\npi.on("message_end", (event) => note(event.message.role));\npi.on("agent_before_settle", async (event) => { ends += 1; note({ outcome: event.outcome, entries: event.entries.length, continue: event.continue }); return ends === 1 ? { entries: [${message}], continue: true } : undefined; });`,
+	);
+	const settle = { outcome: "completed", entries: 0, continue: false };
+	assert.deepEqual(
+		{ seen: engineLines(dir, "seen.jsonl"), prompts: lastRecords(dir) },
+		{
+			seen: ["system", "user", "assistant", settle, "assistant", settle],
+			prompts: [asked("say done"), asked("held result")],
+		},
+	);
+});
+
+// `core/agent-session.js:676-685`, `:1645-1649`: a continue with no entry after the model's reply leaves no runnable
+// context, so Pi reports it on the extension error channel and the run settles.
+test("an agent_before_settle handler's continue with no entry after the model's reply runs no call, and Pi reports it", async (t) => {
+	const dir = await fake(t, "say done", 'pi.on("agent_before_settle", () => ({ continue: true }));');
+	assert.deepEqual(
+		{ calls: engineViews(dir).length, errors: readFileSync(join(dir, "stderr.txt"), "utf8") },
+		{
+			calls: 1,
+			errors:
+				"Extension error (<boundary>): agent_before_settle requested continuation without runnable model context\n",
+		},
+	);
+});
+
+// R-207 Decision 4: Pi's handler context gives `hasPendingMessages`, whether a steer or a follow-up of the owner waits
+// in Pi's queue (`core/agent-session.js:2056-2058`, `:2922`), and `signal`, the agent's (`:2914`), which pi-agent-core
+// holds only while a loop runs (`pi-agent-core/dist/agent.js:217-219`, `:385-391`), so none at the run's end; a steer
+// queued there makes the run go on with it (`core/agent-session.js:683-686`, `:1642-1648`).
+test("an agent_before_settle handler gets no signal, and hasPendingMessages once an owner's steer waits, which the run then takes", async (t) => {
+	const dir = await fake(
+		t,
+		"say done",
+		[
+			'pi.on("message_end", (event, ctx) => { if (event.message.role === "assistant") note({ signal: typeof ctx.signal?.aborted }); });',
+			"let ends = 0;",
+			'pi.on("agent_before_settle", async (event, ctx) => { ends += 1; const before = ctx.hasPendingMessages(); if (ends === 1) { pi.sendUserMessage("steer now", { deliverAs: "steer" }); await new Promise((resolve) => setTimeout(resolve, 0)); } note({ signal: ctx.signal === undefined ? "none" : "given", before, after: ctx.hasPendingMessages() }); });',
+		].join("\n"),
+	);
+	const loop = { signal: "boolean" };
+	assert.deepEqual(
+		{ seen: engineLines(dir, "seen.jsonl"), prompts: lastRecords(dir) },
+		{
+			seen: [
+				loop,
+				{ signal: "none", before: false, after: true },
+				loop,
+				{ signal: "none", before: false, after: false },
+			],
+			prompts: [asked("say done"), asked("steer now")],
+		},
+	);
+});
+
+// `core/agent-session.js:542-544`: the outcome is that of the run's last turn.
+test("agent_before_settle carries the outcome error after a run whose last turn failed", async (t) => {
+	const dir = await fake(
+		t,
+		"error the limit\nsay done",
+		'pi.on("agent_before_settle", (event) => note(event.outcome));',
+	);
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), ["error"]);
+});
+
 test("compact writes the compaction entry, rebuilds the context and awaits session_compact before the next call", async (t) => {
 	const dir = await fake(
 		t,

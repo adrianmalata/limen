@@ -36,7 +36,6 @@ import {
 	groupStatusCommand,
 	groupStopCommand,
 } from "./commands/group.ts";
-import { groupWaitCommand } from "./commands/group-wait.ts";
 import { handoffShowCommand } from "./commands/handoff-show.ts";
 import { initCommand, workspaceInitCommand } from "./commands/init.ts";
 import { landCommand } from "./commands/land.ts";
@@ -89,14 +88,14 @@ export type CommandObject =
  */
 export type Handler = (values: Parsed, cwd: string, out: CommandText) => Promise<Success | undefined>;
 /**
- * One command. An internal one names its `caller` and stays out of `limen --help`. `movedBy` names the ticket that
- * moves or cuts it (D-039, D-042); the help does not show it. `irreversible` marks a command whose change cannot be
- * undone or that moves data, which has tests of running it again and of losing nothing (T-28 (3)). `refuses` names the
- * codes of class refused and usage that the command's own path throws (T-28 (1), D-075): the codes every command can
- * end with are `SHARED_CODES` of src/operation.ts, and a command that runs another command's operation, as `github
- * work` runs spawn's, names only its own. test/registry.test.ts reads them against the code and the tests. A module's
- * command refuses MODULE_OFF in the shared step of src/main.ts while its module is off in the project it acts on;
- * `eachProject` marks one that acts on every registered project and checks each project's switch itself (R-044).
+ * One command. An internal one names its `caller` and stays out of `limen --help`. `irreversible` marks a command
+ * whose change cannot be undone or that moves data, which has tests of running it again and of losing nothing (T-28
+ * (3)). `refuses` names the codes of class refused and usage that the command's own path throws (T-28 (1), D-075): the
+ * codes every command can end with are `SHARED_CODES` of src/operation.ts, and a command that runs another command's
+ * operation, as `github work` runs spawn's, names only its own. test/registry.test.ts reads them against the code and
+ * the tests. A module's command refuses MODULE_OFF in the shared step of src/main.ts while its module is off in the
+ * project it acts on; `eachProject` marks one that acts on every registered project and checks each project's switch
+ * itself (R-044).
  */
 export type Entry = Command & {
 	readonly object: CommandObject;
@@ -107,7 +106,6 @@ export type Entry = Command & {
 	readonly ids: readonly IdKey[];
 	readonly refuses: readonly string[];
 	readonly example: string;
-	readonly movedBy?: string;
 	readonly irreversible?: true;
 	readonly eachProject?: true;
 	readonly handler: Handler;
@@ -1579,32 +1577,6 @@ const GROUP: readonly Entry[] = [
 		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["GROUP_LEAD_ONLY"]),
 		example: "limen group close 3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f",
 		handler: groupCloseCommand,
-	},
-	{
-		name: "group wait",
-		object: "group",
-		kind: "change",
-		visibility: "internal",
-		caller: "team members with a worker allowance",
-		summary: `keep a member's turn open: wait at most ${limitValue("group-wait-seconds")} s for the group's next events`,
-		schema: [
-			{
-				...GROUP_ID,
-				about: "refused for every caller outside a team, given or not, and for a member who gives one",
-			},
-			{ flag: "timeout", value: "duration", about: "wait at most this long, such as 5s" },
-		],
-		ids: [],
-		// Only a member waits, and a member's group comes from its own environment, never from the project's root.
-		refuses: refusals(GROUP_RUN, MODULE_SWITCH, [
-			"BAD_DURATION",
-			"GROUP_CONTEXT",
-			"GROUP_ROSTER",
-			"GROUP_WAIT_MEMBERS_ONLY",
-		]),
-		example: "limen group wait --timeout 5s",
-		movedBy: "R-077",
-		handler: groupWaitCommand,
 	},
 	{
 		name: "group advance",

@@ -244,6 +244,12 @@ test("T-24: no package text passes --label, marks the label's limit, or renames 
 	assert.deepEqual(matches(/--label\b|limit: label-characters|herdr (?:tab|agent) rename/), []);
 });
 
+// R-207, D-254 (3): a team's job runs no wait, as Limen holds its run open while a worker of its team runs, so no
+// package text names the removed command or marks the limit of its wait.
+test("R-207: no package text names limen group wait or marks the limit of its wait", () => {
+	assert.deepEqual(matches(/limen group wait|limit: group-wait\b/), []);
+});
+
 // A-013, A-031 (4), T-08: Limen parses the reviewer's reply, so the prompt shows each line in the form the parser reads,
 // from the parser's own words, and a change of that form fails here until the prompt follows it (R-064 Decision 11).
 test("A-031: the reviewer's prompt shows the verdict, answer and finding lines in the forms the verdict parser reads", () => {

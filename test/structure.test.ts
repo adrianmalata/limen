@@ -198,11 +198,11 @@ test("T-01: the untyped throw new Error( sites in src/ and hook/ stay at most th
 });
 
 /**
- * T-38's ratchet: the change commands without `movedBy` whose handler does not go through the runner of
- * src/operation.ts yet. The list may only shrink; R-082 brings it to zero, and a ticket that rewrites one of these
- * commands moves it onto the runner (D-070 (2)). `status` and `show` left it with R-032, which made them read commands
- * (D-045 (6.2)), and `seat sweep` goes through the runner; `land` left it with R-103, `board` with R-066, which made
- * it a read command (T-04), and `group status` and `group advance` with R-206.
+ * T-38's ratchet: the change commands whose handler does not go through the runner of src/operation.ts yet. The list
+ * may only shrink; R-082 brings it to zero, and a ticket that rewrites one of these commands moves it onto the runner
+ * (D-070 (2)). `status` and `show` left it with R-032, which made them read commands (D-045 (6.2)), and `seat sweep`
+ * goes through the runner; `land` left it with R-103, `board` with R-066, which made it a read command (T-04), and
+ * `group status` and `group advance` with R-206.
  */
 const OUTSIDE_RUNNER = [
 	"github connect",
@@ -218,11 +218,11 @@ const OUTSIDE_RUNNER = [
 	"workspace init",
 ];
 // The mark is read from the code: a handler goes through the runner when `operationHandler` made it, and that handler
-// fails any run that returns without reaching the runner. Commands with `movedBy` are exempt (D-061).
-test("T-38: every change command without movedBy goes through the runner, except the listed ones, and no listed one does", () => {
-	const outside = REGISTRY.filter(
-		(entry) => entry.kind === "change" && entry.movedBy === undefined && !throughRunner(entry.handler),
-	).map((entry) => entry.name);
+// fails any run that returns without reaching the runner. No command is exempt since the last moved one went (D-039).
+test("T-38: every change command goes through the runner, except the listed ones, and no listed one does", () => {
+	const outside = REGISTRY.filter((entry) => entry.kind === "change" && !throughRunner(entry.handler)).map(
+		(entry) => entry.name,
+	);
 	assert.deepEqual(outside.sort(), [...OUTSIDE_RUNNER].sort());
 });
 
@@ -1962,29 +1962,11 @@ function importedFile(path: string, module: string): string | undefined {
 }
 
 /**
- * The command files whose every registry entry carries `movedBy`, which the scans of T-26 leave out (D-061): each
- * file of src/commands holds the handlers that src/registry.ts imports from it.
- */
-async function movedCommandFiles(): Promise<ReadonlySet<string>> {
-	const registry = await readFile(join(root, "src", "registry.ts"), "utf8");
-	const files = new Map<string, boolean>();
-	for (const { module, names } of importsOf("src/registry.ts", registry)) {
-		const file = module === undefined ? undefined : importedFile("src/registry.ts", module);
-		if (!file?.startsWith(COMMANDS)) {
-			continue;
-		}
-		const entries = REGISTRY.filter((entry) => names.includes(entry.handler.name));
-		files.set(file, entries.length > 0 && entries.every((entry) => entry.movedBy !== undefined));
-	}
-	return new Set([...files].filter(([, moved]) => moved).map(([file]) => file));
-}
-
-/**
  * Each import of `files` against T-26 (3), as `<path>: <code>`: a command file that imports another command file or a
  * value of the registry, a file of src/ outside src/commands, but the wrapper and the registry, or of hook/ or bin/
- * that imports a command file, and a file of src/ that imports bin/. The command files of `moved` are left out.
+ * that imports a command file, and a file of src/ that imports bin/.
  */
-function commandImports(files: readonly Code[], moved: ReadonlySet<string>): string[] {
+function commandImports(files: readonly Code[]): string[] {
 	const found: string[] = [];
 	for (const { path, text } of files) {
 		for (const imported of importsOf(path, text)) {
@@ -1994,7 +1976,7 @@ function commandImports(files: readonly Code[], moved: ReadonlySet<string>): str
 			}
 			const command = target.startsWith(COMMANDS);
 			const wrong = path.startsWith(COMMANDS)
-				? !moved.has(path) && (command || (target === "src/registry.ts" && !imported.typeOnly))
+				? command || (target === "src/registry.ts" && !imported.typeOnly)
 				: (command && !COMMAND_IMPORTERS.has(path)) || (path.startsWith("src/") && target.startsWith("bin/"));
 			if (wrong) {
 				found.push(`${path}: ${imported.code}`);
@@ -2006,14 +1988,13 @@ function commandImports(files: readonly Code[], moved: ReadonlySet<string>): str
 
 test("T-26: no command file imports another or a value of the registry, and outside src/commands only the wrapper and the registry import one", async () => {
 	const files = await knownSources(["src", "hook", "bin"]);
-	assert.deepEqual(commandImports(files, await movedCommandFiles()), []);
+	assert.deepEqual(commandImports(files), []);
 });
 
-test("the command-import scan finds both directions and skips the wrapper, the registry, a type import and a moved command", () => {
+test("the command-import scan finds both directions and skips the wrapper, the registry and a type import", () => {
 	const files: Code[] = [
 		{ path: "src/commands/a.ts", text: 'import { b } from "./b.ts";\nimport type { Entry } from "../registry.ts";\n' },
 		{ path: "src/commands/c.ts", text: 'import { REGISTRY } from "../registry.ts";\n' },
-		{ path: "src/commands/moved.ts", text: 'import { b } from "./b.ts";\n' },
 		{ path: "src/job/d.ts", text: 'import { b } from "../commands/b.ts";\n' },
 		{ path: "src/job/e.ts", text: 'import { f } from "../../bin/f.mjs";\n' },
 		{ path: "hook/g.ts", text: 'import { b } from "../src/commands/b.ts";\n' },
@@ -2021,7 +2002,7 @@ test("the command-import scan finds both directions and skips the wrapper, the r
 		{ path: "src/main.ts", text: 'import { b } from "./commands/b.ts";\n' },
 		{ path: "src/registry.ts", text: 'import { b } from "./commands/b.ts";\n' },
 	];
-	assert.deepEqual(commandImports(files, new Set(["src/commands/moved.ts"])), [
+	assert.deepEqual(commandImports(files), [
 		'src/commands/a.ts: import { b } from "./b.ts";',
 		'src/commands/c.ts: import { REGISTRY } from "../registry.ts";',
 		'src/job/d.ts: import { b } from "../commands/b.ts";',
@@ -2037,12 +2018,12 @@ const PRINTS = /\bconsole\.(?:log|error|warn|info|debug)\(|\bprocess\.(?:stdout|
 const STREAMING = { command: "picture serve", module: "src/picture/picture-serve.ts" } as const;
 
 /**
- * Each print in `files` outside the wrapper, the streaming command's module and the command files of `moved`, as
- * `<path>:<line>: <call>`: every other command's text goes through the wrapper, which prints it at the command's end.
+ * Each print in `files` outside the wrapper and the streaming command's module, as `<path>:<line>: <call>`: every other
+ * command's text goes through the wrapper, which prints it at the command's end.
  */
-function printCalls(files: readonly Code[], moved: ReadonlySet<string>): string[] {
+function printCalls(files: readonly Code[]): string[] {
 	return files
-		.filter(({ path }) => path !== "src/main.ts" && path !== STREAMING.module && !moved.has(path))
+		.filter(({ path }) => path !== "src/main.ts" && path !== STREAMING.module)
 		.flatMap(({ path, text }) =>
 			text
 				.split("\n")
@@ -2052,23 +2033,22 @@ function printCalls(files: readonly Code[], moved: ReadonlySet<string>): string[
 
 // D-061 (3): a command that prints as it goes leaves a half report when it fails, and its text interleaves with what
 // it calls in-process, so the shared wrapper prints all of a command's text when the command ends.
-test("T-26: no file of src/ prints but the wrapper, the module of the streaming picture serve and the moved commands", async () => {
+test("T-26: no file of src/ prints but the wrapper and the module of the streaming picture serve", async () => {
 	assert.ok(
 		REGISTRY.some((entry) => entry.name === STREAMING.command),
 		`${STREAMING.command} is a registry command`,
 	);
-	assert.deepEqual(printCalls(await knownSources(["src"]), await movedCommandFiles()), []);
+	assert.deepEqual(printCalls(await knownSources(["src"])), []);
 });
 
-test("the print scan finds console output and stream writes, and skips the wrapper, the streaming module and a moved command", () => {
+test("the print scan finds console output and stream writes, and skips the wrapper and the streaming module", () => {
 	const files: Code[] = [
 		{ path: "src/job/a.ts", text: 'const x = 1;\nconsole.log("a");\n' },
 		{ path: "src/commands/b.ts", text: 'process.stdout.write("b");\nconsole.error("b");\n' },
 		{ path: "src/main.ts", text: 'console.log("line");\n' },
 		{ path: STREAMING.module, text: 'console.error("serving");\n' },
-		{ path: "src/commands/moved.ts", text: 'console.log("moved");\n' },
 	];
-	assert.deepEqual(printCalls(files, new Set(["src/commands/moved.ts"])), [
+	assert.deepEqual(printCalls(files), [
 		"src/job/a.ts:2: console.log(",
 		"src/commands/b.ts:1: process.stdout.write(",
 		"src/commands/b.ts:2: console.error(",

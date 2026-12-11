@@ -36,6 +36,13 @@
 // two sent in one stretch both start a run, and the second fails with Pi's error and settles inside the first (E-21); a
 // custom message starts its run at the send. A session's first run starts with Pi's empty `system` entry, after any
 // custom message sent before it (E-23, `systemEntry`).
+// At the end of a run with nothing queued, before it settles, Pi 1.5.1 awaits each `agent_before_settle` handler
+// (`beforeSettle`): it appends the custom messages and custom entries the last handler that gave entries returned, with
+// no message_end, and with a handler's `continue` and a context that ends in no model message runs one more turn of the
+// run, whose call holds them; a `continue` with no such context runs none and is reported on Pi's extension error
+// channel. Each such end, when a handler is registered, adds `agent_before_settle` to fake-events.jsonl. A handler's
+// context gives Pi's `hasPendingMessages`, true while a user message waits in the queues, and Pi's `signal`, the abort
+// signal of the agent's loop that runs, so none at a run's end, where Pi's agent holds none.
 // For every model call the fake builds Pi's context and appends what the model receives under the bridge, from
 // src/runtime/bridge-view.ts, as one line of fake-view.jsonl (T-31 (1)); the fake applies no mapping of its own.
 // A SIGTERM ends it as Pi's print mode does (E-17): one `sigterm` event, then exit 143; a second one exits 143 at once.
@@ -227,6 +234,14 @@ const context = {
 	// Pi's context usage (`core/extensions/types.d.ts:265`), which the handoff hook reads before each run (R-052). The
 	// fake's model is none of Pi's catalog, so Pi would give none, as it does without a model.
 	getContextUsage: () => undefined,
+	// Pi's `signal` (`core/extensions/types.d.ts:259-260`): its agent's (`core/agent-session.js:2914`), which
+	// pi-agent-core holds only while a loop runs (`agent.js:217-219`), so a handler at the run's end gets none.
+	get signal() {
+		return loop?.signal;
+	},
+	// Pi's `hasPendingMessages` (`core/agent-session.js:2056-2058`, `:2922`): whether a user message, a steer or a
+	// follow-up, waits in its queues; a custom message that a hook queued is not counted.
+	hasPendingMessages: () => [...steering, ...followUp].some((message) => message.role === "user"),
 };
 
 // Pi's run state (`core/agent-session.js`): a run reserved or active makes the session busy, as `isStreaming` does;
@@ -248,6 +263,8 @@ let runs = Promise.resolve();
 let taskActive = false;
 /** Whether an abort is under way (`core/agent-session.js:2073-2084`): every call that waits for its answer ends aborted. */
 let aborting = false;
+/** The abort controller of the agent's loop that runs now, as pi-agent-core's `activeRun` holds it; none after it. */
+let loop;
 /** The compaction the next turn of the active run makes before its call, from `compact threshold` during the task's run. */
 let beforeTurn;
 /** The compaction the next run makes when it ends, from `compact threshold` or `overflow` outside the task's run. */
@@ -459,15 +476,17 @@ async function execute(preparing) {
 		let starting = [...systemEntry(), ...run.messages];
 		let poll = true;
 		// An abort ends the run's loops (`core/agent-session.js:1514`).
-		while (starting.length > 0 && !aborting) {
-			await agentLoop(run, starting, poll);
+		while (!aborting) {
+			await withLifecycle(run, starting, poll);
 			// Between agent_end and agent_settled (`core/agent-session.js:1623`): a threshold or overflow compaction.
 			await compactAfterRun();
-			// The agent continues from its assistant tail with a queued steer, else a follow-up (pi-agent-core's
-			// `agent.js:262-273`), as Pi continues after a compaction while messages wait (`core/agent-session.js:2706-2710`).
-			const steer = steering.splice(0, 1);
-			starting = steer.length > 0 ? steer : followUp.splice(0, 1);
-			poll = steer.length === 0;
+			// With nothing queued, the run's end before it settles, which may give it one more turn
+			// (`core/agent-session.js:1515-1523`); else the agent continues with what waits, as Pi continues after a
+			// compaction while messages wait (`core/agent-session.js:2706-2710`).
+			if (steering.length === 0 && followUp.length === 0 && !(await beforeSettle())) {
+				break;
+			}
+			({ starting, poll } = continuation());
 		}
 	} catch (error) {
 		console.error(`fake engine: the run failed: ${said(error)}`);
@@ -476,6 +495,81 @@ async function execute(preparing) {
 		holders -= 1;
 		flushPendingCustom();
 		await settle(aborting);
+	}
+}
+/**
+ * The messages the run's next loop starts with (pi-agent-core's `continue`, `agent.js:254-276`): none after a message
+ * that is no model's, whose loop polls the steers first; after the model's, a queued steer, else a follow-up
+ * (`agent.js:262-273`).
+ */
+function continuation() {
+	if (session.messages().at(-1)?.role !== "assistant") {
+		return { starting: [], poll: true };
+	}
+	const steer = steering.splice(0, 1);
+	return { starting: steer.length > 0 ? steer : followUp.splice(0, 1), poll: steer.length === 0 };
+}
+/** How the run's last turn ended, as Pi keeps it for the end of the run (`core/agent-session.js:542-544`). */
+function outcome() {
+	const { stopReason } = session.messages().findLast((message) => message.role === "assistant") ?? {};
+	return stopReason === "aborted" ? "aborted" : stopReason === "error" ? "error" : "completed";
+}
+/**
+ * Pi's `_runBeforeSettleBoundary` (`core/agent-session.js:1630-1652`), at the end of a run with nothing queued: with no
+ * handler the run settles; else each `agent_before_settle` handler is awaited with the drafts and the continue the ones
+ * before it gave, a handler's `entries` replacing them (`core/extensions/runner.js:767-787`); the event carries no
+ * preview of the context (`BoundaryContextPreview`), which no hook reads. The custom messages and custom entries among
+ * them are appended with no message_end (`core/agent-session.js:633-658`, `:689-695`), the held custom messages after
+ * them; then the run takes one more turn when a handler asked for it or a message waits, and the context ends in no
+ * model message or a message waits (`:676-685`); a handler's request with no such context is reported.
+ */
+async function beforeSettle() {
+	const registered = handlers.get("agent_before_settle") ?? [];
+	if (registered.length === 0) {
+		return false;
+	}
+	record({ event: "agent_before_settle" });
+	let entries = [];
+	let asked = false;
+	for (const { handler, path } of registered) {
+		try {
+			const result = await handler(
+				{ type: "agent_before_settle", outcome: outcome(), entries, continue: asked },
+				context,
+			);
+			entries = result?.entries ?? entries;
+			asked = result?.continue ?? asked;
+		} catch (error) {
+			console.error(`Extension error (${path}): ${said(error)}`);
+		}
+	}
+	for (const draft of entries) {
+		appendDraft(draft);
+	}
+	flushPendingCustom();
+	const queued = steering.length > 0 || followUp.length > 0;
+	if (aborting || !(asked || queued)) {
+		return false;
+	}
+	if (session.messages().at(-1)?.role === "assistant" && !queued) {
+		console.error(
+			"Extension error (<boundary>): agent_before_settle requested continuation without runnable model context",
+		);
+		return false;
+	}
+	return true;
+}
+/**
+ * Appends one draft a handler of the run's end gave, as Pi's `_applyBoundaryDrafts` does
+ * (`core/agent-session.js:633-658`).
+ */
+function appendDraft(draft) {
+	if (draft.type === "custom_message") {
+		session.append(customMessage(draft));
+	} else if (draft.type === "custom") {
+		session.add({ type: "custom", customType: draft.customType, data: draft.data });
+	} else {
+		console.error(`fake engine: a draft of type ${draft.type} is not modelled`);
 	}
 }
 /** Pi's `_emitAgentSettled` (`core/agent-session.js:738-760`): idle first, then the event, then every deferred action. */
@@ -501,6 +595,18 @@ async function prepareTurn(pending) {
 	const entering = pending.length > 0 ? pending : steering.splice(0, 1);
 	await fire("turn_start", {});
 	return entering;
+}
+/**
+ * pi-agent-core's `runWithLifecycle` of one loop (`agent.js:345-366`): an abort controller, whose signal the context
+ * gives while the loop runs and an abort aborts, gone once the loop ends (`finishRun`, `:385-391`).
+ */
+async function withLifecycle(run, starting, poll) {
+	loop = new AbortController();
+	try {
+		await agentLoop(run, starting, poll);
+	} finally {
+		loop = undefined;
+	}
 }
 /**
  * pi-agent-core's `runAgentLoop` (`agent-loop.js:48-212`): the starting messages, then a model call for each turn
@@ -1024,13 +1130,15 @@ async function newSession() {
 }
 /**
  * Pi's `abort` (`core/agent-session.js:2073-2084`): every call that waits for its answer ends aborted, the active run
- * stops, and the session is idle again before it returns.
+ * stops, its loop's signal is aborted (`pi-agent-core/dist/agent.js:221-223`), and the session is idle again before it
+ * returns.
  */
 async function abort() {
 	if (!reserved) {
 		return;
 	}
 	aborting = true;
+	loop?.abort();
 	decided?.();
 	await idle();
 	aborting = false;

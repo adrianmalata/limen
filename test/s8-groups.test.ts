@@ -1,6 +1,7 @@
 // S8 · Groups: one lead, one cabinet, fixed slots. One plant whose registered coordinator, this process, is the lead,
 // and a session of it that runs the real hook/wake.ts, which hears each group once, by its project wake (R-206); real
-// bin/limen.
+// bin/limen. A team's job with a worker allowance gets its workers' ends without a wait, its run held open at its end
+// by the real hook/group-peer.ts on the fake engine (R-207).
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -10,9 +11,12 @@ import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { readRun } from "../src/job/group-cabinet.ts";
+import { acceptBatch, observeBatch } from "../src/job/group-events.ts";
 import { outputText, readOutcome } from "./final-line.ts";
 import {
 	engineEvents,
+	engineViews,
 	FINAL,
 	git,
 	jobDir,
@@ -257,19 +261,32 @@ test("a member's finish completes while another process holds the cabinet; its l
 	assert.deepEqual([seen, doneEvents()], [1, 1]);
 });
 
+/**
+ * The texts of every batch of the group's events that the member `id` has now, each marked processed as its next
+ * answer marks it (hook/group-peer.ts), in order: what its session reads, in its tool results or at the end of its run.
+ */
+async function batchesOf(id: string): Promise<string> {
+	const run = await readRun(p.root, group);
+	const member = run.members.find((entry) => entry.id === id);
+	assert.ok(member, `${id} is a member of group ${group}`);
+	const identity = { run, member, recipient: id };
+	let read = "";
+	for (let batch = await acceptBatch(identity); batch; batch = await acceptBatch(identity)) {
+		await observeBatch(identity, batch.token, true);
+		read += batch.text;
+	}
+	return read;
+}
+
 // A-080, R-206 Change 4: the lead gets no turn per finding: a share queues no receipt for the lead, whose session loads
 // no group hook, and the group's result lists the findings instead (src/job/group-rounds.ts).
-test("each recipient reads a finding once, and a share queues no receipt for the lead", () => {
-	const author = as(roster.coordinator2, "team-2"),
-		reader = as(roster.coordinator1, "team-1");
+test("each recipient reads a finding once, and a share queues no receipt for the lead", async () => {
+	const author = as(roster.coordinator2, "team-2");
 	assert.equal(limen(p, ["group", "share", "s8 first finding"], { env: author }).status, 0);
-	let read = "";
-	while (!read.includes("s8 first finding")) {
-		read += limen(p, ["group", "wait"], { env: reader }).stdout;
-	}
+	assert.match(await batchesOf(roster.coordinator1), /s8 first finding/);
 	// A later finding orders the counts: a repeat of the first would have arrived before it.
 	assert.equal(limen(p, ["group", "share", "s8 later finding"], { env: author }).status, 0);
-	const later = limen(p, ["group", "wait"], { env: reader }).stdout;
+	const later = await batchesOf(roster.coordinator1);
 	assert.match(later, /s8 later finding/);
 	assert.doesNotMatch(later, /s8 first finding/);
 	assert.deepEqual(
@@ -357,4 +374,60 @@ test("close refuses a member with uncommitted work until it is clean", async (t)
 // stop and close of two whole groups write no question of the owner's.
 test("no step of the two groups wrote the owner's questions", () => {
 	assert.equal(existsSync(join(p.root, ".limen", "questions")), false);
+});
+
+/** The feature of the third group, whose one team's job spawns two workers and runs no wait (R-207). */
+const HOLD = join(dirname(FEATURE), "F003-hold");
+
+// D-042, D-254 (1), R-207 Change 6: a team's job with a worker allowance, whose task names no wait, gets each worker's
+// end, the second worker's after the job's run reached its end, where only the hold of hook/group-peer.ts keeps it open
+// and gives it the batch as a message; every batch is answered once. The workers' tasks hold the team's approach note
+// as well, so their spawns in it refuse (GROUP_WORKER_SPAWN) and the second worker blocks until the test releases it.
+test("a team's job with a worker allowance gets each worker's end once, the last after its run would have ended, and runs no wait", async (t) => {
+	await mkdir(join(p.root, HOLD, "group/teams"), { recursive: true });
+	await writeFile(
+		join(p.root, HOLD, "ticket.md"),
+		"---\nopened: 2026-12-11\n---\n\n# F003 · hold\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n",
+	);
+	const spawnWorker = (task: string) => `limen ${JSON.stringify(["spawn", "worker", ...ROUTE, task])}`;
+	const script = [spawnWorker("say first worker done"), spawnWorker("block"), "say team one holds", ""].join("\n");
+	await writeFile(join(p.root, HOLD, "group/teams/team-1.md"), script);
+	git(p.root, "add", "-A");
+	git(p.root, "commit", "-q", "-m", "hold packet");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const settings = ["--team", TEAM, "--workers", "2", "--rounds", "final", "--timeout", "30m", ...ROUTE];
+	const started = await run(["group", "start", HOLD, ...settings], LEAD);
+	assert.equal(started.status, 0, started.stderr);
+	const [held = ""] = groupsOn(HOLD);
+	const rosterOf = (): Array<{ id: string }> =>
+		JSON.parse(readFileSync(join(p.root, ".limen/groups", held, "run.json"), "utf8")).members;
+	await until(join(p.root, ".limen/groups", held), () => rosterOf().length === 3, t.signal);
+	const [team = "", first = "", second = ""] = rosterOf().map((member) => member.id);
+	assert.doesNotMatch(readFileSync(join(jobDir(p, team), "task.md"), "utf8"), /group wait/);
+	// The team job's run reached its end while the second worker blocks: from here on only the hold keeps it open.
+	const settles = () => engineEvents(jobDir(p, team)).filter((entry) => entry.event === "agent_before_settle").length;
+	await until(jobDir(p, team), () => settles() > 0, t.signal);
+	await release(jobDir(p, second), t.signal);
+	assert.deepEqual([waitJob(p, team), waitJob(p, first), waitJob(p, second)], ["done", "done", "done"]);
+	// A call that rebuilds the bridge's session holds the earlier records again, so a delivery counts by its token.
+	const records = engineViews(jobDir(p, team)).flatMap((view) => view.messages);
+	/** The tokens of the deliveries of the end of the worker `id` that the model saw, and the roles of their records. */
+	const ends = (id: string) => {
+		const seen = records.flatMap((record) =>
+			record.text.flatMap((text) => {
+				const token = /^\[limen-group-delivery:([a-f0-9-]+)\]$/m.exec(text)?.[1];
+				return token && text.includes(`worker ${id}: state done`) ? [{ role: record.role, token }] : [];
+			}),
+		);
+		return { tokens: new Set(seen.map(({ token }) => token)).size, roles: new Set(seen.map(({ role }) => role)) };
+	};
+	const receipts = join(p.root, ".limen/groups", held, "receipts", team);
+	const answered = readdirSync(receipts).map((name) => {
+		const receipt: { state: string; attempts: number } = JSON.parse(readFileSync(join(receipts, name), "utf8"));
+		return `${receipt.state} ${receipt.attempts}`;
+	});
+	assert.deepEqual(
+		[ends(first).tokens, ends(second), settles() > 1, new Set(answered)],
+		[1, { tokens: 1, roles: new Set(["user"]) }, true, new Set(["processed 1"])],
+	);
 });

@@ -8,11 +8,11 @@ Where the reference shows `<id|token>`, a command takes the job's full ID or its
 
 ## Exit codes and the final line
 
-Every command ends with one line of JSON, its final line, after the text for people. After a success the line ends stdout; after a failure it ends stderr, after the message. A command prints all of its text when it ends, its diagnostics on stderr and the rest on stdout, the text it gave before a failure too; only `limen picture serve`, which serves until it is stopped, prints while it runs. In a terminal, `limen land`'s confirm question carries its notes, the uncommitted-files note, the ticket check's warn lines and the test-line cap line, written before the answer. The command that a later ticket moves (`group wait`) still prints as it goes until that ticket moves it. The exit code is the class:
+Every command ends with one line of JSON, its final line, after the text for people. After a success the line ends stdout; after a failure it ends stderr, after the message. A command prints all of its text when it ends, its diagnostics on stderr and the rest on stdout, the text it gave before a failure too; only `limen picture serve`, which serves until it is stopped, prints while it runs. In a terminal, `limen land`'s confirm question carries its notes, the uncommitted-files note, the ticket check's warn lines and the test-line cap line, written before the answer. The exit code is the class:
 
 | Exit code | `class` | Meaning |
 |---|---|---|
-| 0 | `ok` | success, also "nothing to do"; `group wait` at its time limit, with the same call in `next` |
+| 0 | `ok` | success, also "nothing to do" |
 | 1 | `refused` | a condition that Limen checks is not met, each with its own code, such as `TICKET_NOT_AT_BASE`, `BRANCH_LIVE_JOB` or `NO_ACTIVE_TICKET`; a removed engine or role that a job record names (`REMOVED`); a command of a module that is off in the project, or a spawn or continuation of its role (`MODULE_OFF`, [Modules](setup.md#modules)) |
 | 2 | `usage` | an unknown command (`UNKNOWN_COMMAND`); words that the shared parser refuses (`BAD_ARGUMENT`): an unknown flag, a flag without its value or given twice, a missing required flag, a missing or an extra argument; a removed command, flag, engine or role on the command line (`REMOVED`); a value a command cannot take, each with its own code, such as `BAD_ENGINE`, `BAD_DURATION` or `REVIEW_NEEDS_BRANCH` |
 | 3 | `transient` | safe to retry: `github poll` after a failed request, HTTP 429, a 5xx, or a 403 that is a rate limit (`x-ratelimit-remaining: 0` or a `retry-after` header), with `limen github poll` in `next` and, when GitHub gives one, the time of a retry on the project's line (from `retry-after`, else from `x-ratelimit-reset` when no request remains); a lock still held after its 60-second wait (`LOCK_TIMEOUT`), whose message names the lock file and its owner; a fact a command checked that another process changed before the command's first write (`STATE_CHANGED`); a group start that started only part of its roster (`GROUP_PARTIAL_START`) and a group stop that could not confirm every member stopped while running it again can still stop each one (`GROUP_STOP_INCOMPLETE`), each with the same command in `next` |
@@ -114,7 +114,7 @@ Modules: off by default; the owner switches them on in limits.json through the o
 
 ## Internal commands
 
-Each line names who runs the command: the end of a job and the seat sweep, the GitHub poller, team members and team jobs, and the coordinator, which runs `github review`, `work` and `resolve` when a GitHub claim's prompt names them, and `file-review` when a spawn's refusal names it in its `next`. `limen --help` does not list them, and `limen <command> --help` shows each. Generated from the command registry, like the list above.
+Each line names who runs the command: the end of a job and the seat sweep, the GitHub poller, team jobs, and the coordinator, which runs `github review`, `work` and `resolve` when a GitHub claim's prompt names them, and `file-review` when a spawn's refusal names it in its `next`. `limen --help` does not list them, and `limen <command> --help` shows each. Generated from the command registry, like the list above.
 
 <!-- registry:internal:begin -->
 ```text
@@ -142,9 +142,6 @@ limen github work <root> <claim-id> --task <instruction>
 limen github resolve <root> <claim-id> <handoff-nonce> "answer"
       answer one claim without a job; the poller posts the answer
       run by the coordinator, as the prompt of a GitHub claim says
-limen group wait [<group>] [--timeout <duration>]
-      keep a member's turn open: wait at most 20 s for the group's next events
-      run by team members with a worker allowance
 limen group advance <group>
       start the group's next round once every team of this one has ended
       run by each team job that ends, and limen group status
@@ -423,8 +420,6 @@ limen group stop|land|close [GROUP-ID]
 ```
 
 `limen group land GROUP-ID` makes the job of the group's one result once the group has finished: a job of the role `group-land` that no engine runs, done at once on `limen/<id>` at the tip of the final round's job, whose criteria Limen runs at that tip as at any done job's end. It prints the job and its tip, with the job in `ids` and in `next` the review of that tip, `limen spawn reviewer FNNN --head <tip>`; `limen land <job>` then lands it as any job ([Land and clean up](#land-and-clean-up)). Run again on a group that records its land job, it prints the same job and review, writes nothing and exits 0. It refuses, before it writes anything, a member (`GROUP_LEAD_ONLY`), a group that has not finished (`GROUP_NOT_FINISHED`, with `limen group status GROUP-ID` in `next` while its rounds run), a closed group (`GROUP_CLOSED`), and a group with no done final job with a branch and a base (`GROUP_NO_FINAL`, which names the group's rounds); its ticket's criteria refuse as a spawn's do (`TICKET_NOT_PUBLISHED`, `TICKET_CHECK_FAILED`, `ACCEPTANCE_INVALID`). `limen group close` names the land job and its state, or, when its record cannot be read, the reading's code (`BAD_DATA`, `NOT_MIGRATED`), and never fails on it. See [Land](groups.md#land).
-
-`limen group wait` is for team members only ([Groups](groups.md)); the lead gets the group's result once and is refused it.
 
 Each `--team` is one agent on its own route, for example `--team pi:pi-claude/claude-opus-5-5:high`; the teams are `team-1`, `team-2`, and so on, in flag order. `--rounds` defaults to `draft`, `--workers` to 0 and `--timeout` to 90m; a start whose rounds lack `final`, the round that writes the group's one result, adds it last and says so on its first line. Members get their group from their recorded membership, and a member that gives `group status` a group ID gets `MEMBER_GROUP_ID` (exit 2). The group's lead is the project's registered coordinator, which gives the group ID: `group start` and every lead's command that names a group refuse any other process with `NOT_COORDINATOR`. When the group ends, the lead gets one wake of it ([Groups](groups.md#rounds)). For Pi, repeat `--extension PATH` for common extensions and `--team-extension team-N=PATH` for team-only additions. Common paths precede team paths; the recorded effective lists are inherited by members, reviews and worker continuations. See [Groups](groups.md).
 

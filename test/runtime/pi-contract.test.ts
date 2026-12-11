@@ -111,9 +111,25 @@ export interface ToolResultEventResult {
 }
 export interface AgentSettledEvent { type: "agent_settled"; aborted: boolean }
 export interface TurnEndEvent { type: "turn_end"; turnIndex: number; message: AgentMessage; toolResults: ToolResultMessage[] }
+export interface CustomEntryDraft { type: "custom"; customType: string; data?: unknown }
+export interface CustomMessageEntryDraft {
+	type: "custom_message";
+	customType: string;
+	content: string | (TextContent | ImageContent)[];
+	display: boolean;
+	details?: unknown;
+}
+export type SessionBoundaryDraft = CustomEntryDraft | CustomMessageEntryDraft;
+export interface BoundaryResult { entries?: SessionBoundaryDraft[]; continue?: boolean }
+export interface AgentBeforeSettleEvent {
+	type: "agent_before_settle";
+	entries: SessionBoundaryDraft[];
+	continue: boolean;
+	outcome: "completed" | "aborted" | "error";
+}
 export type ExtensionEvent = SessionStartEvent | SessionShutdownEvent | SessionCompactEvent | BeforeAgentStartUserEvent
 	| BeforeAgentStartCustomEvent | MessageStartEvent | MessageEndEvent | ContextEvent | ToolCallEvent | ToolResultEvent
-	| AgentStartEvent | AgentEndEvent | AgentSettledEvent | TurnEndEvent;
+	| AgentStartEvent | AgentEndEvent | AgentSettledEvent | TurnEndEvent | AgentBeforeSettleEvent;
 export interface SessionMessageEntry { type: "message"; id: string; timestamp: string; message: AgentMessage }
 export interface CustomMessageEntry {
 	type: "custom_message";
@@ -136,6 +152,8 @@ export interface ExtensionContext {
 	cwd: string;
 	sessionManager: { getSessionId(): string; getSessionFile(): string | undefined; buildContextEntries(): SessionEntry[]; getBranch(fromId?: string): SessionEntry[] };
 	isIdle(): boolean;
+	signal: AbortSignal | undefined;
+	hasPendingMessages(): boolean;
 	shutdown(): void;
 	abort(): void;
 	modelRegistry: ModelRegistry;
@@ -170,6 +188,7 @@ export interface ExtensionAPI {
 	on(event: "agent_end", handler: ExtensionHandler<AgentEndEvent>): () => void;
 	on(event: "agent_settled", handler: ExtensionHandler<AgentSettledEvent>): () => void;
 	on(event: "turn_end", handler: ExtensionHandler<TurnEndEvent, { continue?: boolean }>): () => void;
+	on(event: "agent_before_settle", handler: ExtensionHandler<AgentBeforeSettleEvent, BoundaryResult>): () => void;
 	registerTool(tool: {
 		name: string;
 		label: string;
@@ -329,6 +348,32 @@ test("the contract fails Pi types whose turn_end lacks toolResults, and names th
 	const diagnostics = await piContract(types);
 	assert.ok(
 		diagnostics.some((line) => line.includes("turn_end.toolResults checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-207: the group hook holds a team job's run only after a run whose last turn completed.
+test("the contract fails Pi types whose agent_before_settle lacks outcome, and names the field", async (t) => {
+	const types = await fixture(t, {
+		change: (text) =>
+			text.replace('\tcontinue: boolean;\n\toutcome: "completed" | "aborted" | "error";\n', "\tcontinue: boolean;\n"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("agent_before_settle.outcome checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-207: the hold gives the batch with continue, which Pi reads from the handler's result to run one more turn.
+test("the contract fails Pi types whose agent_before_settle result lacks continue, and names the field", async (t) => {
+	const types = await fixture(t, {
+		change: (text) =>
+			text.replace("{ entries?: SessionBoundaryDraft[]; continue?: boolean }", "{ entries?: SessionBoundaryDraft[] }"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("BoundaryResult.continue checks nothing")),
 		diagnostics.join("\n\n"),
 	);
 });
@@ -498,6 +543,25 @@ test("the contract fails Pi types whose context lacks getContextUsage, and names
 	const diagnostics = await piContract(types);
 	assert.ok(
 		diagnostics.some((line) => line.includes("ExtensionContext.getContextUsage checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-207 Decision 4: the hold of a team's job gives way to a message in Pi's queue and to an aborted run.
+test("the contract fails Pi types whose context lacks hasPendingMessages, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("\thasPendingMessages(): boolean;\n", "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionContext.hasPendingMessages checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose context lacks signal, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("\tsignal: AbortSignal | undefined;\n", "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionContext.signal checks nothing")),
 		diagnostics.join("\n\n"),
 	);
 });
