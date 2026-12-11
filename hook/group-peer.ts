@@ -213,8 +213,10 @@ async function heldBatch(
 /**
  * Whether the hold gives way before its next look (R-207 Decision 4): a message waits in Pi's queue, with which Pi
  * goes on when the hold returns nothing (`core/agent-session.js:1642-1648`), so the run's next end holds again; or the
- * run's signal is aborted. Pi 1.5.1 gives a handler at a run's end no signal (`pi-agent-core/dist/agent.js:217-219`),
- * so there an abort still waits for the hold (`core/agent-session.js:2073-2084`).
+ * run's signal is aborted. Such a message is a steer to the team's job, which hook/steering.ts, whose handler Pi
+ * awaits before this one, hands Pi from the job's inbox while this end is held, so the hold reads no inbox (D-258 (1)).
+ * Pi 1.5.1 gives a handler at a run's end no signal (`pi-agent-core/dist/agent.js:217-219`), so there an abort still
+ * waits for the hold (`core/agent-session.js:2073-2084`).
  */
 function givesWay(context: Pick<PiContext, "hasPendingMessages" | "signal">): boolean {
 	return context.hasPendingMessages() || context.signal?.aborted === true;

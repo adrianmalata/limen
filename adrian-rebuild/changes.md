@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210. -->
+R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210, R-211, R-213. -->
 
 # Changes
 
@@ -1648,3 +1648,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the research runs' failure kinds; git under the scan unit, a real https clone and Node's `fetch` from the research account are seat step 8.2)
 - Commit: R-211
 - Rollback: git revert $(git log --format=%H --grep='^R-211:' adrian-rebuild --) (with the research module off on every project nothing on disk depends on it; a run's `sources/` and `sources.json` beside its `end.json` are left for the scan's state to keep)
+
+## 2026-12-11 R-213 A steer reaches a team job held at the end of its run
+- What: `hook/steering.ts` (in a group member's session, `agent_before_settle` marks a team job's completed run's end as held, unless the job called `finish`, and hands each pending inbox entry to Pi as a steer; the watcher's and the timer's sweep do the same while the mark holds; `agent_start`, `agent_settled`, `session_start` and `session_shutdown` clear it; the session's state in one object), `hook/group-peer.ts` (the doc comment of `givesWay` only), `docs/groups.md` (a steer to a held team job arrives while it is held); tests in `test/hook/steering.test.ts` and `test/hook/group-peer.test.ts`
+- Why: D-042, D-258 (1), T-25; R-207 `outcome.md` → Open points
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-213.gate` → exit 0 (4073/4073, tools 869/869); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-213.fails` → exit 0 (3 of 46 tests of the 2 changed files fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; a steer to a held team job under the real Pi and the bridge is a check of seat step 8.1, and groups are off on every project)
+- Commit: R-213
+- Rollback: git revert $(git log --format=%H --grep='^R-213:' adrian-rebuild --) (nothing on disk changes form; a steer to a held team job then waits for the next batch again)

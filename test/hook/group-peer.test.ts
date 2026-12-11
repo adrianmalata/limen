@@ -1,12 +1,15 @@
 // hook/group-peer.ts: where it loads, what its tool_call handler reads, how a member's tool results carry deliveries,
-// and how a team's job holds its run open at its end while a worker of its team runs (R-207).
+// how a team's job holds its run open at its end while a worker of its team runs (R-207), and, on the fake engine, how
+// that hold gives way to a steer the steering hook hands Pi (R-213).
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import groupPeer from "../../hook/group-peer.ts";
 import {
 	type GroupIdentity,
@@ -16,9 +19,11 @@ import {
 	groupPath,
 } from "../../src/job/group-cabinet.ts";
 import { acceptBatch, observeBatch, shareEvent } from "../../src/job/group-events.ts";
+import { enqueueSteer } from "../../src/job/steer-inbox.ts";
 import { LimenError } from "../../src/outcome.ts";
+import { hookEntry } from "../../src/runtime/hook-set.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { republish, switchModules, testCopyRoot, writeRecord } from "../plant.ts";
+import { engineEvents, engineViews, republish, switchModules, testCopyRoot, within, writeRecord } from "../plant.ts";
 
 /** The handlers that the hook registers on a fake `pi`, by the event's name. */
 function registered(): Map<string, unknown> {
@@ -455,4 +460,99 @@ test("a batch the hold gave is released when the session ends before the team jo
 	await on("session_shutdown")({ type: "session_shutdown" }, { cwd: root });
 	const receipt = await receiptOf(own, finding.id);
 	assert.deepEqual([receipt.state, receipt.owner, receipt.uncertain], ["queued", 0, true]);
+});
+
+/** The fake engine, which stands for Pi 1.5.1 in the tests (test/fake-engine.mjs). */
+const FAKE_ENGINE = fileURLToPath(new URL("../fake-engine.mjs", import.meta.url));
+
+/** The fake engine's run of a team's job: its exit code, its stderr so far, and a stop that ends it with TERM. */
+type TeamEngine = {
+	readonly exited: Promise<number | null>;
+	stderr(): string;
+	stop(): Promise<void>;
+};
+
+/**
+ * Starts the fake engine as the team job `own` of the group `memberOfGroup` made in `root`, on the task in its folder
+ * `job`, which is also the engine's record folder, as a job's is: with the steering hook and the group hook, in the
+ * order a team's job loads them (src/runtime/hook-set.ts), and only the variables of a member's environment.
+ */
+function teamEngine(root: string, job: string, own: GroupIdentity): TeamEngine {
+	const hooks = (["steering", "group-peer"] as const).flatMap((hook) => ["--extension", hookEntry(hook)]);
+	const child = spawn(
+		process.execPath,
+		[FAKE_ENGINE, "--session-dir", join(job, "session"), ...hooks, `@${join(job, "task.md")}`],
+		{
+			cwd: root,
+			env: {
+				PATH: process.env.PATH ?? "",
+				HOME: job,
+				PI_CODING_AGENT_DIR: join(job, "agent"),
+				LIMEN_JOB: "1",
+				LIMEN_CONTEXT_ROOT: root,
+				LIMEN_JOB_ID: own.recipient,
+				LIMEN_GROUP_ID: own.run.id,
+				LIMEN_TEAM_ID: own.member?.team ?? "",
+			},
+			stdio: ["ignore", "ignore", "pipe"],
+		},
+	);
+	let stderr = "";
+	child.stderr.on("data", (chunk: Buffer) => {
+		stderr += chunk.toString();
+	});
+	const exited = once(child, "exit").then(([code]: unknown[]) => (typeof code === "number" ? code : null));
+	return {
+		exited,
+		stderr: () => stderr,
+		stop: async () => {
+			if (child.exitCode === null && child.signalCode === null) {
+				child.kill("SIGTERM");
+			}
+			await exited;
+		},
+	};
+}
+
+/** The text of every record of the model's call `index` on the fake engine in `job`, under the bridge. */
+function viewText(job: string, index: number): string {
+	return (engineViews(job)[index]?.messages ?? []).flatMap((record) => record.text).join("\n");
+}
+
+// D-258 (1), R-207 Decision 4: the run of a team's job is held at its end while a worker of its team runs, where no tool
+// result or turn's end comes, so the steering hook hands a steer given then to Pi, and the hold gives way to the message
+// in Pi's queue (`hasPendingMessages()`): the model reads the steer in one more turn before the worker ends, and the
+// worker's end in the turn after.
+test("a steer given while a team job's run is held at its end reaches its model in the next turn, while a worker of its team still runs", async (t) => {
+	const { root, own, worker } = await memberOfGroup(t);
+	const job = join(root, ".limen/jobs", own.recipient);
+	await recordState(worker, "running");
+	await writeRecord(job, { state: "running", role: "team" });
+	await drained(own);
+	await writeFile(join(job, "task.md"), "say team one holds\n");
+	const engine = teamEngine(root, job, own);
+	try {
+		const ended = () => engineEvents(job).some(({ event }) => event === "agent_before_settle");
+		assert.ok(await within(job, ended, 30_000), `the run reached its end: ${engine.stderr()}`);
+		await enqueueSteer(job, "coordinator", "fix the test first");
+		const steered = await within(job, () => engineViews(job).length >= 2, 10_000);
+		assert.ok(steered, `the held run took one more turn: ${engine.stderr()}`);
+		await recordState(worker, "done");
+		assert.equal(await engine.exited, 0, engine.stderr());
+	} finally {
+		await engine.stop();
+	}
+	const workerEnd = "worker team-1-worker: state done";
+	assert.deepEqual(
+		{
+			steer: engineViews(job)[1]?.messages.at(-1),
+			endWithSteer: viewText(job, 1).includes(workerEnd),
+			endAfter: viewText(job, 2).includes(workerEnd),
+		},
+		{
+			steer: { role: "user", text: ["Coordinator correction: fix the test first"] },
+			endWithSteer: false,
+			endAfter: true,
+		},
+	);
 });

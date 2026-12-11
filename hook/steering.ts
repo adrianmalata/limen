@@ -13,12 +13,19 @@ import {
 import { join } from "node:path";
 import { atomicRenameSync, atomicWriteSync } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
-import { readRecordSync } from "../src/job/record.ts";
+import { readRecordSync, TEAM_ROLE } from "../src/job/record.ts";
 import { ORIGIN_PREFIX, type SteerEnvelope, steerEnvelope } from "../src/job/steer-inbox.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";
-import { type PiApi, type PiPart, type PiToolResultPatch, piEvent, recorded } from "../src/runtime/pi-api.ts";
+import {
+	type PiApi,
+	type PiPart,
+	type PiToolResultEvent,
+	type PiToolResultPatch,
+	piEvent,
+	recorded,
+} from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
 import { codeOf, missingPath } from "../src/system-error.ts";
 
@@ -44,19 +51,23 @@ const ENDING_STOPS: readonly string[] = ["error", "aborted"];
 const inToolResult = (): void => {};
 
 /**
- * Steering delivers a job's steers to its model, each with its origin first and in the inbox's order, at one of two
- * points (R-149, D-207 (1)). While a query runs, the bridge 5.0.3 hands it only the tool results after the model's
- * last message, and holds a user message, a steer included, until the query ends, while a tool result's content
+ * Steering delivers a job's steers to its model, each with its origin first and in the inbox's order, at one of three
+ * points (R-149, D-207 (1), R-213). While a query runs, the bridge 5.0.3 hands it only the tool results after the
+ * model's last message, and holds a user message, a steer included, until the query ends, while a tool result's content
  * reaches the model at once: so an entry pending when a tool result comes ends that result, after the tool's own parts,
  * as hook/group-peer.ts adds a group's progress. A turn whose message made no tool call has no tool result to carry
  * one, and Pi's loop takes its steering queue after that turn's end, before the run would end, and the bridge, whose
- * query ended with that message, starts a new one with it: so an entry pending then goes as a steer. The watcher and
- * the timer deliver nothing: they move the entries that are not delivered and recover stale claims, and an entry that
- * arrives after the last turn's end stays in the inbox, which the job's wake counts as never delivered. An inbox entry
- * without a valid envelope (src/job/steer-inbox.ts), and in a review job any entry but Limen's notice, is not
- * delivered: it moves to `steer/rejected/` with a line in the job's log, and the entries after it still go (A-028).
- * Only a job's session holds it (src/runtime/hook-set.ts, A-082), whatever the switches say, so in a coordinator's the
- * factory returns before it reads any switch or registers a handler (R-044 Decision 19 F3).
+ * query ended with that message, starts a new one with it: so an entry pending then goes as a steer. A team's job
+ * whose completed run the group hook holds open at its end (hook/group-peer.ts, R-207) gets neither while it waits, so
+ * from this hook's `agent_before_settle`, which Pi awaits before the group hook's, until Pi goes on (`agent_start`) or
+ * settles, each entry pending then, and each the watcher or the timer finds, goes as a steer: Pi queues it while the
+ * run is active, and the hold gives way to it (D-258 (1)). Outside such an end the watcher and the timer deliver
+ * nothing: they move the entries that are not delivered and recover stale claims, and an entry that arrives after the
+ * last turn's end stays in the inbox, which the job's wake counts as never delivered. An inbox entry without a valid
+ * envelope (src/job/steer-inbox.ts), and in a review job any entry but Limen's notice, is not delivered: it moves to
+ * `steer/rejected/` with a line in the job's log, and the entries after it still go (A-028). Only a job's session holds
+ * it (src/runtime/hook-set.ts, A-082), whatever the switches say, so in a coordinator's the factory returns before it
+ * reads any switch or registers a handler (R-044 Decision 19 F3).
  */
 export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">): void {
 	markHookStart("steering");
@@ -66,8 +77,8 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 	let watcher: FSWatcher | undefined;
 	let sweepTimer: NodeJS.Timeout | undefined;
 	let changeTimer: NodeJS.Timeout | undefined;
-	let jobDir: string | undefined;
-	let role: string | null = null;
+	const state: SteeringSession = { jobDir: undefined, role: null, held: false, finished: false };
+	const steer = steerTo(pi);
 	const stop = () => {
 		watcher?.close();
 		watcher = undefined;
@@ -79,15 +90,15 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 			clearTimeout(changeTimer);
 		}
 		changeTimer = undefined;
-		jobDir = undefined;
+		Object.assign(state, { jobDir: undefined, held: false, finished: false });
 	};
 	const sweep = () => {
-		if (jobDir) {
-			walkInbox(jobDir, role);
+		if (state.jobDir) {
+			walkInbox(state.jobDir, state.role, state.held ? steer : undefined);
 		}
 	};
 	const scheduleSweep = () => {
-		if (!jobDir || changeTimer) {
+		if (!state.jobDir || changeTimer) {
 			return;
 		}
 		changeTimer = setTimeout(() => {
@@ -111,7 +122,7 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 			}
 			// The role is written once when the job is created, so one read serves the session; a record that does not
 			// read throws its BAD_DATA to Pi, and the hook takes no entry of the inbox in this session (T-01).
-			role = readRecordSync(job)?.role ?? null;
+			state.role = readRecordSync(job)?.role ?? null;
 			try {
 				mkdirSync(join(job, "steer", "inbox"), { recursive: true });
 				mkdirSync(join(job, "steer", "delivered"), { recursive: true });
@@ -121,7 +132,7 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 					return;
 				}
 			}
-			jobDir = job;
+			state.jobDir = job;
 			try {
 				watcher = watch(join(job, "steer"), { recursive: true }, scheduleSweep);
 				watcher.unref();
@@ -137,31 +148,89 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 			sweep();
 		}),
 	);
-	pi.on(
-		"tool_result",
-		recorded((raw: unknown) => (jobDir ? resultWithSteers(raw, jobDir, role) : undefined)),
-	);
+	steerInToolResults(pi, state);
 	pi.on(
 		"turn_end",
 		recorded((raw: unknown) => {
-			if (jobDir) {
-				steerAtTurnEnd(pi, raw, jobDir, role);
+			if (state.jobDir) {
+				steerAtTurnEnd(steer, raw, state.jobDir, state.role);
 			}
 		}),
 	);
 	pi.on("session_shutdown", recorded(stop));
+	// Only the group hook holds a run open at its end, and it loads only in a member's session, so in any other session
+	// Pi ends a run as before, with no handler of this hook at that end.
+	if (ownHooks().includes("group-peer")) {
+		steerWhileHeld(pi, state, steer);
+	}
 }
 
 /**
- * The patch of the tool result `raw` in the session of `job`, whose record names `role`: its content with each pending
- * entry after the tool's own parts, one text part each; none when no entry was handed over, and none for `finish`.
+ * What the hook keeps of its session: the job's folder once its inbox is ready, the role its record names, whether the
+ * group hook holds the job's run open at its end now, and whether the job called `finish`, which ends it, so that no
+ * end of a run is held for a steer after it (R-149 Decision 3).
  */
-function resultWithSteers(raw: unknown, job: string, role: string | null): PiToolResultPatch | undefined {
-	// The guard reads the event before an entry is claimed, so a refused event drops none.
-	const event = piEvent("tool_result", raw);
-	if (event.toolName === FINISH_TOOL) {
-		return undefined;
-	}
+type SteeringSession = { jobDir: string | undefined; role: string | null; held: boolean; finished: boolean };
+
+/** The hand-over of an entry as a steer: Pi queues it while a run is active and takes it at its next poll of the queue. */
+function steerTo(pi: Pick<PiApi, "sendUserMessage">): (sent: string) => void {
+	return (sent) => pi.sendUserMessage(sent, { deliverAs: "steer" });
+}
+
+/**
+ * Ends each tool result in the session `state` with the entries pending then (`resultWithSteers`), but the result of
+ * `finish`, which ends the job, so that result stays as it is and no end of a run is held after it.
+ */
+function steerInToolResults(pi: Pick<PiApi, "on">, state: SteeringSession): void {
+	pi.on(
+		"tool_result",
+		recorded((raw: unknown) => {
+			if (!state.jobDir) {
+				return undefined;
+			}
+			// The guard reads the event before an entry is claimed, so a refused event drops none.
+			const event = piEvent("tool_result", raw);
+			if (event.toolName === FINISH_TOOL) {
+				state.finished = true;
+				return undefined;
+			}
+			return resultWithSteers(event, state.jobDir, state.role);
+		}),
+	);
+}
+
+/**
+ * Marks held the end of a team job's completed run in the session `state` and hands each entry pending then to `steer`,
+ * until Pi goes on with the run (`agent_start`) or settles it (D-258 (1)): the group hook, whose handler Pi awaits after
+ * this one (`core/extensions/runner.js:767-787`), holds that end open while a worker of the job's team runs, and gives
+ * way to a steer in Pi's queue (R-207 Decision 4). The end of a worker's run, of a run that failed or was aborted, and
+ * of any run after `finish` is not held, so it stays as before.
+ */
+function steerWhileHeld(pi: Pick<PiApi, "on">, state: SteeringSession, steer: (sent: string) => void): void {
+	pi.on(
+		"agent_before_settle",
+		recorded((raw: unknown): undefined => {
+			const { outcome } = piEvent("agent_before_settle", raw);
+			if (state.jobDir && state.role === TEAM_ROLE && outcome === "completed" && !state.finished) {
+				state.held = true;
+				walkInbox(state.jobDir, state.role, steer);
+			}
+			return undefined;
+		}),
+	);
+	const goneOn = () => {
+		state.held = false;
+	};
+	pi.on("agent_start", recorded(goneOn));
+	pi.on("agent_settled", recorded(goneOn));
+}
+
+/**
+ * The patch of the tool result `event` of a tool other than `finish` in the session of `job`, whose record names
+ * `role`: its content with each pending entry after the tool's own parts, one text part each; none when no entry was
+ * handed over.
+ */
+function resultWithSteers(event: PiToolResultEvent, job: string, role: string | null): PiToolResultPatch | undefined {
 	const handed = walkInbox(job, role, inToolResult);
 	if (handed.length === 0) {
 		return undefined;
@@ -174,24 +243,24 @@ function resultWithSteers(raw: unknown, job: string, role: string | null): PiToo
 }
 
 /**
- * Sends each pending entry of `job`, whose record names `role`, as a steer at the end of the turn `raw` when its
+ * Hands each pending entry of `job`, whose record names `role`, to `steer` at the end of the turn `raw` when its
  * message made no tool call and Pi's loop goes on after it; a turn with tool results goes on to the model, whose next
  * tool result carries the entry.
  */
-function steerAtTurnEnd(pi: Pick<PiApi, "sendUserMessage">, raw: unknown, job: string, role: string | null): void {
+function steerAtTurnEnd(steer: (sent: string) => void, raw: unknown, job: string, role: string | null): void {
 	const { message, toolResults } = piEvent("turn_end", raw);
 	if (toolResults.length > 0 || ENDING_STOPS.includes(message.stopReason ?? "")) {
 		return;
 	}
-	walkInbox(job, role, (sent) => pi.sendUserMessage(sent, { deliverAs: "steer" }));
+	walkInbox(job, role, steer);
 }
 
 /**
  * Walks the inbox of `job`, whose record names `role`, in its order, and gives the texts it handed over, in that order:
  * an entry a claim shows delivered leaves the inbox, an entry not to be delivered moves to `steer/rejected/`, and with
  * `handOver` every other entry is claimed, handed over and recorded delivered; without it such an entry stays for the
- * next tool result or turn's end. The walk stops at an entry it could not claim or hand over, so no later entry
- * overtakes it.
+ * next tool result, turn's end or held end of a run. The walk stops at an entry it could not claim or hand over, so no
+ * later entry overtakes it.
  */
 function walkInbox(job: string, role: string | null, handOver?: (sent: string) => void): string[] {
 	const handed: string[] = [];

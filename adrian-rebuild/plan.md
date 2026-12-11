@@ -463,7 +463,8 @@ Tego dnia R-210 zamknięty, a D-259
 wprowadza kontrolę kursu (liczba w `check.mjs`, zimny odczyt Vision, `Vision: V-N` w tickecie; pierwsza:
 `evidence/course-2026-12-11.md`). Wieczorem R-211 zamknięty (pobieranie cytowanych źródeł), a D-261 dzieli R-202 na
 R-214 (sędzia po obu raportach), R-202 (zapis na `main`), R-215 (wake, odmowa spawnu) i R-216 (limit 5 h); wiersz
-etapu 8 liczy 30 ticketów. -->
+etapu 8 liczy 30 ticketów. Noc 11/12.12: R-213 zamknięty (steer do wstrzymanego joba zespołu dociera w czasie
+wstrzymania). -->
 
 
 
@@ -4311,7 +4312,7 @@ Columns:
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | done |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | done |
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
-| R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | ready |
+| R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | done |
 | R-214 | The research scan hands each question its judge after both reports, on routes the published copy gives each run | 8 | G1.11, §6, D-251, D-261 | R-211 | M | delegated | night | — | — | 8.2 | ready |
 | R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | planned |
 | R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | planned |
@@ -6380,23 +6381,16 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-109` (2026-12-11, by day): `close-previous` closed `limen-rebuild-108`; `log-previous` moved 1
-paragraph.
-- R-211 `done`: `ticket.md` from the draft, checked at `368084c1` (no change of `src`, `seat` or `test` since R-210),
-  with Decisions 4–8 settled by this session (the missing index starts the fetch, so a cut scan resumes; one key's
-  time covers its redirects or its clone and `cat-file`; a body over the cap is `failed`; `git cat-file blob`; clones
-  live for one run's fetch). Gate 4063/4063; review PASS in round 2 after one fix round of tests (Decision 9); round
-  1's note 1 went to R-202's note, round 2's two notes to `outcome.md` → Open points.
-- R-202's read-only inventory (D-161 (b), effort `high`, `evidence/inventories/R-202.md`) found it L; D-261 splits it
-  into R-214, R-202, R-215 and R-216 (each M, `delegated`, `night`) with the inventory's choices B1–B17, settled by
-  this session; its reading of gate 2 §6 ("filed" as accepted into the results directory) goes to gate 5.8's course
-  check. R-213's `ticket.md` (checked at `aadd7d96`) and R-214's (written from the inventory, checked there) are
-  `ready`. Drafts of R-202, R-215 and R-216: `.night/drafts/R-202-research-filing-ticket.md`,
-  `R-215-research-wake-ticket.md`, `R-216-research-quota-ticket.md` (each to check at the HEAD after its dependency).
-- Adrian, about 16:55: "mnie nie będzie do 10 przed kompem", after the session's plan to start a night once R-202's
-  tickets are ready and to ask him the end hour: read as his consent to a night until 10:00 that the session starts
-  itself (said back to him the same minute); the night of 2026-12-11/12 runs `--until 10:00` from this commit, with
-  R-213 and R-214.
+Night run (2026-12-11/12, until 10:00, started 17:52 by `night.mjs`): `log-previous` moved 1 paragraph of the
+section to `state-log.md` (`limen-rebuild-109`'s entry). HEAD `c220ccd5` = `origin/adrian-rebuild`.
+- R-213 `done` (commit `R-213:`), started at `c220ccd5` (no change of `src`, `hook`, `test`, `seat`, `docs` or `bin`
+  since `aadd7d96`, where its facts were checked). In a group member's session the steering hook marks a team job's
+  completed run's end as held at `agent_before_settle` (not after `finish`) and hands each pending inbox entry to Pi as
+  a steer, at that handler and at each sweep of the watcher and the timer, until `agent_start` or `agent_settled`; the
+  group hook's code is unchanged. Review `PASS` in round 1; both notes closed with a reason (`review.md`: an error
+  result of `finish` reaches the hook in Pi 1.5.1 only on an engine contract break, since a call refused before
+  execution skips `afterToolCall`; the fake-engine story's waits follow the file's pattern). Gate 4073/4073, tools
+  869/869; `fails-before.mjs` 3 of 46 at HEAD. No night default.
 
 Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-201, R-203–R-212, R-079,
 R-080 and R-167 `done`; R-213 and R-214 `ready` for the night; R-202, R-215, R-216, R-077 and R-078 `planned`):

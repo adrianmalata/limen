@@ -1,7 +1,7 @@
 // hook/steering.ts: a job's steer reaches its model at the end of its next tool result, or as a steer at the end of a
-// turn that made no tool call, with its origin first, once; an entry without a valid envelope never does, a review job
-// gets only Limen's notice, the job's log names a delivered steer by its start, and in a coordinator's session the
-// factory returns before it reads a switch.
+// turn that made no tool call or while a team job's run end is held, with its origin first, once; an entry without a
+// valid envelope never does, a review job gets only Limen's notice, the job's log names a delivered steer by its start,
+// and in a coordinator's session the factory returns before it reads a switch.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -42,11 +42,12 @@ const JOB = "2026-12-02-steer-1a2b3c4d";
 
 /**
  * The folder of a job whose record names `role`, in a project in the OS temporary folder, made this process's job
- * session (its marker, its project's root and its id), with an empty inbox; removed after the test.
+ * session (its marker, its project's root and its id), a member of the group `group` when one is given, with an empty
+ * inbox; removed after the test.
  */
-async function jobSession(t: TestContext, role: string): Promise<string> {
+async function jobSession(t: TestContext, role: string, group = ""): Promise<string> {
 	const root = await inTemporaryProject(t, "limen-steering-");
-	withEnvironment(t, { LIMEN_JOB: "1", LIMEN_CONTEXT_ROOT: root, LIMEN_JOB_ID: JOB, LIMEN_GROUP_ID: "" });
+	withEnvironment(t, { LIMEN_JOB: "1", LIMEN_CONTEXT_ROOT: root, LIMEN_JOB_ID: JOB, LIMEN_GROUP_ID: group });
 	const job = join(root, ".limen", "jobs", JOB);
 	await writeRecord(job, { state: "running", role });
 	await mkdir(join(job, "steer", "inbox"), { recursive: true });
@@ -73,6 +74,13 @@ type Session = {
 	toolResult(content?: readonly Part[], toolName?: string, structuredContent?: unknown): Promise<unknown>;
 	/** Fires `turn_end` for a turn whose message stopped for `stopReason` and that gave `toolResults`. */
 	turnEnd(toolResults?: readonly unknown[], stopReason?: string): Promise<void>;
+	/**
+	 * Fires `agent_before_settle` at the end of a run whose last turn ended `outcome`, where no handler before gave
+	 * anything; what the handler returned, none when the hook registered none.
+	 */
+	settle(outcome?: string): Promise<unknown>;
+	/** Fires `event`, whose payload the hook does not read: Pi went on with the run, or it settled. */
+	runEvent(event: "agent_start" | "agent_settled"): Promise<void>;
 };
 
 /**
@@ -104,6 +112,10 @@ async function session(t: TestContext): Promise<Session> {
 		turnEnd: async (toolResults = [], stopReason = "stop") => {
 			const message = { role: "assistant", content: [{ type: "text", text: "done" }], stopReason };
 			await fire("turn_end", { message, toolResults });
+		},
+		settle: (outcome = "completed") => fire("agent_before_settle", { outcome, entries: [], continue: false }),
+		runEvent: async (event) => {
+			await fire(event, {});
 		},
 	};
 }
@@ -387,3 +399,114 @@ test("a review job gets only the Limen notice, at the end of its next tool resul
 		},
 	);
 });
+
+/** The period of the steering hook's timer, each tick of which sweeps the inbox (hook/steering.ts). */
+const SWEEP_MS = 500;
+/** The group of which a team's or a worker's job in these tests is a member; the hook reads only that one is named. */
+const GROUP = "steer-group";
+/** What the model of a job reads for the entry these tests write most, as `limen steer` writes it. */
+const STEERED = "Coordinator correction: fix the test first";
+/** The result of a call of `finish` in a turn's end, as Pi gives it. */
+const FINISHED = {
+	role: "toolResult",
+	toolCallId: "call-1",
+	toolName: "finish",
+	content: [{ type: "text", text: "done" }],
+};
+
+/**
+ * The folder of a job whose record names `role`, a member of the group `group` when one is given, and its steering
+ * hook, started on a fake `pi` with the test's timers mocked, so the test runs the hook's timer sweep by moving them.
+ */
+async function timedSession(t: TestContext, role: string, group: string) {
+	const job = await jobSession(t, role, group);
+	t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+	return { job, hook: await session(t) };
+}
+
+// D-258 (1): a team's job is held at its run's end while a worker of its team runs (hook/group-peer.ts), where no tool
+// result or turn's end comes, so its steering hook hands each entry pending then to Pi as a steer, which Pi queues
+// while the run is active and to which the hold gives way (R-207 Decision 4).
+test("a team job's entries pending when its completed run reaches its end go as steers in their order, and the hook returns nothing", async (t) => {
+	const { job, hook } = await timedSession(t, "team", GROUP);
+	await enqueueSteer(job, "coordinator", "fix the test first");
+	await enqueueSteer(job, "coordinator", "then the docs");
+	const returned = await hook.settle();
+	assert.deepEqual(
+		{ returned, sent: hook.sent, delivered: deliveredNames(job).sort(), inbox: inboxNames(job) },
+		{
+			returned: undefined,
+			sent: [
+				[STEERED, "steer"],
+				["Coordinator correction: then the docs", "steer"],
+			],
+			delivered: ["0001", "0002"],
+			inbox: [],
+		},
+	);
+});
+
+// D-258 (1): the watcher and the timer sweep the inbox while the end is held, so a steer given then arrives within the
+// timer's period, not with the next batch, and one given after the last batch arrives too.
+test("a team job's entry written while its run's end is held goes as a steer at the timer's next sweep, with its log line", async (t) => {
+	const { job, hook } = await timedSession(t, "team", GROUP);
+	await hook.settle();
+	await enqueueSteer(job, "coordinator", "fix the test first");
+	t.mock.timers.tick(SWEEP_MS);
+	assert.deepEqual(
+		{ sent: hook.sent, delivered: deliveredNames(job), inbox: inboxNames(job), log: logLines(job) },
+		{ sent: [[STEERED, "steer"]], delivered: ["0001"], inbox: [], log: ["steered: fix the test first"] },
+	);
+});
+
+// R-213 Change 1: Pi went on with the run (`agent_start`) or settled it, so its end is no longer held, and an entry
+// waits for the next tool result or turn's end, as in any job (R-149).
+for (const event of ["agent_start", "agent_settled"] as const) {
+	test(`after ${event} a team job's end is no longer held: an entry written then stays in the inbox at the timer's sweep`, async (t) => {
+		const { job, hook } = await timedSession(t, "team", GROUP);
+		await hook.settle();
+		await hook.runEvent(event);
+		await enqueueSteer(job, "coordinator", "fix the test first");
+		t.mock.timers.tick(SWEEP_MS);
+		assert.deepEqual({ sent: hook.sent, inbox: inboxNames(job) }, { sent: [], inbox: ["0001"] });
+	});
+}
+
+// R-207 Change 1: only a team's job is held at its run's end; a worker's run ends with its work, and a job of no group
+// loads no group hook, so their entries wait for the next tool result or turn's end, as before (R-149).
+for (const [kind, group] of [
+	["worker of a group", GROUP],
+	["job of no group", ""],
+] as const) {
+	test(`a ${kind} sends no entry at its run's end, nor at the timer's sweep after it`, async (t) => {
+		const { job, hook } = await timedSession(t, "worker", group);
+		await enqueueSteer(job, "coordinator", "fix the test first");
+		await hook.settle();
+		t.mock.timers.tick(SWEEP_MS);
+		assert.deepEqual({ sent: hook.sent, inbox: inboxNames(job) }, { sent: [], inbox: ["0001"] });
+	});
+}
+
+// R-149 Decision 3: `finish` ends the job (hook/finish.ts), so a steer sent at its run's end would reach a session that
+// ends; the entry stays in the inbox, which the job's wake counts as never delivered.
+test("a team job whose run called finish marks no held end: its entry stays in the inbox at the run's end and the timer's sweep", async (t) => {
+	const { job, hook } = await timedSession(t, "team", GROUP);
+	await enqueueSteer(job, "coordinator", "fix the test first");
+	await hook.toolResult([{ type: "text", text: "done" }], "finish");
+	await hook.turnEnd([FINISHED]);
+	await hook.settle();
+	t.mock.timers.tick(SWEEP_MS);
+	assert.deepEqual({ sent: hook.sent, inbox: inboxNames(job) }, { sent: [], inbox: ["0001"] });
+});
+
+// R-149 Decision 4 (2): Pi's loop takes no further turn after a turn that failed or was aborted, so a steer sent then
+// would be recorded delivered and never read; the group hook holds no such end either (R-207).
+for (const outcome of ["error", "aborted"]) {
+	test(`a team job whose run ended for ${outcome} marks no held end: its entry stays in the inbox`, async (t) => {
+		const { job, hook } = await timedSession(t, "team", GROUP);
+		await enqueueSteer(job, "coordinator", "fix the test first");
+		await hook.settle(outcome);
+		t.mock.timers.tick(SWEEP_MS);
+		assert.deepEqual({ sent: hook.sent, inbox: inboxNames(job) }, { sent: [], inbox: ["0001"] });
+	});
+}
