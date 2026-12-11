@@ -459,7 +459,9 @@ buduje folder agenta research, a z `--research` magazyn loginów konta research)
 startu, którego nie da się sparsować, znaczy brak odczytu; testy zapisują go atomowo). 11.12: D-258 dodaje R-213 (steer
 dociera do joba zespołu wstrzymanego na końcu przebiegu) i daje R-208 trzy uwagi R-206 o odczycie pliku przebiegu.
 Tego dnia R-208 zamknięty (trasy zespołów z klucza `team`, rola `team`, fikstura grup na seacie, Decyzje 4–10);
-wiersz etapu 8 liczy 27 ticketów. -->
+wiersz etapu 8 liczy 27 ticketów. Tego dnia R-210 zamknięty, a D-259
+wprowadza kontrolę kursu (liczba w `check.mjs`, zimny odczyt Vision, `Vision: V-N` w tickecie; pierwsza:
+`evidence/course-2026-12-11.md`). -->
 
 
 
@@ -3635,6 +3637,31 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   rewrites the run file's reader and `limen migrate`'s group lines (R-208 Decision 3). Why: the sources predict both
   answers (D-186). Cost: one more S ticket in stage 8 (27). Check: `## Tickets` rows R-208 and R-213; R-208
   `ticket.md` → Decision 3.
+- 2026-12-11 D-259 (Adrian, about 14:00: "Q-166 tak jak mówisz teraz, Q-167 teraz", after "a co powiesz na (a) +
+  (e)?"; then "Podoba mi się ta wizja" on the correction playbook; sheet `.night/sheets/Q-166.md` version 3, after two
+  independent checks of D-250 (4) (b)): (1) **Course check, Q-166 (a) + (e).** At gates 5.8 and 5.9 and at the close,
+  the rebuild checks that its work still serves `## Vision` and the prompt's priorities: `check.mjs` counts the
+  distance to the close (`fix` findings with every ticket `done` and without, `unmeasured` entries without an M-NN,
+  each stage's tickets by the kind of their sources); a fresh, read-only, sceptical subagent reads `## Vision`, the
+  priorities, the gate-2 decisions, `changes.md` and the stage's session decisions cold, judges each Vision sentence
+  (closer, unchanged, further, with evidence), names the session decisions that bent a gate-2 intent and the work that
+  serves no sentence, and raises two or three business questions for Adrian; the result goes to
+  `evidence/course-5.N.md` and its findings become the gate's decisions. With it, (e): the sentences of `## Vision` get
+  the numbers V-1 to V-9 with no word changed; every `ticket.md` not yet `done` names in a line `Vision: V-N` the
+  sentence it serves, or `Vision: none — <why>`, which the course check lists; `check.mjs` checks the line; the
+  course check verifies each claim. A handover's `Next` has the new session read `## Vision` (agents inherit a
+  predecessor's drift, the research behind the sheet). (2) **Q-167 "teraz".** The first check ran at once, read-only,
+  beside R-210 (`evidence/course-2026-12-11.md`), and its result reached Adrian before the next ticket; the `check.mjs`
+  part comes before gate 5.8. (3) **Correction playbook** (Adrian: "Podoba mi się ta wizja"): each drift case is
+  classed as scope (a cut, or Adrian's deferral with a reason, before a new ticket), intent (Adrian judges the decision;
+  a new D-NNN supersedes it, with a fix ticket), measure (missing M-NN and seat measurements before a1.0.0) or the goal
+  itself (Adrian revises `## Vision` or `taste.md`); a D-250 sheet carries only the cases that need his judgment, each
+  with the option "leave it, with a reason"; corrections go before the rest of the stage; cheaper moves first, only on
+  `proven` or `observed` evidence; what runs on the seat is fixed forward. (4) **Process metrics for `limen-adrian`**
+  (Adrian: "fajnie jakby to było gdzieś w dokumentacji zapisane"): Limen after a1.0.0 records the metrics of its own
+  development process (tickets per stage against the plan, time, review rounds, `BLOCKED`, failed gates) as data for
+  the retro of the learning loop (D-193, D-195); not a rebuild ticket (D-194). Check: `evidence/course-2026-12-11.md`;
+  `## State` → Next; the `Tools:` change of (1).
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -6308,12 +6335,27 @@ paragraph (its entry).
   review PASS in round 2 after one fix round (Decision 12: the end file before the record's transition, B12 by real
   paths).
 
-Next (for `limen-rebuild-107` or its handover, by day; stage 8: R-192–R-201, R-203–R-210, R-212, R-079, R-080 and
-R-167 `done`; R-077, R-078, R-202, R-211 and R-213 `planned`):
-0. By day, the draftable tickets by protocol step 1: R-213's
-   `ticket.md` from its draft (above), checked at the current HEAD, then `ready`; R-211 from its draft in
-   `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md`, checked at the HEAD after R-210 (its `<HEAD after
-   R-210>` and line references). A night
+- The course check (D-259): Adrian asked whether the rebuild checks its course against the plan's goals; a sheet
+  Q-166/Q-167 after web research and two independent checks; his answer is D-259 ((a) + (e), at once, the correction
+  playbook, process metrics for `limen-adrian`). The first check ran beside R-210: `evidence/course-2026-12-11.md`
+  (97 of 102 `fix` findings closed; 161 of 200 changes `unmeasured`; drift of measure, scope (research, groups, code
+  ×3, R-167) and intent (bulk confirmations); three questions for Adrian in its §4). Its summary reached Adrian.
+- Handover at this safe point, past D-167's threshold.
+
+Next (for `limen-rebuild-108`, the handover of `limen-rebuild-107`, by day; stage 8: R-192–R-201, R-203–R-210, R-212,
+R-079, R-080 and R-167 `done`; R-077, R-078, R-202, R-211 and R-213 `planned` and held by D-259 (3) until Adrian's
+answers below):
+0. First read `## Vision` and `evidence/course-2026-12-11.md` (D-259 (1)). Then the D-250 sheet of the course check's
+   questions for Adrian, the next Q-NNN (Q-168 on): its §4 items 1–3 (whether research is switched on, else its work
+   stops before R-211, R-202 and R-078; whether groups of more than one team will run, which decides R-077 and R-213;
+   whether a1.0.0 waits for a period of the projects on it) and, by D-259 (3), the drift cases of its §3 that need his
+   judgment (case 4, the bulk confirmation of settled points; case 5, R-167's map sources), each with the option
+   "leave it, with a reason". Then the `Tools:` change of D-259 (1): `check.mjs` counts the distance to the close and
+   checks `Vision: V-N` in every `ticket.md` not `done`; `## Vision` numbered V-1–V-9 with no word changed; the
+   template of `ticket.md` in `## Agents` gains the line; its tests; a `rebuild-reviewer` review. Then the tickets
+   Adrian's answers keep: R-213's `ticket.md` from its draft `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md`
+   (checked at `1981002f`; check again at the HEAD), R-211 from its draft
+   `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md` (its `<HEAD after R-210>` is `763a83e0`). A night
    is asked about only in the evening (D-054 (1)); it starts after D-024's preflight (`node --test
    adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal
    to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`), as
@@ -6340,8 +6382,8 @@ R-167 `done`; R-077, R-078, R-202, R-211 and R-213 `planned`):
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-107` is
-   `limen-rebuild-108`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-108` is
+   `limen-rebuild-109`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
