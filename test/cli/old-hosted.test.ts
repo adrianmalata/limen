@@ -159,6 +159,9 @@ test("matchedGithubJob matches a GitHub job without a hosted file and an old hos
 test("limen group status reads a run.json that a group start with --tab wrote", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
+	// The lead is the project's registered coordinator, this process, from which the test's limen descends (R-206
+	// Change 3); the run's old `lead` names a session that nothing reads now (R-206 Decision 1).
+	await registerThisProcess(p.root);
 	const now = Date.now();
 	const run = {
 		id: "old-tab-group",
@@ -181,7 +184,7 @@ test("limen group status reads a run.json that a group start with --tab wrote", 
 		members: [],
 	};
 	await writeFiles(join(p.root, ".limen/groups", run.id), { "run.json": `${JSON.stringify(run)}\n` });
-	const shown = limen(p, ["group", "status", run.id], { env: { PI_SESSION_ID: run.lead } });
+	const shown = limen(p, ["group", "status", run.id]);
 	assert.equal(shown.status, 0, shown.stderr);
 	assert.match(
 		shown.stdout,

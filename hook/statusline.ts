@@ -73,7 +73,7 @@ type PiView = {
  */
 export default function limenStatusline(pi: Pick<PiApi, "on">): void {
 	markHookStart("statusline");
-	if (!ownHooks(process.cwd()).includes("statusline")) {
+	if (!ownHooks().includes("statusline")) {
 		return;
 	}
 	pi.on(

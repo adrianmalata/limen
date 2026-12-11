@@ -1,5 +1,5 @@
-// src/runtime/hook-set.ts: the hooks of each kind of session, by its role and the group module (A-082, G1.10), the
-// one root whose switches a coordinator's hooks and its context message read, and the start mark of each such hook.
+// src/runtime/hook-set.ts: the hooks of each kind of session, by its role and a job's group (A-082, G1.10), the one
+// root whose switches a coordinator's context message reads, and the start mark of each such hook.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -15,17 +15,11 @@ import { withEnvironment } from "../environment.ts";
 import { importsOf } from "../imports.ts";
 import { republish, switchModules } from "../plant.ts";
 
-// A-082: a coordinator gets the group hook, with its lead file and its timer, only with the group module on, and
-// steering, which only acts in a job, never. A-047: the status line loads only in a coordinator; R-052: so does the
-// handoff, after the status line.
-test("a coordinator's session gets wake, communication, statusline and handoff, and group-peer only with the group module on", () => {
-	assert.deepEqual(
-		[hookSet({ session: "coordinator", group: false }), hookSet({ session: "coordinator", group: true })],
-		[
-			["wake", "communication", "statusline", "handoff"],
-			["wake", "communication", "statusline", "handoff", "group-peer"],
-		],
-	);
+// A-082, R-206 Change 4: a coordinator hears a group once, by the project's wake of its wake hook, so it never loads the
+// group hook, and steering, which only acts in a job, never either. A-047: the status line loads only in a coordinator;
+// R-052: so does the handoff, after the status line.
+test("a coordinator's session gets wake, communication, statusline and handoff, and never group-peer", () => {
+	assert.deepEqual(hookSet({ session: "coordinator" }), ["wake", "communication", "statusline", "handoff"]);
 });
 
 // A group member keeps its hooks whatever the switch says once its group runs (R-044 → Out of scope).
@@ -69,11 +63,12 @@ async function sessionBelowTop(t: TestContext): Promise<string> {
 	return folder;
 }
 
-// R-044 Decision 19 F3: the hooks read the switches where the context message does, so the two never disagree.
-test("a coordinator whose working directory holds the group module on loads group-peer and gets the Group module text, both from that folder", async (t) => {
+// A-082, D-122 (2), R-206 Change 4: with groups on and no run led, the coordinator registers no lead and starts no timer;
+// the context message still reads the group switch from the session's folder (R-044 Decision 19 F3).
+test("a coordinator whose working directory holds the group module on loads no group-peer and gets the Group module text from that folder", async (t) => {
 	const folder = await sessionBelowTop(t);
 	const handlers: string[] = [];
-	groupPeer({ on: (name: string) => handlers.push(name), sendMessage() {} });
+	groupPeer({ on: (name: string) => handlers.push(name) });
 	const sent: string[] = [];
 	const communication = new Map<string, unknown>();
 	limenCommunication({
@@ -93,19 +88,13 @@ test("a coordinator whose working directory holds the group module on loads grou
 		},
 	);
 	assert.deepEqual(
-		[
-			handlers.includes("session_start"),
-			sent.length,
-			sent[0]?.includes("\n## Group module (limen/templates/modules/group/"),
-		],
-		[true, 1, true],
+		[handlers, sent.length, sent[0]?.includes("\n## Group module (limen/templates/modules/group/")],
+		[[], 1, true],
 	);
 });
 
-/** Every hook a session loads: a coordinator's with the group module on and a group member's hold all the others. */
-const EVERY_HOOK = [
-	...new Set([...hookSet({ session: "coordinator", group: true }), ...hookSet({ session: "job", member: true })]),
-];
+/** Every hook a session loads: a coordinator's and a group member's hold all the others. */
+const EVERY_HOOK = [...new Set([...hookSet({ session: "coordinator" }), ...hookSet({ session: "job", member: true })])];
 /** The module whose `markHookStart` a hook's first statement calls, as a hook file imports it. */
 const START_TIMES = "../src/runtime/start-times.ts";
 

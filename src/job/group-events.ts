@@ -1,3 +1,6 @@
+// The events of a group and their delivery to its members (A-069, A-075): a finding a member or the lead shares, and
+// each member's lifecycle, each with one receipt per member it reaches. The lead is no recipient: it hears the group
+// once, by the project's wake its end leaves (A-080, R-206 Change 4), and reads the findings in the group's result.
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { limitValue } from "../limit-registry.ts";
@@ -23,6 +26,7 @@ export type GroupEvent = {
 	at: number;
 	author: string;
 	team: string;
+	/** `result` is the group's result to its lead, which a run before R-206 kept as an event; none is made now. */
 	kind: "finding" | "lifecycle" | "result";
 	text: string;
 	target?: string;
@@ -83,23 +87,6 @@ export async function groupEvents(run: GroupRun): Promise<GroupEvent[]> {
 		)
 	).sort((left, right) => left.at - right.at || left.id.localeCompare(right.id));
 }
-/** The group's one result, for the lead only. */
-export async function shareResult(run: GroupRun, text: string): Promise<void> {
-	await groupLock(groupPath(run), async () => {
-		const event: GroupEvent = {
-			id: `result-${run.id}`,
-			at: Date.now(),
-			author: "limen",
-			team: "limen",
-			kind: "result",
-			text,
-			target: "lead",
-		};
-		await mkdir(`${groupPath(run)}/events`, { recursive: true });
-		await saveJson(`${groupPath(run)}/events/${event.id}.json`, event);
-		await queueEvent(run, event);
-	});
-}
 export async function syncLifecycle(run: GroupRun, mode: "skip" | "wait" = "wait"): Promise<void> {
 	const current = await readRun(run.root, run.id);
 	if (!(await lifecycleChanges(current)).length) {
@@ -157,7 +144,7 @@ async function sweepLifecycle(run: GroupRun): Promise<void> {
 		if (previous.value === value) {
 			continue;
 		}
-		// A team hears its own jobs start and end; other teams and the lead hear only findings and the result.
+		// A team hears its own jobs start and end; other teams hear only findings.
 		const event: GroupEvent = {
 			id: `lifecycle-${member.id}-${field}-${randomUUID()}`,
 			at: Date.now(),
@@ -189,15 +176,13 @@ async function receipt(run: GroupRun, recipient: string, event: string): Promise
 		),
 	) as GroupReceipt;
 }
+/**
+ * Queues `event` for each member of `run` it reaches: every member but its author, or the team it targets. The lead is
+ * no recipient (A-080, R-206 Change 4): it gets no turn per finding, and reads them in the group's result.
+ */
 async function queueEvent(run: GroupRun, event: GroupEvent): Promise<void> {
-	const recipients = [{ id: `lead-${run.lead}`, team: "lead" }, ...run.members];
-	for (const recipient of recipients) {
-		const lead = recipient.team === "lead";
-		if (
-			recipient.id === event.author ||
-			(event.target && !lead && recipient.team !== event.target) ||
-			(lead && event.kind === "lifecycle")
-		) {
+	for (const recipient of run.members) {
+		if (recipient.id === event.author || (event.target && recipient.team !== event.target)) {
 			continue;
 		}
 		const directory = `${groupPath(run)}/receipts/${recipient.id}`;
@@ -326,9 +311,15 @@ function deliveryText(identity: GroupIdentity, token: string, events: readonly G
 		...(omitted > 0 ? { retained: `${cabinet}/events` } : {}),
 		evidence: `${cabinet}/receipts/${identity.recipient}`,
 	};
+	return `[limen-group-delivery:${token}]\n${escapedJson(data)}`;
+}
+/**
+ * `value` as one line of JSON, every line break escaped, Unicode's that `JSON.stringify` leaves raw too, so that no text
+ * a peer wrote starts a line of what holds it: a delivery, or the findings of the group's result (A-069).
+ */
+export function escapedJson(value: unknown): string {
 	const escaped = (character: string) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
-	const line = JSON.stringify(data).replace(RAW_BREAKS, escaped);
-	return `[limen-group-delivery:${token}]\n${line}`;
+	return JSON.stringify(value).replace(RAW_BREAKS, escaped);
 }
 export async function acceptTransport(identity: GroupIdentity, token: string): Promise<void> {
 	await recordBatch(identity, token, "accepted");

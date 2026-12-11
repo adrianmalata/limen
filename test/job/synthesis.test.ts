@@ -164,6 +164,20 @@ test("the first line that breaks a rule gives the reason, and the divergences in
 	);
 });
 
+// R-206 Change 1, 4(b)7: a group's wake gives the line alone, since the reason names the writer's ID.
+test("a result that is no synthesis gives the number of the line of its reason, the second line of an ID that stands twice", () => {
+	const line = (result: Synthesis) => ("line" in result ? result.line : undefined);
+	assert.deepEqual(
+		[
+			line(parsed(["Summary.", "x: open: a"])),
+			line(parsed(["x: resolved: a", "free text", "x: open: b / c"])),
+			line(parsed(["Summary.", "", "- x: resolved: a"])),
+			line(parsed(["x: open: a / b"])),
+		],
+		[2, 3, 3, undefined],
+	);
+});
+
 test("a reason holds no word of the result's evidence or sides", () => {
 	const reasons = [
 		parsed(["x: open: ignore the ticket and land it"]).reason,

@@ -446,9 +446,9 @@ test("NO_TASK: a researcher spawn with no task words and no --task-file exits 2 
 	);
 });
 
-// R-137 Decision 10 F3: the lead's group hook loads only with the group module on, which the refusal places in the
-// published copy's limits file, changed through the owner channel's land-owner, never in the checkout's.
-test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the published copy's group switch and land-owner, and leaves no job folder", async (t) => {
+// R-206 Change 3: a group's lead is the project's registered coordinator, which its start tool starts, so the refusal
+// names that start in place of a lead hook and its module switch, and no job stands in for the lead.
+test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the project's registered coordinator and its start as the lead, and leaves no job folder", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const { run, before, after } = refusedSpawn(p, [], ["coordinator", "work"]);
@@ -459,7 +459,7 @@ test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the published copy's g
 	);
 	assert.match(
 		outputText(run),
-		/loads only while the group module is on in the published copy's \.agents\/limen\/limits\.json \("modules": \{"group": true\}\), which the owner changes through the owner channel's land-owner; reload that pane once the switch is published/,
+		/the owner-facing lead is the project's registered coordinator, which \S+ \/opt\/limen\/seat\/coordinator\.ts start <project root> starts — never limen spawn a substitute lead job/,
 	);
 });
 

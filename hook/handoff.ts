@@ -66,7 +66,7 @@ export default function limenHandoff(
 	pi: Pick<PiApi, "on" | "registerTool" | "registerCommand"> & PiCommandRunner,
 ): void {
 	markHookStart("handoff");
-	if (!ownHooks(process.cwd()).includes("handoff")) {
+	if (!ownHooks().includes("handoff")) {
 		return;
 	}
 	const state: HandoffState = {};

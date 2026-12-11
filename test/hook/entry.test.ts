@@ -17,8 +17,7 @@ const HOOKS = fileURLToPath(new URL("../../hook", import.meta.url));
 const ENTRIES = join(HOOKS, "entry");
 /** Every kind of session, each with the hooks Pi loads in it. */
 const SESSIONS: readonly HookSession[] = [
-	{ session: "coordinator", group: false },
-	{ session: "coordinator", group: true },
+	{ session: "coordinator" },
 	{ session: "job", member: false },
 	{ session: "job", member: true },
 ];
@@ -81,7 +80,7 @@ test("hookEntry names each hook's entry by its absolute path, hook/entry/<hook>-
 test("the coordinator's engine argv names every coordinator hook by its entry, then the bridge, and no hook module", () => {
 	const argv = coordinatorArgv("0123456789ab", { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" });
 	assert.deepEqual(extensions(argv), [
-		...hookSet({ session: "coordinator", group: true }).map((hook) => hookEntry(hook)),
+		...hookSet({ session: "coordinator" }).map((hook) => hookEntry(hook)),
 		engineInstall().bridge,
 	]);
 });

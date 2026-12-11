@@ -15,7 +15,7 @@ import { republish, switchModules, testCopyRoot } from "../plant.ts";
 /** The handlers that the hook registers on a fake `pi`, by the event's name. */
 function registered(): Map<string, unknown> {
 	const handlers = new Map<string, unknown>();
-	groupPeer({ on: (name: string, handler: unknown) => handlers.set(name, handler), sendMessage() {} });
+	groupPeer({ on: (name: string, handler: unknown) => handlers.set(name, handler) });
 	return handlers;
 }
 
@@ -115,7 +115,7 @@ function sessionContext(root: string) {
 
 /**
  * Runs a session's start and then its end through the handlers the hook registered in `root`, if it registered them,
- * and gives whether the lead file was there between the two and how many timers of `delay` the hook started.
+ * and gives the handlers, whether a lead file was there between the two and how many timers of `delay` the hook started.
  */
 async function startAndEnd(t: TestContext, root: string, delay: number) {
 	const intervals = t.mock.method(globalThis, "setInterval");
@@ -124,7 +124,7 @@ async function startAndEnd(t: TestContext, root: string, delay: number) {
 	if (typeof start === "function") {
 		await start({ type: "session_start" }, sessionContext(root));
 	}
-	const lead = existsSync(join(root, ".limen/group-leads/lead-session"));
+	const lead = existsSync(join(root, ".limen/group-leads"));
 	if (typeof end === "function") {
 		await end({ type: "session_shutdown" }, sessionContext(root));
 	}
@@ -138,25 +138,23 @@ test("in a coordinator's session with the group module off the hook registers no
 	assert.deepEqual(await startAndEnd(t, root, 1_000), { handlers: [], lead: false, timers: 0 });
 });
 
-test("in a coordinator's session with the group module on the hook registers the session as a lead and starts its timer", async (t) => {
+// A-082, D-122 (2), R-206 Change 4: the lead hears a group once, by the project's wake, so with groups on and no run led
+// the coordinator registers no lead and starts no timer; the hook is a member's alone.
+test("in a coordinator's session with the group module on and no run the hook registers no handler, so it writes no lead file and starts no timer", async (t) => {
 	const root = await coordinatorProject(t, true);
-	const run = await startAndEnd(t, root, 1_000);
-	assert.deepEqual(
-		[
-			run.handlers.includes("session_start"),
-			run.lead,
-			run.timers,
-			existsSync(join(root, ".limen/group-leads/lead-session")),
-		],
-		[true, true, 1, false],
-	);
+	assert.deepEqual(await startAndEnd(t, root, 1_000), { handlers: [], lead: false, timers: 0 });
 });
 
 // Pi 1.5.1 rethrows an error of a tool_call handler and blocks the call (`runner.js` `emitToolCall` has no catch,
-// `agent-session.js` `_beforeToolCall` rethrows), so a guard there must not run where the hook blocks nothing.
+// `agent-session.js` `_beforeToolCall` rethrows), so a guard there must not run where the hook blocks nothing: a member
+// whose shell dropped its group variable after the hook loaded (A-029).
 test("the tool_call handler reads no payload outside a group, so a payload of the wrong shape blocks no call", async (t) => {
-	await coordinatorProject(t, true);
-	assert.equal(toolCallHandler()({ toolCallId: "1" }, {}), undefined);
+	await inTemporaryProject(t, "limen-group-peer-");
+	withEnvironment(t, { LIMEN_JOB: "1", LIMEN_GROUP_ID: "group-1", LIMEN_CONTEXT_ROOT: "", LIMEN_JOB_ID: "" });
+	const toolCall = toolCallHandler();
+	// The environment of this test gives the variable its earlier value back after it.
+	process.env.LIMEN_GROUP_ID = "";
+	assert.equal(toolCall({ toolCallId: "1" }, {}), undefined);
 });
 
 // A handler goes through the adapter's `recorded` (src/runtime/pi-api.ts), which gives Pi a refusal once it is written,

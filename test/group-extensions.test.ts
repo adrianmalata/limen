@@ -14,6 +14,7 @@ import {
 	limen,
 	plant,
 	type RunOptions,
+	registerThisProcess,
 	republish,
 	startedJob,
 	TICKET,
@@ -21,7 +22,8 @@ import {
 } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
-const lead = { PI_SESSION_ID: "extension-lead" };
+/** The lead's environment: none of its own, since the registered coordinator leads (R-206 Change 3). */
+const lead: Readonly<Record<string, string>> = {};
 /** Each team's route; a team's workers and continuations take it from the group's run, never from a flag (R-152). */
 const team = "pi:fixture/fixture:high";
 const settings = ["--team", team, "--team", team, "--workers", "3", "--timeout", "30m"];
@@ -46,8 +48,8 @@ async function fixture() {
 	git(p.root, "commit", "-q", "-m", "group packet");
 	// The packet is in the ticket's folder, and a team's job needs the folder's last commit on main published (R-065).
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	await mkdir(join(p.root, ".limen/group-leads"), { recursive: true });
-	await writeFile(join(p.root, ".limen/group-leads/extension-lead"), `${process.pid}\n`);
+	// The lead is the project's registered coordinator, this process, from which every limen of the test descends (R-206).
+	await registerThisProcess(p.root);
 	// A job loads only extensions that root alone can change, which the plant's own account stands in for up to the
 	// plant's folder (LIMEN_ROOT_UID, LIMEN_ROOT_TOP); each mode is given, so no umask makes a fixture group-writable.
 	const extensions = join(p.parent, "extensions");
@@ -170,7 +172,7 @@ test("a group started inside Herdr with no mode flag runs each team job detached
 test("invalid group selections never activate or consume jobs, including later teams", async (context) => {
 	const f = await fixture();
 	context.after(f.cleanup);
-	// No job runs in the plant, and its lead is a written registration that no process refreshes.
+	// No job runs in the plant, and its lead is the registered coordinator, which writes nothing while it leads.
 	const before = snapshot(f.root);
 	// Each is an argument the command cannot take, a usage error (exit 2, T-02): a flag without its value, which the
 	// parser refuses, and every selection the start checks before it writes (T-38 (1)).
@@ -191,7 +193,8 @@ test("invalid group selections never activate or consume jobs, including later t
 test("a repeated start keeps the original selections, even after a path disappears", async (context) => {
 	const f = await fixture();
 	context.after(f.cleanup);
-	const started = f.start("--team-extension", `team-2=${f.privatePath}`);
+	// One round, the final one, so no later round adds a job while the test counts them (R-206 Change 6).
+	const started = f.start("--team-extension", `team-2=${f.privatePath}`, "--rounds", "final");
 	assert.equal(started.status, 0, started.stderr);
 	const run = await onlyGroup(f.root);
 	assert.deepEqual(run.teamExtensions?.["team-1"], []);

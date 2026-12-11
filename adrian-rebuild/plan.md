@@ -4201,7 +4201,7 @@ Columns:
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | done |
 | R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | done |
-| R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | ready |
+| R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | done |
 | R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | ready |
 | R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | planned |
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
@@ -6265,19 +6265,30 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-106` (2026-12-11, at the end of the night's second run, `no-ticket` at 00:56): `log-previous` moved 1
-paragraph (the night run's entry).
-- D-257: R-206, R-207 and R-210 made `ready` from the drafts written outside the repository while the night ran,
-  checked at `86d1918b` (line references brought up to date; R-206 takes the two lines of R-205's open point on its
-  wake's path, `CRITERIA_FAILED` and the one-more-round wake, its Decision 3). Each `ticket.md` → `## Decisions` holds
-  the session's choices settled under D-183 and D-186, each Adrian's to overturn: R-207 Decision 1 (the member's hold
-  by `agent_before_settle`, read from the vendored Pi code, so D-254 (3)'s fallback is not built), R-210 Decisions 1-8
-  (among them the chain of hand-offs in the scan's state, the work folder named by a hash, `research-run-minutes` 180
-  and `research-end-bytes` 1 MiB, the stall watch out of scope), R-206 Decisions 1-3.
+Night run (2026-12-11, until 07:00, started 01:01 by `night.mjs`, the second restart of D-257): `log-previous` moved 1
+paragraph of the section to `state-log.md` (`limen-rebuild-106`'s entry). HEAD `53d55c0c` = `origin/adrian-rebuild`;
+since the tickets' facts of `86d1918b` only the `State:` commit that made them `ready`.
+- A permission refusal, no ticket's: the main session's read-only `awk` over this file (not on `## Commands`); read
+  again with the Read tool, nothing written.
+- R-206 `done` (commit `R-206:`), started at `53d55c0c` (AC-5's `git grep` found 21 lines at `HEAD`, each one the
+  ticket removes). The lead is the registered coordinator and hears a group once, by a project wake of kind `group`
+  whose one header line counts the final result's open divergences (`parseSynthesis`) and names `limen group land
+  <id>`; the lead hook's registration, timer and heartbeat, the Herdr prompt (`coordinator-wake.ts`) and the lead's
+  deliveries are gone; `--rounds` gets `final`; `CRITERIA_FAILED` and the one-more-round wake name the worker spawn
+  for the land job. The first implementer's `BLOCKED` (AC-5 against Change 9's migration line) settled as the **night
+  default Decision 4, for Adrian to confirm**: AC-5 excludes `src/job/migration.ts`. The gate then failed 1 of 3915
+  (`test/cli/old-hosted.test.ts`, a `group status` without the registered coordinator), fixed by a fresh implementer
+  (Decision 5). Three review rounds, each `PASS`, two of fixes: round 1's notes (a final job not `done` read as 0
+  open divergences, an unbounded read in the hook, untested `result.md` text, raw event fields) became Decisions 6–9,
+  and the round-2 implementer's open point (a `done` final job with no final message) Decision 10, added before the
+  review; round 2's notes (a job's text through `rounds.length` into the header, a damaged `members` stopping every
+  following wake silently) became Decisions 11–12. Round 3's three code notes (a read error or a FIFO at `run.json`,
+  NOT_MIGRATED of the final job's record, `limen migrate` aborting on an unreadable run file) went to `outcome.md` →
+  Open points (D-092), for R-208 to weigh. Gate 3928/3928, tools 840/840; `fails-before.mjs` 94 of 679 at HEAD.
 
-Next (for the night run, then `limen-rebuild-106` or its handover; stage 8: R-192–R-201, R-203–R-205, R-209, R-212,
-R-079, R-080 and R-167 `done`; R-206, R-207 and R-210 `ready`; R-077, R-078, R-202, R-208 and R-211 `planned`):
-0. The night of D-257 restarts until 07:00 with R-206, R-207 and R-210 `ready`, after D-024's preflight
+Next (for the night run, then `limen-rebuild-106` or its handover; stage 8: R-192–R-201, R-203–R-206, R-209, R-212,
+R-079, R-080 and R-167 `done`; R-207 and R-210 `ready`; R-077, R-078, R-202, R-208 and R-211 `planned`):
+0. The night of D-257 runs until 07:00 (R-206 `done`; R-207 and R-210 `ready`), after D-024's preflight
    (`node --test adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no `.night/lock` and no `night.mjs`
    running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing `rebuild-implementer` and
    `rebuild-reviewer`), as `nohup node adrian-rebuild/tools/night.mjs --until 07:00` with stdout and stderr appended

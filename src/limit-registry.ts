@@ -823,7 +823,7 @@ const ENTRIES = {
 		value: 8,
 		unit: "events",
 		enforcedAt: [{ path: "src/job/group-events.ts", at: "acceptBatch" }],
-		reason: "one delivery of a group's events to a member or the lead holds this many, and says how many wait",
+		reason: "one delivery of a group's events to a member holds this many, and says how many wait",
 		source: "A-075",
 		test: { file: "test/job/group-events.test.ts", title: "one delivery holds the first 8 of 9 events" },
 	},
@@ -836,17 +836,6 @@ const ENTRIES = {
 		test: {
 			file: "test/job/group-events.test.ts",
 			title: "one delivery holds events while their text stays within 8000 characters",
-		},
-	},
-	"herdr-request-bytes": {
-		value: 1024 * 1024,
-		unit: "bytes",
-		enforcedAt: [{ path: "src/integrations/coordinator-wake.ts", at: "herdrPrompt" }],
-		reason: "a prompt to a group's lead whose Herdr request would be larger is not sent, since Herdr reads no more",
-		source: "T-10",
-		test: {
-			file: "test/integrations/coordinator-wake.test.ts",
-			title: "a prompt whose request would pass 1 MiB is refused as prompt_too_large",
 		},
 	},
 	"steer-log-characters": {

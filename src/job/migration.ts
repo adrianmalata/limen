@@ -24,7 +24,9 @@
 // nothing written (R-164 Decision (5)), it prints the prose of an older board and commits the generated one before the
 // job steps. Right after it the run installs the hook on `main` in a Git project (src/project/main-guard.ts, R-156),
 // whose place it reads before the first write too, so a hook of the project's own stops the run with nothing written;
-// the report gives the hook one line, which a dry run words as what it would do.
+// the report gives the hook one line, which a dry run words as what it would do. After the module lines the report
+// names what the groups of an older Limen left, which it changes not: the lead hook's `.limen/group-leads/` for removal,
+// and each run neither stopped nor closed, to stop or close before the deployment (R-206 Change 9).
 import { existsSync, lstatSync, type Stats } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -32,6 +34,7 @@ import { atomicRename, atomicWrite } from "../atomic-write.ts";
 import { arrayOf, isIsoTime, nullOr, numberIn, object, parseJson, string } from "../boundary.ts";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError, type Success } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
 import { platform } from "../platform/platform.ts";
 import { branchTip, committerTime, isGitRepository, limenRoot } from "../project/git.ts";
 import { PLANT_LIMITS } from "../project/limits.ts";
@@ -55,6 +58,7 @@ import {
 import { openOutcomes } from "../spec/ticket-outcome.ts";
 import { untypedTickets } from "../spec/tickets.ts";
 import { hasCode } from "../system-error.ts";
+import { readRun } from "./group-cabinet.ts";
 import { hexEndOf, TOKEN, tokenOf } from "./id.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import {
@@ -181,6 +185,11 @@ export type MigrationReport = {
 	readonly modules: readonly ModuleUse[];
 	/** The records of the job archive the module report could not read (R-044 Decision 20 G5). */
 	readonly damagedRecords: number;
+	/**
+	 * The lines of what the groups of an older Limen left that the owner ends before the deployment: the lead hook's
+	 * folder, which nothing reads now, and each run neither stopped nor closed (R-206 Change 9, D-079).
+	 */
+	readonly groups: readonly string[];
 	/** The owner files and module switches in which the checkout differs from what the readers take (R-137). */
 	readonly drift: OwnerDrift;
 	/** The lines of the owner settings the readers lack or no longer read: maxJobs and the vision's test cap (R-062). */
@@ -332,6 +341,7 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 		markers,
 		modules,
 		damagedRecords,
+		groups: await groupLines(root),
 		drift,
 		settings,
 		acceptance,
@@ -444,6 +454,44 @@ async function moduleUses(
 	});
 	return { modules, damagedRecords: damaged };
 }
+/** The lead hook's folder of registrations below `.limen/`, which an older Limen wrote and nothing reads now (R-206). */
+const GROUP_LEADS = ".limen/group-leads/";
+
+/**
+ * The report's lines of what the groups of an older Limen left in the project at `root` (R-206 Change 9): the lead
+ * hook's `.limen/group-leads/`, which nothing reads since the lead is the registered coordinator, for the owner to
+ * remove, and each run neither stopped nor closed, to stop or close before the deployment, which runs with no job
+ * (D-079); a run whose file does not read, by its code. It removes and changes nothing.
+ */
+async function groupLines(root: string): Promise<string[]> {
+	const leads = existsSync(join(root, GROUP_LEADS))
+		? [
+				`group leads: ${GROUP_LEADS} is left over from the lead hook, which Limen no longer runs, and nothing reads it; remove it`,
+			]
+		: [];
+	const open: string[] = [];
+	// The groups' folders are listed as the job folders are, by the record module's lister (T-25 (1)).
+	for (const id of (await jobFolderNames(join(root, ".limen/groups"))).sort()) {
+		const run = await readRun(root, id).catch((error: unknown) => {
+			if (error instanceof LimenError) {
+				open.push(`group ${id}: its run file does not read (${error.code}), so it may be open; inspect it`);
+				return undefined;
+			}
+			throw error;
+		});
+		if (run !== undefined && !run.stopped && !run.closed) {
+			const [stop, close] = [
+				limenCommand("group stop", { positionals: [id] }),
+				limenCommand("group close", { positionals: [id] }),
+			];
+			open.push(
+				`group ${id} (${run.feature}): neither stopped nor closed; run ${stop}, then ${close}, before the deployment`,
+			);
+		}
+	}
+	return [...leads, ...open];
+}
+
 /** The records of the job archive, and how many it could not read: a damaged one (BAD_DATA), as `limen stats` counts. */
 async function archivedRecords(root: string): Promise<{ readonly records: JobRecord[]; readonly damaged: number }> {
 	const records: JobRecord[] = [];
@@ -925,16 +973,17 @@ function tokenReport(
 }
 
 /**
- * The report as lines for the owner: the modules, each owner file and switch in which the checkout differs from what
- * the readers take, each owner setting they lack or no longer read, the tickets step's lines (R-140), the board step's
- * (R-164), each folder the run migrates, moves or finishes, each removed file, each older id and each shared token,
- * the marker step's lines, and last the folder counts. A folder that is already a record needs nothing, so only the
- * last line counts it (R-195 Decision 1).
+ * The report as lines for the owner: the modules, what the groups of an older Limen left (`groupLines`), each owner file
+ * and switch in which the checkout differs from what the readers take, each owner setting they lack or no longer read,
+ * the tickets step's lines (R-140), the board step's (R-164), each folder the run migrates, moves or finishes, each
+ * removed file, each older id and each shared token, the marker step's lines, and last the folder counts. A folder that
+ * is already a record needs nothing, so only the last line counts it (R-195 Decision 1).
  */
 export function reportLines(report: MigrationReport): string[] {
 	const lines = [
 		`limen migrate${report.dryRun ? " --dry-run (nothing written)" : ""}: ${report.jobsRoot}`,
 		...moduleLines(report.modules, report.damagedRecords),
+		...report.groups,
 		...driftLines(report.drift),
 		...report.settings,
 		...report.acceptance,

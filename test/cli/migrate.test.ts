@@ -755,6 +755,41 @@ test("the report names a damaged archived record it could not read and calls the
 	);
 });
 
+/** Writes the run `id` of the group of `p`'s ticket with `fields`, as group start and its later steps leave it. */
+async function groupRun(p: Plant, id: string, fields: Readonly<Record<string, unknown>>): Promise<void> {
+	const run = { id, root: p.root, feature: dirname(TICKET), teams: [], members: [], ...fields };
+	await mkdir(join(p.root, ".limen/groups", id), { recursive: true });
+	await writeFile(join(p.root, ".limen/groups", id, "run.json"), `${JSON.stringify(run)}\n`);
+}
+
+// R-206 Change 9, D-079: the lead hook that wrote .limen/group-leads/ is gone, and a deployment runs with no group open,
+// so both runs name that folder for removal and each run that is neither stopped nor closed, and change neither.
+test("both runs of migrate name a leftover .limen/group-leads/ for removal and each group run neither stopped nor closed, and change neither", async (t) => {
+	const p = await project(t);
+	await mkdir(join(p.root, ".limen/group-leads"), { recursive: true });
+	await writeFile(join(p.root, ".limen/group-leads/lead-1"), "4242\n");
+	await groupRun(p, "open-run", { stopped: false, closed: false, finishedAt: 1 });
+	await groupRun(p, "stopped-run", { stopped: true, closed: false });
+	await groupRun(p, "closed-run", { stopped: true, closed: true });
+	const folders = () => [tree(join(p.root, ".limen/group-leads")), tree(join(p.root, ".limen/groups"))];
+	const before = folders();
+	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
+	const expected = [
+		"group leads: .limen/group-leads/ is left over from the lead hook, which Limen no longer runs, and nothing reads it; remove it",
+		`group open-run (${dirname(TICKET)}): neither stopped nor closed; run limen group stop open-run, then limen group close open-run, before the deployment`,
+	];
+	const groupLines = (report: string) => report.split("\n").filter((line) => line.startsWith("group "));
+	assert.deepEqual(
+		runs.map((run) => [run.status, groupLines(outputText(run))]),
+		[
+			[0, expected],
+			[0, expected],
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+	assert.deepEqual(folders(), before);
+});
+
 /** The report's lines that name a difference of the checkout from what the readers take (R-137 Change 4). */
 function driftLines(report: string): string[] {
 	return report.split("\n").filter((line) => line.startsWith("differs from ") || line.startsWith("owner files: "));

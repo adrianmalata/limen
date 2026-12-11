@@ -575,16 +575,18 @@ async function checkGroupContinuation(
 		);
 	}
 	if (round === undefined) {
-		// The caller is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029). No state
-		// condition refuses without them: a caller passes as the recorded lead when its session (`leadSession`), which
-		// `PI_SESSION_ID` can declare, is the run's lead, since one account's processes can reach each other's files and
-		// variables, which G2 accepts.
+		// The caller is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029). The state
+		// condition that refuses without them is the project's registered coordinator, the lead, whose check refuses a
+		// process in a job's scope (A-033, R-206 Change 3).
 		const caller = await groupIdentity(cwd, membership.run.id);
 		if (
 			!caller ||
 			(caller.member && (caller.member.role !== "coordinator" || caller.member.team !== membership.member?.team))
 		) {
-			throw refused("GROUP_NOT_ALLOWED", "only this team's coordinator or the recorded lead may continue its worker");
+			throw refused(
+				"GROUP_NOT_ALLOWED",
+				"only this team's coordinator or the group's lead, the project's registered coordinator, may continue its worker",
+			);
 		}
 	}
 }

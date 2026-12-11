@@ -78,12 +78,11 @@ export function coordinatorAudience(): ContextAudience {
 }
 
 /**
- * The absolute paths of the entries of every hook a coordinator can hold, the group's included, from this package: each
- * asks for itself whether its session holds it (src/runtime/hook-set.ts), so the set follows the module switches at
- * `/reload`.
+ * The absolute paths of the entries of every hook a coordinator holds, from this package (src/runtime/hook-set.ts); the
+ * group's is none of them, since the coordinator hears a group by the project's wake (R-206 Change 4).
  */
 export function coordinatorHooks(): readonly string[] {
-	return hookSet({ session: "coordinator", group: true }).map((hook) => hookEntry(hook));
+	return hookSet({ session: "coordinator" }).map((hook) => hookEntry(hook));
 }
 
 /**

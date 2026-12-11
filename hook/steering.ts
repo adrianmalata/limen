@@ -60,7 +60,7 @@ const inToolResult = (): void => {};
  */
 export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">): void {
 	markHookStart("steering");
-	if (transport("LIMEN_JOB") !== "1" || !ownHooks(process.cwd()).includes("steering")) {
+	if (transport("LIMEN_JOB") !== "1" || !ownHooks().includes("steering")) {
 		return;
 	}
 	let watcher: FSWatcher | undefined;

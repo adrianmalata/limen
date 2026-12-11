@@ -207,6 +207,15 @@ test("the registry holds research-request-bytes, 16,384 bytes, enforced by REQUE
 	);
 });
 
+// R-206 Change 5, T-16: the lead hears a group by the project's wake, a custom message, so no Herdr prompt reaches it,
+// and no limit of such a prompt's request is left.
+test("the registry holds no herdr-request-bytes, since no Herdr prompt reaches a group's lead", () => {
+	assert.equal(
+		LIMITS.find(({ id }) => id === "herdr-request-bytes"),
+		undefined,
+	);
+});
+
 test("a limit with an owner key has a place that reads that key of the project's limits file", () => {
 	const faults = LIMITS.filter(
 		({ ownerKey, enforcedAt }) =>

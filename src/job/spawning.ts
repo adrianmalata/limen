@@ -67,7 +67,6 @@ import {
 	worktreeForBranch,
 } from "../project/git.ts";
 import { readOptional } from "../project/inherit.ts";
-import { switchPlace } from "../project/modules.ts";
 import { inheritedPlanning, ticketPointers } from "../project/planning.ts";
 import { qualityWindow, windowStart } from "../project/quality-window.ts";
 import { jobRoute, type RoleRoute } from "../project/routes.ts";
@@ -1375,7 +1374,7 @@ function executeWorktree(root: string, plan: WorktreePlan): string {
 }
 function claimsOwnerFacingLead(role: string | undefined): string | undefined {
 	if (role === "coordinator" || role === "lead") {
-		return `refusing spawn coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the coordinator of the project, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded, which loads only while the group module is on in ${switchPlace("group")}; reload that pane once the switch is published — never limen spawn a substitute lead job`;
+		return `refusing spawn coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the project's registered coordinator, which ${COORDINATOR_START} <project root> starts — never limen spawn a substitute lead job`;
 	}
 }
 

@@ -31,8 +31,9 @@ import {
 import { checkTicketText } from "../spec/ticket-check.ts";
 import { TICKET_FOLDER_NAME } from "../spec/ticket-number.ts";
 import { laneFolders, ticketTitle } from "../spec/tickets.ts";
-import { failedRunText } from "./criteria-output.ts";
+import { failedRunNote, failedRunText } from "./criteria-output.ts";
 import { isTerminal } from "./job.ts";
+import { failedRunFix, repairCommand } from "./land-conditions.ts";
 import { type JobRecord, newestRun } from "./record.ts";
 import { countsAsPassed } from "./spec-only.ts";
 import { type JobReader, newestOnBranch } from "./unlanded.ts";
@@ -176,10 +177,13 @@ const ONLY_PASSED = "a review starts only once the run at its candidate passed";
  * (7) ties a run to its tip (R-162 Decisions 1–3): it passed, or skipped only the gate of a change of `spec/` alone, as
  * land takes it, so the review of the tip a land's refusal names can start (`countsAsPassed`, R-071 review round 1
  * (2)). CRITERIA_FAILED for a run that failed, which gives the run's line as `limen show` prints it, names each failed
- * ID with its command, its end and the tail the record holds, a cut one marked (A-031 (8)), and continues the job in
- * its `next`, with an instruction code builds from those IDs (`failedRunText`, T-37); CRITERIA_PENDING for a run that
- * has not ended, whose `next` is `again`; CRITERIA_NOT_RUN for a run that is not run, with its reason, and for none at
- * the candidate (`noRunText`), whose `next` shows the job. Whether a failed run counts as a round is R-069's.
+ * ID with its command, its end and the tail the record holds, a cut one marked (A-031 (8)), and has the job's branch
+ * changed in its `next`, with an instruction code builds from those IDs (`failedRunText`, T-37): the job's
+ * continuation, or for a job no engine runs, a group's land job, the worker spawn that takes over its branch with the
+ * instruction as its note within the note's word limit, in the words land's RUN_NOT_PASSED says it (`repairCommand`,
+ * `failedRunFix`, `failedRunNote`; R-205 Decisions 6 and 8, R-206 Change 8); CRITERIA_PENDING for a run that has not
+ * ended, whose `next` is `again`; CRITERIA_NOT_RUN for a run that is not run, with its reason, and for none at the
+ * candidate (`noRunText`), whose `next` shows the job. Whether a failed run counts as a round is R-069's.
  */
 function requirePassedRun(reviewed: Reviewed, candidate: string, again: string | null): void {
 	const { id, jobDir, record } = reviewed;
@@ -188,20 +192,20 @@ function requirePassedRun(reviewed: Reviewed, candidate: string, again: string |
 		return;
 	}
 	const at = `Limen's run of the criteria of job ${id} at the candidate ${candidate.slice(0, 12)}`;
+	const show = limenCommand("show", { positionals: [id] });
 	if (run?.outcome === "failed") {
 		const { lines, instruction } = failedRunText(jobDir, run, record.criteria);
-		const fix = "continue the job to make each failed ID pass, and its done end runs them again";
+		const fix = failedRunFix(id, record, record.branch ?? "");
 		throw refused(
 			"CRITERIA_FAILED",
 			[`${at} failed, and ${ONLY_PASSED}; ${fix}:`, criteriaLineWithReason(run), ...lines].join("\n"),
-			limenCommand("continue", { positionals: [id, instruction] }),
+			repairCommand(id, record, instruction, failedRunNote(run, record.criteria, show)),
 		);
 	}
 	if (run?.outcome === "pending") {
 		const wait = "the job's wake comes once it ends, so run this command again then";
 		throw refused("CRITERIA_PENDING", `${at} has not ended, and ${ONLY_PASSED}; ${wait}`, again);
 	}
-	const show = limenCommand("show", { positionals: [id] });
 	const rerun = isTerminal(record.state)
 		? `; limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs`
 		: "";

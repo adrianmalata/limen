@@ -1,15 +1,20 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+// The group registry (T-18), `.limen/groups/<id>/`: a run's file and its readers, a member's place in its group, the
+// run's lock, its launch slots and the round folders. The group's lead is the project's registered
+// coordinator (A-033, R-206 Change 3), which no file of the run names: a lead's command that names its group refuses
+// NOT_COORDINATOR from any other process (`groupIdentity`).
+import { readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
-import { atomicWrite, TEMPORARY_NAME } from "../atomic-write.ts";
+import { atomicWrite } from "../atomic-write.ts";
 import { endedJobEnvironment, transport } from "../config.ts";
 import { withLock } from "../lock.ts";
 import { stateChanged } from "../operation.ts";
-import { type LimenError, refused, usageError } from "../outcome.ts";
-import { ancestorPids } from "../platform/ancestry.ts";
-import { platform } from "../platform/platform.ts";
+import { LimenError, refused, usageError } from "../outcome.ts";
 import { limenRoot } from "../project/git.ts";
+import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { startLimen } from "../runtime/launcher.ts";
 import { ownerState } from "../runtime/liveness.ts";
+import { hasCode } from "../system-error.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import { GROUP_ID, readRecord } from "./record.ts";
 
@@ -28,8 +33,11 @@ export type GroupRun = {
 	id: string;
 	root: string;
 	feature: string;
-	lead: string;
-	/** The Herdr pane the lead started the group from; the group result goes there when the lead hook is not running. */
+	/**
+	 * The lead's Pi session and Herdr pane, which a run written before R-206 names; nothing reads them, since the lead is
+	 * the project's registered coordinator (R-206 Decision 1), and `limen migrate` names such a run while it is open.
+	 */
+	lead?: string;
 	leadPane?: string;
 	startedAt: number;
 	teams: string[];
@@ -60,7 +68,27 @@ export type GroupRun = {
 	landJob?: string;
 };
 export type GroupIdentity = { run: GroupRun; member?: GroupMember; recipient: string };
+/** The form of the id `limen group start` gives a run, a UUID (`randomUUID`, src/job/group-control.ts). */
+export const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** The form of a team's name, `team-N` in the order of its start's --team flags (src/job/group-control.ts). */
+export const TEAM_NAME = /^team-[1-9]\d*$/;
 export const groupPath = (run: Pick<GroupRun, "root" | "id">): string => `${run.root}/.limen/groups/${run.id}`;
+/**
+ * The folder of the results of the round `round` of `run`, counted from 0: `rounds/<n>-<name>/`, counted from 1, which
+ * holds each team's result once the round ended, as `<team>.md`.
+ */
+export const roundFolder = (run: Pick<GroupRun, "root" | "id" | "rounds">, round: number): string =>
+	`${groupPath(run)}/rounds/${round + 1}-${run.rounds[round]}`;
+/**
+ * The text of a team's file in a round's folder once the round ended: its job's final message `result`, or for a job
+ * that left none Limen's placeholder, which names the `state` the job ended in and, for one that did not end done, the
+ * `reason` of its end. The one builder of that text (R-206 Decision 10): the end of a round writes it
+ * (src/job/group-rounds.ts), and a group's wake tells a done final job's placeholder from a synthesis by it
+ * (src/project/project-wake.ts), so neither copies the other's text.
+ */
+export function roundResultText(result: string, state: string, reason: string): string {
+	return `${result || `(no final message; the job ended ${state || "without a state"}${reason ? `: ${reason}` : ""})`}\n`;
+}
 export function teamRoute(run: GroupRun, team: string): TeamRoute {
 	const route = run.routes?.[team];
 	if (!route) {
@@ -82,37 +110,82 @@ export const roundJobs = (run: GroupRun, round: number): GroupMember[] =>
 export function finalJob(run: GroupRun): GroupMember | undefined {
 	return run.rounds[run.round] === "final" ? roundJobs(run, run.round)[0] : undefined;
 }
+/** Where a run's id comes from, as `readRun` says what its refusal is. */
+type RunSource = "argument" | "record";
+
 /**
  * The run `id` of the project at `root`. `source` says where the id comes from: the command line or a member's own
  * environment, whose id that names no run is a usage error (exit 2), or a job's record, whose group is gone or
- * malformed: a refusal (exit 1), since the command itself was well formed (T-02).
+ * malformed: a refusal (exit 1), since the command itself was well formed (T-02). A run's file that is no JSON object
+ * is damaged data, GROUP_RECORD (T-01).
  */
-export async function readRun(root: string, id: string, source: "argument" | "record" = "argument"): Promise<GroupRun> {
-	const fromRecord = source === "record";
+export async function readRun(root: string, id: string, source: RunSource = "argument"): Promise<GroupRun> {
+	const file = runFile(root, id, source);
+	let text: string;
+	try {
+		text = await readFile(file, "utf8");
+	} catch (error) {
+		throw noRun(error, id, source);
+	}
+	return runOf(file, id, text);
+}
+
+/**
+ * The run `id` of the project at `root`, as `readRun` gives it, read with no wait: the hook computes a group's wake from
+ * it (src/project/project-wake.ts).
+ */
+export function readRunSync(root: string, id: string, source: RunSource = "argument"): GroupRun {
+	const file = runFile(root, id, source);
+	let text: string;
+	try {
+		text = readFileSync(file, "utf8");
+	} catch (error) {
+		throw noRun(error, id, source);
+	}
+	return runOf(file, id, text);
+}
+
+/** The file of the run `id` of the project at `root`; an id that is no group's is refused as `source` says. */
+function runFile(root: string, id: string, source: RunSource): string {
 	if (!GROUP_ID.test(id)) {
 		const message = `invalid group ID ${JSON.stringify(id)}; run limen group start FEATURE with the group settings`;
-		throw fromRecord ? refused("RECORD_GROUP_ID", message) : usageError("BAD_GROUP_ID", message);
+		throw source === "record" ? refused("RECORD_GROUP_ID", message) : usageError("BAD_GROUP_ID", message);
 	}
-	let record: string;
-	try {
-		record = await readFile(`${root}/.limen/groups/${id}/run.json`, "utf8");
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-			throw error;
-		}
-		const message = `no group record for ${id}; run limen group start FEATURE with the group settings`;
-		throw fromRecord ? refused("GROUP_GONE", message) : usageError("GROUP_NOT_FOUND", message);
+	return `${root}/.limen/groups/${id}/run.json`;
+}
+
+/** The error of a read of the file of the run `id` that failed: for no file, that no run is there, as `source` says. */
+function noRun(error: unknown, id: string, source: RunSource): unknown {
+	if (!hasCode(error, "ENOENT")) {
+		return error;
 	}
-	const run = JSON.parse(record) as GroupRun;
+	const message = `no group record for ${id}; run limen group start FEATURE with the group settings`;
+	return source === "record" ? refused("GROUP_GONE", message) : usageError("GROUP_NOT_FOUND", message);
+}
+
+/**
+ * The run `id` that `text`, the content of its `file`, holds, with the defaults of the runs older Limens wrote. A job
+ * can write the file, and its readers index, count and print the fields checked here, a group's wake among them
+ * (src/project/project-wake.ts), so a value of another form is GROUP_RECORD, named by its field and never by its value,
+ * not a TypeError of a later read (R-206 Decisions 11 and 12, T-27 (2)).
+ */
+function runOf(file: string, id: string, text: string): GroupRun {
+	const run = runJson(file, id, text);
 	// A run recorded before rounds had one round of team jobs; without routes it never advances.
 	run.rounds ??= ["draft"];
 	run.round ??= 0;
+	const damaged = damagedField(run);
+	if (damaged !== undefined) {
+		throw refused("GROUP_RECORD", `invalid ${damaged.field} in group ${id}: expected ${damaged.expected}`);
+	}
 	if ("teamExtensions" in run) {
 		const selections = run.teamExtensions;
+		// The lists are complete for the run's teams, so teams that are no list are damaged too, never read as one.
 		if (
 			!selections ||
 			typeof selections !== "object" ||
 			Array.isArray(selections) ||
+			!Array.isArray(run.teams) ||
 			Object.keys(selections).length !== run.teams.length ||
 			!run.teams.every(
 				(team) =>
@@ -132,6 +205,52 @@ export async function readRun(root: string, id: string, source: "argument" | "re
 		throw refused("GROUP_RECORD", `invalid landJob in group ${id}: expected the id of the group's land job`);
 	}
 	return run;
+}
+
+/**
+ * The first field of `run` not of the form every Limen writes, with that form: its rounds a list of names, its round
+ * the index of one of them, its members a list of objects, and its finish, once there, a time in milliseconds and its
+ * closing, once there, true or false; undefined when each is.
+ */
+function damagedField(run: GroupRun): { readonly field: string; readonly expected: string } | undefined {
+	const [rounds, round, members]: unknown[] = [run.rounds, run.round, run.members];
+	if (!(Array.isArray(rounds) && rounds.every((name) => typeof name === "string"))) {
+		return { field: "rounds", expected: "a list of round names" };
+	}
+	if (!(typeof round === "number" && Number.isSafeInteger(round) && round >= 0 && round < rounds.length)) {
+		return { field: "round", expected: "the index of one of its rounds" };
+	}
+	const object = (member: unknown) => typeof member === "object" && member !== null && !Array.isArray(member);
+	if (!(Array.isArray(members) && members.every(object))) {
+		return { field: "members", expected: "a list of member objects" };
+	}
+	if ("finishedAt" in run && !Number.isSafeInteger(run.finishedAt)) {
+		return { field: "finishedAt", expected: "the time the run finished, in milliseconds" };
+	}
+	if ("closed" in run && typeof run.closed !== "boolean") {
+		return { field: "closed", expected: "true or false" };
+	}
+	return undefined;
+}
+
+/**
+ * The JSON object `text`, the content of the run file `file` of the group `id`, holds; GROUP_RECORD for no JSON and for
+ * a value that is no object, naming the file and never its text, which a job can write (T-01).
+ */
+function runJson(file: string, id: string, text: string): GroupRun {
+	let value: unknown;
+	try {
+		value = JSON.parse(text);
+	} catch (error) {
+		if (error instanceof SyntaxError) {
+			throw refused("GROUP_RECORD", `the run file ${file} of group ${id} is no JSON`);
+		}
+		throw error;
+	}
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		throw refused("GROUP_RECORD", `the run file ${file} of group ${id} holds no JSON object`);
+	}
+	return value as GroupRun;
 }
 export async function saveJson(path: string, value: unknown): Promise<void> {
 	await atomicWrite(path, `${JSON.stringify(value, null, 2)}\n`);
@@ -162,13 +281,17 @@ export async function runs(root: string): Promise<GroupRun[]> {
 	}
 	return result.sort((left, right) => left.startedAt - right.startedAt);
 }
+/** The recipient a lead's own command acts as, the author of a finding the lead shares with the teams. */
+const LEAD_RECIPIENT = "lead";
 /**
  * The caller's place in a group: a member by the group variables of its environment, checked against the run's roster,
- * or, with no group variable, the lead of the run `explicitId` names when its session is the run's lead (`leadSession`;
- * GROUP_OTHER_LEAD otherwise). A member's shell sets those variables and can drop them, and `PI_SESSION_ID` can declare
- * a session, so every check keyed on this identity is a mistake guard, not a boundary (A-029). Of those checks only a
- * spawn's has a state condition that holds without them, the job slots of `maxJobs` (src/job/job-slots.ts); the others
- * have none, since one account's processes can reach each other's files and variables, which G2 accepts.
+ * or, with no group variable, the lead of the run `explicitId` names when the caller is the project's registered
+ * coordinator (`registeredCoordinator`, A-033, R-206 Change 3; NOT_COORDINATOR otherwise), a state condition that no
+ * variable decides. A member's shell sets its variables and can drop them, so a check keyed on a member's identity is a
+ * mistake guard, not a boundary (A-029): of those only a spawn's has a state condition that holds without them, the job
+ * slots of `maxJobs` (src/job/job-slots.ts), and a member that drops them is a job, whose scope the coordinator's check
+ * refuses; the others have none, since one account's processes can reach each other's files and variables, which G2
+ * accepts.
  */
 export async function groupIdentity(cwd: string, explicitId?: string): Promise<GroupIdentity | undefined> {
 	const memberId = transport("LIMEN_JOB_ID");
@@ -195,58 +318,20 @@ export async function groupIdentity(cwd: string, explicitId?: string): Promise<G
 	if (!explicitId) {
 		return;
 	}
-	const run = await readRun(limenRoot(cwd), explicitId);
-	if (!run.lead || run.lead !== (await leadSession(run.root))) {
-		throw refused(
-			"GROUP_OTHER_LEAD",
-			`group ${run.feature} (${run.id}) belongs to another lead pane; return to that pane and run limen group status ${run.id}`,
-		);
-	}
-	return { run, recipient: `lead-${run.lead}` };
+	const root = limenRoot(cwd);
+	const run = await readRun(root, explicitId);
+	await requireCoordinator(root);
+	return { run, recipient: LEAD_RECIPIENT };
 }
-// A lead whose commands get no `PI_SESSION_ID` has no session to declare, so a registered lead is also recognized as a
-// live ancestor process, by the walk the registered coordinator is recognized by too (src/platform/ancestry.ts).
-export async function leadSession(root: string): Promise<string | undefined> {
-	const declared = process.env.PI_SESSION_ID?.trim();
-	if (declared) {
-		return declared;
-	}
-	const listeners = new Map<number, string>();
-	for (const session of await readdir(`${root}/.limen/group-leads`).catch(() => [])) {
-		const pid = Number(await readFile(`${root}/.limen/group-leads/${session}`, "utf8").catch(() => ""));
-		if (SESSION_ID.test(session) && !TEMPORARY_NAME.test(session) && Number.isSafeInteger(pid) && pid > 1) {
-			listeners.set(pid, session);
-		}
-	}
-	if (!listeners.size) {
-		return;
-	}
-	for await (const pid of ancestorPids()) {
-		const session = listeners.get(pid);
-		if (session) {
-			return session;
-		}
-	}
-}
-/** How long a lead registration stays live after the group-peer hook last finished a delivery sweep. The hook sweeps every second. */
-const LEAD_HEARTBEAT_MS = 30_000;
 /**
- * The lead hook is live when its registration names a live process and the hook refreshed it recently.
- * A process alone is not proof: a pane can run without hook/group-peer.ts, and a hand-written registration never refreshes.
+ * Refuses, with NOT_COORDINATOR, a caller that is not the registered coordinator of the project at `root`, the lead of
+ * every group of the project (A-033, R-206 Change 3): `group start` and every command of a lead that names its group.
  */
-export async function leadHookLive(root: string, session: string, now = Date.now()): Promise<boolean> {
-	const path = `${root}/.limen/group-leads/${session}`;
-	const [pid, info] = await Promise.all([
-		readFile(path, "utf8").then(Number, () => 0),
-		stat(path).catch(() => undefined),
-	]);
-	return Boolean(
-		info &&
-			now - info.mtimeMs < LEAD_HEARTBEAT_MS &&
-			Number.isSafeInteger(pid) &&
-			pid > 1 &&
-			platform.processAlive(pid),
-	);
+export async function requireCoordinator(root: string): Promise<void> {
+	const coordinator = await registeredCoordinator(root);
+	if (coordinator instanceof LimenError) {
+		throw coordinator;
+	}
 }
 export async function commandRoot(cwd: string): Promise<string> {
 	return (await groupIdentity(cwd))?.run.root ?? limenRoot(cwd);

@@ -540,22 +540,6 @@ async function openTab(herdr: string, input: NewTab): Promise<HerdrPlace> {
 	return place;
 }
 
-/**
- * The Herdr pane this process runs in: `HERDR_PANE_ID` when Herdr runs it (`HERDR_ENV=1`), undefined outside Herdr. A
- * group records it as its lead's pane, which it prompts with the group's result (src/job/group-rounds.ts). Herdr sets
- * it, not the command line, so a value that is not safe to record is the environment's failure (T-02, exit code 4).
- */
-export function herdrPane(): string | undefined {
-	const pane = process.env.HERDR_PANE_ID?.trim();
-	if (process.env.HERDR_ENV !== "1" || !pane) {
-		return undefined;
-	}
-	if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(pane)) {
-		throw environmentError("UNSAFE_HERDR_PANE_ID", "HERDR_PANE_ID is not safe to record as the group lead's pane");
-	}
-	return pane;
-}
-
 /** The one rule for the Herdr binary: `LIMEN_HERDR=0` turns Herdr off; another value must exist; otherwise `herdr` on PATH. */
 export function herdrBinary(): string | undefined {
 	const override = testKnob("LIMEN_HERDR")?.trim();

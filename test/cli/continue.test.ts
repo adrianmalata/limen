@@ -42,6 +42,7 @@ import {
 	type Plant,
 	plant,
 	type Run,
+	registerThisProcess,
 	release,
 	repository,
 	republish,
@@ -620,9 +621,11 @@ const WORKER = "2026-11-21-f001-team-1-worker-1a2b3c4d";
 
 /**
  * A run of one team whose finished worker `WORKER` the lead continues, written as group start and the worker's spawn
- * left them: its record, its session transcript, and `fields` of the run. No process owns the job.
+ * left them: its record, its session transcript, and `fields` of the run. No process owns the job. The lead is the
+ * project's registered coordinator, this process (R-206 Change 3); the lead's environment.
  */
 async function finishedWorker(p: Plant, worker: Record<string, unknown>, fields: Record<string, unknown>) {
+	await registerThisProcess(p.root);
 	const now = Date.now();
 	const run = {
 		id: "gone-group",
@@ -657,7 +660,7 @@ async function finishedWorker(p: Plant, worker: Record<string, unknown>, fields:
 	});
 	await mkdir(join(dir, "session"));
 	await writeFile(join(dir, "session", "s.jsonl"), "{}\n");
-	return { PI_SESSION_ID: run.lead };
+	return {};
 }
 
 // Before R-092 a worker's continuation took the group's launch lock (a folder that stays) and claimed its member slot in

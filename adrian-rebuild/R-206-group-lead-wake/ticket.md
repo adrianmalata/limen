@@ -2,8 +2,9 @@
 projektu, słyszy grupę raz: koniec grupy zostawia pobudkę projektu rodzaju `group`, której nagłówek liczy otwarte
 rozbieżności wyniku końcowego (`parseSynthesis`), a `next` to `limen group land <id>`. Znikają hook leada w
 koordynatorze (rejestracja w `.limen/group-leads/`, timer co sekundę, puls 30 s), dostarczanie partii leadowi i prompt
-przez Herdr. Grupa zawsze kończy się rundą `final`. Stan: napisany 10.12 z inwentarza R-077, sprawdzony
-11.12 przy `86d1918b` i uzupełniony o dwa wiersze punktu otwartego R-205 na drodze pobudki grupy; gotowy. -->
+przez Herdr. Grupa zawsze kończy się rundą `final`. Stan: zrobiony w nocy 11.12; AC-5 zawężone domyślną decyzją
+nocy (Decyzja 4, do potwierdzenia), poprawka testu po bramce (Decyzja 5) i poprawki trzech rund recenzji (Decyzje
+6–12). -->
 
 # R-206 The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go
 
@@ -131,7 +132,8 @@ przez Herdr. Grupa zawsze kończy się rundą `final`. Stan: napisany 10.12 z in
 - AC-2: `node --test test/cli/group.test.ts test/structure.test.ts test/cli/migrate.test.ts test/limit-registry.test.ts test/help.test.ts` → exit 0.
 - AC-3: `npx tsc --noEmit` → exit 0.
 - AC-4: `npx biome check --error-on-warnings hook src/job src/project src/runtime src/limit-registry.ts test` → exit 0.
-- AC-5: `git grep -n -e "group-leads" -e "GROUP_NO_LEAD" -e "GROUP_LEAD_HOOK" -e "herdrPrompt" -e "promptPane" -e "LEAD_HEARTBEAT_MS" -- src hook` → exit 1.
+- AC-5: `git grep -n -e "group-leads" -e "GROUP_NO_LEAD" -e "GROUP_LEAD_HOOK" -e "herdrPrompt" -e "promptPane" -e "LEAD_HEARTBEAT_MS" -- src hook ':!src/job/migration.ts'` → exit 1
+  (Decision 4: the migration names the leftover folder, Change 9).
 - AC-6 (judgment): the lead hears a group only by the `group` wake, whose header holds no text a model wrote; no
   coordinator session loads `group-peer`; the lead's commands rest on `registeredCoordinator`, not on an environment
   variable or a file a job can write.
@@ -163,3 +165,66 @@ Settled by `limen-rebuild-106` on 2026-12-10 under D-183, D-186 and D-254, each 
 3. Of R-205's open point (the night run's `## State` of 2026-12-11 gives it to R-206 to weigh), R-206 takes the two
    lines on its wake's path, `CRITERIA_FAILED` after `group land`'s `next` and the one-more-round wake, through R-205's
    one builder `repairCommand` (T-25); the other three stay R-205's open point (Out of scope).
+
+Night run of 2026-12-11, **night default, for Adrian to confirm in the morning** (D-054 (2) (a)):
+4. The first implementer's `BLOCKED`: AC-5's `git grep` over `src` and `hook` contradicted Change 9, since
+   `limen migrate --dry-run` names a leftover `.limen/group-leads/` and so `src/job/migration.ts` holds that name (its
+   constant `GROUP_LEADS` and two comments, the grep's only matches once the lead mechanism is gone). AC-5 excludes
+   that file (`':!src/job/migration.ts'`, R-131's form); the criterion still proves that nothing registers, reads or
+   times a lead. Rejected: building the name so the grep misses it (hides it from the check meant to find it), and
+   dropping the folder from the migration (Migration asks for it).
+
+Night run of 2026-12-11, the main session's gate (protocol step 4) after the first implementer:
+5. The gate failed 1 of 3915 (`node_modules/.rebuild-review/R-206.gate`), a test the change broke and the first
+   implementer did not run:
+   ```
+   test at test/cli/old-hosted.test.ts:159:1
+   ✖ limen group status reads a run.json that a group start with --tab wrote
+     AssertionError [ERR_ASSERTION]: the project …/repo has no live registered coordinator, whose session alone may
+     run this; start one with … seat/coordinator.ts start …/repo
+     {"class":"refused","code":"NOT_COORDINATOR","next":null}
+     1 !== 0   (at test/cli/old-hosted.test.ts:185:9)
+   ```
+   Fix: the test registers its process as the project's coordinator before `group status`, as
+   `test/cli/group.test.ts` does (`registerThisProcess(p.root)`, its `registeredLead`), and keeps its subject (an old
+   run file with `lead` and `mode: "tab"` still reads, Decision 1); the `PI_SESSION_ID` it passes as the lead goes.
+   Every other test file that runs a group lead command is checked the same way.
+
+Night run of 2026-12-11, review round 1 (`review.md`), the findings to fix in round 2 (protocol step 6):
+6. Note 1: the `group` wake's header names a final result only for a final job whose record is `done`, the condition
+   `group land`'s `finalOf` checks (`src/job/group-land.ts`, GROUP_NO_FINAL), read synchronously with
+   `readRecordSync`; for a final job that is not `done` (or has no record) the header says that the final job
+   `<id>` ended `<state>` (or has no record), so the group has no final result, and its `next` is `limen group status
+   <id>`, as the header of a run with no final round does. A placeholder result is never counted as a synthesis.
+   Test: a run whose final job ended `failed` gives that header, not "holds 0 open divergences".
+7. Note 2: the header reads the final result with a bound, 1 MiB (`FINAL_RESULT_BYTES` in `src/project/project-wake.ts`,
+   beside `WAKE_BYTES`, the module's form), checked by the size `fstat` gives before the read; a larger file gives "is
+   larger than 1 MiB, so the wake does not count its divergences" (the bound in its text) with the land's `next`.
+   Test: a final result over the bound gives that header and reads no more than the bound.
+8. Note 3: tests of Change 2 in `test/job/group-rounds.test.ts` (T-29: the file of `src/job/group-rounds.ts`): the
+   `result.md` of a finished run lists the shared findings, each text as one JSON string, and ends with the `Next` line
+   that names `limen group land <id>` then `limen group close <id>`; a run with no final result names the close alone;
+   `advanceOnce` on a run already finished leaves the wake again and changes nothing else (T-38 (3)).
+9. Note 5: `result.md` writes every field of a shared finding that a job can write (`team`, `author`, `text`) through
+   `escapedJson`, so no field starts a line of its own. Test: an event whose `team` and `author` hold a newline gives
+   one line per finding.
+10. Added to round 2 before its review (the round-2 implementer's open point, as R-205's round 2 took its Decision 6):
+    Decision 6's "a placeholder result is never counted as a synthesis" also covers a final job that ended `done` with
+    no final message, whose round file holds `(no final message; the job ended done)`. One builder makes that
+    placeholder (`src/job/group-rounds.ts`), and the header names it by the same builder: `… holds no final message,
+    so the wake does not count its divergences.`, with the land's `next`, since `group land` takes a `done` final job
+    (R-205; whether it should is not this ticket's). Rejected: leaving it (the header would state 0 open divergences
+    of a result that holds none), and the "no final result" header (it would contradict `group land`). Test: a `done`
+    final job whose round file is the placeholder gives that header.
+
+Night run of 2026-12-11, review round 2 (`review.md`), the findings to fix in round 3, the last (protocol step 6):
+11. Note 1: `runOf` (`src/job/group-cabinet.ts`, the one reader behind `readRun` and `readRunSync`) refuses
+    GROUP_RECORD for a `rounds` that is not an array of strings, after the default for a missing one, naming the field
+    and never its value, as it does for `teamExtensions` and `landJob`; so every number the header prints is Limen's.
+    Test: a finished run file whose `rounds` is an object with a text `length` gives no header (`gone`, the folder's
+    log names GROUP_RECORD) and that text reaches no header.
+12. Note 2: every field of the run that `groupHeader` reads is checked in `runOf` or in the header, so a damaged run
+    file is GROUP_RECORD (the header `gone`, named in the folder's log, the next wakes delivered), never a TypeError
+    the sweep swallows: at least `members`, an array of objects. Test: a finished run file whose `members` is no array
+    gives no header, and a project wake after it in the same folder is still delivered (`test/hook/wake.test.ts` when
+    its fixtures reach a group wake, else the header's test in `test/project/project-wake.test.ts`).

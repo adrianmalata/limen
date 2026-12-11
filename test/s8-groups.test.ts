@@ -1,9 +1,11 @@
-// S8 · Groups: one lead, one cabinet, fixed slots. One plant, a lead session that runs the real hook/group-peer.ts, real bin/limen.
+// S8 · Groups: one lead, one cabinet, fixed slots. One plant whose registered coordinator, this process, is the lead,
+// and a session of it that runs the real hook/wake.ts, which hears each group once, by its project wake (R-206); real
+// bin/limen.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -19,6 +21,7 @@ import {
 	limen,
 	type Plant,
 	plant,
+	registerThisProcess,
 	release,
 	republish,
 	scopeCalls,
@@ -30,9 +33,11 @@ import {
 } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
-const PEER = fileURLToPath(new URL("../hook/group-peer.ts", import.meta.url));
+const WAKE_HOOK = fileURLToPath(new URL("../hook/wake.ts", import.meta.url));
 const FEATURE = dirname(TICKET);
-const LEAD = { PI_SESSION_ID: "s8-lead" };
+/** The Pi session of the lead, the registered coordinator; no command of the lead needs it (R-206 Change 3). */
+const SESSION = "s8-lead";
+const LEAD = {};
 /** The flag of a team's launch; it runs on its team's route, which its run holds, never one a flag gives (R-152). */
 const ROUTE = ["--detached"];
 const TEAM = "pi:fake/fake-1:high";
@@ -48,6 +53,7 @@ const setup = new AbortController();
 
 before(async () => {
 	p = await plant({ modules: ["group"] });
+	await registerThisProcess(p.root);
 	for (const name of ["brief", "teams/team-1", "teams/team-2"]) {
 		await mkdir(dirname(join(p.root, FEATURE, "group", `${name}.md`)), { recursive: true });
 		await writeFile(join(p.root, FEATURE, "group", `${name}.md`), `# ${name}\n`);
@@ -63,15 +69,13 @@ before(async () => {
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "group packet");
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	// The owner-facing lead: an interactive session with the group hook, held open on a FIFO until the story ends.
+	// The owner-facing lead: a session of the registered coordinator with the wake hook, held open on a FIFO until the
+	// story ends.
 	lead = join(p.parent, "lead");
 	await mkdir(lead);
 	await writeFile(join(lead, "task.md"), "block\n");
-	session = spawn(p.pi, ["--extension", PEER, "--session-dir", join(lead, "session"), `@${join(lead, "task.md")}`], {
-		cwd: p.root,
-		env: { ...p.env, ...LEAD },
-		stdio: "ignore",
-	});
+	const args = ["--extension", WAKE_HOOK, "--session-dir", join(lead, "session"), `@${join(lead, "task.md")}`];
+	session = spawn(p.pi, args, { cwd: p.root, env: { ...p.env, PI_SESSION_ID: SESSION }, stdio: "ignore" });
 	await until(lead, () => existsSync(join(lead, "fake-blocked-1")), setup.signal);
 });
 after(() => {
@@ -96,23 +100,27 @@ const as = (id: string, team: string) => ({
 	LIMEN_GROUP_ID: group,
 	LIMEN_TEAM_ID: team,
 });
+/** Each message of the lead's session with a group's delivery, which a lead never gets (A-080, R-206). */
 const delivered = () => engineEvents(lead).filter((entry) => entry.text?.startsWith("[limen-group-delivery:"));
-/** The events of every delivery the lead got, each from the JSON line under the delivery's header (A-069). */
-const deliveredEvents = () =>
-	delivered().flatMap((entry) => {
-		const line: { events: Array<{ kind: string; text: string }> } = JSON.parse(entry.text?.split("\n")[1] ?? "");
-		return line.events;
-	});
+/** Each message of the lead's session that names the group `id` first: its wake (R-206 Change 1). */
+const groupWakes = (id: string) => engineEvents(lead).filter((entry) => entry.text?.startsWith(`Group ${id} `));
+/**
+ * Resolves once the lead's session confirmed the wake of the group `id`: no session injects a wake again after it moved
+ * its claim to `notify/delivered/<session>`, so every wake the group causes is recorded then (test/s3-finish-wake.test.ts).
+ */
+const groupWakeDelivered = (id: string, signal: AbortSignal) =>
+	until(
+		join(p.root, ".limen"),
+		() => existsSync(join(p.root, ".limen", "project-wakes", `group-${id}`, "notify", "delivered", SESSION)),
+		signal,
+	);
+/** The path of the final result of the group `id`, whose final round is its round `rounds`, written by team-1's job. */
+const finalResult = (id: string, rounds: number) =>
+	join(p.root, ".limen/groups", id, "rounds", `${rounds}-final`, "team-1.md");
 
-test("a stale lead registration starts nothing; two concurrent activations by the lead start one roster in one cabinet; the lead hears every last-round result whole", async (t) => {
-	// A registration no running hook refreshes is not a lead: no update would reach it.
-	await writeFile(join(p.root, ".limen/group-leads/stale-pane"), `${process.pid}\n`);
-	await utimes(join(p.root, ".limen/group-leads/stale-pane"), new Date(0), new Date(0));
-	// No job runs yet; the lead's hook only touches its registration's time, which the snapshot does not hold.
-	const quiet = snapshot(p.root);
-	const stale = limen(p, ["group", "start", FEATURE, ...SETTINGS], { env: { PI_SESSION_ID: "stale-pane" } });
-	assert.deepEqual([stale.status, readOutcome(stale).code, snapshot(p.root)], [1, "GROUP_LEAD_HOOK", quiet]);
-	assert.ok(!existsSync(join(p.root, ".limen/groups")));
+// A-080, R-206: the lead hears a group once, by the project's wake, after the group's own final round, which a start
+// whose --rounds lacks it gets last (Change 6).
+test("two concurrent activations by the lead start one roster in one cabinet, with a final round, and the lead hears the group once, by its wake", async (t) => {
 	const started = await Promise.all([
 		run(["group", "start", FEATURE, ...SETTINGS], LEAD),
 		run(["group", "start", FEATURE, ...SETTINGS], LEAD),
@@ -128,15 +136,34 @@ test("a stale lead registration starts nothing; two concurrent activations by th
 	assert.deepEqual(groupsOn(FEATURE), groups);
 	assert.equal(groups.length, 1, groups.join(", "));
 	group = groups[0] ?? "";
-	assert.deepEqual(roles(), ["team-1 coordinator", "team-2 coordinator"]);
 	[roster.coordinator1 = "", roster.coordinator2 = ""] = members().map((member) => member.id);
 	for (const id of [roster.coordinator1, roster.coordinator2]) {
 		assert.equal(waitJob(p, id), "done");
 	}
-	await until(
-		lead,
-		() => deliveredEvents().some((event) => event.text.includes(`/team-1.md\n${FINAL.text}\n`)),
-		t.signal,
+	await groupWakeDelivered(group, t.signal);
+	const final = members()[2]?.id ?? "";
+	assert.equal(waitJob(p, final), "done");
+	// The draft's team-1 result, which the final round's team-1 read, and the final result, the fake's reply to that
+	// round, which holds no divergence line.
+	assert.equal(readFileSync(join(cabinet(), "rounds/1-draft/team-1.md"), "utf8"), `${FINAL.text}\n`);
+	assert.deepEqual(
+		[
+			JSON.parse(readFileSync(join(cabinet(), "run.json"), "utf8")).rounds,
+			roles(),
+			groupWakes(group).map((entry) => entry.text),
+			delivered(),
+		],
+		[
+			["draft", "final"],
+			["team-1 coordinator", "team-2 coordinator", "team-1 coordinator"],
+			[
+				[
+					`Group ${group} finished: its final result ${finalResult(group, 2)} holds 0 open divergences.`,
+					`Run limen group land ${group} to make a job at its final result's tip, which review and limen land take as any job.`,
+				].join("\n"),
+			],
+			[],
+		],
 	);
 });
 
@@ -175,8 +202,14 @@ test("launches queued behind a slow sibling wait past the old 10-second lock dea
 	assert.ok(winner);
 	roster.worker1 = startedJob(first);
 	roster.worker2 = startedJob(winner);
-	// No half-claimed slot: the roster and the job records are the same four jobs.
-	assert.deepEqual(roles(), ["team-1 coordinator", "team-2 coordinator", "team-1 worker", "team-2 worker"]);
+	// No half-claimed slot: the roster and the job records are the same five jobs, the final round's among them.
+	assert.deepEqual(roles(), [
+		"team-1 coordinator",
+		"team-2 coordinator",
+		"team-1 coordinator",
+		"team-1 worker",
+		"team-2 worker",
+	]);
 	assert.deepEqual(new Set(readdirSync(join(p.root, ".limen/jobs"))), new Set(members().map((member) => member.id)));
 	assert.equal(waitJob(p, roster.worker2), "done");
 	// A worker's own launch refusal (GROUP_WORKER_SPAWN) is tested on a written run in test/cli/spawn.test.ts: here
@@ -224,7 +257,9 @@ test("a member's finish completes while another process holds the cabinet; its l
 	assert.deepEqual([seen, doneEvents()], [1, 1]);
 });
 
-test("each recipient reads a finding once, and the lead hears it as a followUp", async (t) => {
+// A-080, R-206 Change 4: the lead gets no turn per finding: a share queues no receipt for the lead, whose session loads
+// no group hook, and the group's result lists the findings instead (src/job/group-rounds.ts).
+test("each recipient reads a finding once, and a share queues no receipt for the lead", () => {
 	const author = as(roster.coordinator2, "team-2"),
 		reader = as(roster.coordinator1, "team-1");
 	assert.equal(limen(p, ["group", "share", "s8 first finding"], { env: author }).status, 0);
@@ -237,10 +272,10 @@ test("each recipient reads a finding once, and the lead hears it as a followUp",
 	const later = limen(p, ["group", "wait"], { env: reader }).stdout;
 	assert.match(later, /s8 later finding/);
 	assert.doesNotMatch(later, /s8 first finding/);
-	await until(lead, () => delivered().some((entry) => entry.text?.includes("s8 later finding")), t.signal);
-	assert.equal(delivered().filter((entry) => entry.text?.includes("s8 first finding")).length, 1);
-	// A group update wakes an idle lead without interrupting a busy one: only followUp does both.
-	assert.deepEqual([...new Set(delivered().map((entry) => entry.event))], ["followUp"]);
+	assert.deepEqual(
+		readdirSync(join(cabinet(), "receipts")).filter((recipient) => recipient.startsWith("lead")),
+		[],
+	);
 });
 
 // T-10: the share's bound of the registry; a longer finding is linked as an artifact instead.
@@ -274,13 +309,19 @@ test("REMOVED: group publish exits 2, says it was renamed, writes nothing and na
 	);
 });
 
-test("a second group runs two routes through draft, critique and final, and the lead hears its result once", async (t) => {
+// A-080, T-35 (1), R-206: over a whole run of three rounds the lead gets no message but the group's one wake.
+test("a second group runs two routes through draft, critique and final, and the lead hears it once, by its wake, and no other message of it", async (t) => {
 	const teams = ["--team", TEAM, "--team", "pi:fake/fake-2:low", "--rounds", "draft,critique,final"];
 	const started = await run(["group", "start", ROUNDS, ...teams], LEAD);
 	assert.equal(started.status, 0, started.stderr);
 	const [second = ""] = groupsOn(ROUNDS);
-	const finished = `Group ${ROUNDS} (${second}) finished`;
-	await until(lead, () => delivered().some((entry) => entry.text?.includes(finished)), t.signal);
+	await groupWakeDelivered(second, t.signal);
+	const result = readFileSync(join(p.root, ".limen/groups", second, "result.md"), "utf8");
+	assert.deepEqual(
+		[groupWakes(second).length, delivered(), result.includes(finalResult(second, 3))],
+		[1, [], true],
+		result,
+	);
 	const runFile = readFileSync(join(p.root, ".limen/groups", second, "run.json"), "utf8");
 	const jobs: Array<{ id: string; team: string; round: number; parent?: string }> = JSON.parse(runFile).members;
 	// Every team continues in its own session into the critique; the final round is the first team's alone.
@@ -290,9 +331,6 @@ test("a second group runs two routes through draft, critique and final, and the 
 	assert.deepEqual([argv[argv.indexOf("--model") + 1], argv[argv.indexOf("--thinking") + 1]], ["fake-2", "low"]);
 	const finalTask = readFileSync(join(jobDir(p, jobs[4]?.id ?? ""), "task.md"), "utf8");
 	assert.match(finalTask, /rounds\/1-draft\/team-2\.md[\s\S]*rounds\/2-critique\/team-2\.md/);
-	assert.equal(delivered().filter((entry) => entry.text?.includes(finished)).length, 1);
-	// Five team jobs start and end here; the lead hears none of it.
-	assert.ok(!deliveredEvents().some((event) => event.kind === "lifecycle"));
 	// A-029: a coordinator member's end starts the next round in a systemd user scope of its own, so the end of the
 	// member's scope, which follows, does not end it, and the rounds above ran.
 	const advances = scopeCalls(p, "systemd-run").filter((words) => words.endsWith(` group advance ${second}`));
@@ -313,4 +351,10 @@ test("close refuses a member with uncommitted work until it is clean", async (t)
 	// The story ends here: the lead's last turn ends its session, which the gate held open since the start.
 	await release(lead, t.signal);
 	await once(session, "exit");
+});
+
+// T-35 (4), R-206 (4(b)12): open divergences reach the owner only through limen ask, so the start, rounds, shares, wakes,
+// stop and close of two whole groups write no question of the owner's.
+test("no step of the two groups wrote the owner's questions", () => {
+	assert.equal(existsSync(join(p.root, ".limen", "questions")), false);
 });

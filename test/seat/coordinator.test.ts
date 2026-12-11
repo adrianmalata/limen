@@ -251,8 +251,6 @@ test("the start runs Pi from root's install through systemd-run in the project's
 				"--extension",
 				join(PACKAGE, "hook", "entry", "handoff-entry.ts"),
 				"--extension",
-				join(PACKAGE, "hook", "entry", "group-peer-entry.ts"),
-				"--extension",
 				install.bridge,
 				"--session-dir",
 				join(f.home, ".limen", "coordinator-sessions", id),

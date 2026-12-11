@@ -190,8 +190,8 @@ test("T-01: the catch-all sites in src/ and hook/ stay at most their baseline co
 // measured at R-092, which typed the refusals on the paths of the nine change commands it moved onto the runner of
 // src/operation.ts and git's failures; a change may only lower it. R-102 removed the four of `limen rule`, and R-103
 // typed the eleven of `limen land` and the six on the paths of `limen open` and `limen diff`; R-132 removed the one of
-// `limen watch`, and R-053 the group member's of `limen steer`.
-const UNTYPED_THROWS = 106 - 4 - 17 - 1 - 1;
+// `limen watch`, R-053 the group member's of `limen steer`, and R-206 typed the one of `limen group status`.
+const UNTYPED_THROWS = 106 - 4 - 17 - 1 - 1 - 1;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ stay at most their baseline count, less the typed ones", async () => {
 	const [all] = await occurrences(["src", "hook"], "throw new Error(", "src/outcome.ts");
 	assert.ok(all <= UNTYPED_THROWS, `${all} sites of throw new Error(, at most ${UNTYPED_THROWS}`);
@@ -201,18 +201,16 @@ test("T-01: the untyped throw new Error( sites in src/ and hook/ stay at most th
  * T-38's ratchet: the change commands without `movedBy` whose handler does not go through the runner of
  * src/operation.ts yet. The list may only shrink; R-082 brings it to zero, and a ticket that rewrites one of these
  * commands moves it onto the runner (D-070 (2)). `status` and `show` left it with R-032, which made them read commands
- * (D-045 (6.2)), and `seat sweep` goes through the runner; `land` left it with R-103, and `board` with R-066, which made
- * it a read command (T-04).
+ * (D-045 (6.2)), and `seat sweep` goes through the runner; `land` left it with R-103, `board` with R-066, which made
+ * it a read command (T-04), and `group status` and `group advance` with R-206.
  */
 const OUTSIDE_RUNNER = [
 	"github connect",
 	"github deliver",
 	"github disconnect",
 	"github resolve",
-	"group advance",
 	"group close",
 	"group share",
-	"group status",
 	"init",
 	"migrate",
 	"steer",
@@ -1020,7 +1018,7 @@ test("T-16: no hook that the coordinator's session loads calls sendUserMessage",
 	// Each entry the start tool passes loads its hook module by Node's own require (R-194), so both are read.
 	const hooks = [
 		...coordinatorHooks(),
-		...hookSet({ session: "coordinator", group: true }).map((hook) => join(root, "hook", `${hook}.ts`)),
+		...hookSet({ session: "coordinator" }).map((hook) => join(root, "hook", `${hook}.ts`)),
 	];
 	const calling: string[] = [];
 	for (const hook of hooks) {
@@ -1722,10 +1720,12 @@ const JOB_ID_PATTERN = /\\d\{4\}-\\d\{2\}-\\d\{2\}-|\[0-9a-f\]\{[48]\}/g;
 const JOB_ID_PATTERN_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly text: string }> = [
 	// The kernel's boot id, a UUID.
 	{ path: "src/platform/linux.ts", text: "export const BOOT_ID =" },
+	// The id `limen group start` gives a run, a UUID, which keys the group's project wake (R-206 Change 1).
+	{ path: "src/job/group-cabinet.ts", text: "export const RUN_ID =" },
 ];
 
 // T-25 (2): a copy of the id's form can drift from the ids Limen writes, so one module holds it.
-test("T-25: outside src/job/id.ts no file of src/, hook/, bin/ or seat/ writes a pattern of a job id or its token, except the boot id", async () => {
+test("T-25: outside src/job/id.ts no file of src/, hook/, bin/ or seat/ writes a pattern of a job id or its token, except the UUIDs of a boot and a group's run", async () => {
 	const found = (await knownSources(RUNTIME))
 		.filter(({ path }) => path !== JOB_ID_MODULE)
 		.flatMap(({ path, text }) =>
@@ -1824,13 +1824,7 @@ type ListedLine = { readonly path: string; readonly text: string };
  * leaves the code leaves the list too.
  */
 const ERRNO_TYPED: readonly ListedLine[] = [
-	{ path: "src/integrations/coordinator-wake.ts", text: 'conn.on("error", (error: NodeJS.ErrnoException) => {' },
-	{
-		path: "src/integrations/coordinator-wake.ts",
-		text: `resolve({ ok: false, detail: \`herdr not started: \${(error as NodeJS.ErrnoException).code ?? "spawn failed"}\` });`,
-	},
 	{ path: "src/integrations/github-review.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
-	{ path: "src/job/group-cabinet.ts", text: 'if ((error as NodeJS.ErrnoException).code !== "ENOENT") {' },
 	{
 		path: "src/picture/dataset.ts",
 		text: "const entries = await readdir(join(dir, name), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {",

@@ -19,17 +19,36 @@
 // by the first closing commit of the window since the newest findings file: its header holds the count of the window's
 // landings, the findings file's path only in the form the quality role writes, else the commit that added it, since a
 // job chose the file's name (R-079 Decision 9), and the limit in force, from main's history and the copy's limits file alone
-// (src/project/quality-window.ts), never a commit message. No step removes a delivered wake's folder.
+// (src/project/quality-window.ts), never a commit message. The kind `group` (R-206 Change 1) is the end of a group's
+// last round's (src/job/group-rounds.ts), keyed by the run's id: the one message its lead, the registered coordinator,
+// hears of the group (A-080), whose header holds the group's id, the path of its final result, which Limen builds from
+// the project's root and the run's validated fields, and the count of the final result's open divergences, read only
+// for a final job whose record ends done and only up to a bound (R-206 Decisions 6 and 7), and never of Limen's
+// placeholder for a job that left no final message (Decision 10), never a text a team wrote (A-008, T-35); a run file
+// whose fields are not of Limen's form gives no header (Decisions 11 and 12). No step removes a delivered wake's folder.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicRename, atomicWrite, TEMPORARY_NAME, temporaryPath } from "../atomic-write.ts";
+import {
+	finalJob,
+	type GroupRun,
+	RUN_ID,
+	readRunSync,
+	roundFolder,
+	roundResultText,
+	TEAM_NAME,
+} from "../job/group-cabinet.ts";
+import { SESSION_ID } from "../job/job.ts";
+import { noContinuation, takeOver } from "../job/land-conditions.ts";
 import { COMMIT, folderThere, type JobRecord, QUESTION_ID, readRecordSync, startOrder } from "../job/record.ts";
 import { roundLimit, ticketRecordsSync, ticketRoundsSync } from "../job/rounds.ts";
+import { parseSynthesis } from "../job/synthesis.ts";
 import { LimenError } from "../outcome.ts";
 import { coordinatorQuestion } from "../owner/questions.ts";
+import { limenCommand } from "../parser.ts";
 import { jobRole } from "../runtime/roles.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import { readCheckRecord } from "./check-records.ts";
 import { branchTip, commitsNotIn, holdsCommit, isAncestor } from "./git.ts";
 import { copyLayout, readRepositoryFile, repositoryFilePath } from "./published-copy.ts";
@@ -43,6 +62,14 @@ const FILE = "wake";
 const KEY_DIGITS = 12;
 /** The largest wake file a read takes: a kind and a commit id or a question's number on one line. */
 const WAKE_BYTES = 256;
+/** A mebibyte, the unit the bound of a final result's read is named in. */
+const MIB = 1024 * 1024;
+/**
+ * The largest final result of a group that its wake's header reads to count its divergences (R-206 Decision 7): far
+ * above a synthesis of some pages, and small for the coordinator's session, whose hook reads it with no wait. A team
+ * can give the file any size, so a larger one is named and not read.
+ */
+const FINAL_RESULT_BYTES = MIB;
 /** A read that follows no link and does not wait on a pipe, as the job record's guarded read opens a file. */
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 /**
@@ -69,6 +96,11 @@ const KINDS = {
 		header: qualityHeader,
 		gone: "the quality module is off, a newer findings file opened another window, its landings are below qualityLandings, or the limits file or main's history does not read",
 	},
+	group: {
+		key: RUN_ID,
+		header: groupHeader,
+		gone: "its run file is gone or damaged (GROUP_NOT_FOUND, GROUP_RECORD) or names a final job or team not of Limen's form, or the run has not finished or is closed",
+	},
 } as const satisfies Readonly<
 	Record<
 		string,
@@ -84,7 +116,7 @@ const KINDS = {
 export type ProjectWakeKind = keyof typeof KINDS;
 /**
  * A project's wake as its folder holds it: the folder, its kind and its key, the full id of its commit for `hold`,
- * `check` and `quality`, the question's number for `escalation` (R-178 Decision (11)).
+ * `check` and `quality`, the question's number for `escalation` (R-178 Decision (11)), the run's id for `group`.
  */
 export type ProjectWake = { readonly folder: string; readonly kind: ProjectWakeKind; readonly key: string };
 
@@ -93,16 +125,16 @@ export function projectWakesFolder(root: string): string {
 	return join(root, ".limen", FOLDER);
 }
 
-/** The name of the folder of the wake of `kind` for the key `key`: `<kind>-<sha12>`, or `<kind>-<Q-NNN>`. */
+/** The name of the folder of the wake of `kind` for the key `key`: `<kind>-<sha12>`, `<kind>-<Q-NNN>` or `<kind>-<id>`. */
 function wakeName(kind: ProjectWakeKind, key: string): string {
 	return `${kind}-${KINDS[kind].key === COMMIT ? key.slice(0, KEY_DIGITS) : key}`;
 }
 
 /**
- * Leaves the wake of `kind` for the key `key` (a commit's 40 hex, or a question's number) in the project at `root`,
- * unless one is there already, as a folder delivered or not: the folder is made beside its place with its file, then
- * renamed into place in one rename, so a reader finds it whole or not at all. True when it left one. A link or another
- * kind of file at the folder of the wakes or at the wake's place is BAD_DATA, and nothing is written.
+ * Leaves the wake of `kind` for the key `key` (a commit's 40 hex, a question's number, or a run's id) in the project at
+ * `root`, unless one is there already, as a folder delivered or not: the folder is made beside its place with its file,
+ * then renamed into place in one rename, so a reader finds it whole or not at all. True when it left one. A link or
+ * another kind of file at the folder of the wakes or at the wake's place is BAD_DATA, and nothing is written.
  */
 export async function leaveProjectWake(root: string, kind: ProjectWakeKind, key: string): Promise<boolean> {
 	const folder = projectWakesFolder(root);
@@ -184,25 +216,44 @@ function isKind(kind: string): kind is ProjectWakeKind {
 
 /** The text of the wake file `path`, at most `WAKE_BYTES`; undefined for a link, another kind of file or none. */
 function wakeText(path: string): string | undefined {
+	return regularFile(path, (descriptor) => startText(descriptor, WAKE_BYTES));
+}
+
+/**
+ * What `read` gives of the file `path`, opened, with the size `fstat` gives before any read, taken only as a regular
+ * file with one name, never through a link (R-052 Decision 8); undefined for a link, another kind of file, or none,
+ * also when a folder above it is no folder.
+ */
+function regularFile<T>(path: string, read: (descriptor: number, size: number) => T): T | undefined {
 	let descriptor: number;
 	try {
 		descriptor = openSync(path, READ_FLAGS);
 	} catch (error) {
-		if (hasCode(error, "ENOENT") || hasCode(error, "ELOOP")) {
+		if (missingPath(error) || hasCode(error, "ELOOP")) {
 			return undefined;
 		}
 		throw error;
 	}
 	try {
 		const info = fstatSync(descriptor);
-		if (!info.isFile() || info.nlink > 1) {
-			return undefined;
-		}
-		const buffer = Buffer.alloc(WAKE_BYTES);
-		return buffer.subarray(0, readSync(descriptor, buffer, 0, WAKE_BYTES, 0)).toString("utf8");
+		return !info.isFile() || info.nlink > 1 ? undefined : read(descriptor, info.size);
 	} finally {
 		closeSync(descriptor);
 	}
+}
+
+/** The text of at most the first `bytes` bytes of the open file `descriptor`. */
+function startText(descriptor: number, bytes: number): string {
+	const buffer = Buffer.alloc(bytes);
+	let filled = 0;
+	while (filled < bytes) {
+		const read = readSync(descriptor, buffer, filled, bytes - filled, filled);
+		if (read === 0) {
+			break;
+		}
+		filled += read;
+	}
+	return buffer.subarray(0, filled).toString("utf8");
 }
 
 /**
@@ -276,8 +327,8 @@ function checkHeader(root: string, sha: string): string | undefined {
 /**
  * The header of the escalation `id` (T-05 3a, R-178 Change 8), from its question file, which the seat sweep's
  * escalation step resolved: after the owner's one more round, the ticket's next round and its raised limit, which
- * Limen counts from the records and the question files, and the ticket's newest writing job among the live records,
- * which the coordinator continues with the filed review's findings; after the owner's abandon, the branches that keep
+ * Limen counts from the records and the question files, and the step that repairs the ticket's newest writing job among
+ * the live records with the filed review's findings (`repairStep`); after the owner's abandon, the branches that keep
  * the work of the ticket's abandoned jobs. Undefined while the question file is missing, does not read, is no
  * escalation or holds no resolution. It holds no text the coordinator wrote in the question.
  */
@@ -298,10 +349,140 @@ function escalationHeader(root: string, id: string): string | undefined {
 	const round = `${ticketRoundsSync(root, ticket, readRecordSync) + 1} of ${roundLimit(root, ticket)}`;
 	const job = newestWritingJob(live);
 	const next =
-		job === undefined
-			? `spawn the repair of ${ticket} with the filed review's findings`
-			: `continue job ${job.id} with the filed review's findings`;
+		job === undefined ? `spawn the repair of ${ticket} with the filed review's findings` : repairStep(job, ticket);
 	return `${head}: the owner gave one more round, ${round}; ${next}`;
+}
+
+/**
+ * The step that repairs `job`, the newest writing job of `ticket`, with the filed review's findings: its continuation,
+ * or for a job no engine runs, a group's land job, which no continue resumes, the worker spawn of its ticket that takes
+ * over its branch, whose task names the filed review (R-205 Decision 6, R-206 Change 8, `takeOver`).
+ */
+function repairStep(job: JobRecord, ticket: string): string {
+	const worker = takeOver(job);
+	if (worker === undefined) {
+		return `continue job ${job.id} with the filed review's findings`;
+	}
+	const takes = `starts a new worker of ${ticket} that takes over its branch with the filed review's findings`;
+	return `${noContinuation(job.id)}: ${worker.spawn} ${takes}`;
+}
+
+/**
+ * The header of the wake of the group `id` (R-206 Change 1): one line of the fact, then the command, as the quality
+ * wake's (D-254 (2), Q-161 (a)). The fact names the group's id and the path of its final result, which Limen builds from
+ * the project's root `root`, the id and the run's validated round and team, and the final result's count of open
+ * divergences by the one reader of a synthesis (`parseSynthesis`, T-35), or that it is no synthesis with the number of
+ * the line of its reason, never the reason, which names an ID a team wrote (4(b)7, R-199), or that it is larger than
+ * the read's bound (Decision 7), or holds no final message (Decision 10), or does not read as a regular file (R-052
+ * Decision 8); the command is the group's land (R-205). A run that ended before its final round, or whose final job did
+ * not end done, has no final result, as group land's GROUP_NO_FINAL takes it, so its command is the group's status, and
+ * the placeholder Limen saves for a job with no final message is never counted (Decisions 6 and 10), whether that job
+ * ended done or not. Undefined while the run's file does not read, the run has not finished, or it is closed (R-206
+ * Decision 2), for a run file whose rounds, round, members, finish or closing are not of Limen's form, which its
+ * reader refuses (GROUP_RECORD, Decisions 11 and 12), so every number the header prints is Limen's and no damaged
+ * file ends the hook's delivery, and for a final job whose id or team is not of Limen's form. It holds no text a team
+ * wrote (A-008).
+ */
+function groupHeader(root: string, id: string): string | undefined {
+	const run = unlessRunUnread(() => readRunSync(root, id));
+	if (run === undefined || run.finishedAt === undefined || run.closed) {
+		return undefined;
+	}
+	const final = finalJob(run);
+	if (final === undefined) {
+		const ended = ` in round ${run.round + 1} of ${run.rounds.length}, before a final round, so it has no final result`;
+		return noFinalResult(id, ended);
+	}
+	if (!(SESSION_ID.test(final.id) && TEAM_NAME.test(final.team))) {
+		return undefined;
+	}
+	const end = finalJobEnd(root, final.id);
+	if (end !== undefined) {
+		return noFinalResult(id, `: its final job ${end}, so the group has no final result`);
+	}
+	const path = join(roundFolder({ root, id, rounds: run.rounds }, run.round), `${final.team}.md`);
+	const land = limenCommand("group land", { positionals: [id] });
+	return [
+		`Group ${id} finished: its final result ${path} ${finalResultState(finalResult(path))}.`,
+		`Run ${land} to make a job at its final result's tip, which review and limen land take as any job.`,
+	].join("\n");
+}
+
+/**
+ * The header of the group `id` that has no final result: `ended`, which starts with its own separator, says how it
+ * finished, and the command is the group's status.
+ */
+function noFinalResult(id: string, ended: string): string {
+	const status = limenCommand("group status", { positionals: [id] });
+	return [`Group ${id} finished${ended}.`, `Run ${status} to see how each team ended.`].join("\n");
+}
+
+/**
+ * How the final job `job` of the project at `root` ended when it did not end done (R-206 Decision 6): its id and the
+ * state of its record, or that it has no record that reads, without its id, which only the run's file names, and a job
+ * can write it (A-008); undefined for a done final job, whose result is the group's. The record is read with no wait, as
+ * the hook reads it.
+ */
+function finalJobEnd(root: string, job: string): string | undefined {
+	const record = unlessDamaged(() => readRecordSync(join(root, ".limen", "jobs", job)));
+	if (record === undefined) {
+		return "has no record that reads";
+	}
+	return record.state === "done" ? undefined : `${job} ended ${record.state}`;
+}
+
+/** A final result as a group's wake reads it: its text, or that it is larger than the read's bound. */
+type FinalResult = { readonly text: string } | { readonly larger: true };
+
+/**
+ * The final result at `path` (R-206 Decision 7): its text while the size `fstat` gives before any read is at most
+ * `FINAL_RESULT_BYTES`, read up to that size, else that it is larger, with no byte of it read; undefined when it does
+ * not read as a regular file.
+ */
+function finalResult(path: string): FinalResult | undefined {
+	return regularFile(path, (descriptor, size) =>
+		size > FINAL_RESULT_BYTES ? { larger: true } : { text: startText(descriptor, size) },
+	);
+}
+
+/**
+ * What a group's wake says of the final result of a final job that ended done, `read`, undefined when it does not read:
+ * its count of open divergences, that it is no synthesis, with the line of its reason alone (R-199, 4(b)7), that it is
+ * too large to count, or that it holds no final message, when it is the placeholder the end of a round saves for a done
+ * job that left none, told by the builder that saves it (`roundResultText`, R-206 Decision 10), so the placeholder is
+ * never counted as a synthesis.
+ */
+function finalResultState(read: FinalResult | undefined): string {
+	if (read === undefined) {
+		return "does not read as a regular file";
+	}
+	if (!("text" in read)) {
+		return `is larger than ${FINAL_RESULT_BYTES / MIB} MiB, so the wake does not count its divergences`;
+	}
+	if (read.text === roundResultText("", "done", "")) {
+		return "holds no final message, so the wake does not count its divergences";
+	}
+	const synthesis = parseSynthesis(read.text);
+	if (synthesis.reason !== null) {
+		return `is no synthesis, since its line ${synthesis.line} breaks the form`;
+	}
+	return `holds ${synthesis.open} open ${synthesis.open === 1 ? "divergence" : "divergences"}`;
+}
+
+/**
+ * The run `read` gives, or undefined while its file is gone or holds no run or a field not of Limen's form
+ * (GROUP_NOT_FOUND, GROUP_RECORD), as `unlessDamaged` gives for damaged data, so the hook's delivery goes on to the
+ * project's other wakes; any other failure goes on.
+ */
+function unlessRunUnread(read: () => GroupRun): GroupRun | undefined {
+	try {
+		return read();
+	} catch (error) {
+		if (hasCode(error, "GROUP_NOT_FOUND") || hasCode(error, "GROUP_RECORD")) {
+			return undefined;
+		}
+		throw error;
+	}
 }
 
 /**

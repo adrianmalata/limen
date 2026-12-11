@@ -320,6 +320,19 @@ test("BAD_ARGUMENT: limen <group> alone exits 2 with the group's lines and limen
 	);
 });
 
+// D-254 (2), R-206 Change 6: a group gives one final result, so the line of --rounds says that a start adds final.
+test("limen group start --help says on the line of --rounds that the start adds final last when it is missing", () => {
+	const run = limen(["group", "start", "--help"]);
+	assert.equal(run.status, 0, run.stderr);
+	const rounds = outputText(run)
+		.split("\n")
+		.find((line) => line.trimStart().startsWith("--rounds"));
+	assert.equal(
+		rounds?.replace(/\s+/g, " ").trim(),
+		"--rounds <rounds> the rounds in order, by commas; default draft; Limen adds final",
+	);
+});
+
 test("T-19: limen <group> --help prints the group's title and the lines of its public subcommands", () => {
 	const run = limen(["group", "--help"]);
 	assert.equal(run.status, 0, run.stderr);

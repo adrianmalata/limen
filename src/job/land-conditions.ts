@@ -267,18 +267,29 @@ function runRefusal(at: At): Refusal | undefined {
 function runRepair(at: At): { readonly fix: string; readonly rerun: string } {
 	const { id, record } = at.writer;
 	const worker = takeOver(record);
+	const fix = failedRunFix(id, record, at.branch);
 	if (worker === undefined) {
-		return {
-			fix: "continue the job to make each failed ID pass, and its done end runs them again",
-			rerun: `limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs`,
-		};
+		return { fix, rerun: `limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs` };
 	}
-	const instead = noContinuation(id);
 	const newWorker = `a new worker of ticket ${worker.code}`;
 	return {
-		fix: `${instead} makes each failed ID pass: ${newWorker} takes over ${at.branch} and makes each pass, and its done end runs them again`,
-		rerun: `${instead} ends it done again: ${worker.spawn} starts ${newWorker} that takes over ${at.branch} and ends done at its tip, which Limen then runs`,
+		fix,
+		rerun: `${noContinuation(id)} ends it done again: ${worker.spawn} starts ${newWorker} that takes over ${at.branch} and ends done at its tip, which Limen then runs`,
 	};
+}
+
+/**
+ * What makes each failed ID of the run of the writing job `id`, of `record`, on `branch` pass, as a refusal of that run
+ * says it: the job's continuation, or for a job no engine runs a new worker of its ticket that takes over the branch
+ * (`takeOver`, R-205 Decision 6). Land's RUN_NOT_PASSED and a review's spawn's CRITERIA_FAILED say it (R-206 Change 8).
+ */
+export function failedRunFix(id: string, record: JobRecord, branch: string): string {
+	const worker = takeOver(record);
+	if (worker === undefined) {
+		return "continue the job to make each failed ID pass, and its done end runs them again";
+	}
+	const newWorker = `a new worker of ticket ${worker.code}`;
+	return `${noContinuation(id)} makes each failed ID pass: ${newWorker} takes over ${branch} and makes each pass, and its done end runs them again`;
 }
 
 /**

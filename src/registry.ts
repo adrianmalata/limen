@@ -160,8 +160,11 @@ const OWN_JOB = [...JOB_WORD, "JOB_OTHER_TEAM"];
 const GROUP_RUN = ["BAD_GROUP_ID", "GROUP_NOT_FOUND", "GROUP_RECORD"];
 /** `jobMembership`: the group a job's record names is gone, malformed, or no longer lists the job. */
 const RECORDED_GROUP = ["GROUP_GONE", "GROUP_RECORD", "GROUP_ROSTER", "RECORD_GROUP_ID"];
-/** `selectedGroup` (src/job/group-control.ts): the group a member belongs to, or the one its lead names. */
-const SELECTED_GROUP = [...GROUP_RUN, ...IN_PROJECT, "GROUP_OTHER_LEAD", "GROUP_ROSTER", "NO_GROUP"];
+/**
+ * `selectedGroup` (src/job/group-control.ts): the group a member belongs to, or the one its lead names, which only the
+ * project's registered coordinator leads (`groupIdentity`, R-206 Change 3).
+ */
+const SELECTED_GROUP = [...GROUP_RUN, ...IN_PROJECT, "GROUP_ROSTER", "NO_GROUP", "NOT_COORDINATOR"];
 /** `memberSlotProblem`: a group launch with no free slot of its team. */
 const MEMBER_SLOT = ["GROUP_ALLOWANCE", "GROUP_CLOSED", "GROUP_NO_TIME", "GROUP_TEAM_UNKNOWN"];
 /** `normalizeWorkerExtensions` and `readWorkerExtensions` (src/runtime/worker-extensions.ts). */
@@ -458,6 +461,8 @@ const CONTINUE: Entry = {
 		MODULE_SWITCH,
 		JOB_LIMIT,
 		TICKET_CRITERIA,
+		// A group worker's continue by its group's lead, which only the registered coordinator is (R-206 Change 3).
+		COORDINATOR_ONLY,
 		[
 			"BAD_PRIORITY",
 			"BAD_REPO",
@@ -466,7 +471,6 @@ const CONTINUE: Entry = {
 			"GROUP_EXTENSIONS_PARENT",
 			"GROUP_NO_ROUTE",
 			"GROUP_NOT_ALLOWED",
-			"GROUP_OTHER_LEAD",
 			"GROUP_TEAM_JOB",
 			"JOB_NO_BRANCH",
 			"JOB_NO_SESSION",
@@ -1463,7 +1467,7 @@ const GROUP: readonly Entry[] = [
 				required: true,
 				about: "one team as ENGINE:PROVIDER/MODEL:THINKING; repeat it for each team",
 			},
-			{ flag: "rounds", value: "rounds", about: "the rounds in order, joined by commas; default draft" },
+			{ flag: "rounds", value: "rounds", about: "the rounds in order, by commas; default draft; Limen adds final" },
 			{ flag: "workers", value: "n", about: "the workers each team may start; default 0" },
 			{ flag: "timeout", value: "duration", about: `the group's time limit; default ${limitValue("group-minutes")}m` },
 			{ ...EXTENSION, about: "a Pi extension every team loads; repeat it for more" },
@@ -1478,8 +1482,9 @@ const GROUP: readonly Entry[] = [
 		],
 		ids: [],
 		// It runs spawn's operation for each team's first job, whose codes spawn declares (D-075); its own check of the
-		// job limit for all its teams at once refuses MAX_JOBS too.
-		refuses: refusals(GROUP_RUN, MODULE_SWITCH, JOB_LIMIT, [
+		// job limit for all its teams at once refuses MAX_JOBS too, and only the registered coordinator, the lead, starts
+		// one (R-206 Change 3).
+		refuses: refusals(GROUP_RUN, MODULE_SWITCH, JOB_LIMIT, COORDINATOR_ONLY, [
 			"BAD_DURATION",
 			"BAD_ENGINE",
 			"BAD_EXTENSION",
@@ -1489,9 +1494,7 @@ const GROUP: readonly Entry[] = [
 			"BAD_TEAM_EXTENSION",
 			"BAD_WORKERS",
 			"FINAL_NOT_LAST",
-			"GROUP_LEAD_HOOK",
 			"GROUP_LEAD_ONLY",
-			"GROUP_NO_LEAD",
 			"GROUP_NO_ROUTE",
 			"GROUP_PACKET_MISSING",
 			"GROUP_PACKET_UNCOMMITTED",
@@ -1511,7 +1514,8 @@ const GROUP: readonly Entry[] = [
 		summary: "the group's round, deadline and each member's state; moves on a stuck round",
 		schema: [GROUP_ID, { removed: "json" }],
 		ids: [],
-		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH),
+		// A member's group comes from its environment, so a group id it gives is a usage error (R-206 Change 7).
+		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["MEMBER_GROUP_ID"]),
 		example: "limen group status 3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f",
 		handler: groupStatusCommand,
 	},

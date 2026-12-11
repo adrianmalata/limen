@@ -12,7 +12,8 @@
 // gives every other bash call but one limen command (D-153), every wake a Pi custom message of type `limen-wake`,
 // which alone confirms that a wake entered a run, never a user message (T-16, R-051), and a project's hold wake, sent
 // once with a header from git, never once its branch is gone, released at a limit end with no record, and logged in its
-// folder never through a link (R-134), the coordinator's Herdr tab, which the hook names after the project's folder
+// folder never through a link (R-134), a group wake whose run file is damaged, logged in its folder while the wakes
+// after it go (R-206 Decision 12), the coordinator's Herdr tab, which the hook names after the project's folder
 // with the tail of its jobs, whatever name the tab held (T-24, R-067), and a job's short name in the status line by
 // the ticket its record names (R-189).
 import assert from "node:assert/strict";
@@ -37,6 +38,7 @@ import {
 import { CLAIM_STALE_MS } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { projectWakeGone } from "../../src/project/project-wake.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
@@ -1254,6 +1256,56 @@ test("a project's check wake whose record is gone is not delivered, and its fold
 			`the check wake of ${sha.slice(0, 12)} is not delivered: its check record or the project's repository file does not read\n`,
 		],
 	);
+});
+
+/**
+ * The wake of a group run in the project at `root`, finished as the end of its last round leaves it, whose run file
+ * holds `members` in place of its list of members; the wake's folder, whose name sorts before a hold wake's.
+ */
+async function groupWake(root: string, members: unknown): Promise<string> {
+	const group = "3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f";
+	const run = {
+		id: group,
+		root,
+		feature: "spec/features/active/F012-login",
+		teams: ["team-1"],
+		rounds: ["draft", "final"],
+		round: 1,
+		finishedAt: 1,
+		stopped: false,
+		closed: false,
+		members,
+	};
+	await mkdir(join(root, ".limen", "groups", group), { recursive: true });
+	await writeFile(join(root, ".limen", "groups", group, "run.json"), `${JSON.stringify(run)}\n`);
+	const folder = join(root, ".limen", "project-wakes", `group-${group}`);
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, "wake"), `group ${group}\n`);
+	return folder;
+}
+
+// R-206 Decision 12: a job can write a group's run file, so one whose members are no list is GROUP_RECORD, and its wake
+// is named in its folder's log, not an error the sweep ends on, which kept every later wake from the coordinator.
+test("a project's group wake whose run file holds no list of members is named in its folder's log, and the hold wake after it comes", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-group-damaged-");
+	const { held } = await heldWake(root);
+	const folder = await groupWake(root, "team-1");
+	const coordinator = startCoordinator("wake-group-damaged-session");
+	await until(() => coordinator.wakes.length === 1 && existsSync(join(folder, "log")));
+	await sweeps(coordinator, 2);
+	assert.deepEqual(
+		[
+			coordinator.wakes.map((wake) => wake.split("\n")[0]),
+			readFileSync(join(folder, "log"), "utf8").replace(/^\[limen \S+\] /, ""),
+		],
+		[
+			[
+				`Limen held commit ${held.slice(0, 12)}, which held the publication of main: main went back to the published commit, and limen/held/${held.slice(0, 12)} holds 2 commits that main does not.`,
+			],
+			`the group wake of 3f2a9c1e-7b4 is not delivered: ${projectWakeGone("group")}\n`,
+		],
+	);
+	assert.ok(projectWakeGone("group").includes("GROUP_RECORD"), projectWakeGone("group"));
 });
 
 /** A file outside the wake's folder at `root` and a link to it as the folder's log, as a job could plant one. */

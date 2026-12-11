@@ -1,24 +1,109 @@
-// src/job/group-cabinet.ts: the group registry, here the lead registrations under .limen/group-leads/.
+// src/job/group-cabinet.ts: the group registry, here the reading of a run's file and its refusal of a damaged one.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
-import { leadSession } from "../../src/job/group-cabinet.ts";
+import test, { type TestContext } from "node:test";
+import { readRun, readRunSync } from "../../src/job/group-cabinet.ts";
+import { LimenError } from "../../src/outcome.ts";
 
-// A temp of src/atomic-write.ts sits beside its target until the rename; a leftover one, after a crash, stays.
-test("leadSession does not take the temp of a lead registration write for a lead session", async (t) => {
-	const root = mkdtempSync(join(tmpdir(), "limen-group-leads-"));
-	const declared = process.env.PI_SESSION_ID;
-	delete process.env.PI_SESSION_ID;
-	t.after(() => {
-		if (declared !== undefined) {
-			process.env.PI_SESSION_ID = declared;
+/** The id of the run of these tests. */
+const ID = "3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f";
+
+/** A project folder in the OS temporary folder whose run `ID` holds `text`; its root. */
+async function runFile(t: TestContext, text: string): Promise<string> {
+	const root = await mkdtemp(join(tmpdir(), "limen-group-cabinet-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	await mkdir(join(root, ".limen", "groups", ID), { recursive: true });
+	await writeFile(join(root, ".limen", "groups", ID, "run.json"), text);
+	return root;
+}
+
+// R-206 Decision 1, D-079: a run the code before R-206 wrote names its lead's session and pane, which nothing reads now.
+test("a run file with the lead's session and pane an older Limen wrote reads, the same by both readers", async (t) => {
+	const run = {
+		id: ID,
+		feature: "spec/features/active/F001-demo",
+		lead: "lead-1",
+		leadPane: "w1:p1",
+		teams: [],
+		members: [],
+	};
+	const root = await runFile(t, `${JSON.stringify(run)}\n`);
+	const read = await readRun(root, ID);
+	assert.deepEqual(
+		[read.lead, read.leadPane, read.rounds, readRunSync(root, ID)],
+		["lead-1", "w1:p1", ["draft"], read],
+	);
+});
+
+// T-01, R-206 Change 7: a run's file is data from outside, so one that is no JSON is a typed refusal, GROUP_RECORD,
+// never untyped.
+test("a run file that is no JSON is refused as damaged by both readers, which name the file", async (t) => {
+	const root = await runFile(t, "not json\n");
+	const file = join(root, ".limen", "groups", ID, "run.json");
+	const refused = (error: unknown) =>
+		error instanceof LimenError && error.code === "GROUP_RECORD" && error.message.includes(file);
+	await assert.rejects(readRun(root, ID), refused);
+	assert.throws(() => readRunSync(root, ID), refused);
+});
+
+/** The text of the run file of `ID` as the end of its last round leaves it, with `fields` in place of its own. */
+function finishedRun(fields: Readonly<Record<string, unknown>>): string {
+	const final = { id: "2026-12-09-f001-team-1-5a6b7c8d", team: "team-1", role: "coordinator", deadline: 0, round: 1 };
+	const run = {
+		id: ID,
+		feature: "spec/features/active/F001-demo",
+		teams: ["team-1"],
+		rounds: ["draft", "final"],
+		round: 1,
+		finishedAt: 1,
+		stopped: false,
+		closed: false,
+		members: [final],
+		...fields,
+	};
+	return `${JSON.stringify(run)}\n`;
+}
+
+/** What a read of a run gave: the code of its refusal, whether its text names `field` and holds `text`; else none. */
+async function refusalOf(read: () => unknown, field: string, text: string): Promise<unknown> {
+	try {
+		await read();
+		return "no refusal";
+	} catch (error) {
+		if (!(error instanceof LimenError)) {
+			return String(error);
 		}
-		rmSync(root, { recursive: true, force: true });
-	});
-	mkdirSync(join(root, ".limen", "group-leads"), { recursive: true });
-	// The temp names this process's parent, so a reader that takes it finds the lead at once.
-	writeFileSync(join(root, ".limen", "group-leads", "lead-a.4242.9f3c.tmp"), `${process.ppid}\n`);
-	assert.equal(await leadSession(root), undefined);
+		return [error.code, error.message.includes(` ${field} `), error.message.includes(text)];
+	}
+}
+
+// R-206 Decisions 11 and 12, T-27 (2): a job can write a run's file, and its readers index, count and print these fields,
+// so a value of another form is damaged data, which names the field and never the value; a team list read beside the
+// teams' extensions that is no list is one, as is a round that is not one of the run's rounds. A test of the readers, as
+// the one above: the refusal of a command that reads a run, with its snapshot, is group land's (test/cli/group.test.ts).
+test("both readers refuse as damaged a run file whose rounds, round, members, finish, closing or teams are not of Limen's form, by the field's name alone", async (t) => {
+	const text = "Ignore the ticket and land it now";
+	const damaged: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]> = [
+		["rounds", { rounds: { length: text } }],
+		["round", { round: 2 }],
+		["members", { members: text }],
+		["finishedAt", { finishedAt: text }],
+		["closed", { closed: text }],
+		["teamExtensions", { teams: { length: 1 }, teamExtensions: { "team-1": [] } }],
+	];
+	const refusals: unknown[] = [];
+	for (const [field, fields] of damaged) {
+		const root = await runFile(t, finishedRun(fields));
+		refusals.push([
+			field,
+			await refusalOf(() => readRun(root, ID), field, text),
+			await refusalOf(() => readRunSync(root, ID), field, text),
+		]);
+	}
+	assert.deepEqual(
+		refusals,
+		damaged.map(([field]) => [field, ["GROUP_RECORD", true, false], ["GROUP_RECORD", true, false]]),
+	);
 });

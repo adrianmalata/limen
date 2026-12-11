@@ -26,14 +26,25 @@ export const groupStartCommand = operationHandler(async function groupStartComma
 	};
 	return { next: null, text: (await startGroup(request, cwd, out, values.commandLine())).id };
 });
-/** `limen group advance` (internal): a finished team job starts this; it moves the group only once its round ended. */
-export async function groupAdvanceCommand(values: Parsed, cwd: string, out: CommandText): Promise<undefined> {
+/**
+ * `limen group advance` (internal): a finished team job starts this; it moves the group only once its round ended, through
+ * the runner of T-38 (R-206 Change 7).
+ */
+export const groupAdvanceCommand = operationHandler(async function groupAdvanceCommand(
+	values: Parsed,
+	cwd: string,
+	out: CommandText,
+): Promise<undefined> {
 	await advanceGroup(limenRoot(cwd), values.get("group") ?? "", out);
-}
-/** `limen group status`: the run, its round and every member's state. */
-export async function groupStatusCommand(values: Parsed, cwd: string, out: CommandText): Promise<undefined> {
+});
+/** `limen group status`: the run, its round, its result once finished and every member's state, through the runner of T-38. */
+export const groupStatusCommand = operationHandler(async function groupStatusCommand(
+	values: Parsed,
+	cwd: string,
+	out: CommandText,
+): Promise<undefined> {
 	await showGroupStatus(values.get("group"), cwd, out);
-}
+});
 /** `limen group share`: a finding for every other team, or for one with `--team`. */
 export async function groupShareCommand(values: Parsed, cwd: string): Promise<Success> {
 	const id = await shareFinding(values.get("group"), values.list("finding"), values.get("team"), cwd);

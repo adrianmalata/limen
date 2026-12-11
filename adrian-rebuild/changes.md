@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205. -->
+R-203, R-209, R-212, R-204, R-205, R-206. -->
 
 # Changes
 
@@ -1608,3 +1608,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; a real group's land, its criteria run and review are checks of seat step 8.1, and groups are off on every project)
 - Commit: R-205
 - Rollback: git revert $(git log --format=%H --grep='^R-205:' adrian-rebuild --) (a job record holding `landsGroup` reads as bad data after it and is set aside; none exists while groups are off, D-113)
+
+## 2026-12-11 R-206 The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go
+- What: `src/project/project-wake.ts` (kind `group`: one header line from the run file and the final result alone, the open count by `parseSynthesis`, "no synthesis" with its line number, a final job not `done`, a placeholder, a result over 1 MiB, `next` `limen group land <id>`; the one-more-round header names the worker spawn for a job no engine runs), `src/job/group-rounds.ts` (`finishGroup` leaves the wake; `shareResult`, `result-delivery` and `promptLeadPane` gone; `result.md` lists the shared findings as JSON strings and names the land), `src/job/group-cabinet.ts` (`requireCoordinator`, `readRunSync`, `roundResultText`, `runOf` refusing GROUP_RECORD for fields not of Limen's form; `leadSession`, `leadHookLive`, `LEAD_HEARTBEAT_MS` gone), `src/job/group-control.ts` (the lead is the registered coordinator: NOT_COORDINATOR in place of `GROUP_NO_LEAD`, `GROUP_LEAD_HOOK`, `GROUP_OTHER_LEAD`; `--rounds` gets `final` appended; `group status` and `group advance` on the T-38 runner, `MEMBER_GROUP_ID`), `hook/group-peer.ts` (a member's hook only), `src/runtime/hook-set.ts` and `src/runtime/coordinator-session.ts` (no `group-peer` for a coordinator), `src/job/group-events.ts`, `src/job/criteria.ts` and `src/job/land-conditions.ts` (`CRITERIA_FAILED` names the worker spawn for the land job), `src/job/migration.ts` (names `.limen/group-leads/` and open runs), `src/integrations/herdr.ts`, `src/limit-registry.ts`, `src/registry.ts`, `src/commands/group.ts`, `src/job/synthesis.ts`, `src/job/spawning.ts`, `src/job/continuation.ts`, `hook/statusline.ts`, `hook/handoff.ts`, `hook/steering.ts`; `git rm` of `src/integrations/coordinator-wake.ts`, `test/integrations/coordinator-wake.test.ts`, `test/u3-turn-signal.test.ts`; `docs/groups.md`, `docs/setup.md`, `docs/jobs.md`, `docs/commands.md`; tests in 20 files (`outcome.md` → Fails before)
+- Why: A-080, A-082, A-008, A-033, T-16, T-35, T-38, D-122 (2), D-254 (1)–(3); R-205's open point (Decision 3); night default Decision 4 (AC-5 excludes the migration's file); review findings `ticket.md` → Decisions 5–12
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-206.gate` → exit 0 (3928/3928, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-206.fails` → exit 0 (94 of 679 tests of the 20 changed files fail at HEAD); review PASS in round 3, after two fix rounds (Decisions 6–12)
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the lead's one wake on the real Pi under the bridge is a check of seat step 8.1, and groups are off on every project)
+- Commit: R-206
+- Rollback: git revert $(git log --format=%H --grep='^R-206:' adrian-rebuild --) (a run started after it records no `lead`, which the old code's lead commands then refuse; none exists while groups are off, D-113)

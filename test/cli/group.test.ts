@@ -1,8 +1,9 @@
 // `limen group wait`: only a team member waits, and its time limit and its cap end the wait with a success that names
-// the same wait. `limen group start` and `limen group stop` refuse before they write (T-38 (1)), a start from a shell
-// with no job or group variable by the lead's registration (A-029); a start's team jobs are
-// recorded steps that the same start run again continues, and a start refuses when the running jobs and its teams
-// together are more than maxJobs (A-014); a stop's failure after its first write is no refusal.
+// the same wait. `limen group start` and `limen group stop` refuse before they write (T-38 (1)), and every lead's
+// command refuses a process that is not the project's registered coordinator (A-033, R-206); a start appends a final
+// round when --rounds lacks one, its team jobs are recorded steps that the same start run again continues, and a start
+// refuses when the running jobs and its teams together are more than maxJobs (A-014); a stop's failure after its first
+// write is no refusal.
 // With the group module off a group command refuses, and its help still prints (G1.10).
 // `limen group land` makes a job no engine runs at the final result's tip, which review and land take as any job of
 // its ticket, and `limen group close` names it (A-045, R-205).
@@ -36,6 +37,7 @@ import {
 	moduleRequest,
 	type Plant,
 	plant,
+	registerThisProcess,
 	republish,
 	reviewToFile,
 	startedJob,
@@ -203,13 +205,16 @@ const NEVER_RAN = [
 	{ from: null, to: "starting", at },
 	{ from: "starting", to: "failed", at },
 ] as const;
+/** The session a run written before R-206 names as its lead, which nothing reads now (R-206 Decision 1). */
 const LEAD_SESSION = "r092-lead";
 
-/** Registers the lead `LEAD_SESSION` as the group hook does: its file under `.limen/group-leads/` names a live pid. */
+/**
+ * Registers this process as the coordinator of `p`'s project, the group's lead, as the start tool does (A-033, R-206
+ * Change 3): every `limen` the test runs descends from it. The lead's environment, which needs nothing of its own.
+ */
 async function registeredLead(p: Plant): Promise<Record<string, string>> {
-	await mkdir(join(p.root, ".limen/group-leads"), { recursive: true });
-	await writeFile(join(p.root, ".limen/group-leads", LEAD_SESSION), `${process.pid}\n`);
-	return { PI_SESSION_ID: LEAD_SESSION };
+	await registerThisProcess(p.root);
+	return {};
 }
 
 /** A run of two teams on `ROUTE` whose start, before R-092, stopped after team-1: team-2 has no job. */
@@ -339,38 +344,76 @@ test("limen group --help and limen group start --help exit 0 with the group modu
 	);
 });
 
-// R-137 Decision 10 F3: the refusal places the group switch in the published copy's limits file, changed through the
-// owner channel's land-owner, never in the checkout's. R-194 Decision 5: a coordinator's process keeps the hooks' code it
-// loaded at its start, so after an update the refusal names a new start, not `/reload`.
-test("GROUP_NO_LEAD: group start with no registered lead exits 1, names the published copy's group switch, land-owner and a new start after an update, and leaves the snapshot identical", async (t) => {
+// A-033, D-254 (3), R-206 Change 3: the lead is the project's registered coordinator, a state condition in place of the
+// lead hook's registration. A-029: the job and group variables GROUP_LEAD_ONLY reads are a mistake guard, so a shell
+// that dropped them and declares a session of its own still is no registered coordinator, and the start refuses.
+test("NOT_COORDINATOR: group start from a process that is not the project's registered coordinator exits 1, names the coordinator's start, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
-	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE]);
-	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "GROUP_NO_LEAD", before], run.stderr);
-	assert.match(
-		outputText(run),
-		/the hook loads only while the group module is on in the published copy's \.agents\/limen\/limits\.json \("modules": \{"group": true\}\), which the owner changes through the owner channel's land-owner, so reload that pane once the switch is published; after updating the package, end its Pi session and run that start again, since \/reload keeps the code its process loaded; a limen job never registers as lead/,
+	const env = { PI_SESSION_ID: "own-session-1a2b" };
+	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("has no live registered coordinator"), snapshot(p.root)],
+		[1, { class: "refused", code: "NOT_COORDINATOR", next: null }, true, before],
+		run.stderr,
 	);
 });
 
-// A-029: the job and group variables GROUP_LEAD_ONLY reads are a mistake guard, so a job that dropped them and
-// declares a session of its own still finds no live registration of that session, and the start refuses by that state.
-test("GROUP_LEAD_HOOK: group start from a shell with no job or group variable whose own session has no registration exits 1, names the missing registration and leaves the snapshot identical", async (t) => {
+// R-206 Change 3: a lead's command names its group, and only the registered coordinator leads, so the session a run
+// written before R-206 names as its lead passes for none.
+test("NOT_COORDINATOR: group status of a run from a process that is not the registered coordinator, with the run's old lead session, exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const session = "own-session-1a2b";
+	const run = await partialRun(p);
 	const before = snapshot(p.root);
-	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env: { PI_SESSION_ID: session } });
+	const status = limen(p, ["group", "status", run.id], { env: { PI_SESSION_ID: LEAD_SESSION } });
 	assert.deepEqual(
+		[status.status, readOutcome(status).code, snapshot(p.root)],
+		[1, "NOT_COORDINATOR", before],
+		status.stderr,
+	);
+});
+
+// D-254 (2), T-35 (1), R-206 Change 6: a group gives one final result, which one parser reads, so a start whose
+// --rounds lacks final gets it as its last round.
+test("limen group start: --rounds without final gets final as its last round, and the start says so", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const env = await registeredLead(p);
+	const args = ["group", "start", dirname(TICKET), "--team", ROUTE, "--rounds", "draft,critique"];
+	const started = limen(p, args, { env });
+	assert.equal(started.status, 0, started.stderr);
+	const [id = ""] = (await readdir(join(p.root, ".limen/groups"))).filter((name) => !name.startsWith("."));
+	const run = await runOf(p, id);
+	assert.deepEqual(
+		[run.rounds, outputText(started).split("\n")[0]],
 		[
-			run.status,
-			readOutcome(run),
-			outputText(run).includes(`.limen/group-leads/${session} names no live process`),
-			snapshot(p.root),
+			["draft", "critique", "final"],
+			"--rounds lacks final, the round that writes the group's one result, so Limen added it last: draft → critique → final",
 		],
-		[1, { class: "refused", code: "GROUP_LEAD_HOOK", next: null }, true, before],
-		run.stderr,
+	);
+	waitJob(p, run.members[0]?.id ?? "");
+});
+
+// R-206 Change 7, T-01: a member's group comes from its environment, so a group id it gives is a usage error with a code.
+test("MEMBER_GROUP_ID: group status from a member that gives a group id exits 2, names group status without one, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const run = await partialRun(p);
+	const member = {
+		LIMEN_JOB: "1",
+		LIMEN_JOB_ID: MEMBER,
+		LIMEN_CONTEXT_ROOT: p.root,
+		LIMEN_GROUP_ID: run.id,
+		LIMEN_TEAM_ID: "team-1",
+	};
+	const before = snapshot(p.root);
+	const status = limen(p, ["group", "status", run.id], { env: member });
+	assert.deepEqual(
+		[status.status, readOutcome(status), snapshot(p.root)],
+		[2, { class: "usage", code: "MEMBER_GROUP_ID", next: "limen group status" }, before],
+		status.stderr,
 	);
 });
 
@@ -484,8 +527,9 @@ test("group start run again on a run whose team's job never ran starts a new job
 test("limen group status: a run written before R-092 shows the lines it showed before, with no Start line", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
+	const env = await registeredLead(p);
 	const old = await partialRun(p);
-	const lines = limen(p, ["group", "status", old.id], { env: { PI_SESSION_ID: LEAD_SESSION } }).stdout.split("\n");
+	const lines = limen(p, ["group", "status", old.id], { env }).stdout.split("\n");
 	assert.deepEqual(
 		[lines[0], lines[2], lines.some((line) => line.startsWith("Start:"))],
 		[`Group ${old.feature} (${old.id})`, "Stopped: no · Closed: no", false],
@@ -495,8 +539,9 @@ test("limen group status: a run written before R-092 shows the lines it showed b
 test("group status of a run whose start failed for a team names that team and the rerun on a Start line", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
+	const env = await registeredLead(p);
 	const run = await partialRun(p, { startFailure: { team: "team-2", message: "the base moved", at: Date.now() } });
-	const lines = limen(p, ["group", "status", run.id], { env: { PI_SESSION_ID: LEAD_SESSION } }).stdout.split("\n");
+	const lines = limen(p, ["group", "status", run.id], { env }).stdout.split("\n");
 	assert.equal(
 		lines[3],
 		"Start: team-2 did not start: the base moved; run the same limen group start again to start it",
@@ -567,20 +612,6 @@ test("group start run again after GROUP_PARTIAL_START starts the team it recorde
 	);
 });
 
-// Before R-092 the start read its lead's pane under the cabinet lock, whose folder .limen/groups/ then stayed.
-test("UNSAFE_HERDR_PANE_ID: group start from a Herdr pane whose id is not safe to route by exits 4 and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["group"] });
-	t.after(() => p.cleanup());
-	const env = { ...(await registeredLead(p)), HERDR_ENV: "1", HERDR_PANE_ID: "pane; rm -rf" };
-	const before = snapshot(p.root);
-	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
-	assert.deepEqual(
-		[run.status, readOutcome(run).code, snapshot(p.root)],
-		[4, "UNSAFE_HERDR_PANE_ID", before],
-		run.stderr,
-	);
-});
-
 test("GROUP_LEAD_ONLY: group stop by a team member exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
@@ -603,6 +634,7 @@ test("GROUP_LEAD_ONLY: group stop by a team member exits 1 and leaves the snapsh
 
 /** A run whose one member job runs with no pid in its record, so its own stop refuses and the group's stop cannot confirm it. */
 async function unstoppable(p: Plant) {
+	const env = await registeredLead(p);
 	const run = await partialRun(p);
 	await writeRecord(join(p.root, ".limen/jobs", MEMBER), {
 		state: "running",
@@ -610,7 +642,7 @@ async function unstoppable(p: Plant) {
 		group: run.id,
 		team: "team-1",
 	});
-	const stop = () => limen(p, ["group", "stop", run.id], { env: { PI_SESSION_ID: LEAD_SESSION } });
+	const stop = () => limen(p, ["group", "stop", run.id], { env });
 	const report = async () =>
 		JSON.parse(await readFile(join(p.root, ".limen/groups", run.id, "stop-report.json"), "utf8")).failures;
 	return { run, stop, report };
@@ -676,8 +708,9 @@ async function lingering(p: Plant) {
 test("GROUP_STOP_INCOMPLETE: group stop of a member still live after the stop's wait exits 3 and names the same stop in next", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
+	const env = await registeredLead(p);
 	const run = await lingering(p);
-	const stop = limen(p, ["group", "stop", run.id], { env: { PI_SESSION_ID: LEAD_SESSION } });
+	const stop = limen(p, ["group", "stop", run.id], { env });
 	assert.deepEqual(
 		[stop.status, readOutcome(stop)],
 		[3, { class: "transient", code: "GROUP_STOP_INCOMPLETE", next: `limen group stop ${run.id}` }],
@@ -689,8 +722,8 @@ test("GROUP_STOP_INCOMPLETE: group stop of a member still live after the stop's 
 const FINAL_JOB = "2026-12-10-f001-team-1-final-5a6b7c8d";
 /** The branch of `FINAL_JOB`, as a team job's spawn names it. */
 const FINAL_BRANCH = `limen/${FINAL_JOB}`;
-/** The lead's environment: the session the run names as its lead. */
-const LEAD = { PI_SESSION_ID: LEAD_SESSION };
+/** The lead's environment: none of its own, since the registered coordinator leads (`groupPlant`, R-206 Change 3). */
+const LEAD: Readonly<Record<string, string>> = {};
 
 /** A finished run with the tip and the base of its final job. */
 type FinishedRun = { readonly run: { readonly id: string }; readonly tip: string; readonly base: string };
@@ -771,10 +804,14 @@ async function landedGroup(
 	return { ...finished, id: startedJob(landed) };
 }
 
-/** A plant with `modules` on, the group module by default, removed after `t`. */
+/**
+ * A plant with `modules` on, the group module by default, whose registered coordinator, the group's lead, is this
+ * process (`registeredLead`), removed after `t`.
+ */
 async function groupPlant(t: TestContext, modules: readonly "group"[] = ["group"]): Promise<Plant> {
 	const p = await plant({ modules });
 	t.after(() => p.cleanup());
+	await registeredLead(p);
 	return p;
 }
 
@@ -1370,6 +1407,65 @@ test("a run.json and a job record written before R-205 read with no landJob and 
 		[Object.hasOwn(read, "landJob"), record?.state, record !== undefined && Object.hasOwn(record, "landsGroup")],
 		[false, "done", false],
 	);
+});
+
+// R-206 Decision 1, D-079: a run the code before R-206 wrote names its lead's session and pane, which nothing reads now.
+test("a run.json written before R-206, with its lead's session and pane, reads, and group land lands its final result", async (t) => {
+	const p = await groupPlant(t);
+	const { run, tip } = await finishedRun(p, { lead: LEAD_SESSION, leadPane: "w1:p1" });
+	const landed = limen(p, ["group", "land", run.id], { env: LEAD });
+	assert.deepEqual(
+		[landed.status, readOutcome(landed).next, (await readRun(p.root, run.id)).leadPane],
+		[0, `limen spawn reviewer F001 --head ${tip}`, "w1:p1"],
+		landed.stderr,
+	);
+	waitJob(p, startedJob(landed));
+});
+
+// R-206 Change 7, 4(b)2: the lead reads the final result and the findings it did not hear in the group's result, whose
+// path group status shows once the group finished.
+test("limen group status of a finished run shows the path of its result", async (t) => {
+	const p = await groupPlant(t);
+	const { run } = await finishedRun(p);
+	const status = limen(p, ["group", "status", run.id], { env: LEAD });
+	assert.deepEqual(
+		[status.status, outputText(status).split("\n")[1]],
+		[0, `Finished after round 1 of 1 (final) · result: ${p.root}/.limen/groups/${run.id}/result.md`],
+		status.stderr,
+	);
+});
+
+// R-206 Change 8, R-205 Decisions 6 and 8: group land's next is the review of the land job's tip, so after a failed run
+// there the reviewer's spawn refuses, and its next is the worker that takes over the branch, the failed IDs in its note.
+test("CRITERIA_FAILED: a reviewer's spawn at a group's land job's tip whose run failed exits 1, names the worker spawn with the failed IDs as its note in next, which starts a worker on its branch, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	const cut = { lines: 0, bytes: 0 };
+	const gate = { id: "AC-gate", command: "true", exit: 1, signal: null, timedOut: false, ms: 5, tail: "1 failed", cut };
+	await ranLandJob(p, id, landRun(tip, "failed", [gate]), t.signal);
+	const review = ["spawn", "reviewer", "F001", "--head", tip];
+	const { run, before, after } = await settledRefusal(p, id, t.signal, review);
+	const worker = startedBy(p, readOutcome(run).next);
+	const short = tip.slice(0, 12);
+	const note = `The criteria run at ${short} failed: AC-gate exit 1. Make each pass, then commit.`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after, jobRecord(p, worker)?.branch],
+		[
+			1,
+			{ class: "refused", code: "CRITERIA_FAILED", next: `limen spawn worker F001 --note '${note}'` },
+			[
+				`Limen's run of the criteria of job ${id} at the candidate ${short} failed, and a review starts only once the run at its candidate passed; no engine runs job ${id}, so no continuation of it makes each failed ID pass: a new worker of ticket F001 takes over limen/${id} and makes each pass, and its done end runs them again:`,
+				`Criteria at ${short}: failed (0 of 1 passed; failed AC-gate)`,
+				"AC-gate `true`: exit 1",
+				"  1 failed",
+				"",
+			].join("\n"),
+			before,
+			`limen/${id}`,
+		],
+		run.stderr,
+	);
+	waitJob(p, worker);
 });
 
 // R-205 Change 4: close names the land job of the run's final result with its state.
