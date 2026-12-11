@@ -332,8 +332,9 @@ test("a job's engine argv names the hooks of its set, in its order, and no other
 // the steer now says per role only what is true, so only a writing role on a ticket hears that Limen runs the checks,
 // since only its done end starts a run (A-059, R-159 Decision 11), and only a reviewer whose task lists judgments,
 // a review of a candidate whose record holds some, hears to answer them (R-162 Decision 6); a reviewer spawned with no
-// candidate gets no list in its task, and a judge answers no judgment a review asks.
-test("the 80 % steer asks a reviewer of a candidate for the verdict and the judgments its record holds, a judge for the verdict, a researcher for the report and a writing role for a commit, and on a ticket says Limen runs the checks", () => {
+// candidate gets no list in its task, and a judge answers no judgment a review asks but writes its judgment of a
+// research question (D-251 (1)).
+test("the 80 % steer asks a reviewer of a candidate for the verdict and the judgments its record holds, a judge for its judgment, a researcher for the report and a writing role for a commit, and on a ticket says Limen runs the checks", () => {
 	const ticket = "spec/features/active/F001-demo/ticket.md";
 	const candidate = "0123456789abcdef0123456789abcdef01234567";
 	const criteria = [
@@ -361,7 +362,7 @@ test("the 80 % steer asks a reviewer of a candidate for the verdict and the judg
 				"18 min left before the timeout: write your verdict and the judgments now.",
 				"18 min left before the timeout: write your verdict now.",
 				"18 min left before the timeout: write your verdict now.",
-				"18 min left before the timeout: write your verdict now.",
+				"18 min left before the timeout: write your judgment now.",
 				"18 min left before the timeout: give your report in your final message now.",
 				"18 min left before the timeout: commit your work now.",
 				"18 min left before the timeout: commit your work now; Limen runs the checks.",

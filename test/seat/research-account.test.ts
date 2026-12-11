@@ -1,6 +1,6 @@
 // seat/research-account.ts: root's install of the spool and the scan's and runner's units through a recording runner,
 // the scan of each file of a temporary spool into a temporary state folder, against a project's published copy, and
-// its advance of each queued question's runs (R-201, R-210).
+// its advance of each queued question's runs, two researchers and then the judge (R-201, R-210, R-214).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -50,6 +50,22 @@ const QUESTION = "Why does URL.parse return null where new URL throws? Read http
 const SECRET_QUESTION = "Read https://nodejs.org/api/url.html with the word Zq8xV3mN7pR2tY6wK9bL in mind.";
 /** The route of a researcher in the plant's routes file: its fields, and its time limit of 90 minutes. */
 const ROUTE = { provider: "p", model: "m", thinking: "high", timeout: 90 * 60_000 };
+/**
+ * The research entries of a routes file whose researcher entry is a list of two routes, one per researcher, and whose
+ * judge has a route of its own (D-251 (2)); `RUN_ROUTES` are those routes in run order, as the queue holds them.
+ */
+const RESEARCH_ROUTES = {
+	researcher: [
+		{ provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high", timeout: "40m" },
+		{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: "50m" },
+	],
+	judge: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "xhigh", timeout: "45m" },
+};
+const RUN_ROUTES = [
+	{ provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high", timeout: 40 * 60_000 },
+	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: 50 * 60_000 },
+	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "xhigh", timeout: 45 * 60_000 },
+];
 
 type Fixture = {
 	readonly dir: string;
@@ -311,19 +327,25 @@ test("the entry point runs as a program: without a subcommand it exits 2", () =>
 
 /**
  * A project for `f` whose published copy switches the research module on, unless `off`, and holds the plant's routes,
- * or a routes file with no researcher entry when `noResearcher`; its root, which only its id names in the copy.
+ * or a routes file with no researcher entry when `noResearcher`, or one of the entries `routes` alone; its root, which
+ * only its id names in the copy.
  */
 async function project(
 	t: TestContext,
 	f: Fixture,
-	options: { readonly off?: true; readonly noResearcher?: true } = {},
+	options: {
+		readonly off?: true;
+		readonly noResearcher?: true;
+		readonly routes?: Readonly<Record<string, unknown>>;
+	} = {},
 ): Promise<string> {
 	const root = await realpath(await mkdtemp(join(tmpdir(), "limen-research-project-")));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await writeLimits(root, { modules: { research: options.off === undefined } });
 	await writeRoutes(root);
-	if (options.noResearcher) {
-		await writeFile(join(root, PLANT_ROUTES), `${JSON.stringify({ worker: { ...ROUTE, timeout: "90m" } })}\n`);
+	const routes = options.noResearcher ? { worker: { ...ROUTE, timeout: "90m" } } : options.routes;
+	if (routes !== undefined) {
+		await writeFile(join(root, PLANT_ROUTES), `${JSON.stringify(routes)}\n`);
 	}
 	await republish(root, f.copies);
 	return root;
@@ -355,13 +377,14 @@ const handed = (project: string, n: number) => `handed run ${n} of a question of
 const fetchedLine = (project: string, n: number, counts: string) =>
 	`fetched the sources of run ${n} of a question of project ${project}: ${counts}`;
 
-test("a scan writes a valid request whole into the queue with the researcher route of its project's copy, and removes it from the spool", async (t) => {
+// R-214 Change 2: one researcher route serves both researchers, and the judge's route comes third.
+test("a scan writes a valid request whole into the queue with the routes of its three runs from its project's copy, and removes it from the spool", async (t) => {
 	const f = await fixture(t);
 	const { request, name } = requestOf(await project(t, f));
 	await spoolFile(f, name, `${JSON.stringify(request, null, "\t")}\n`);
 	const ran = await scan(f);
 	assert.deepEqual([ran.code, ran.stdout, ran.stderr], [0, `queued ${name}\n${handed(request.project, 1)}\n`, ""]);
-	assert.deepEqual(await stateFile(f, "queue", name), { ...request, route: ROUTE });
+	assert.deepEqual(await stateFile(f, "queue", name), { ...request, routes: [ROUTE, ROUTE, ROUTE] });
 	assert.deepEqual([await readdir(f.spool), await stateNames(f, "refused")], [[], []]);
 	assert.equal((await stat(join(f.state, "queue"))).mode & 0o777, 0o700);
 });
@@ -416,6 +439,17 @@ test("a scan refuses a request whose project's copy names no researcher route, w
 	assert.deepEqual([ran.code, ran.stdout], [0, `refused ${name}: ROUTE_MISSING\n`], ran.stderr);
 	assert.match(JSON.stringify(await stateFile(f, "refused", name)), /has no researcher entry/);
 	assert.deepEqual(await stateNames(f, "queue"), []);
+});
+
+// R-214 Change 2, B3: every run's route is read before the question runs, so no judge waits for a route at run 3.
+test("ROUTE_MISSING: a scan refuses a request whose project's copy names a researcher route and no judge route, before it queues it", async (t) => {
+	const f = await fixture(t);
+	const { request, name } = requestOf(await project(t, f, { routes: { researcher: { ...ROUTE, timeout: "90m" } } }));
+	await spoolFile(f, name, JSON.stringify(request));
+	const ran = await scan(f);
+	assert.deepEqual([ran.code, ran.stdout], [0, `refused ${name}: ROUTE_MISSING\n`], ran.stderr);
+	assert.match(JSON.stringify(await stateFile(f, "refused", name)), /has no judge entry/);
+	assert.deepEqual([await stateNames(f, "queue"), await readdir(f.spool)], [[], []]);
 });
 
 // AC-7: a link, a folder, a FIFO, an oversized file and a bad name name no project, so each goes with no refusal.
@@ -534,11 +568,17 @@ test("a scan without a spool folder exits 4 and names the install", async (t) =>
 });
 
 /**
- * A question of `f`'s project, `question` in the folder `folder` unless others are given, queued by a scan, which
- * hands run 1 to the runner; its request and its run 1.
+ * A question of `f`'s project, `question` in the folder `folder` unless others are given, whose copy holds the plant's
+ * routes or the entries `routes` alone, queued by a scan, which hands run 1 to the runner; its request and its run 1.
  */
-async function queuedQuestion(t: TestContext, f: Fixture, question = QUESTION, folder?: string) {
-	const { request, name } = requestOf(await project(t, f), question, folder);
+async function queuedQuestion(
+	t: TestContext,
+	f: Fixture,
+	question = QUESTION,
+	folder?: string,
+	routes?: Readonly<Record<string, unknown>>,
+) {
+	const { request, name } = requestOf(await project(t, f, routes === undefined ? {} : { routes }), question, folder);
 	await spoolFile(f, name, JSON.stringify(request));
 	assert.equal((await scan(f)).code, 0);
 	const run: RunKey = { project: request.project, folder: request.folder, n: 1 };
@@ -616,21 +656,119 @@ test("a scan collects a run whose work folder holds an end file, removes its han
 	);
 });
 
-test("a scan collects run 2 and then waits: a question with both runs collected gets no hand-off", async (t) => {
+// §6, R-214 Change 3, B1 (a): the scan, which runs no model, starts the judge once both reports are collected with
+// their fetched sources, reading "filed" as accepted into the results directory (A-004).
+test("a scan collects a done run 2, fetches its sources and then hands run 3 to the runner at once, role judge, with the question and the judge's route", async (t) => {
 	const f = await fixture(t);
 	const { request, run } = await queuedQuestion(t, f);
 	await runnerEnd(run, {});
 	await scan(f);
 	await runnerEnd({ ...run, n: 2 }, {});
 	const ran = await scan(f);
-	const lines = [`collected run 2 of a question of project ${request.project}: done`];
 	assert.deepEqual(
 		[ran.code, ran.stdout],
-		[0, [...lines, fetchedLine(request.project, 2, "0 fetched, 0 failed"), ""].join("\n")],
+		[
+			0,
+			[
+				`collected run 2 of a question of project ${request.project}: done`,
+				fetchedLine(request.project, 2, "0 fetched, 0 failed"),
+				handed(request.project, 3),
+				"",
+			].join("\n"),
+		],
+		ran.stderr,
 	);
-	const last = await scan(f);
-	assert.deepEqual([last.code, last.stdout], [0, ""]);
-	assert.deepEqual(await readdir(join(f.state, "runs")), []);
+	const judge = { ...run, n: 3 };
+	assert.deepEqual(await readHandOff(handOffName(judge)), {
+		version: 1,
+		...judge,
+		role: "judge",
+		question: QUESTION,
+		route: ROUTE,
+	});
+	assert.deepEqual(await readdir(join(f.state, "runs")), [handOffName(judge)]);
+});
+
+// D-251 (2), R-214 Change 3: each run is handed the route the queue holds for it, read from the copy at queue time.
+test("a scan hands each run of a question its own route: a researcher list's first and second routes to runs 1 and 2, the judge's to run 3", async (t) => {
+	const f = await fixture(t);
+	const { run } = await queuedQuestion(t, f, QUESTION, undefined, RESEARCH_ROUTES);
+	const routes = [(await readHandOff(handOffName(run))) ?? assert.fail("no hand-off of run 1")];
+	for (const n of [1, 2]) {
+		await runnerEnd({ ...run, n }, {});
+		assert.equal((await scan(f)).code, 0);
+		routes.push((await readHandOff(handOffName({ ...run, n: n + 1 }))) ?? assert.fail(`no hand-off of run ${n + 1}`));
+	}
+	assert.deepEqual(
+		routes.map((handOff) => ("why" in handOff ? handOff.why : [handOff.n, handOff.role, handOff.route])),
+		[
+			[1, "researcher", RUN_ROUTES[0]],
+			[2, "researcher", RUN_ROUTES[1]],
+			[3, "judge", RUN_ROUTES[2]],
+		],
+	);
+});
+
+// R-214 Change 3: a failed researcher leaves the judge one report, so the question stops (R-202 settles it).
+test("a scan collects a failed run 2 and hands no judge, then and at the next scan", async (t) => {
+	const f = await fixture(t);
+	const { request, run } = await queuedQuestion(t, f);
+	await runnerEnd(run, {});
+	await scan(f);
+	const failure = { kind: "timeout", detail: "timeout after 60000ms" } as const;
+	await runnerEnd({ ...run, n: 2 }, { state: "failed", failure, report: null });
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout],
+		[0, `collected run 2 of a question of project ${request.project}: failed, kind timeout\n`],
+		ran.stderr,
+	);
+	assert.deepEqual([(await scan(f)).stdout, await readdir(join(f.state, "runs"))], ["", []]);
+});
+
+// R-211 Decision 4, R-214 Change 3: the judge reads both runs' fetched sources, so no judge is handed before run 2's
+// index is written; a scan run fetches one run's sources at most, and run 2 then waits for the next scan.
+test("a scan hands no judge while a done run 2 waits for its sources' fetch, and hands it at the scan that writes their index", async (t) => {
+	const f = await fixture(t);
+	const root = await project(t, f);
+	const [first, second] = [requestOf(root, QUESTION, "2026-12-11-a"), requestOf(root, QUESTION, "2026-12-11-b")];
+	for (const { request, name } of [first, second]) {
+		await spoolFile(f, name, JSON.stringify(request));
+	}
+	assert.equal((await scan(f)).code, 0);
+	const id = coordinatorId(root);
+	// The scan takes the queue in name order, so question a comes before question b of the same project.
+	const [one, two]: RunKey[] = [first, second].map(({ request }) => ({ project: id, folder: request.folder, n: 1 }));
+	assert.ok(one !== undefined && two !== undefined);
+	await runnerEnd(two, {});
+	assert.equal((await scan(f)).code, 0);
+	await runnerEnd(one, {});
+	await runnerEnd({ ...two, n: 2 }, {});
+	const waited = await scan(f);
+	assert.deepEqual(
+		[waited.code, waited.stdout.split("\n")],
+		[
+			0,
+			[
+				`collected run 1 of a question of project ${id}: done`,
+				fetchedLine(id, 1, "0 fetched, 0 failed"),
+				handed(id, 2),
+				`collected run 2 of a question of project ${id}: done`,
+				"",
+			],
+		],
+		waited.stderr,
+	);
+	assert.deepEqual(
+		[await sourcesIndex({ ...two, n: 2 }), await readHandOff(handOffName({ ...two, n: 3 }))],
+		[undefined, undefined],
+	);
+	const next = await scan(f);
+	assert.deepEqual(
+		[next.code, next.stdout],
+		[0, `${fetchedLine(id, 2, "0 fetched, 0 failed")}\n${handed(id, 3)}\n`],
+		next.stderr,
+	);
 });
 
 // R-202 settles a failed question: the scan stops it.
@@ -817,6 +955,45 @@ test("a scan fetches nothing for a collected failed run: it writes no index", as
 	await runnerEnd(run, { state: "failed", failure, report: pageReport(site.base) });
 	assert.equal((await scan(f)).code, 0);
 	assert.deepEqual([await sourcesIndex(run), site.asked], [undefined, []]);
+});
+
+/**
+ * The judge's run 3 of `run`'s question, whose runs 1 and 2 end `done` and are collected, each scan handing the next,
+ * after which the runner's end file of run 3, role `judge` with `report`, waits in its work folder for the next scan.
+ */
+async function judgeEnded(f: Fixture, run: RunKey, report: string): Promise<RunKey> {
+	for (const n of [1, 2]) {
+		await runnerEnd({ ...run, n }, {});
+		assert.equal((await scan(f)).code, 0);
+	}
+	const judge = { ...run, n: 3 };
+	await runnerEnd(judge, { role: "judge", report });
+	return judge;
+}
+
+// B4 (a): the judgment's citations are checked against the researchers' fetched sources, so the judge's run gets no
+// fetch of its own.
+test("a scan that collects the judge's run 3 fetches none of the sources its report cites and writes no index for it", async (t) => {
+	const f = await fixture(t);
+	const site = await pages(t);
+	const { run } = await queuedQuestion(t, f, pageQuestion(site.base));
+	const judge = await judgeEnded(f, run, pageReport(site.base));
+	assert.equal((await scan(f)).code, 0);
+	assert.notEqual(await readCollected(judge), undefined, "the scan collected run 3");
+	assert.deepEqual([site.asked, await sourcesIndex(judge)], [[], undefined]);
+});
+
+// R-214 Change 3: a collected run 3 ends the scan's part of its question (R-202 files it), so no run follows it.
+test("a scan that collects the judge's run 3 hands no run after it, then and at the next scan", async (t) => {
+	const f = await fixture(t);
+	const { run } = await queuedQuestion(t, f);
+	const judge = await judgeEnded(f, run, "report 3");
+	assert.equal((await scan(f)).code, 0);
+	assert.notEqual(await readCollected(judge), undefined, "the scan collected run 3");
+	const runs = join(f.state, "runs");
+	const after = await readdir(runs);
+	assert.equal((await scan(f)).code, 0);
+	assert.deepEqual([after, await readdir(runs)], [[], []]);
 });
 
 test("run with no hand-off exits 0 and says nothing, and run with words exits 2", async (t) => {

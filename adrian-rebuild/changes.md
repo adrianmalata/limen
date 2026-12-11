@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210, R-211, R-213. -->
+R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210, R-211, R-213, R-214. -->
 
 # Changes
 
@@ -1656,3 +1656,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; a steer to a held team job under the real Pi and the bridge is a check of seat step 8.1, and groups are off on every project)
 - Commit: R-213
 - Rollback: git revert $(git log --format=%H --grep='^R-213:' adrian-rebuild --) (nothing on disk changes form; a steer to a held team job then waits for the next batch again)
+
+## 2026-12-11 R-214 The research scan hands each question its judge after both reports, on routes the published copy gives each run
+- What: `src/project/routes.ts` (the `researcher` entry one job route or a list of `RESEARCHERS` job routes, one reader of a list entry's fields with `timeout` for a job route, `copyResearchRoutes` in place of `copyJobRoute`, `ignoredRoutes`), `src/research/requests.ts` (a queued request holds `routes`, one a run, and its count is checked), `seat/research-account.ts` (routes read and `ROUTE_MISSING` refused at queue time; `advance` walks runs 1 to 3; run 3, role `judge`, handed only once runs 1 and 2 are collected `done` with their indexes; no fetch for the judge), `src/research/runs.ts` (`RESEARCHER_RUNS` and `JUDGE_RUN` from `RESEARCHERS`, the sources' paths exported), `src/research/engine-run.ts` (the judge's task: preamble, question, then per run its heading, its sources' paths and its report in a fence no line of it closes; a missing report fails the run, kind `launch`), `src/runtime/wrapper.ts` (the judge's steer "write your judgment now."), `seat/units.ts` (the runner unit's description), `src/limit-registry.ts` (the reason of `deadline-steer-percent`); `docs/setup.md`, `docs/seat/README.md`, `docs/commands.md`; tests in 6 files of `test/`
+- Why: G1.11, gate 2 §6, A-008, T-25, T-29, D-251 (1), (2), (7), D-261 (1), (2); `ticket.md` → Decisions 1 and 2
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-214.gate` → exit 0 (4091/4091, tools 869/869); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-214.fails` → exit 0 (16 of 140 tests of the 6 changed files fail at HEAD); review PASS in round 3, after two fix rounds (Decisions 1 and 2)
+- Measurement: unmeasured (plan.md → Measurement: M-11, the research runs' failure kinds; the judge's run under the runner's sandbox and a question's three runs in the shared Max window are seat step 8.2)
+- Commit: R-214
+- Rollback: git revert $(git log --format=%H --grep='^R-214:' adrian-rebuild --) (with the research module off on every project nothing on disk depends on it; a queued request of R-214's form, `routes`, reads as none before it, and a `researcher` list in `routes.json` refuses again)

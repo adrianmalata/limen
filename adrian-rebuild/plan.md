@@ -464,7 +464,8 @@ wprowadza kontrolę kursu (liczba w `check.mjs`, zimny odczyt Vision, `Vision: V
 `evidence/course-2026-12-11.md`). Wieczorem R-211 zamknięty (pobieranie cytowanych źródeł), a D-261 dzieli R-202 na
 R-214 (sędzia po obu raportach), R-202 (zapis na `main`), R-215 (wake, odmowa spawnu) i R-216 (limit 5 h); wiersz
 etapu 8 liczy 30 ticketów. Noc 11/12.12: R-213 zamknięty (steer do wstrzymanego joba zespołu dociera w czasie
-wstrzymania). -->
+wstrzymania) i R-214 zamknięty (sędzia po obu raportach, trasy każdego przebiegu z opublikowanej kopii, raporty
+w ogrodzeniu); noc kończy się powodem `no-ticket`. -->
 
 
 
@@ -4313,7 +4314,7 @@ Columns:
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | done |
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
 | R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | done |
-| R-214 | The research scan hands each question its judge after both reports, on routes the published copy gives each run | 8 | G1.11, §6, D-251, D-261 | R-211 | M | delegated | night | — | — | 8.2 | ready |
+| R-214 | The research scan hands each question its judge after both reports, on routes the published copy gives each run | 8 | G1.11, §6, D-251, D-261 | R-211 | M | delegated | night | — | — | 8.2 | done |
 | R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | planned |
 | R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202, R-214, R-215, R-216 | S | pair | day-after | — | — | — | planned |
@@ -5415,6 +5416,14 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   and a continuation's route choices, though since R-208 a group start takes its teams from `routes.json`'s `team` list
   and `--team` exits 2 (`REMOVED`, its `next` the same start without the flag); `templates/team.md` still opens
   `# Group team`. Both texts are R-077's, by its variants sheet.
+- R-078 (R-214 `review.md` → Round 1, note 2; D-092): since R-214 the judge's task carries both collected reports,
+  each fenced, and the paths of each run's sources folder and index, while `templates/judge.md` (lines 4, 6, 9 and 11
+  at R-214) still tells the judge to read `report-1.md` and `report-2.md` and says the coordinator files the judgment;
+  R-078's texts say what R-214's task holds and that the reports are data.
+- R-215 (R-214 `review.md` → Round 1, note 3; D-092): a routes file whose `researcher` entry is a list of two, valid
+  for a question since R-214, makes `jobRoute(root, "researcher")` refuse `ROUTE_MISSING` ("expected an object"), so
+  `limen spawn researcher` and a researcher continuation refuse with that code (`src/job/spawning.ts`,
+  `src/job/continuation.ts`) until R-215 gives them their own refusal.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6391,9 +6400,25 @@ section to `state-log.md` (`limen-rebuild-109`'s entry). HEAD `c220ccd5` = `orig
   result of `finish` reaches the hook in Pi 1.5.1 only on an engine contract break, since a call refused before
   execution skips `afterToolCall`; the fake-engine story's waits follow the file's pattern). Gate 4073/4073, tools
   869/869; `fails-before.mjs` 3 of 46 at HEAD. No night default.
+- R-214 `done` (commit `R-214:`), started at `a863e9c6` (no change of its scope since `aadd7d96`, where its facts were
+  checked: only R-213's `test/hook/` files). The `researcher` entry of `routes.json` is one route or a list of two; the
+  scan reads every run's route at queue time (`ROUTE_MISSING` before the queue) and hands run 3, role `judge`, only
+  once runs 1 and 2 are collected `done` with their indexes; the judge's task holds each report in a fence no line of
+  it closes, after the paths of its sources; its steer is "write your judgment now.". Three review rounds, each
+  `PASS`, two of fixes, **settled by this run under D-186, Adrian's to overturn** (`ticket.md` → Decisions 1 and 2):
+  round 1's notes 1 (a report could fake the judge's task: fenced, A-008), 5 (a test split, T-29 (3)), 6 (one
+  constant `RESEARCHERS` for the number of researchers, T-25 (2)) and 7 (`docs/commands.md`, and the reason of
+  `deadline-steer-percent`); round 2's note 1 (one more test split). Round 1's notes 2 and 3 went to R-078's and
+  R-215's notes in `## Tickets` (`templates/judge.md` still names `report-1.md`; `limen spawn researcher` refuses
+  `ROUTE_MISSING` on a `researcher` list until R-215). Gate 4091/4091, tools 869/869; `fails-before.mjs` 16 of 140
+  at HEAD. No night default.
+- A stray file outside the repository: the round-2 implementer wrote `/tmp/r214-round2-fails-before.txt` (a test
+  log); Adrian's to remove with `! rm /tmp/r214-round2-fails-before.txt`.
+- The night ends `no-ticket`: no other ticket of stage 8 is `ready` (R-202, R-215 and R-216 wait for their
+  `ticket.md`, R-077 and R-078 are `pair`).
 
-Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-201, R-203–R-212, R-079,
-R-080 and R-167 `done`; R-213 and R-214 `ready` for the night; R-202, R-215, R-216, R-077 and R-078 `planned`):
+Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-201, R-203–R-214, R-079,
+R-080 and R-167 `done`; R-202, R-215, R-216, R-077 and R-078 `planned`):
 0. First read `## Vision` (D-259 (1)). While `night.mjs` holds `.night/lock` the day session only reads (D-102 (1))
    and drafts in its scratchpad. When the runner ends (D-227): settle its `.night/questions.md` entries under D-183 and
    D-186; check R-202's draft at the HEAD after R-214 (its `<HEAD after R-214>`), write its `ticket.md` and make it

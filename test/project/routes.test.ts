@@ -8,9 +8,10 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
 import { ownerRequest } from "../../src/owner/request.ts";
-import { copyLayout } from "../../src/project/published-copy.ts";
+import { copyLayout, promptRoot } from "../../src/project/published-copy.ts";
 import {
 	coordinatorRoute,
+	copyResearchRoutes,
 	ignoredRoutes,
 	jobRoute,
 	PLANT_ROUTES,
@@ -447,6 +448,114 @@ test("ROUTE_MISSING: a team entry that is no object, or lacks a field, or holds 
 				teamRequest("team.0.model"),
 				`${routesFile(words)}: team.0.model: expected one word, got "two words"${tail("team.0.model")}`,
 			],
+		],
+	);
+});
+
+/** Two researchers' routes of a list, each with its time limit: a Sol and an Opus, two opinions (D-251 (2)). */
+const RESEARCHERS = [
+	{ provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high", timeout: "40m" },
+	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: "50m" },
+] as const;
+
+/** `FULL` with the researcher entry `entry`, as the text of a routes file. */
+function withResearcher(entry: unknown): string {
+	return `${JSON.stringify({ ...FULL, researcher: entry })}\n`;
+}
+
+/** A route of the file in the form the readers give it, its time limit of whole minutes in milliseconds. */
+function read<R extends { readonly timeout: string }>(route: R): Omit<R, "timeout"> & { readonly timeout: number } {
+	return { ...route, timeout: Number(route.timeout.replace("m", "")) * 60_000 };
+}
+
+/** The error a question's routes of the project at `root` throw, as its class, code, next and message. */
+function researchRefusal(root: string) {
+	const error = thrown(() => copyResearchRoutes(promptRoot(root)));
+	return [error.class, error.code, error.next, error.message];
+}
+
+// D-251 (2): two opinions, one route per researcher, a departure from A-030's one route per role for this role only.
+test("a researcher list of two routes gives a question's two researchers a route each, in the list's order, and then the judge its route", async (t) => {
+	const root = await project(t, withResearcher(RESEARCHERS));
+	assert.deepEqual(copyResearchRoutes(promptRoot(root)), [
+		read(RESEARCHERS[0]),
+		read(RESEARCHERS[1]),
+		read(FULL.judge),
+	]);
+});
+
+// D-251 (2): a routes file of the form before the list stays valid (docs/setup.md, Routes file).
+test("one researcher route serves both researchers of a question, and the judge's route comes third", async (t) => {
+	const root = await project(t, fullWith());
+	assert.deepEqual(copyResearchRoutes(promptRoot(root)), [
+		read(FULL.researcher),
+		read(FULL.researcher),
+		read(FULL.judge),
+	]);
+});
+
+test("ROUTE_MISSING: a researcher list of one route or of three refuses a question's routes with exit code 4, naming the file and the researcher entry", async (t) => {
+	const [one, three] = await Promise.all([
+		project(t, withResearcher([RESEARCHERS[0]])),
+		project(t, withResearcher([...RESEARCHERS, RESEARCHERS[0]])),
+	]);
+	const entry =
+		"the researcher entry, one route of provider, model, thinking and timeout or a list of 2 such routes, one per researcher";
+	const refusal = (root: string, count: number) => [
+		"environment",
+		"ROUTE_MISSING",
+		ownerRequest({
+			need: `${entry} set in .agents/limen/routes.json`,
+			without: "no researcher job of this project starts",
+			question: `Which route do you set for the researcher: ${entry}?`,
+		}),
+		`${routesFile(root)}: researcher: expected one route or a list of 2 routes, got a list of ${count}; every researcher start refuses until the owner sets ${entry} in that file through the owner channel's land-owner`,
+	];
+	assert.deepEqual([researchRefusal(one), researchRefusal(three)], [refusal(one, 1), refusal(three, 3)]);
+});
+
+test("ROUTE_MISSING: a researcher list's entry without a timeout refuses a question's routes, naming the file and that entry's field", async (t) => {
+	const { provider, model, thinking } = RESEARCHERS[1];
+	const root = await project(t, withResearcher([RESEARCHERS[0], { provider, model, thinking }]));
+	assert.deepEqual(researchRefusal(root), [
+		"environment",
+		"ROUTE_MISSING",
+		ownerRequest({
+			need: "researcher.1.timeout set in .agents/limen/routes.json",
+			without: "no researcher job of this project starts",
+			question: "Which route do you set for the researcher: researcher.1.timeout?",
+		}),
+		`${routesFile(root)}: researcher.1.timeout: expected a duration such as 90s, 20m or 2h, got nothing; every researcher start refuses until the owner sets researcher.1.timeout in that file through the owner channel's land-owner`,
+	]);
+});
+
+test("ROUTE_MISSING: a routes file with no judge entry refuses a question's routes, naming the file and the judge", async (t) => {
+	const root = await project(
+		t,
+		fullWith((routes) => {
+			delete routes.judge;
+		}),
+	);
+	const [, code, , message] = researchRefusal(root);
+	assert.deepEqual(
+		[code, message],
+		[
+			"ROUTE_MISSING",
+			`${routesFile(root)} has no judge entry; every judge start refuses until the owner sets judge's provider, model, thinking and timeout in that file through the owner channel's land-owner`,
+		],
+	);
+});
+
+// T-27 (2): the list is a form of the researcher entry, so only an entry's unknown field is named, as a team's is.
+test("an unknown field of a researcher list's entry is ignored and named, and the list itself is no ignored entry", async (t) => {
+	const root = await project(t, withResearcher([RESEARCHERS[0], { ...RESEARCHERS[1], engine: "pi" }]));
+	assert.deepEqual(
+		ignoredRoutes(root).map(({ field, message }) => ({ field, message })),
+		[
+			{
+				field: "researcher.1.engine",
+				message: `${PLANT_ROUTES}: researcher.1.engine: expected one of the fields provider, model, thinking or timeout, got "pi"`,
+			},
 		],
 	);
 });

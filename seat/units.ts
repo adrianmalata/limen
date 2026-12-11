@@ -351,12 +351,12 @@ function researchScanUnits(account: string): readonly UnitDefinition[] {
 }
 
 /**
- * The research runner's service and timer for `account` (R-210, D-251 (7), B18): one engine a run, in a sandbox that
- * applies to the whole unit, the runner's own code included. It writes only its state folder (`StateDirectory=`, mode
- * 0700, umask 0077) and the research account's stores of logins, which Pi locks at every read; it sees no home, so no
- * repository of a project (B12), and neither the spool nor the published copies; and it is stopped after
- * `research-run-minutes`. It sets no memory or CPU budget (T-43) and no `MemoryDenyWriteExecute=`, which breaks Node's
- * JIT. Every directive is checked on the seat at step 8.2 (T-28 (5)).
+ * The research runner's service and timer for `account` (R-210, D-251 (7), B18): one engine a run, a researcher's or
+ * the judge's (R-214), in a sandbox that applies to the whole unit, the runner's own code included. It writes only its
+ * state folder (`StateDirectory=`, mode 0700, umask 0077) and the research account's stores of logins, which Pi locks
+ * at every read; it sees no home, so no repository of a project (B12), and neither the spool nor the published copies;
+ * and it is stopped after `research-run-minutes`. It sets no memory or CPU budget (T-43) and no
+ * `MemoryDenyWriteExecute=`, which breaks Node's JIT. Every directive is checked on the seat at step 8.2 (T-28 (5)).
  */
 function researchRunUnits(account: string): readonly UnitDefinition[] {
 	return [
@@ -366,7 +366,9 @@ function researchRunUnits(account: string): readonly UnitDefinition[] {
 			sections: [
 				{
 					name: "Unit",
-					directives: [["Description", "Limen research: run one researcher of a queued question in a sandbox"]],
+					directives: [
+						["Description", "Limen research: run one researcher or the judge of a queued question in a sandbox"],
+					],
 				},
 				{
 					name: "Service",

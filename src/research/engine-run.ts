@@ -4,16 +4,19 @@
 // gets an end file, `failed`, kind `reaped`, since the runner cannot tell afterwards whether a lingering process, a
 // stop or a reboot cut that run (Decision 4). Then it runs the first hand-off in name order that has no work folder
 // and no collected run. A run fails, kind `launch`, with no engine started, when the research store is no regular file
-// or its route's timeout and the stop's grace pass the unit's bound (Decision 5). Otherwise its work folder is a
-// job-shaped folder (B9 (b)): the engine's working folder and its hooks' project root, with a job folder whose record
-// `createRecord` makes and `transition` moves to `running` and to its end, and whose task holds the role's preamble and
-// the question alone. Pi runs with the role's tools, the research hooks and the route, in an environment built from
-// the research allow-list (src/config.ts, B10); the deadline steer comes at the registry's share of the route's
-// timeout, the engine is ended at the timeout, kind `timeout`, and at the registry's tool cap, kind `tool-cap`
-// (Decision 6). The end comes from Pi's stdout stream alone and the record's rate-limit event, never from a file the
-// engine wrote (Decision 3, A-016 (1)), and the runner writes it only once its own cgroup holds no other process; else
-// it writes nothing and its unit's end kills what is left, so the next run records the run `reaped` (B8). The end file
-// comes before the record's move to its end, since the engine can write the record (Decision 12 (3)).
+// or its route's timeout and the stop's grace pass the unit's bound (Decision 5), and a judge's when a researcher's run
+// is not collected `done` with a report (R-214). Otherwise its work folder is a job-shaped folder (B9 (b)): the
+// engine's working folder and its hooks' project root, with a job folder whose record `createRecord` makes and
+// `transition` moves to `running` and to its end, and whose task holds the role's preamble and the question, then for
+// the judge, for each researcher, the paths of its fetched sources, which the judge reads (B2 (a), D-251 (7)), and its
+// collected report in a fence no line of it closes (A-008), and nothing else. Pi runs with the role's tools, the
+// research hooks and the route, in an environment built from the research allow-list (src/config.ts, B10); the
+// deadline steer comes at the registry's share of the route's timeout, the engine is ended at the timeout, kind
+// `timeout`, and at the registry's tool cap, kind `tool-cap` (Decision 6). The end comes from Pi's stdout stream alone
+// and the record's rate-limit event, never from a file the engine wrote (Decision 3, A-016 (1)), and the runner writes
+// it only once its own cgroup holds no other process; else it writes nothing and its unit's end kills what is left, so
+// the next run records the run `reaped` (B8). The end file comes before the record's move to its end, since the engine
+// can write the record (Decision 12 (3)).
 import { type ChildProcess, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { appendFile, lstat, mkdir, rm } from "node:fs/promises";
@@ -41,6 +44,8 @@ import {
 	endPath,
 	type HandOff,
 	handOffNames,
+	type NoRun,
+	RESEARCHER_RUNS,
 	type RunEnd,
 	type RunFailure,
 	type RunKey,
@@ -49,6 +54,8 @@ import {
 	runHome,
 	runOfName,
 	runWords,
+	sourcesFolder,
+	sourcesIndexPath,
 	workFolder,
 	workFolderNames,
 	workRoot,
@@ -78,6 +85,9 @@ type EngineEnd = Ended | { readonly kind: "not alone"; readonly why: string };
 
 /** The run of one hand-off: its name, the hand-off, its work folder and when it started. */
 type Run = { readonly name: string; readonly handOff: HandOff; readonly work: string; readonly startedAt: string };
+
+/** What a run launches with: its role's entry of the role table and the part of its task after the question. */
+type Launch = { readonly role: JobRole; readonly inputs: string };
 
 /**
  * One run of the runner: the work folders settled, then at most one engine, of the first hand-off in name order with
@@ -206,15 +216,14 @@ async function runHandOff(name: string, handOff: HandOff, report: RunnerReport):
 	await makeDurableFolder(workRoot(), 0o700);
 	await mkdir(work, { mode: 0o700 });
 	const run: Run = { name, handOff, work, startedAt: new Date().toISOString() };
-	const refusal = await launchRefusal(handOff);
-	const role = jobRole(handOff.role);
-	if (refusal !== undefined || role === undefined) {
-		const detail = refusal ?? `the role ${handOff.role} has no entry in the role table, so the engine did not start`;
-		await endRun(run, { state: "failed", failure: { kind: "launch", detail }, resetAt: null, report: null }, report);
+	const launch = await launchOf(handOff);
+	if ("why" in launch) {
+		const failure = { kind: "launch", detail: launch.why } as const;
+		await endRun(run, { state: "failed", failure, resetAt: null, report: null }, report);
 		return;
 	}
-	const { id, jobDir } = await jobFolder(run);
-	const ended = await runEngine(run, role, id, jobDir, report);
+	const { id, jobDir } = await jobFolder(run, launch.inputs);
+	const ended = await runEngine(run, launch.role, id, jobDir, report);
 	if (ended.kind === "not alone") {
 		report.problems.push(`${runWords(handOff)} ${ended.why}, so it wrote no end file; the next run records it reaped`);
 		return;
@@ -285,11 +294,87 @@ async function launchRefusal(handOff: HandOff): Promise<string | undefined> {
 }
 
 /**
+ * What the run of `handOff` launches with (`Launch`), or why it cannot launch, kind `launch`, before any engine starts:
+ * `launchRefusal`'s reason, a role outside the role table, or for the judge a researcher's run it cannot read
+ * (`judgeInputs`).
+ */
+async function launchOf(handOff: HandOff): Promise<Launch | { readonly why: string }> {
+	const refusal = await launchRefusal(handOff);
+	if (refusal !== undefined) {
+		return { why: refusal };
+	}
+	const role = jobRole(handOff.role);
+	if (role === undefined) {
+		return { why: `the role ${handOff.role} has no entry in the role table, so the engine did not start` };
+	}
+	if (handOff.role !== "judge") {
+		return { role, inputs: "" };
+	}
+	const inputs = await judgeInputs(handOff);
+	return typeof inputs === "string" ? { role, inputs } : inputs;
+}
+
+/**
+ * The part of the judge's task after the question (B2 (a), D-251 (7)): for each researcher's run of its question, in
+ * order, a heading, the absolute paths of its fetched sources' folder and index, which the layout module builds
+ * (src/research/runs.ts, T-25), so the judge reads the sources there, and then the run's report as the scan collected
+ * it inside a fence that no line of the report closes (`reportFence`), so a report's own text cannot fake a heading or
+ * a path of the task (A-008, R-214 Decision 1 (1)). A researcher's run that is not collected, does not read, ended
+ * failed or holds no report gives why the judge cannot start instead, naming that run and never a report's text.
+ */
+async function judgeInputs(handOff: HandOff): Promise<string | { readonly why: string }> {
+	const parts: string[] = [];
+	for (const n of RESEARCHER_RUNS) {
+		const run: RunKey = { project: handOff.project, folder: handOff.folder, n };
+		const end = await readCollected(run);
+		const report = collectedReport(run, end);
+		if (typeof report !== "string") {
+			return { why: `${report.why}, so the judge lacks its report and its engine did not start` };
+		}
+		const paths = `Sources folder: ${sourcesFolder(run)}\nSources index: ${sourcesIndexPath(run)}`;
+		const fence = reportFence(report);
+		parts.push(`## Report ${n}\n\n${paths}\n\n${fence}\n${report}\n${fence}`);
+	}
+	return parts.join("\n\n");
+}
+
+/**
+ * The fence of backticks around the report `report` in the judge's task: one longer than the longest run of backticks
+ * in the report, and at least three, since a closing fence needs as many backticks as its opening one and a report
+ * line holds fewer, so the report stays one block whatever it holds (A-008).
+ */
+function reportFence(report: string): string {
+	let longest = 0;
+	for (const [run] of report.matchAll(/`+/g)) {
+		longest = Math.max(longest, run.length);
+	}
+	return "`".repeat(Math.max(3, longest + 1));
+}
+
+/**
+ * The report of the researcher's collected run `run`, whose collected end is `end`, without the blank space around it;
+ * or why there is none, in words that name the run and hold no text of its file (A-008).
+ */
+function collectedReport(run: RunKey, end: RunEnd | NoRun | undefined): string | { readonly why: string } {
+	if (end === undefined) {
+		return { why: `${runWords(run)} is not collected` };
+	}
+	if ("why" in end) {
+		return { why: `the collected ${runWords(run)} does not read (${end.why})` };
+	}
+	if (end.state !== "done") {
+		return { why: `${runWords(run)} ended failed` };
+	}
+	return end.report === null ? { why: `${runWords(run)} ended done with no report` } : end.report.trim();
+}
+
+/**
  * The job-shaped folder of `run` in its work folder (B9 (b)): `.limen/jobs/<id>/`, an id of the job id's module,
  * with the record of the hand-off's role and route, moved to `running`, and the task file, the role's preamble without
- * its comments and the question, nothing else, so the request's folder text reaches no task (Decision 2).
+ * its comments, the question and `inputs`, the judge's part after it (`judgeInputs`), nothing else, so the request's
+ * folder text reaches no task (Decision 2).
  */
-async function jobFolder(run: Run): Promise<{ readonly id: string; readonly jobDir: string }> {
+async function jobFolder(run: Run, inputs: string): Promise<{ readonly id: string; readonly jobDir: string }> {
 	const { work, handOff } = run;
 	const jobs = join(work, ".limen", "jobs");
 	const id = await withNewJobId(work, handOff.role, async (made) => {
@@ -320,7 +405,8 @@ async function jobFolder(run: Run): Promise<{ readonly id: string; readonly jobD
 	const jobDir = join(jobs, id);
 	await transition(jobDir, { from: ["starting"], to: "running" });
 	const preamble = withoutComments(readFileSync(resolvePreamble(work, handOff.role, "record"), "utf8")).trim();
-	await atomicWrite(join(jobDir, TASK), `${preamble}\n\n${handOff.question.trim()}\n`, { mode: 0o600 });
+	const task = [preamble, handOff.question.trim(), ...(inputs === "" ? [] : [inputs])].join("\n\n");
+	await atomicWrite(join(jobDir, TASK), `${task}\n`, { mode: 0o600 });
 	return { id, jobDir };
 }
 

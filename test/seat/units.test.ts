@@ -304,7 +304,7 @@ test("limen-research-run.service renders as its golden text: a oneshot run in a 
 		[
 			"# Written by /opt/limen/seat/research-account.ts install; seat/deploy.ts rewrites it at each tag.",
 			"[Unit]",
-			"Description=Limen research: run one researcher of a queued question in a sandbox",
+			"Description=Limen research: run one researcher or the judge of a queued question in a sandbox",
 			"",
 			"[Service]",
 			"Type=oneshot",

@@ -23,16 +23,25 @@ import { promptRoot } from "./published-copy.ts";
 // flag and no environment variable sets one, and nothing stands in for a route the file lacks. Every start reads only
 // its own role's entry, at the start, so a published change reaches the next start and never a running job; a
 // continuation runs on its parent's recorded route (src/job/continuation.ts), and a group's job on its team's, which
-// the file's team list gave at group start and its run records (R-152 Decision 3, R-208). The file is read through the
-// boundary module (T-27 (2)).
+// the file's team list gave at group start and its run records (R-152 Decision 3, R-208). A research question's runs,
+// its two researchers and its judge, take theirs when the research account's scan queues it, which reads all three
+// then (`copyResearchRoutes`, R-214). The file is read through the boundary module (T-27 (2)).
 export const PLANT_ROUTES = ".agents/limen/routes.json";
 
 /**
  * The keys of the routes file whose entry is one route: the owner-facing coordinator, which is no job, and each job role
  * that starts outside a group (R-152 Decision 2). A group's team takes its route from the team list (`ROUTE_LISTS`),
- * and its members take their team's, so no such key names a group role.
+ * and its members take their team's, so no such key names a group role. The researcher's entry may be a list of
+ * `RESEARCHERS` routes instead, one per researcher of a question (D-251 (2)).
  */
 export const ROUTE_ROLES = ["coordinator", "worker", "reviewer", "researcher", "judge", "quality"] as const;
+/**
+ * How many researchers a research question has, each a run of its own before its judge's: the length of the
+ * researcher's list, one entry per researcher, while the entry's one route serves them all, so a file of the form
+ * before the list stays valid. Two opinions depart from A-030's one route per role, for this role only (D-251 (2)).
+ * It is the one number of them: the research modules derive a question's runs and its queued routes from it (T-25).
+ */
+export const RESEARCHERS = 2;
 /**
  * The keys of the routes file whose entry is a list of routes, one an entry, each a provider, a model and a reasoning
  * level, and the start that reads it: `team`, a group's teams in their order, team-1 first, whose key is the word of
@@ -56,6 +65,13 @@ type JobRouteRole = Exclude<RouteRole, "coordinator">;
 export type RoleRoute = { readonly provider: string; readonly model: string; readonly thinking: string };
 /** A job role's route and its time limit in milliseconds, the `--timeout` form in the file. */
 export type JobRoute = RoleRoute & { readonly timeout: number };
+/**
+ * The routes of a research question's runs in their order: one for each of its `RESEARCHERS` researchers, then its
+ * judge's. A list, not a tuple of a fixed length, so its length comes from the constant alone (T-25).
+ */
+export type ResearchRoutes = readonly JobRoute[];
+/** What a reader of an entry throws for the reason `why` at the field's path `field`. */
+type Refusal = (why: string, field: string) => LimenError;
 
 /** The fields of the coordinator's entry, and of a job role's, in the order the file names them. */
 const COORDINATOR_FIELDS = ["provider", "model", "thinking"] as const;
@@ -118,12 +134,41 @@ export function teamRoutes(root: string): readonly RoleRoute[] {
 }
 
 /**
- * The route and time limit of a job of `role` from the routes file of the published copy at `copy`, the stable path
- * of `copyRootOf`, refused as `jobRoute` refuses it: for the research account's scan, which cannot reach the
- * project's root (seat/research-account.ts, R-201).
+ * The routes of a research question's runs from the routes file of the published copy at `copy`, the stable path of
+ * `copyRootOf`, in run order (D-251 (2)): its researchers' from the researcher's entry, whose one route serves them
+ * all and whose list of `RESEARCHERS` routes gives each its own, then its judge's. The research account's scan,
+ * which cannot reach the project's root, reads them when it queues the question (seat/research-account.ts, R-201 B5
+ * (a)), so each is refused before the question runs: with ROUTE_MISSING (exit code 4), naming the file and the field,
+ * for what refuses `jobRoute` and for a researcher's list of another length or with an entry `listEntry` refuses, as
+ * the team list's refusals do.
  */
-export function copyJobRoute(copy: string, role: string): JobRoute {
-	return routeIn(join(copy, PLANT_ROUTES), role);
+export function copyResearchRoutes(copy: string): ResearchRoutes {
+	const file = join(copy, PLANT_ROUTES);
+	const text = readRoutes(file, "ROUTE_MISSING");
+	return [...researcherRoutes(file, text), roleJobRoute(file, text, "judge")];
+}
+
+/**
+ * The researchers' routes of the routes file `file` whose text is `text`, `RESEARCHERS` of them: each entry of the
+ * researcher's list, a list of `RESEARCHERS` job routes, read by `listEntry` with its time limit, or the entry's one
+ * route for each.
+ */
+function researcherRoutes(file: string, text: string | undefined): readonly JobRoute[] {
+	const routes = text === undefined ? undefined : parseJson(file, text, object());
+	const value = routes === undefined || routes instanceof LimenError ? undefined : routes.get("researcher");
+	if (!Array.isArray(value)) {
+		const route = roleJobRoute(file, text, "researcher");
+		return Array.from({ length: RESEARCHERS }, () => route);
+	}
+	const list: readonly unknown[] = value;
+	if (list.length !== RESEARCHERS) {
+		const why = `${file}: researcher: expected one route or a list of ${RESEARCHERS} routes, got a list of ${list.length}`;
+		const entry = `the researcher entry, one route of ${together(JOB_FIELDS)} or a list of ${RESEARCHERS} such routes, one per researcher`;
+		throw environmentError("ROUTE_MISSING", gap(why, "researcher", entry), routeRequest("researcher", entry));
+	}
+	return list.map((entry, index) =>
+		listEntry(file, entry, at("researcher", String(index)), roleRefusal("researcher"), jobRouteFields),
+	);
 }
 
 /** The route and time limit of a job of `role` in the routes file `file` of a published copy (`jobRoute`). */
@@ -135,16 +180,42 @@ function routeIn(file: string, role: string): JobRoute {
 			`${file} holds no route for the role ${role}: only a group starts a job of that role, on its team's route`,
 		);
 	}
-	const entry = roleEntry(file, readRoutes(file, "ROUTE_MISSING"), key);
+	return roleJobRoute(file, readRoutes(file, "ROUTE_MISSING"), key);
+}
+
+/**
+ * The route and time limit of the entry of the job role `role` in the routes file `file` whose text is `text`, refused
+ * as `jobRoute` refuses it.
+ */
+function roleJobRoute(file: string, text: string | undefined, role: JobRouteRole): JobRoute {
+	const entry = roleEntry(file, text, role);
 	if (typeof entry === "string") {
-		throw environmentError("ROUTE_MISSING", entry, routeRequest(key, undefined));
+		throw environmentError("ROUTE_MISSING", entry, routeRequest(role, undefined));
 	}
-	const timeout = checkValue(file, entry.get("timeout"), duration, { field: at(key, "timeout") });
+	return jobRouteFields(file, entry, role, roleRefusal(role));
+}
+
+/**
+ * The refusal of a field of the entry of the job role `role`, or of an entry of its list: ROUTE_MISSING naming the
+ * file, the field and what every start of the role waits for, with the owner's request for that field in `next`.
+ */
+function roleRefusal(role: JobRouteRole): Refusal {
+	return (why, field) => environmentError("ROUTE_MISSING", gap(why, role, field), routeRequest(role, field));
+}
+
+/**
+ * The route and time limit of `entry`, the value of the routes file `file` at the path `place`: its `timeout` in the
+ * `--timeout` form, then the three fields `routeFields` reads, which a job role's entry and each entry of the
+ * researcher's list take (T-25 (2)); a field that is missing or invalid throws what `refusal` makes of the reason and
+ * the field's path.
+ */
+function jobRouteFields(file: string, entry: ReadonlyMap<string, unknown>, place: string, refusal: Refusal): JobRoute {
+	const field = at(place, "timeout");
+	const timeout = checkValue(file, entry.get("timeout"), duration, { field });
 	if (timeout instanceof LimenError) {
-		const field = at(key, "timeout");
-		throw environmentError("ROUTE_MISSING", gap(timeout.message, key, field), routeRequest(key, field));
+		throw refusal(timeout.message, field);
 	}
-	return { ...roleRoute(file, entry, key, "ROUTE_MISSING"), timeout };
+	return { ...routeFields(file, entry, place, refusal), timeout };
 }
 
 /**
@@ -192,12 +263,7 @@ function roleRoute(
  * each one word, as Pi takes them: the one reader of a route's three fields, which a role's entry and a list's entry
  * take (T-25 (2)); a field that is missing or no word throws what `refusal` makes of the reason and the field's path.
  */
-function routeFields(
-	file: string,
-	entry: ReadonlyMap<string, unknown>,
-	place: string,
-	refusal: (why: string, field: string) => LimenError,
-): RoleRoute {
+function routeFields(file: string, entry: ReadonlyMap<string, unknown>, place: string, refusal: Refusal): RoleRoute {
 	const word = (name: (typeof COORDINATOR_FIELDS)[number]): string => {
 		const field = at(place, name);
 		const value = checkValue(file, entry.get(name), WORD, { field });
@@ -220,7 +286,9 @@ function routeList(file: string, key: RouteList): readonly RoleRoute[] {
 	if (typeof list === "string") {
 		throw environmentError("ROUTE_MISSING", list, listRequest(key, undefined));
 	}
-	return list.map((value, index) => listEntry(file, value, key, index));
+	const refusal: Refusal = (why, field) =>
+		environmentError("ROUTE_MISSING", listGap(why, key, field), listRequest(key, field));
+	return list.map((value, index) => listEntry(file, value, at(key, String(index)), refusal, routeFields));
 }
 
 /** Any value, as a list's entries are before `listEntry` reads each. */
@@ -249,20 +317,26 @@ function listValue(file: string, text: string | undefined, key: RouteList): read
 }
 
 /**
- * The route of the entry `index` of the list `key` in the routes file `file`, whose value is `value`: the one reader of
- * a list's entry (T-25 (2)), which a researchers' list takes too (D-251 (2)). An entry that is no object, or whose
- * field is missing or no word, refuses with ROUTE_MISSING naming the file and that entry's field, counted from 0 as
- * the boundary module names a list's entry, with the owner's request for that field in `next`.
+ * The route of a list's entry whose value is `value`, at the path `place` of the routes file `file`, as `fields`, the
+ * reader of an entry's fields, reads it: the one reader of a list's entry (T-25 (2)), which the team list takes with
+ * `routeFields`, since a team's entry has no time limit (R-208 Decision 1), and the researcher's list with
+ * `jobRouteFields`, since each of its entries is a job's route (D-251 (2)). An entry that is no object, or whose field
+ * is missing or invalid, throws what `refusal` makes of the reason and that entry's field, counted from 0 as the
+ * boundary module names a list's entry: ROUTE_MISSING naming the file and the field, with the owner's request for it
+ * in `next`.
  */
-function listEntry(file: string, value: unknown, key: RouteList, index: number): RoleRoute {
-	const place = at(key, String(index));
-	const refusal = (why: string, field: string) =>
-		environmentError("ROUTE_MISSING", listGap(why, key, field), listRequest(key, field));
+function listEntry<R>(
+	file: string,
+	value: unknown,
+	place: string,
+	refusal: Refusal,
+	fields: (file: string, entry: ReadonlyMap<string, unknown>, place: string, refusal: Refusal) => R,
+): R {
 	const entry = checkValue(file, value, object(), { field: place });
 	if (entry instanceof LimenError) {
 		throw refusal(entry.message, place);
 	}
-	return routeFields(file, entry, place, refusal);
+	return fields(file, entry, place, refusal);
 }
 
 /** The whole list `key`, as a refusal and its request name it. */
@@ -346,8 +420,9 @@ function gap(why: string, role: RouteRole, field: string | undefined): string {
 
 /**
  * The entries of the routes file of the project at `root` that no start reads, each as the typed error that names it
- * (T-27 (2)): a key that is no role, and a field of a role's entry that the role does not have or of a list's entry
- * that is no route's field, such as a team's `timeout` (R-208 Decision 1), in the file's order.
+ * (T-27 (2)): a key that is no role, and a field of a role's entry that the role does not have, or of an entry of the
+ * researcher's list that no job route has, or of a team list's entry that is no route's field, such as a team's
+ * `timeout` (R-208 Decision 1), in the file's order.
  * The coordinator's context message names them (src/runtime/context-message.ts), as it names the ignored entries of
  * the limits file (R-062). A file that is missing or no JSON object names none, since every start refuses on it; a
  * file that cannot be read refuses with ROUTE_MISSING as `jobRoute` does, naming no role (`readRoutes`).
@@ -367,13 +442,10 @@ function unknownEntries(text: string): readonly BadData[] {
 	for (const [key, value] of routes) {
 		const role = ROUTE_ROLES.find((known) => known === key);
 		if (role !== undefined) {
-			ignored.push(...unknownFields(value, role, fieldsOf(role)));
+			ignored.push(...roleUnknowns(value, role));
 		} else if (isRouteList(key)) {
 			// A list that is no list holds no entry to name: every start that reads it refuses (`listValue`).
-			const entries: readonly unknown[] = Array.isArray(value) ? value : [];
-			ignored.push(
-				...entries.flatMap((entry, index) => unknownFields(entry, at(key, String(index)), COORDINATOR_FIELDS)),
-			);
+			ignored.push(...entryUnknowns(Array.isArray(value) ? value : [], key, COORDINATOR_FIELDS));
 		} else {
 			ignored.push(
 				refusedValue(PLANT_ROUTES, { field: key, expected: `one of the roles ${listed(ROUTE_KEYS)}`, got: value }),
@@ -381,6 +453,21 @@ function unknownEntries(text: string): readonly BadData[] {
 		}
 	}
 	return ignored;
+}
+
+/**
+ * The unknown fields of `value`, the entry of `role`: of each of its entries for the researcher's list, which a
+ * question reads (`copyResearchRoutes`), else of the entry itself.
+ */
+function roleUnknowns(value: unknown, role: RouteRole): BadData[] {
+	return role === "researcher" && Array.isArray(value)
+		? entryUnknowns(value, role, JOB_FIELDS)
+		: unknownFields(value, role, fieldsOf(role));
+}
+
+/** The unknown fields of each of `entries`, the entries of the list at the key `key`, whose fields are `known`. */
+function entryUnknowns(entries: readonly unknown[], key: string, known: readonly string[]): BadData[] {
+	return entries.flatMap((entry, index) => unknownFields(entry, at(key, String(index)), known));
 }
 
 /** Whether `key` is a key of the routes file whose entry is a list of routes (`ROUTE_LISTS`). */

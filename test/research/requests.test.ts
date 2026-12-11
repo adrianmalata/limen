@@ -1,15 +1,16 @@
 // src/research/requests.ts: the one reader of a request in the spool, which the research account's scan takes it
 // through (R-201 Change 3): a request it reads, and each file it finds no request, named in words that hold none of
-// the file's text (A-008).
+// the file's text (A-008); and the queued request the scan writes with its runs' routes and reads back (R-214).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { limitValue } from "../../src/limit-registry.ts";
-import { readSpoolRequest } from "../../src/research/requests.ts";
+import { queueRequest, readQueuedRequest, readSpoolRequest } from "../../src/research/requests.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
+import { withEnvironment } from "../environment.ts";
 
 /** The project's root a request names, which the reader only hashes, and its id. */
 const ROOT = "/home/agents/synchronizer";
@@ -120,5 +121,51 @@ test("a request whose project or folder is not its file's name is no request", a
 test("a request whose project is not the id of its root is no request", async (t) => {
 	assert.deepEqual(await read(t, requestText({ root: "/home/agents/ledger" })), {
 		why: "a request whose project is not the id of its root",
+	});
+});
+
+/** The routes of a question's three runs, two researchers' and the judge's, each another model (D-251 (2)). */
+const ROUTES = [
+	{ provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high", timeout: 2_400_000 },
+	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: 3_000_000 },
+	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "xhigh", timeout: 2_700_000 },
+] as const;
+
+/** A new state folder of the research account for the test `t`, through its knob; its queue folder. */
+async function queueFolder(t: TestContext): Promise<string> {
+	const state = await realpath(await mkdtemp(join(tmpdir(), "limen-research-state-")));
+	t.after(() => rm(state, { recursive: true, force: true }));
+	withEnvironment(t, { LIMEN_RESEARCH_STATE: state });
+	return join(state, "queue");
+}
+
+// R-214 Change 2: the scan reads every route of a question's runs when it queues it, so each run is handed its own.
+test("a queued request holds the request whole and the routes of its three runs in run order, and reads back as written", async (t) => {
+	const queue = await queueFolder(t);
+	await queueRequest(REQUEST, ROUTES);
+	assert.deepEqual(JSON.parse(await readFile(join(queue, NAME), "utf8")), { ...REQUEST, routes: ROUTES });
+	assert.deepEqual(await readQueuedRequest(NAME), { ...REQUEST, routes: ROUTES });
+});
+
+/** Writes `value` as the queued request `NAME` into a new queue folder for the test `t`, and reads it back. */
+async function readQueued(t: TestContext, value: Readonly<Record<string, unknown>>) {
+	const queue = await queueFolder(t);
+	await mkdir(queue);
+	await writeFile(join(queue, NAME), JSON.stringify(value));
+	return readQueuedRequest(NAME);
+}
+
+// R-214 Migration: nothing of research ran on the seat, so a queued request of R-210's form, one route, is none, with
+// a reason.
+test("a queued request that holds one route in place of its runs' routes is none, and the reason names the fields a queued request holds", async (t) => {
+	assert.deepEqual(await readQueued(t, { ...REQUEST, route: ROUTES[0] }), {
+		why: "a queued request with a field that is not one of the fields version, project, root, folder, question or routes",
+	});
+});
+
+// R-214 Change 3: the scan hands run n the queued request's route n, so the request holds one for each run.
+test("a queued request whose routes are those of two runs only is none, and the reason says a question has two researchers and a judge", async (t) => {
+	assert.deepEqual(await readQueued(t, { ...REQUEST, routes: ROUTES.slice(0, 2) }), {
+		why: "a queued request whose routes are not one for each run of its question, two researchers and a judge",
 	});
 });

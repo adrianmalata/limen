@@ -3,18 +3,19 @@
  * `limen research submit` of the agents' account queues a question's request (src/research/requests.ts), of the
  * service that scans every request of the spool again on the research account, outside the agents' account, since a
  * job of that account can write the spool past the submit, and of the runner, which runs a queued question's
- * researchers. A scan takes the spool's files one at a time in name order through the one reader of a request, which
- * follows no link. A request whose project's published copy has the research module on and a researcher route, and
- * which the scanner passes (src/research/scanner.ts), is written whole with that route into the account's queue; any
- * other request leaves its refusal's code and message, with no text of the question (A-008), in `refused/`, where the
- * agents' side reads it (R-202); either way the spool's file goes after the write. Any other entry goes with a journal
- * line and no refusal, since it names no project, and a temporary file of the atomic-write module stays. The scan finds
- * the copy by the project's id, which the reader checked against the request's root, since its unit hides every home.
- * Then the scan, which runs no model, advances each queued question (src/research/runs.ts): it hands the runner run 1,
- * collects a run the runner ended, fetches the cited sources of a done run into its results folder
- * (src/research/fetch.ts, R-211), and hands it run 2 once run 1 is done and its sources are fetched. The runner, a unit
- * of its own in a sandbox, runs one hand-off's engine a run (src/research/engine-run.ts). Nothing files a report yet:
- * that is R-202's.
+ * researchers and its judge. A scan takes the spool's files one at a time in name order through the one reader of a
+ * request, which follows no link. A request whose project's published copy has the research module on and the routes
+ * of its runs, the researchers' and the judge's, and which the scanner passes (src/research/scanner.ts), is written
+ * whole with those routes into the account's queue; any other request leaves its refusal's code and message, with no
+ * text of the question (A-008), in `refused/`, where the agents' side reads it (R-202); either way the spool's file
+ * goes after the write. Any other entry goes with a journal line and no refusal, since it names no project, and a
+ * temporary file of the atomic-write module stays. The scan finds the copy by the project's id, which the reader
+ * checked against the request's root, since its unit hides every home. Then the scan, which runs no model, advances
+ * each queued question (src/research/runs.ts): it hands the runner run 1, collects a run the runner ended, fetches the
+ * cited sources of a done researcher's run into its results folder (src/research/fetch.ts, R-211), hands it run 2 once
+ * run 1 is done and its sources are fetched, and run 3, the judge's, once run 2 is too (§6, R-214). The runner, a unit
+ * of its own in a sandbox, runs one hand-off's engine a run (src/research/engine-run.ts). Nothing files a report or
+ * the judgment yet: that is R-202's.
  *
  *   node /opt/limen/seat/research-account.ts scan
  *       the scan's service, every minute, on the research account
@@ -35,7 +36,7 @@ import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
 import { moduleOnInCopy, switchPlace } from "../src/project/modules.ts";
 import { copyRootOf } from "../src/project/published-copy.ts";
-import { copyJobRoute, type JobRoute } from "../src/project/routes.ts";
+import { copyResearchRoutes, type ResearchRoutes } from "../src/project/routes.ts";
 import { runResearchRun } from "../src/research/engine-run.ts";
 import { fetchSources } from "../src/research/fetch.ts";
 import {
@@ -55,6 +56,8 @@ import {
 	endPath,
 	handOffName,
 	hasSourcesIndex,
+	JUDGE_RUN,
+	RESEARCHER_RUNS,
 	type RunEnd,
 	type RunKey,
 	readCollected,
@@ -241,7 +244,7 @@ async function install(input: ResearchInput, accounts: Accounts, said: string[])
 	}
 	said.push(
 		`enabled ${RESEARCH_TIMER}: each minute it queues or refuses the spool's requests, hands a queued question's runs to the runner and collects each run that ended`,
-		`enabled ${RESEARCH_RUN_TIMER}: each minute it runs one handed run's engine in its sandbox; nothing files a report yet (R-202)`,
+		`enabled ${RESEARCH_RUN_TIMER}: each minute it runs one handed run's engine in its sandbox, a researcher's or the judge's; nothing files a report or the judgment yet (R-202)`,
 	);
 }
 
@@ -454,14 +457,19 @@ async function scan(said: string[]): Promise<void> {
 	}
 }
 
+/** A question's runs in their order: its two researchers', then its judge's (§6, R-214). */
+const QUESTION_RUNS: readonly number[] = [...RESEARCHER_RUNS, JUDGE_RUN];
+
 /**
- * Advances the queued question `name` of `queue/` (R-210 Change 2, Decision 1), with one journal line in `said` for
- * each change, naming the project's id and the run's number, never the question or its folder. Run `n` is the lowest
- * of 1 and 2 with no collected run: a collected run whose state is `failed` stops the question, which R-202 settles,
- * and so does a question whose two runs are collected; the hand-off of a collected run goes, one a run before this one
- * left too. A collected run whose sources are not fetched yet gets them before the question goes on, and while `slot`
- * went to another run the question waits for the next scan (`sourcesSettled`, R-211 Decision 4). A question that does
- * not read throws, naming its project at most.
+ * Advances the queued question `name` of `queue/` (R-210 Change 2, Decision 1, R-214 Change 3), with one journal line
+ * in `said` for each change, naming the project's id and the run's number, never the question or its folder. Run `n`
+ * is the lowest of its runs, 1 and 2 its researchers' and 3 its judge's, with no collected run: a collected run whose
+ * state is `failed` stops the question, which R-202 settles, and so does a question whose three runs are collected,
+ * which R-202 files; the hand-off of a collected run goes, one a run before this one left too. A collected
+ * researcher's run whose sources are not fetched yet gets them before the question goes on, and while `slot` went to
+ * another run the question waits for the next scan (`sourcesSettled`, R-211 Decision 4), so the judge is handed only
+ * once both researchers' runs are collected `done` with their indexes. A question that does not read throws, naming its
+ * project at most.
  */
 async function advance(name: string, said: string[], slot: FetchSlot): Promise<void> {
 	const queued = await readQueuedRequest(name);
@@ -471,7 +479,7 @@ async function advance(name: string, said: string[], slot: FetchSlot): Promise<v
 	if ("why" in queued) {
 		throw new Error(`a queued request is none: ${queued.why}`);
 	}
-	for (const n of [1, 2]) {
+	for (const n of QUESTION_RUNS) {
 		const run: RunKey = { project: queued.project, folder: queued.folder, n };
 		const collected = await readCollected(run);
 		if (collected === undefined) {
@@ -493,7 +501,8 @@ async function advance(name: string, said: string[], slot: FetchSlot): Promise<v
 
 /**
  * Whether the collected run `end` of `queued` lets its question go on: true for a run whose sources need no fetch, a
- * `failed` one or one of another role than `researcher`, and for one whose index is there; else, while `slot` is free,
+ * `failed` one or one of another role than `researcher`, such as the judge's, whose citations R-202 checks against its
+ * researchers' fetched sources (B4 (a)), and for one whose index is there; else, while `slot` is free,
  * it takes the slot, fetches the run's sources (src/research/fetch.ts), with one journal line of the counts, which
  * names no URL, path or quote, and is true; false, fetching nothing, once the slot went to another run. The missing
  * index starts the fetch, not the step of the collection, so a scan cut between the two fetches at its next run
@@ -514,10 +523,11 @@ async function sourcesSettled(queued: QueuedRequest, end: RunEnd, said: string[]
 
 /**
  * Advances the run `run` of `queued`, which no collected run holds: with no hand-off, it hands the run to the
- * runner, role `researcher`; once the runner's work folder of the run holds an end file, it collects the end through
+ * runner (`handOver`); once the runner's work folder of the run holds an end file, it collects the end through
  * its reader, an end the reader rejects, or of another role, as `failed`, kind `internal`, with the reason, removes
- * the hand-off, fetches the sources of a `done` run while `slot` is free (`sourcesSettled`) and, after a `done` run 1
- * whose sources are fetched, hands run 2 at once.
+ * the hand-off, fetches the sources of a `done` researcher's run while `slot` is free (`sourcesSettled`) and, after a
+ * `done` run 1 or 2 whose sources are fetched, hands the next run at once, run 3 the judge's; a collected run 3 is the
+ * question's last.
  */
 async function advanceRun(queued: QueuedRequest, run: RunKey, said: string[], slot: FetchSlot): Promise<void> {
 	const name = handOffName(run);
@@ -546,8 +556,8 @@ async function advanceRun(queued: QueuedRequest, run: RunKey, said: string[], sl
 	said.push(
 		`collected ${runWords(run)}: ${end.failure === null ? end.state : `${end.state}, kind ${end.failure.kind}`}`,
 	);
-	if (end.state === "done" && (await sourcesSettled(queued, end, said, slot)) && run.n === 1) {
-		await handOver(queued, { ...run, n: 2 }, said);
+	if (end.state === "done" && (await sourcesSettled(queued, end, said, slot)) && run.n < JUDGE_RUN) {
+		await handOver(queued, { ...run, n: run.n + 1 }, said);
 	}
 }
 
@@ -558,9 +568,17 @@ function rejectedEnd(run: RunKey, role: string, why: string): RunEnd {
 	return { version: 1, ...run, role, state: "failed", failure, resetAt: null, report: null, ...times };
 }
 
-/** Writes the hand-off of `run` of `queued`, role `researcher`, with its question and its route. */
+/**
+ * Writes the hand-off of `run` of `queued` with its question and the route the queue holds for its run: role `judge`
+ * for run 3 and `researcher` for runs 1 and 2 (R-214 Change 3).
+ */
 async function handOver(queued: QueuedRequest, run: RunKey, said: string[]): Promise<void> {
-	await writeHandOff({ version: 1, ...run, role: "researcher", question: queued.question, route: queued.route });
+	const route = queued.routes[run.n - 1];
+	if (route === undefined) {
+		throw new Error(`a queued request holds no route of ${runWords(run)}`);
+	}
+	const role = run.n === JUDGE_RUN ? "judge" : "researcher";
+	await writeHandOff({ version: 1, ...run, role, question: queued.question, route });
 	said.push(`handed ${runWords(run)} to the runner`);
 }
 
@@ -633,8 +651,8 @@ async function entryInfo(path: string): Promise<Stats | undefined> {
 }
 
 /**
- * Writes `request` into the queue with its project's researcher route, or its refusal among the refusals, and returns
- * the refusal, if any (R-201 B3, B4, B5 (a)).
+ * Writes `request` into the queue with the routes of its runs from its project's copy, or its refusal among the
+ * refusals, and returns the refusal, if any (R-201 B3, B4, B5 (a), R-214 Change 2).
  */
 async function settle(request: QuestionRequest): Promise<RequestRefusal | undefined> {
 	const checked = checkedRequest(request);
@@ -642,17 +660,20 @@ async function settle(request: QuestionRequest): Promise<RequestRefusal | undefi
 		await refuseRequest(request, checked.refusal);
 		return checked.refusal;
 	}
-	await queueRequest(request, checked.route);
+	await queueRequest(request, checked.routes);
 	return undefined;
 }
 
 /**
- * The researcher route of `request`'s project, or why the scan refuses it, in this order: MODULE_OFF while its
- * published copy, found by its id, has no research module on or there is no copy; ROUTE_MISSING while the copy's
- * routes file gives no researcher route; and the scanner's refusal of its question. A failed read of the copy but
+ * The routes of the runs of `request`'s question, its two researchers' and its judge's, or why the scan refuses it, in
+ * this order: MODULE_OFF while its project's published copy, found by its id, has no research module on or there is
+ * no copy; ROUTE_MISSING while the copy's routes file gives no route of a run (`copyResearchRoutes`), so no question
+ * waits for a route it lacks before its judge; and the scanner's refusal of its question. A failed read of the copy but
  * those is the environment's, and throws, so the request waits for the next run.
  */
-function checkedRequest(request: QuestionRequest): { readonly route: JobRoute } | { readonly refusal: RequestRefusal } {
+function checkedRequest(
+	request: QuestionRequest,
+): { readonly routes: ResearchRoutes } | { readonly refusal: RequestRefusal } {
 	const { project } = request;
 	const copy = copyRootOf(project);
 	if (copy === undefined) {
@@ -663,9 +684,9 @@ function checkedRequest(request: QuestionRequest): { readonly route: JobRoute } 
 		const message = `the research module is off in the published copy of the project ${project}; it is switched on in ${switchPlace("research")}`;
 		return { refusal: { code: "MODULE_OFF", message } };
 	}
-	let route: JobRoute;
+	let routes: ResearchRoutes;
 	try {
-		route = copyJobRoute(copy, "researcher");
+		routes = copyResearchRoutes(copy);
 	} catch (error) {
 		if (error instanceof LimenError && error.code === "ROUTE_MISSING") {
 			return { refusal: { code: error.code, message: error.message } };
@@ -673,7 +694,7 @@ function checkedRequest(request: QuestionRequest): { readonly route: JobRoute } 
 		throw error;
 	}
 	const refusal = scanQuestion(request.question);
-	return refusal === undefined ? { route } : { refusal: { code: refusal.code, message: refusal.message } };
+	return refusal === undefined ? { routes } : { refusal: { code: refusal.code, message: refusal.message } };
 }
 
 // As in seat/deploy.ts: the entry point compares the real path of the script Node started, so a start through a

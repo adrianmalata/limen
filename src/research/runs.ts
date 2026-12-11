@@ -1,21 +1,23 @@
 // The one module of the research state's runs (T-25 (1), D-251 (7), (10), (12), D-255, R-210): where a queued
 // question's runs live and the one reader of each file of them, which the scan (seat/research-account.ts) and the
 // runner (src/research/engine-run.ts) take, and R-211 and R-202 read through. A run is one engine of the research
-// account on one question, `n` its number: 1 and 2 are its two researchers, one after the other, and R-202 adds the
-// judge in the same form. The scan, which runs no model, writes a run's hand-off, `runs/<project id>.<folder>.<n>.json`
-// in its state folder, and removes it once it collected the run; the runner only reads it (Decision 1). The runner's
-// state folder is its own (Decision 7): a run's work folder there is named by the SHA-256 of its hand-off's name, never
-// by the request's `folder`, which a job of the agents' account chooses (Decision 2), and is the engine's working
-// folder; the runner writes the run's end file into it once, when its engine has ended and no other process of its unit
-// is left (B8). The scan collects that end into `results/<project id>.<folder>/<n>/end.json` of its own state folder,
-// which the agents' side reads (R-202) and no engine of the runner's unit can write (B7). Once a done researcher's run
-// is collected, the scan's fetch (src/research/fetch.ts, R-211) makes `sources/` beside its end, once, keeps each cited
-// source there as the SHA-256 hex of its key, the normal form of src/research/sources.ts, and writes the index
-// `sources.json` beside it last, so the index's presence marks the fetch ended; this module alone names that folder,
-// those files and the index, writes them and reads them back for R-202's check (`fetchedSources`, R-199 Decision 9),
-// and names the fetch's clones' folder of the scan's state. Every file another account or an engine can write is read
-// through the capped read of src/research/requests.ts and a boundary validator, and a reason names a field, never a
-// value (A-008).
+// account on one question, `n` its number: 1 and 2 are its two researchers and 3 its judge, one after the other, each
+// in the same form (R-214). The scan, which runs no model, writes a run's hand-off,
+// `runs/<project id>.<folder>.<n>.json` in its state folder, and removes it once it collected the run; the runner only
+// reads it (Decision 1). The runner's state folder is its own (Decision 7): a run's work folder there is named by the
+// SHA-256 of its hand-off's name, never by the request's `folder`, which a job of the agents' account chooses
+// (Decision 2), and is the engine's working folder; the runner writes the run's end file into it once, when its engine
+// has ended and no other process of its unit is left (B8). The scan collects that end into
+// `results/<project id>.<folder>/<n>/end.json` of its own state folder, which the agents' side reads (R-202) and no
+// engine of the runner's unit can write (B7). Once a done researcher's run is collected, the scan's fetch
+// (src/research/fetch.ts, R-211) makes `sources/` beside its end, once, keeps each cited source there as the SHA-256
+// hex of its key, the normal form of src/research/sources.ts, and writes the index `sources.json` beside it last, so
+// the index's presence marks the fetch ended; this module alone names that folder, those files and the index, writes
+// them, gives their paths to the judge's task (`sourcesFolder`, `sourcesIndexPath`, R-214) and reads them back for
+// R-202's check (`fetchedSources`, R-199 Decision 9), and names the fetch's clones' folder of the scan's state. The
+// judge's run gets no fetch: R-202 checks its citations against its researchers' (B4 (a)). Every file another account
+// or an engine can write is read through the capped read of src/research/requests.ts and a boundary validator, and a
+// reason names a field, never a value (A-008).
 import { createHash } from "node:crypto";
 import type { Stats } from "node:fs";
 import { lstat, mkdir, readdir, rm } from "node:fs/promises";
@@ -26,7 +28,7 @@ import { testKnob } from "../config.ts";
 import { FAILURE_KINDS, type FailureKind } from "../job/record.ts";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
-import type { JobRoute } from "../project/routes.ts";
+import { type JobRoute, RESEARCHERS } from "../project/routes.ts";
 import { JOB_ROLES } from "../runtime/roles.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 import {
@@ -79,6 +81,13 @@ const RUN_FILE_BYTES = limitValue("research-end-bytes");
 export const RESEARCH_ROLES: readonly string[] = JOB_ROLES.filter((role) => role.module === "research").map(
 	(role) => role.name,
 );
+/**
+ * The runs of a question's researchers, numbered from 1, one after the other, each with its own opinion (D-251 (2)):
+ * one for each of the `RESEARCHERS` the routes module reads the researcher's list by (T-25).
+ */
+export const RESEARCHER_RUNS: readonly number[] = Array.from({ length: RESEARCHERS }, (_, index) => index + 1);
+/** The run of a question's judge, after its researchers' runs, whose reports and fetched sources it reads (§6). */
+export const JUDGE_RUN = RESEARCHERS + 1;
 /** How a run ends: `done` with its report, or `failed` with its failure (A-016 (1)). */
 const END_STATES = ["done", "failed"] as const;
 /** A hand-off's name: `<project id>.<folder>.<n>.json`, `n` a run's number from 1. */
@@ -103,7 +112,7 @@ const FAILURE_FIELDS = ["kind", "detail"];
 
 /** A run of a question: its project's id, the question's folder name and the run's number. */
 export type RunKey = { readonly project: string; readonly folder: string; readonly n: number };
-/** What the scan hands the runner for one run: the question and the researcher route the scan queued it with. */
+/** What the scan hands the runner for one run: its role, the question and the route the scan queued the run with. */
 export type HandOff = RunKey & {
 	readonly version: typeof VERSION;
 	readonly role: string;
@@ -358,13 +367,16 @@ function sourceName(form: string): string {
 	return createHash("sha256").update(form).digest("hex");
 }
 
-/** The sources folder of the collected run `run`. */
-function sourcesFolder(run: RunKey): string {
+/**
+ * The sources folder of the collected run `run`: absolute, as the scan's state folder is, so the judge's task names it
+ * for the judge's engine, which reads it (src/research/engine-run.ts, D-251 (7)).
+ */
+export function sourcesFolder(run: RunKey): string {
 	return join(collectedFolder(run), SOURCES_FOLDER);
 }
 
-/** The index of the collected run `run`'s fetched sources. */
-function sourcesIndexPath(run: RunKey): string {
+/** The index of the collected run `run`'s fetched sources, absolute as `sourcesFolder` is. */
+export function sourcesIndexPath(run: RunKey): string {
 	return join(collectedFolder(run), SOURCES_INDEX);
 }
 

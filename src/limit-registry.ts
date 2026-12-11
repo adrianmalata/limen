@@ -112,7 +112,7 @@ const ENTRIES = {
 			{ path: "src/research/engine-run.ts", at: "STEER_PERCENT" },
 		],
 		reason:
-			"at this share of its time limit a job, and a research run of its route's, gets one Limen notice to commit, or give its verdict or report, now",
+			"at this share of its time limit a job, and a research run of its route's, gets one Limen notice to commit, or give its verdict, report or judgment, now",
 		source: "A-059",
 		test: { file: "test/runtime/wrapper.test.ts", title: "the 80 % steer comes at 80 % of a job's time limit" },
 	},

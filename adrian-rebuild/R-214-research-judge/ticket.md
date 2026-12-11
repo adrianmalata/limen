@@ -3,7 +3,8 @@ modelu, po zebraniu obu raportów badaczy (`done`, z indeksem źródeł) przekaz
 runner buduje zadanie sędziego z pytania, obu zebranych raportów i ścieżek ich pobranych źródeł. Każdy przebieg ma
 własną trasę z opublikowanej kopii, ustaloną przy kolejkowaniu: wpis `researcher` w `routes.json` to jedna trasa albo
 lista dwóch, a brak trasy sędziego odmawia `ROUTE_MISSING`. Steer sędziego przy 80 % to „write your judgment now.”.
-Nic jeszcze nie zapisuje raportów w `spec/` (R-202). Stan: napisany 11.12 z inwentarza R-202, sprawdzony przy `aadd7d96`, gotowy na noc. -->
+Nic jeszcze nie zapisuje raportów w `spec/` (R-202). Stan: napisany 11.12 z inwentarza R-202, sprawdzony przy `aadd7d96`;
+zamknięty w nocy 11/12.12 z Decyzjami 1–2 z recenzji (raporty w ogrodzeniu, podziały testów, jedna stała liczby badaczy). -->
 
 # R-214 The research scan hands each question its judge after both reports, on routes the published copy gives each run
 Vision: V-1
@@ -116,3 +117,27 @@ queued request of R-210's form exists there; a routes file of today's form stays
 `git revert $(git log --format=%H --grep='^R-214:' adrian-rebuild)`.
 
 ## Decisions
+
+Settled by the night run of 2026-12-11/12 under D-183 and D-186, each Adrian's to overturn:
+1. **Review round 1's notes to fix** (`review.md` → Round 1, notes 1, 5, 6 and 7; the round-2 fixes, by a fresh
+   `rebuild-implementer`):
+   (1) A-008: a report cannot fake the judge's task. Each run's part is its heading `## Report <n>`, then the two
+   lines of its sources' paths, then the report inside a fence of backticks one longer than the longest run of
+   backticks in the report and at least three, so no line of the report closes the fence; the report's bytes inside
+   are unchanged but for the trim. A test: a report that holds a fence of its own, a `## Report 2` line and a
+   `Sources folder:` line stays inside its fence, and the task's own paths come before it. The words that tell the
+   judge to treat the reports as data stay R-078's (Risk).
+   (2) T-29 (3): the test "a scan collects the judge's run 3, fetches none of its cited sources and hands no run after
+   it" becomes two tests, one a mechanism: the judge's run gets no fetch; no run is handed after a collected run 3.
+   (3) T-25 (2): the number of a question's researchers is one constant, in `src/project/routes.ts`, which reads the
+   list and which the research modules already import; `RESEARCHER_RUNS` and `JUDGE_RUN` (`src/research/runs.ts`)
+   and the queued request's route paths and its count check (`src/research/requests.ts`) derive from it.
+   (4) D-121: `docs/commands.md` → Research questions names the judge after the two researchers, true at this
+   commit (nothing files its judgment yet); the `reason` of `deadline-steer-percent` (`src/limit-registry.ts`) names
+   the judgment beside the verdict and the report, since the judge's steer is now "write your judgment now.".
+   Notes 2 and 3 go to R-078's and R-215's notes in `## Tickets` (D-092); note 4 needs no change (`review.md`).
+2. **Review round 2's note to fix** (`review.md` → Round 2, note 1; the round-3 fix, by a fresh `rebuild-implementer`,
+   tests only), T-29 (3): the test "a queued request with one route, or with the routes of two runs only, is none, and
+   the reason says which form it lacks" (`test/research/requests.test.ts`) becomes two tests, one a mechanism, each
+   named after its own behaviour: a queued request of R-210's form, one `route`, is refused by the field validator;
+   one whose `routes` hold two runs only is refused by the count check. Notes 2 and 3 need no change (`review.md`).

@@ -8,18 +8,19 @@
 // id first, so two projects' questions of one name never collide. The spool is a folder outside every home, a constant with the test knob
 // LIMEN_RESEARCH_SPOOL (T-03), which root's install makes the research account's. The scan reads each request through
 // `readSpoolRequest`, which follows no link, since a job of the agents' account can write the spool, and writes it
-// whole with its route into `queue/` of the research account's state folder, or its refusal into `refused/` there,
-// where the agents' side reads it (R-202); that folder is a constant with the test knob LIMEN_RESEARCH_STATE. The scan
-// reads a queued request back through `readQueuedRequest` when it hands the question's runs to the runner
-// (src/research/runs.ts, R-210), and every file of the research account that another account or an engine can write
-// is read through the one capped read, `researchFileText`. Every file is written whole through the atomic-write module;
-// the submit writes the record first, and a request that fails removes the record again, so no failed submit holds a
-// slot (R-200 Decision 10 (9)).
+// whole with the routes of its runs into `queue/` of the research account's state folder, or its refusal into
+// `refused/` there, where the agents' side reads it (R-202); that folder is a constant with the test knob
+// LIMEN_RESEARCH_STATE. The scan reads a queued request back through `readQueuedRequest` when it hands the
+// question's runs to the runner (src/research/runs.ts, R-210), and every file of the research account that another
+// account or an engine can write is read through the one capped read, `researchFileText`. Every file is written
+// whole through the atomic-write module; the submit writes the record first, and a request that fails removes the
+// record again, so no failed submit holds a slot (R-200 Decision 10 (9)).
 import { constants, existsSync, readdirSync, readFileSync, type Stats } from "node:fs";
 import { type FileHandle, open, readdir, readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
 import {
+	arrayOf,
 	at,
 	type BadData,
 	isoTime,
@@ -36,7 +37,7 @@ import { testKnob } from "../config.ts";
 import { limitValue } from "../limit-registry.ts";
 import { cleanedUp } from "../operation.ts";
 import { LimenError } from "../outcome.ts";
-import type { JobRoute } from "../project/routes.ts";
+import { type JobRoute, RESEARCHERS, type ResearchRoutes } from "../project/routes.ts";
 import { coordinatorId } from "../runtime/coordinator-session.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 import { slugOf } from "../word-cut.ts";
@@ -84,6 +85,20 @@ const REQUEST_FIELDS = ["version", "project", "root", "folder", "question"];
 /** The fields of a route as the scan writes it, and their paths inside a file's `route`. */
 const ROUTE_FIELDS = ["provider", "model", "thinking", "timeout"];
 export const ROUTE_PATHS: readonly string[] = ROUTE_FIELDS.map((name) => at("route", name));
+/**
+ * How many routes a queued request holds, one for each run of its question: its researchers', `RESEARCHERS` of them,
+ * as the routes module reads the researcher's list (T-25), then its judge's.
+ */
+const QUEUED_ROUTES = RESEARCHERS + 1;
+/** The fields of a queued request, and the paths inside its `routes` of each of its runs' routes. */
+const QUEUED_FIELDS = [...REQUEST_FIELDS, "routes"];
+const QUEUED_PATHS: readonly string[] = [
+	...QUEUED_FIELDS,
+	...Array.from({ length: QUEUED_ROUTES }, (_, index) => {
+		const route = at("routes", String(index));
+		return [route, ...ROUTE_FIELDS.map((name) => at(route, name))];
+	}).flat(),
+];
 
 /** The record of a question on the agents' side, `.limen/research/<folder>.json` of its project. */
 export type QuestionRecord = {
@@ -118,8 +133,11 @@ export type QuestionRequest = {
 /** Why a file of the research account is none of its kind, in words that hold no text of the file (A-008). */
 export type NoRequest = { readonly why: string };
 
-/** A request as `queue/` holds it: the request whole and the researcher route of its project's published copy. */
-export type QueuedRequest = QuestionRequest & { readonly route: JobRoute };
+/**
+ * A request as `queue/` holds it: the request whole and the routes of its runs from its project's published copy, in
+ * run order, the two researchers' and the judge's (src/project/routes.ts, `copyResearchRoutes`).
+ */
+export type QueuedRequest = QuestionRequest & { readonly routes: ResearchRoutes };
 
 /** The scan's refusal of a request: a refusal's code and its message, neither of which holds the question's text. */
 export type RequestRefusal = { readonly code: string; readonly message: string };
@@ -399,10 +417,11 @@ export function queuedRouteOf(value: unknown, field: string): JobRoute {
 	};
 }
 
-/** The validator of a queued request: a request's fields and the route the scan gave it. */
+/** The validator of a queued request: a request's fields and the routes the scan gave its runs, in their order. */
 function queuedOf(value: unknown, field: string): QueuedRequest {
-	const fields = object([...REQUEST_FIELDS, "route"])(value, field);
-	return { ...requestFields(fields, field), route: queuedRouteOf(fields.get("route"), at(field, "route")) };
+	const fields = object(QUEUED_FIELDS)(value, field);
+	const routes = arrayOf(queuedRouteOf)(fields.get("routes"), at(field, "routes"));
+	return { ...requestFields(fields, field), routes };
 }
 
 /** The names of `queue/` in the research account's state folder, in order; none while it is not there. */
@@ -419,8 +438,9 @@ export async function queuedNames(): Promise<string[]> {
 
 /**
  * The queued request `name` of `queue/`, which the scan wrote (`queueRequest`), or why it is none: its text through the
- * boundary validator, whose project and folder are its name's; undefined when it went. Only the research account's
- * scan writes the folder, which the runner's unit sees read-only (R-210 Decision 7), so it is read whole.
+ * boundary validator, whose project and folder are its name's and whose routes are one for each run of its question;
+ * undefined when it went. Only the research account's scan writes the folder, which the runner's unit sees read-only
+ * (R-210 Decision 7), so it is read whole; a request of R-210's form, with one route, is none (R-214 Migration).
  */
 export async function readQueuedRequest(name: string): Promise<QueuedRequest | NoRequest | undefined> {
 	const path = join(researchState(), QUEUE, name);
@@ -435,22 +455,30 @@ export async function readQueuedRequest(name: string): Promise<QueuedRequest | N
 	}
 	const queued = parseJson(path, text, queuedOf);
 	if (queued instanceof LimenError) {
-		return { why: refusedField(queued, [...REQUEST_FIELDS, "route", ...ROUTE_PATHS], "a queued request") };
+		return { why: refusedField(queued, QUEUED_PATHS, "a queued request") };
 	}
-	return requestName(queued) === name ? queued : { why: "a queued request whose project or folder is not its name" };
+	if (requestName(queued) !== name) {
+		return { why: "a queued request whose project or folder is not its name" };
+	}
+	if (queued.routes.length !== QUEUED_ROUTES) {
+		return {
+			why: "a queued request whose routes are not one for each run of its question, two researchers and a judge",
+		};
+	}
+	return queued;
 }
 
 /**
- * Writes `request`, which the scan passed, whole with the researcher route `route` of its project's published copy
- * into `queue/` of the research account's state folder, as `<project id>.<folder>.json`, a file of mode 0600 in a
+ * Writes `request`, which the scan passed, whole with `routes`, the routes of its runs from its project's published
+ * copy, into `queue/` of the research account's state folder, as `<project id>.<folder>.json`, a file of mode 0600 in a
  * folder of mode 0700, made when it is missing: a request carries no route, since a job of the agents' account can
  * write the spool (T-03, R-201 B5 (a)). A file of the name is replaced, so a scan run again after it could not remove
  * the spool's file writes the same.
  */
-export async function queueRequest(request: QuestionRequest, route: JobRoute): Promise<void> {
+export async function queueRequest(request: QuestionRequest, routes: ResearchRoutes): Promise<void> {
 	const folder = join(researchState(), QUEUE);
 	await makeDurableFolder(folder, 0o700);
-	await atomicWrite(join(folder, requestName(request)), jsonText({ ...request, route }), { mode: 0o600 });
+	await atomicWrite(join(folder, requestName(request)), jsonText({ ...request, routes }), { mode: 0o600 });
 }
 
 /**
