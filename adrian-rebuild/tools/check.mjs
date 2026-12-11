@@ -12,11 +12,16 @@
    `bridge`, musi wskazać istniejącą ścieżkę pod `adrian-rebuild/input/vendor/` (D-209 (1)). Od D-220 sprawdza
    kształt `## State` (wskaźnik, jeden `Next`, najwyżej jeden wpis; state-log.mjs), w `state-log.md` referencje,
    słowa T-17, `M-NN` i to, że dziennik tylko rośnie względem HEAD, oraz że `taste-digest.md` jest aktualnym skrótem
-   części B taste.md (taste-digest.mjs). Stan: działa; kończy się kodem 1 i listą błędów. */
+   części B taste.md (taste-digest.mjs). Od D-259 (1) wymaga zdań `## Vision` ponumerowanych V-1 do V-k i w ticket.md
+   każdego ticketu, który nie jest `done` ani `dropped`, linii `Vision: V-N` albo `Vision: none — <powód>`, oraz
+   wypisuje przed linią podsumowania linię `course:` z dystansem do zamknięcia (znaleziska `fix` zamknięte i otwarte,
+   wpisy `unmeasured` na etap, tickety etapu według rodzaju źródeł) i ticketami z `Vision: none` (course.mjs); ta linia
+   nie zmienia kodu wyjścia. Stan: działa; kończy się kodem 1 i listą błędów. */
 // Usage: node adrian-rebuild/tools/check.mjs   (run from the repository root)
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { CHANGES, checkEntries, parseEntries } from "./changes-entries.mjs";
+import { checkVisionLines, distance, isFix, visionIds } from "./course.mjs";
 import { checkLog, checkState, LOG } from "./state-log.mjs";
 import { DIGEST, digest } from "./taste-digest.mjs";
 import { checkReady, checkRuns, loadPermissions, STATUS, section } from "./ticket-rules.mjs";
@@ -152,7 +157,7 @@ function checkVia(list, text) {
 			continue;
 		}
 		const known = /^A-\d{3}$/.test(via)
-			? /^(fix|rejected \/ fix)\b/.test(decided.get(via) ?? "")
+			? isFix(decided.get(via))
 			: gate.includes(`| ${via} |`) || gate.includes(`**${via} `);
 		if (!known) {
 			errors.push(
@@ -349,7 +354,7 @@ function checkSeatSteps(ticket, steps, where) {
 function checkCoverage(tickets, list, tasteIds, ticketsText) {
 	const sourced = new Set(tickets.flatMap(({ Sources }) => Sources.split(", ")));
 	for (const { id, fields } of list) {
-		if (/^(fix|rejected \/ fix)\b/.test(fields.get("Decision") ?? "") && !sourced.has(id)) {
+		if (isFix(fields.get("Decision")) && !sourced.has(id)) {
 			errors.push(`${PLAN}: finding ${id} is decided "fix" but no ticket names it`);
 		}
 	}
@@ -615,7 +620,7 @@ function checkTicketFolders(tickets, folders) {
 	return folders.length;
 }
 
-/** Stage 5 on: the changes.md entries by D-009 (`changes-entries.mjs`). */
+/** Stage 5 on: the changes.md entries by D-009 (`changes-entries.mjs`); returns them for the course line. */
 function checkChanges(tickets) {
 	const head = git(["show", `HEAD:${CHANGES}`]);
 	const folders = readdirSync(DIR).filter((name) => /^R-\d{3}-/.test(name));
@@ -628,7 +633,19 @@ function checkChanges(tickets) {
 			done: new Set(tickets.filter(({ Status }) => Status === "done").map(({ ID }) => ID)),
 		}),
 	);
-	return parseEntries(text).length;
+	return parseEntries(text);
+}
+
+/**
+ * D-259 (1): `## Vision`'s numbered sentences and the `Vision:` line of every ticket.md not yet done; returns the
+ * tickets whose line is `none`, which the course check lists.
+ */
+function checkVision(planText, tickets, files) {
+	const { ids, errors: visionErrors } = visionIds(planText);
+	errors.push(...visionErrors.map((error) => `${PLAN}: ${error}`));
+	const { errors: lineErrors, none } = checkVisionLines(tickets, files, ids);
+	errors.push(...lineErrors);
+	return none;
 }
 
 const auditText = readFileSync(AUDIT, "utf8");
@@ -638,7 +655,10 @@ const logText = existsSync(LOG) ? readFileSync(LOG, "utf8") : undefined;
 const findingList = findings(auditText);
 const tasteIds = checkTasteRules(tasteText);
 const folders = ticketFolders();
-const plan = checkPlan(planText, auditText, findingList, tasteIds, ticketFiles(folders), logText);
+const files = ticketFiles(folders);
+const plan = checkPlan(planText, auditText, findingList, tasteIds, files, logText);
+const visionNone = checkVision(planText, plan.tickets, files);
+const entries = checkChanges(plan.tickets);
 const summary = [
 	checkAudit(auditText, findingList),
 	`taste rules: ${tasteIds.length}`,
@@ -648,10 +668,13 @@ const summary = [
 	checkStateLog(planText, logText),
 	`PL summaries: ${checkSummaries()} files`,
 	`ticket folders: ${checkTicketFolders(plan.tickets, folders)}`,
-	`changes: ${checkChanges(plan.tickets)} entries`,
+	`changes: ${entries.length} entries`,
 ];
 for (const error of errors) {
 	console.error(error);
 }
+// D-259 (1): the distance to the close is information for the course check, so it sets no exit code.
+const course = distance({ tickets: plan.tickets, findings: findingList, entries });
+console.log(visionNone.length === 0 ? course : `${course}; Vision none: ${visionNone.join(", ")}`);
 console.log(`${summary.join("; ")}; ${errors.length} errors`);
 process.exitCode = errors.length === 0 ? 0 : 1;

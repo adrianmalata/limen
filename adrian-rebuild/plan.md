@@ -479,24 +479,29 @@ wprowadza kontrolę kursu (liczba w `check.mjs`, zimny odczyt Vision, `Vision: V
 
 ## Vision
 
-Derived from `taste.md` → Part B and the gate-2 decisions.
+Derived from `taste.md` → Part B and the gate-2 decisions. The sentences are numbered by D-259 (1): every
+`ticket.md` of a ticket neither `done` nor `dropped` names in a line `Vision: V-N` the sentence it serves, or
+`Vision: none — <why>`.
 
-Limen after the rebuild is a harness in which code decides every transition and holds every guarantee, and prose is
-left only for judgment (T-09, T-10, T-22). The owner talks to one coordinator session in his own language, that
-session drives the whole workflow through Limen commands, and he is asked only for decisions and requests with options
-and a recommendation, never for a permission that code can decide (T-05, T-13, T-40, T-41). No work is lost: nothing
-that is not landed or abandoned is deleted, every failure has a recorded kind, and a limit, a timeout or a restart ends
-in an automatic resume or a visible alert (A-001, A-002, A-016, T-01). A job lands when code-checked conditions hold on
-the exact tip, namely Limen's own checks, a parsed review verdict, every judgment met and the round limit, and `main`
-is published by a separate owner channel under a coverage rule (G3, G4, A-006). Agents run with an allow-listed
-environment, no write credential and only root-owned code, and text written by a job or on GitHub reaches the
-coordinator only as data in a tool result (G2, A-004, A-008, A-025). Every instruction Limen needs a model to read
-arrives in one frozen context message per session, within a token budget per role, next to a turn cue of variable
-parts only (A-086, A-037, A-077, T-09). The CLI is one registry of commands with plain names, exact job references,
-exit codes as failure classes and a final JSON line for machines (T-02, T-18, T-19, T-20, T-37). Optional features are
-modules, off by default, and what the seat does not use is cut (G1). Every change is a ticket with a test that failed
-before it, one commit, a review and a recorded outcome, and every claim about model behaviour is measured on the seat
-before and after by the same-task method (T-28, z. 40).
+- V-1: Limen after the rebuild is a harness in which code decides every transition and holds every guarantee, and prose
+  is left only for judgment (T-09, T-10, T-22).
+- V-2: The owner talks to one coordinator session in his own language, that session drives the whole workflow through
+  Limen commands, and he is asked only for decisions and requests with options and a recommendation, never for a
+  permission that code can decide (T-05, T-13, T-40, T-41).
+- V-3: No work is lost: nothing that is not landed or abandoned is deleted, every failure has a recorded kind, and a
+  limit, a timeout or a restart ends in an automatic resume or a visible alert (A-001, A-002, A-016, T-01).
+- V-4: A job lands when code-checked conditions hold on the exact tip, namely Limen's own checks, a parsed review
+  verdict, every judgment met and the round limit, and `main` is published by a separate owner channel under a coverage
+  rule (G3, G4, A-006).
+- V-5: Agents run with an allow-listed environment, no write credential and only root-owned code, and text written by a
+  job or on GitHub reaches the coordinator only as data in a tool result (G2, A-004, A-008, A-025).
+- V-6: Every instruction Limen needs a model to read arrives in one frozen context message per session, within a token
+  budget per role, next to a turn cue of variable parts only (A-086, A-037, A-077, T-09).
+- V-7: The CLI is one registry of commands with plain names, exact job references, exit codes as failure classes and a
+  final JSON line for machines (T-02, T-18, T-19, T-20, T-37).
+- V-8: Optional features are modules, off by default, and what the seat does not use is cut (G1).
+- V-9: Every change is a ticket with a test that failed before it, one commit, a review and a recorded outcome, and
+  every claim about model behaviour is measured on the seat before and after by the same-task method (T-28, z. 40).
 
 ## Terms
 
@@ -3662,6 +3667,28 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   development process (tickets per stage against the plan, time, review rounds, `BLOCKED`, failed gates) as data for
   the retro of the learning loop (D-193, D-195); not a rebuild ticket (D-194). Check: `evidence/course-2026-12-11.md`;
   `## State` → Next; the `Tools:` change of (1).
+- 2026-12-11 D-260 (Adrian, about 15:20–15:40, to the course check's sheet Q-168–Q-172, version 4 after three
+  independent checks of D-250 (4) (b), `.night/sheets/Q-168.md`; his words: Q-171 "(a)", Q-172 "(a)"; after the
+  session explained the research module and what "no workers" means in a group: Q-168 "no tak, kiedyś włączę coś
+  takiego, więc (a)", Q-169 "no tak, kiedyś puszczę, więc (a)"; Q-170, after "chciałbym w odpowiednim czasie zamknąć
+  usprawnienie `limen-adrian` i potem pracować na projektach w końcu", "zgadza się" to the session's reading as (a)):
+  (1) **Q-168 (a).** Research is finished in stage 8 as planned: R-211, R-202 and R-078 (its texts by a variants sheet,
+  D-054 (3)); Adrian will switch it on some day. G1.11, A-046 and A-016 stand. (2) **Q-169 (a).** Groups are finished:
+  R-213 and R-077 (its texts by a variants sheet); Adrian will run a group with several teams some day (`maxJobs` ≥ 2).
+  (3) **Q-170 (a).** a1.0.0 closes on the green gate and the seat checks of its deployment; the projects start after
+  a1.0.0 is deployed (D-247 (2) holds); the measurements run at step 9.1 on the projects' first work, step 3.4 at the
+  first real limit; their results and Adrian's remarks feed Limen's development after a1.0.0 (D-195 (2)), for which he
+  keeps a file of candidates for v1.x outside the repository (T-17). This supersedes D-259 (3)'s "seat measurements
+  before a1.0.0": a drift of measure is corrected by a missing M-NN and by step 9.1, and no stage, a1.0.0 included,
+  waits for a seat measurement (D-160 (1) holds). Rejected: (b) M-05, M-02 and M-14 on a candidate before a1.0.0; (c)
+  the projects resumed at a0.8.0; (d) a1.0.0 after a period of the projects' work. (4) **Q-171 (a).** D-186 and the
+  bulk confirmation of the session's settlements stay; the course check of D-259 (1) at gates 5.8, 5.9 and the close
+  names the settlements that bent a gate-2 intent; the duty of D-183 and D-186 to list each settled point in one line
+  in the next message to Adrian stays. Rejected: (b) D-183 (b)'s trigger made binding; (c) the listing enforced by
+  `decision-guard.mjs`; (d) a fresh reader of each ticket's settlements before work. (5) **Q-172 (a).** R-167 stays as
+  built: A-045 and A-072 require the map's `sources:` rewrite and its check at land while Picture is on, and the code
+  does nothing while it is off. Rejected: (b) the rewrite only in `limen spec fix`. (6) D-259 (3)'s hold on R-077,
+  R-078, R-202, R-211 and R-213 ends. Check: `## Tickets` rows; `## State` → Next.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3881,6 +3908,12 @@ When every ticket of the stage is `done` or `dropped`, the main session:
    5 on, it also runs every seat tool that the stage's checks or measurements run (the same-task runner, M-02's
    command, the block scripts of `## Deployment`) against that commit on the fake engine and records the runs in
    `evidence/` (D-160 (2));
+   - from stage 8 on (D-259 (1)), before step 3, the course check: a fresh, read-only, sceptical subagent reads
+     `## Vision`, the rebuild prompt's priorities, `input/gate-2-decisions.md`, `changes.md` and the stage's session
+     decisions cold, with `check.mjs`'s `course:` line; it judges each Vision sentence (closer, unchanged, further, with
+     evidence), checks every `Vision:` line of the stage's tickets, names the session decisions that bent a gate-2 intent
+     and the work that serves no sentence, and raises two or three business questions for Adrian; the result goes to
+     `evidence/course-5.N.md`, and its findings become decisions of the gate by the correction playbook of D-259 (3);
 3. updates `## State`, commits `Stage N: close` and pushes;
 4. creates the local tag (`a0.N.0`, `a1.0.0` for stage 9) on that commit;
 5. writes the gate summary in its reply to Adrian: the verdict, the decisions he has to take, the tickets, the findings
@@ -6142,6 +6175,7 @@ Template of `ticket.md` (`check.mjs` requires these headings in every ticket fol
 ```
 <!-- PL: <2–5 sentences in Polish> -->
 # R-NNN <title>
+Vision: V-N | none — <why>
 ## Problem
 <what is wrong; the sources, quoting each finding's Decision and every plan decision and engine fact the change relies on>
 ## Change
@@ -6315,61 +6349,39 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-107` (2026-12-11, by day): `close-previous` closed `limen-rebuild-106`; `log-previous` moved 1
-paragraph (its entry).
-- R-208 `done`. The implementer's `BLOCKED` on Change 5 was settled under D-183 and D-186 as Decisions 4–6: the
-  fixture's lead is the project's coordinator, started by root's start tool on the seat (option (a)); the old form's
-  `next` keeps the other flags; `src/picture/activity.ts` follows the role mapping. The main session changed
-  `test-context-size.mjs` itself (Change 9, Decision 7). The first gate failed on two old expectations, which a fresh
-  implementer fixed (Decision 8). The reviews went FAIL, FAIL, PASS over the two fix rounds (Decisions 9 and 10), and
-  the main session fixed two `docs/groups.md` sentences after round 3 (D-053 (2)).
-- `## Stages` row 8 now counts 27 tickets (13 S, 14 M); it had not counted R-212 and R-213. The notes of `## Tickets`
-  give R-077 the group module text's `--team` and `# Group team` (R-208 review round 2, note 3).
-- R-213's `ticket.md` is drafted in `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md` (untracked). It was
-  written at `73101666` from R-207's `outcome.md` → Open points (b), `hook/steering.ts` and the vendored Pi code of
-  `sendUserMessage(…, { deliverAs: "steer" })`, `_queueSteer`, `hasPendingMessages`, `_runBeforeSettleBoundary`,
-  `emitBoundary`'s order and `agent_start`/`agent_settled`. Its line references to `hook/group-peer.ts` are checked
-  at the HEAD after R-208, which renamed the role it holds to `team`.
-- R-210 `done`: `BLOCKED` on Change 7 settled as Decisions 9 and 10 (the printed `is-active` word decides, as
-  `scopeState`); a gate failure of the B12 test under the gate's `TMPDIR` fixed by a fresh implementer (Decision 11);
-  review PASS in round 2 after one fix round (Decision 12: the end file before the record's transition, B12 by real
-  paths).
+`limen-rebuild-108` (2026-12-11, by day): `close-previous` closed `limen-rebuild-107`; `log-previous` moved 2
+paragraphs.
+- The course check's sheet (`.night/sheets/Q-168.md`, untracked) went through three independent checks of D-250 (4)
+  (b), versions 1–4; the checkers disagreed whether the sources settle groups and R-167, so all five questions went to
+  Adrian and the loop of checks ended there (z. 1). He asked how research works and what "no workers" means in a group;
+  the session explained both from `docs/groups.md`, `templates/modules/research/manual.md` and G1.11/B2c. His answers
+  are D-260: Q-168 (a), Q-169 (a), Q-170 (a) (superseding D-259 (3)'s measurements before a1.0.0), Q-171 (a), Q-172 (a);
+  the hold on stage 8 ends. His file of v1.x candidates is not in the repository (T-17).
+- The `Tools:` change of D-259 (1) (`evidence/course-check/`): `tools/course.mjs` with `test-course.mjs` (27 tests),
+  `check.mjs` prints the `course:` line and requires a `Vision:` line in every open ticket's `ticket.md`; `## Vision`
+  numbered V-1–V-9 (no word changed), the template's `Vision:` line, the course check as a sub-item of step 2 of
+  Closing a stage. Implemented by `rebuild-implementer`; review PASS in round 1 with six notes, four fixed by the main
+  session (`isFix` shared by three callers, a label named twice refused, the step's form, the Vision intro), two
+  accepted (`review.md`).
 
-- The course check (D-259): Adrian asked whether the rebuild checks its course against the plan's goals; a sheet
-  Q-166/Q-167 after web research and two independent checks; his answer is D-259 ((a) + (e), at once, the correction
-  playbook, process metrics for `limen-adrian`). The first check ran beside R-210: `evidence/course-2026-12-11.md`
-  (97 of 102 `fix` findings closed; 161 of 200 changes `unmeasured`; drift of measure, scope (research, groups, code
-  ×3, R-167) and intent (bulk confirmations); three questions for Adrian in its §4). Its summary reached Adrian.
-- Handover at this safe point, past D-167's threshold.
-
-Next (for `limen-rebuild-108`, the handover of `limen-rebuild-107`, by day; stage 8: R-192–R-201, R-203–R-210, R-212,
-R-079, R-080 and R-167 `done`; R-077, R-078, R-202, R-211 and R-213 `planned` and held by D-259 (3) until Adrian's
-answers below):
-0. First read `## Vision` and `evidence/course-2026-12-11.md` (D-259 (1)). Then the D-250 sheet of the course check's
-   questions for Adrian, the next Q-NNN (Q-168 on): its §4 items 1–3 (whether research is switched on, else its work
-   stops before R-211, R-202 and R-078; whether groups of more than one team will run, which decides R-077 and R-213;
-   whether a1.0.0 waits for a period of the projects on it) and, by D-259 (3), the drift cases of its §3 that need his
-   judgment (case 4, the bulk confirmation of settled points; case 5, R-167's map sources), each with the option
-   "leave it, with a reason". Then the `Tools:` change of D-259 (1): `check.mjs` counts the distance to the close and
-   checks `Vision: V-N` in every `ticket.md` not `done`; `## Vision` numbered V-1–V-9 with no word changed; the
-   template of `ticket.md` in `## Agents` gains the line; its tests; a `rebuild-reviewer` review. Then the tickets
-   Adrian's answers keep: R-213's `ticket.md` from its draft `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md`
-   (checked at `1981002f`; check again at the HEAD), R-211 from its draft
-   `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md` (its `<HEAD after R-210>` is `763a83e0`). A night
-   is asked about only in the evening (D-054 (1)); it starts after D-024's preflight (`node --test
-   adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal
-   to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`), as
-   `nohup node adrian-rebuild/tools/night.mjs --until <time>` with stdout and stderr appended to
-   `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)).
-1. Then the lowest `planned` ticket of stage 8 whose dependencies are `done`: R-211, R-213, R-202 by their `Depends`.
-   Each `ticket.md` is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for
-   R-203–R-208; `evidence/inventories/R-201.md` §1–§4(b), whose parts R-209–R-211 are, for R-209–R-211) and the notes of
-   `## Tickets` that name the ticket or the one it came from (D-254, D-255 map them); a ticket whose API names `pi` or
-   `bridge` quotes the vendored code (D-209 (1)). The choices of D-254 (2) and (3) and D-255 (2) are settled; a ticket
-   quotes those it relies on.
-2. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)), R-077's
-   from the inventory's §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is answered first writes
-   the synthesis rule's section (D-254 (3)).
+Next (for `limen-rebuild-109`, the handover of `limen-rebuild-108`, by day; stage 8: R-192–R-201, R-203–R-210, R-212,
+R-079, R-080 and R-167 `done`; R-211, R-213, R-202, R-077 and R-078 `planned`, kept by D-260 (1) and (2)):
+0. First read `## Vision` (D-259 (1)). Then the lowest `planned` ticket of stage 8 whose dependencies are `done`, by
+   their `Depends`: R-211 (after R-210) and R-213 (after R-207), then R-202 (after R-211). R-211's `ticket.md` from its
+   draft `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md` (its `<HEAD after R-210>` is `763a83e0`; check
+   at the HEAD), R-213's from `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md` (checked at `1981002f`;
+   check at the HEAD); R-202's from `evidence/inventories/R-201.md` and the notes of `## Tickets` (D-254, D-255). Every
+   new `ticket.md` has its `Vision:` line after the title (`check.mjs` refuses one without it); a ticket whose API
+   names `pi` or `bridge` quotes the vendored code (D-209 (1)). A night is asked about only in the evening (D-054 (1));
+   it starts after D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no
+   `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p`
+   listing `rebuild-implementer` and `rebuild-reviewer`), as `nohup node adrian-rebuild/tools/night.mjs --until <time>`
+   with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)).
+1. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)),
+   R-077's from `evidence/inventories/R-077.md` §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is
+   answered first writes the synthesis rule's section (D-254 (3)).
+2. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`;
+   no stage waits for a seat measurement (D-260 (3)).
 3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
    (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
    each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
@@ -6382,8 +6394,8 @@ answers below):
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-108` is
-   `limen-rebuild-109`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-109` is
+   `limen-rebuild-110`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's

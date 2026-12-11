@@ -9367,3 +9367,77 @@ R-212, R-079, R-080 and R-167 `done`; R-208 and R-210 `ready`; R-077, R-078, R-2
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-107` (2026-12-11, by day): `close-previous` closed `limen-rebuild-106`; `log-previous` moved 1
+paragraph (its entry).
+- R-208 `done`. The implementer's `BLOCKED` on Change 5 was settled under D-183 and D-186 as Decisions 4–6: the
+  fixture's lead is the project's coordinator, started by root's start tool on the seat (option (a)); the old form's
+  `next` keeps the other flags; `src/picture/activity.ts` follows the role mapping. The main session changed
+  `test-context-size.mjs` itself (Change 9, Decision 7). The first gate failed on two old expectations, which a fresh
+  implementer fixed (Decision 8). The reviews went FAIL, FAIL, PASS over the two fix rounds (Decisions 9 and 10), and
+  the main session fixed two `docs/groups.md` sentences after round 3 (D-053 (2)).
+- `## Stages` row 8 now counts 27 tickets (13 S, 14 M); it had not counted R-212 and R-213. The notes of `## Tickets`
+  give R-077 the group module text's `--team` and `# Group team` (R-208 review round 2, note 3).
+- R-213's `ticket.md` is drafted in `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md` (untracked). It was
+  written at `73101666` from R-207's `outcome.md` → Open points (b), `hook/steering.ts` and the vendored Pi code of
+  `sendUserMessage(…, { deliverAs: "steer" })`, `_queueSteer`, `hasPendingMessages`, `_runBeforeSettleBoundary`,
+  `emitBoundary`'s order and `agent_start`/`agent_settled`. Its line references to `hook/group-peer.ts` are checked
+  at the HEAD after R-208, which renamed the role it holds to `team`.
+- R-210 `done`: `BLOCKED` on Change 7 settled as Decisions 9 and 10 (the printed `is-active` word decides, as
+  `scopeState`); a gate failure of the B12 test under the gate's `TMPDIR` fixed by a fresh implementer (Decision 11);
+  review PASS in round 2 after one fix round (Decision 12: the end file before the record's transition, B12 by real
+  paths).
+
+- The course check (D-259): Adrian asked whether the rebuild checks its course against the plan's goals; a sheet
+  Q-166/Q-167 after web research and two independent checks; his answer is D-259 ((a) + (e), at once, the correction
+  playbook, process metrics for `limen-adrian`). The first check ran beside R-210: `evidence/course-2026-12-11.md`
+  (97 of 102 `fix` findings closed; 161 of 200 changes `unmeasured`; drift of measure, scope (research, groups, code
+  ×3, R-167) and intent (bulk confirmations); three questions for Adrian in its §4). Its summary reached Adrian.
+- Handover at this safe point, past D-167's threshold.
+
+Next (for `limen-rebuild-108`, the handover of `limen-rebuild-107`, by day; stage 8: R-192–R-201, R-203–R-210, R-212,
+R-079, R-080 and R-167 `done`; R-077, R-078, R-202, R-211 and R-213 `planned` and held by D-259 (3) until Adrian's
+answers below):
+0. First read `## Vision` and `evidence/course-2026-12-11.md` (D-259 (1)). Then the D-250 sheet of the course check's
+   questions for Adrian, the next Q-NNN (Q-168 on): its §4 items 1–3 (whether research is switched on, else its work
+   stops before R-211, R-202 and R-078; whether groups of more than one team will run, which decides R-077 and R-213;
+   whether a1.0.0 waits for a period of the projects on it) and, by D-259 (3), the drift cases of its §3 that need his
+   judgment (case 4, the bulk confirmation of settled points; case 5, R-167's map sources), each with the option
+   "leave it, with a reason". Then the `Tools:` change of D-259 (1): `check.mjs` counts the distance to the close and
+   checks `Vision: V-N` in every `ticket.md` not `done`; `## Vision` numbered V-1–V-9 with no word changed; the
+   template of `ticket.md` in `## Agents` gains the line; its tests; a `rebuild-reviewer` review. Then the tickets
+   Adrian's answers keep: R-213's `ticket.md` from its draft `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md`
+   (checked at `1981002f`; check again at the HEAD), R-211 from its draft
+   `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md` (its `<HEAD after R-210>` is `763a83e0`). A night
+   is asked about only in the evening (D-054 (1)); it starts after D-024's preflight (`node --test
+   adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal
+   to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`), as
+   `nohup node adrian-rebuild/tools/night.mjs --until <time>` with stdout and stderr appended to
+   `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)).
+1. Then the lowest `planned` ticket of stage 8 whose dependencies are `done`: R-211, R-213, R-202 by their `Depends`.
+   Each `ticket.md` is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for
+   R-203–R-208; `evidence/inventories/R-201.md` §1–§4(b), whose parts R-209–R-211 are, for R-209–R-211) and the notes of
+   `## Tickets` that name the ticket or the one it came from (D-254, D-255 map them); a ticket whose API names `pi` or
+   `bridge` quotes the vendored code (D-209 (1)). The choices of D-254 (2) and (3) and D-255 (2) are settled; a ticket
+   quotes those it relies on.
+2. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)), R-077's
+   from the inventory's §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is answered first writes
+   the synthesis rule's section (D-254 (3)).
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-108` is
+   `limen-rebuild-109`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).
