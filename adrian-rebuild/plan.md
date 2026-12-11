@@ -459,9 +459,11 @@ buduje folder agenta research, a z `--research` magazyn loginów konta research)
 startu, którego nie da się sparsować, znaczy brak odczytu; testy zapisują go atomowo). 11.12: D-258 dodaje R-213 (steer
 dociera do joba zespołu wstrzymanego na końcu przebiegu) i daje R-208 trzy uwagi R-206 o odczycie pliku przebiegu.
 Tego dnia R-208 zamknięty (trasy zespołów z klucza `team`, rola `team`, fikstura grup na seacie, Decyzje 4–10);
-wiersz etapu 8 liczy 27 ticketów. Tego dnia R-210 zamknięty, a D-259
+Tego dnia R-210 zamknięty, a D-259
 wprowadza kontrolę kursu (liczba w `check.mjs`, zimny odczyt Vision, `Vision: V-N` w tickecie; pierwsza:
-`evidence/course-2026-12-11.md`). -->
+`evidence/course-2026-12-11.md`). Wieczorem R-211 zamknięty (pobieranie cytowanych źródeł), a D-261 dzieli R-202 na
+R-214 (sędzia po obu raportach), R-202 (zapis na `main`), R-215 (wake, odmowa spawnu) i R-216 (limit 5 h); wiersz
+etapu 8 liczy 30 ticketów. -->
 
 
 
@@ -3689,6 +3691,30 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   built: A-045 and A-072 require the map's `sources:` rewrite and its check at land while Picture is on, and the code
   does nothing while it is off. Rejected: (b) the rewrite only in `limen spec fix`. (6) D-259 (3)'s hold on R-077,
   R-078, R-202, R-211 and R-213 ends. Check: `## Tickets` rows; `## State` → Next.
+- 2026-12-11 D-261 (settled by `limen-rebuild-109` under D-183, D-186 and D-253, R-202's split and choices, each
+  Adrian's to overturn; from `evidence/inventories/R-202.md`, written read-only at `368084c1` plus R-211's working
+  tree): (1) **Split.** R-202 (M in its row) is L: about 20 modules and 1,700–2,700 source lines across the research
+  scan, the runner, the routes, the question's record, a sweep step, the filing, the wake, the CLI and the alerts
+  (§7); the research scan sees no home (`ProtectHome=yes`), so the filing runs on the agents' account, and a run has
+  no job record there. Four parts, each M, `delegated`, `night`, API `—`, seat step 8.2: R-214 (after R-211) the
+  research scan hands each question its judge after both reports, on routes the published copy gives each run;
+  R-202 (after R-070, R-198, R-199, R-200, R-201 and R-214; migration yes) Limen files a question's reports and
+  judgment on `main` with each citation's check, and frees its slot; R-215 (after R-202; migration yes) the
+  coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and
+  a spawn of a researcher or a judge refuses; R-216 (after R-059 and R-202; migration yes) a question the 5-hour limit
+  stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert. R-078 depends on
+  R-202 and R-214–R-216; stage 8 counts 30 tickets. (2) **Choices** B1–B17 of the inventory's §4(b) as it recommends.
+  Among them: the judge starts on the research side once runs 1 and 2 are collected `done` with their indexes (B1 (a)),
+  which reads gate 2 §6's "once both reports are filed" as "accepted into the results directory" (A-004), with
+  `judgment.md` filed only after both reports, so `spec/` never holds a judgment without them; this reading goes to the
+  course check of gate 5.8 (D-260 (4)); the judgment's citations are checked against runs 1 and 2's fetched sources
+  (B4 (a)); the filing is a step of the agents' seat sweep that tries again each minute, with no `not filed` end
+  (B5 (a), B6 (i)), which keeps D-251 (9)'s retry in effect but not through `limen file-review`; D-251 (12)'s
+  `limen resume --quota` is that step's re-queue, since D-097 (1) made the resume a sweep step. (3) The inventory's
+  §4(a) candidates (the module summary, the wake headers' words, the filed files' header) are each part's
+  `ticket.md`, as D-254 (2) settled for groups: D-251 (6) fixes the help line and the form of every message. Why: the
+  sources predict the answers (D-186). Cost: three more M tickets in stage 8 (30). Check: `## Tickets` rows R-078,
+  R-202 and R-214–R-216; `## Deployment` 8.2; `evidence/inventories/R-202.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3942,7 +3968,7 @@ questions; their number cannot be known in advance.
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
-| 8 | a0.8.0 | 27: 13 / 14 / 0 | 3: R-195 (day), R-077 and R-078 (day-after, or night once each sheet is dated, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
+| 8 | a0.8.0 | 30: 13 / 17 / 0 | 3: R-195 (day), R-077 and R-078 (day-after, or night once each sheet is dated, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
 | 9 | a1.0.0 | 7: 1 / 4 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
@@ -4047,7 +4073,7 @@ so forecasts have data from a0.7.0).
 
 Groups, research, the quality pass and the Picture data, each with its gate-2 changes, off by default. Tickets
 R-077–R-080, R-167, from D-249 R-198, from D-251 R-199–R-202, from D-254
-R-203–R-208, from D-255 R-209–R-211, from D-256 R-212 and from D-258 R-213. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
+R-203–R-208, from D-255 R-209–R-211, from D-256 R-212, from D-258 R-213 and from D-261 R-214–R-216. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
 
 ### Stage 9 — Names, docs and debt (a1.0.0)
 
@@ -4274,7 +4300,7 @@ Columns:
 | R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
 | R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | done |
 | R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | done |
-| R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201, R-210, R-211 | M | delegated | night | yes | — | 8.2 | planned |
+| R-202 | Limen files a question's reports and judgment on main with each citation's check, and frees its slot | 8 | G1.11, A-046, §6, T-35, D-121, D-236, D-251, D-261 | R-070, R-198, R-199, R-200, R-201, R-214 | M | delegated | night | yes | — | 8.2 | planned |
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | done |
 | R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | done |
@@ -4285,8 +4311,11 @@ Columns:
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | done |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | done |
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
-| R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | planned |
-| R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202 | S | pair | day-after | — | — | — | planned |
+| R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | ready |
+| R-214 | The research scan hands each question its judge after both reports, on routes the published copy gives each run | 8 | G1.11, §6, D-251, D-261 | R-211 | M | delegated | night | — | — | 8.2 | ready |
+| R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | planned |
+| R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | planned |
+| R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202, R-214, R-215, R-216 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
@@ -6097,7 +6126,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   (R-077, R-204, R-206, R-207, R-213).
 - **8.2** Research, only when G1.11 is switched on: create the research account with its own Claude login and an open
   network, install the queue scanner, submit one question (item 1; B2c; R-201, R-202, R-209,
-  R-210, R-211).
+  R-210, R-211, R-214, R-215, R-216).
 
 ### After stage 9 (a1.0.0)
 
@@ -6358,25 +6387,36 @@ paragraph.
   time covers its redirects or its clone and `cat-file`; a body over the cap is `failed`; `git cat-file blob`; clones
   live for one run's fetch). Gate 4063/4063; review PASS in round 2 after one fix round of tests (Decision 9); round
   1's note 1 went to R-202's note, round 2's two notes to `outcome.md` → Open points.
+- R-202's read-only inventory (D-161 (b), effort `high`, `evidence/inventories/R-202.md`) found it L; D-261 splits it
+  into R-214, R-202, R-215 and R-216 (each M, `delegated`, `night`) with the inventory's choices B1–B17, settled by
+  this session; its reading of gate 2 §6 ("filed" as accepted into the results directory) goes to gate 5.8's course
+  check. R-213's `ticket.md` (checked at `aadd7d96`) and R-214's (written from the inventory, checked there) are
+  `ready`. Drafts of R-202, R-215 and R-216: `.night/drafts/R-202-research-filing-ticket.md`,
+  `R-215-research-wake-ticket.md`, `R-216-research-quota-ticket.md` (each to check at the HEAD after its dependency).
+- Adrian, about 16:55: "mnie nie będzie do 10 przed kompem", after the session's plan to start a night once R-202's
+  tickets are ready and to ask him the end hour: read as his consent to a night until 10:00 that the session starts
+  itself (said back to him the same minute); the night of 2026-12-11/12 runs `--until 10:00` from this commit, with
+  R-213 and R-214.
 
-Next (for `limen-rebuild-109`, the handover of `limen-rebuild-108`, by day; stage 8: R-192–R-201, R-203–R-210, R-212,
-R-079, R-080 and R-167 `done`; R-211, R-213, R-202, R-077 and R-078 `planned`, kept by D-260 (1) and (2)):
-0. First read `## Vision` (D-259 (1)). Then the lowest `planned` ticket of stage 8 whose dependencies are `done`, by
-   their `Depends`: R-211 (after R-210) and R-213 (after R-207), then R-202 (after R-211). R-211's `ticket.md` from its
-   draft `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md` (its `<HEAD after R-210>` is `763a83e0`; check
-   at the HEAD), R-213's from `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md` (checked at `1981002f`;
-   check at the HEAD); R-202's from `evidence/inventories/R-201.md` and the notes of `## Tickets` (D-254, D-255). Every
-   new `ticket.md` has its `Vision:` line after the title (`check.mjs` refuses one without it); a ticket whose API
-   names `pi` or `bridge` quotes the vendored code (D-209 (1)). A night is asked about only in the evening (D-054 (1));
-   it starts after D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no
-   `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p`
-   listing `rebuild-implementer` and `rebuild-reviewer`), as `nohup node adrian-rebuild/tools/night.mjs --until <time>`
-   with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)).
+Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-201, R-203–R-212, R-079,
+R-080 and R-167 `done`; R-213 and R-214 `ready` for the night; R-202, R-215, R-216, R-077 and R-078 `planned`):
+0. First read `## Vision` (D-259 (1)). While `night.mjs` holds `.night/lock` the day session only reads (D-102 (1))
+   and drafts in its scratchpad. When the runner ends (D-227): settle its `.night/questions.md` entries under D-183 and
+   D-186; check R-202's draft at the HEAD after R-214 (its `<HEAD after R-214>`), write its `ticket.md` and make it
+   `ready`; R-215's and R-216's drafts are checked at the HEAD after R-202, so after R-202's night they become
+   `ready` the same way; commit, push, repeat D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
+   `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean
+   tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`) and start `night.mjs` again with the
+   same `--until 10:00` while it is before 10:00, as `nohup node adrian-rebuild/tools/night.mjs --until 10:00` with
+   stdout and stderr appended to `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)). Every new
+   `ticket.md` has its `Vision:` line after the title; a ticket whose API names `pi` or `bridge` quotes the vendored
+   code (D-209 (1)). Adrian is back at 10:00: the message to him lists each settled point in one line (D-260 (4)),
+   D-261 among them.
 1. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)),
-   R-077's from `evidence/inventories/R-077.md` §4(a) items 6 and 7 (the prompt and refusal texts); whichever sheet is
-   answered first writes the synthesis rule's section (D-254 (3)).
-2. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`;
-   no stage waits for a seat measurement (D-260 (3)).
+   R-077's from `evidence/inventories/R-077.md` §4(a) items 6 and 7 (the prompt and refusal texts), R-078's after
+   R-202 and R-214–R-216 (D-261 (1)); whichever sheet is answered first writes the synthesis rule's section (D-254 (3)).
+2. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
+   naming D-261 (2)'s reading of gate 2 §6; no stage waits for a seat measurement (D-260 (3)).
 3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
    (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
    each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
