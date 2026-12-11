@@ -207,6 +207,38 @@ test("the registry holds research-request-bytes, 16,384 bytes, enforced by REQUE
 	);
 });
 
+// R-210 Decision 5: a route's timeout has no upper bound, so the runner unit's bound is a limit that the unit and the
+// runner's launch refusal read alike; an end file the engine's unit can write is read no further than its cap.
+test("the registry holds research-run-minutes, 180 minutes, for the runner's unit and its launch, and research-end-bytes, 1 MiB, for its end file", () => {
+	const entries = ["research-run-minutes", "research-end-bytes"].map((id) => LIMITS.find((limit) => limit.id === id));
+	assert.deepEqual(
+		entries.map((entry) => [entry?.value, entry?.unit, entry?.enforcedAt]),
+		[
+			[
+				180,
+				"minutes",
+				[
+					{ path: "seat/units.ts", at: "RUN_BOUND_SECONDS" },
+					{ path: "src/research/engine-run.ts", at: "RUN_BOUND_MS" },
+				],
+			],
+			[1_048_576, "bytes", [{ path: "src/research/runs.ts", at: "RUN_FILE_BYTES" }]],
+		],
+	);
+});
+
+// R-210 Decision 6, D-251 (13): the runner's unit hides the published copy's limits file, so the runner reads the
+// registry's tool cap and its 80 % steer.
+test("deadline-steer-percent and tool-calls name the research runner as a place beside the job's wrapper", () => {
+	const places = ["deadline-steer-percent", "tool-calls"].map((id) =>
+		LIMITS.find((limit) => limit.id === id)?.enforcedAt.map(({ path }) => path),
+	);
+	assert.deepEqual(places, [
+		["src/runtime/wrapper.ts", "src/research/engine-run.ts"],
+		["src/runtime/wrapper.ts", "src/research/engine-run.ts"],
+	]);
+});
+
 // R-206 Change 5, T-16: the lead hears a group by the project's wake, a custom message, so no Herdr prompt reaches it,
 // and no limit of such a prompt's request is left.
 test("the registry holds no herdr-request-bytes, since no Herdr prompt reaches a group's lead", () => {

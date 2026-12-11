@@ -1,9 +1,9 @@
 // src/platform/linux.ts: its parsers on fixture text (/proc/<pid>/stat, /proc/meminfo, the boot id, a process's cgroup,
-// a scope's readings, a command line, a listing of timers, the files of a unit), the CPU time of one cgroup and the
-// units of the user manager on a fake cgroup hierarchy, which only test mode reads, the account's processes on a fake
-// process tree, the state and the signals of a user scope on the tests' systemd (test/plant.ts), the linger file, the
-// user unit folder, the user manager's answers of the seat sweep's units and of a unit's files, and the listings of the
-// crontab and the `at` jobs.
+// a scope's readings, a command line, a listing of timers, the files of a unit), the CPU time and the processes of one
+// cgroup and the units of the user manager on a fake cgroup hierarchy, which only test mode reads, the account's
+// processes on a fake process tree, the state and the signals of a user scope on the tests' systemd (test/plant.ts),
+// the linger file, the user unit folder, the user manager's answers of the seat sweep's units and of a unit's files,
+// and the listings of the crontab and the `at` jobs.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -199,6 +199,17 @@ test("cpuTime of a cgroup whose cpu.stat is gone, or holds no usage_usec line, i
 			{ kind: "unreadable", detail: `${root}${other}/cpu.stat holds no usage_usec line` },
 		],
 	);
+});
+
+// R-210 B8: the research runner writes a run's end only while its own cgroup holds its process alone.
+test("cgroupProcesses gives the pids of a cgroup's cgroup.procs, and is unreadable for a file that is gone or holds no pid", async (t) => {
+	const own = "/system.slice/limen-research-run.service";
+	const gone = "/system.slice/gone.service";
+	const odd = "/system.slice/odd.service";
+	await cgroupTree(t, own, { [`${own}/cgroup.procs`]: "4242\n4343\n", [`${odd}/cgroup.procs`]: "4242\nnot a pid\n" });
+	assert.deepEqual(linux.cgroupProcesses(own), { kind: "read", pids: [4242, 4343] });
+	assert.equal(linux.cgroupProcesses(gone).kind, "unreadable");
+	assert.match(JSON.stringify(linux.cgroupProcesses(odd)), /odd\.service\/cgroup\.procs holds a line that is no pid/);
 });
 
 const UNIT = "limen-job-2026-11-22-scope-1a2b3c4d.scope";

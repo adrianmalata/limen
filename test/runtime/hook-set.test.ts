@@ -1,5 +1,5 @@
-// src/runtime/hook-set.ts: the hooks of each kind of session, by its role and a job's group (A-082, G1.10), the one
-// root whose switches a coordinator's context message reads, and the start mark of each such hook.
+// src/runtime/hook-set.ts: the hooks of each kind of session, by its role, a job's group and a research run (A-082,
+// G1.10, R-210), the one root whose switches a coordinator's context message reads, and the start mark of each hook.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -30,6 +30,17 @@ test("a job gets finish, steering, communication and rate-limit, and group-peer 
 			["finish", "steering", "communication", "rate-limit"],
 			["finish", "steering", "communication", "rate-limit", "group-peer"],
 		],
+	);
+});
+
+// R-210 B9 (b): a research run works in a job-shaped folder of its own, in no project, so it loads only the end, its
+// deadline steer and the limit's reset time; no context message, group or coordinator hook.
+test("a research run gets finish, steering and rate-limit, each in a job's set too, and nothing else", () => {
+	const research = hookSet({ session: "research" });
+	assert.deepEqual(research, ["finish", "steering", "rate-limit"]);
+	assert.deepEqual(
+		research.filter((hook) => !hookSet({ session: "job", member: false }).includes(hook)),
+		[],
 	);
 });
 

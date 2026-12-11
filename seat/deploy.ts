@@ -1,12 +1,12 @@
 /**
  * Root's deployment of one commit of `adrian-rebuild` to the checkout above this folder, run as
- * `node /opt/limen/seat/deploy.ts <sha>` (D-008, D-010). It checks nothing out until no job runs (seat/running-jobs.ts),
- * the release folder and every folder above it are root's alone, the commit is on the branch and the checkout is
- * clean; every failure after the checkout returns the checkout to the previous commit. Its output starts with the
- * registries and projects the running-job check covered (D-045, D-046). For each seat service root installed, the
- * alerts (D-085), the owner channel (R-055), the GitHub module and the research scan (R-201), the new version writes
- * its units again for the account its service holds, and a failure after that has the previous version write its own
- * units again once the checkout is back (D-107).
+ * `node /opt/limen/seat/deploy.ts <sha>` (D-008, D-010). It checks nothing out until no job runs and the research
+ * runner does not run (seat/running-jobs.ts, R-210 B17), the release folder and every folder above it are root's
+ * alone, the commit is on the branch and the checkout is clean; every failure after the checkout returns the checkout
+ * to the previous commit. Its output starts with the registries and projects the running-job check covered (D-045,
+ * D-046). For each seat service root installed, the alerts (D-085), the owner channel (R-055), the GitHub module and
+ * the research scan (R-201), the new version writes its units again for the account its service holds, and a failure
+ * after that has the previous version write its own units again once the checkout is back (D-107).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -18,7 +18,8 @@ import { limitValue } from "../src/limit-registry.ts";
 import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
 import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
 import { missingPath } from "../src/system-error.ts";
-import { refuseWhileJobsRun, unreadable } from "./running-jobs.ts";
+import { type Runner, runProgram } from "./program.ts";
+import { refuseWhileJobsRun, refuseWhileResearchRuns, unreadable } from "./running-jobs.ts";
 import { printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
 import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, RESEARCH_SERVICE, unitUser } from "./units.ts";
 
@@ -58,6 +59,8 @@ export type DeployInput = {
 	readonly env: NodeJS.ProcessEnv;
 	/** The seat services whose units the deployment writes again when root installed them, in this order. */
 	readonly services: readonly SeatService[];
+	/** Runs `systemctl is-active` of the research runner's unit (R-210, B17), which a test replaces. */
+	readonly run: Runner;
 };
 /**
  * A system service of the seat on an account of its own, whose units each deployment writes again from the new
@@ -127,6 +130,8 @@ async function outcomeOf(input: DeployInput): Promise<DeployOutcome> {
 
 /** Why a deployment waits for every running job (D-008 (1)), the end of the running-job check's refusal. */
 const MIXED = "a deployment now would mix two versions of Limen in one job";
+/** Why a deployment waits for the research runner (R-210, B17), the end of its refusal. */
+const MIXED_RUN = "a deployment now would mix two versions of Limen in one research run";
 
 /**
  * The steps in the order of D-008; nothing is checked out until the running jobs, the release folder's owner, the
@@ -137,6 +142,7 @@ async function deploy(input: DeployInput, checked: string[]): Promise<Deployed> 
 	const sha = requestedSha(input);
 	const retry = command(input.repo, sha);
 	await refuseWhileJobsRun({ passwd: input.passwd, now: input.now(), retry, why: MIXED, checked });
+	refuseWhileResearchRuns(input.run, retry, MIXED_RUN);
 	refuseSharedRelease(input.repo, retry);
 	const checkout: Checkout = { repo: input.repo, env: withoutRepositoryLocation(input.env), retry };
 	fetchBranch(checkout);
@@ -500,6 +506,7 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		verifications: VERIFICATIONS,
 		env: process.env,
 		services: seatServices(repo, SYSTEM_UNITS),
+		run: runProgram,
 	});
 	process.stdout.write(outcome.stdout);
 	process.stderr.write(outcome.stderr);

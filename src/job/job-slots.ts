@@ -1,8 +1,9 @@
 // The job limit of a project (A-014): at most `maxJobs` of its jobs run at once, of any role, since the jobs of one
 // project share the seat's subscription window, and jobs started beside each other hit its limit together. A research
 // question holds one slot of its project from its submit on, as a job does (D-251 (10)): its record on the agents' side
-// while it is `queued` (src/research/requests.ts), as the question waits in the spool or in the research account's
-// queue (seat/research-account.ts) for its run, which is R-210's. Every path that starts a job asks the one check here
+// while it is `queued` (src/research/requests.ts), as the question waits in the spool, then in the research account's
+// queue while its researchers run there (seat/research-account.ts), and nothing frees it yet. Every path that starts a
+// job asks the one check here
 // in its validate (T-25 (1)): spawn, which the GitHub jobs and a team's member launches go through, continue, which the
 // seat sweep's resume goes through, group start for all its team jobs at once, and research submit. The check is a fact
 // the runner reads again under the jobs lock, where the job or the question is created, so two starts that both found

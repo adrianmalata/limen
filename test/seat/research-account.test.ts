@@ -1,5 +1,6 @@
-// seat/research-account.ts: root's install of the spool and the scan's units through a recording runner, and the scan
-// of each file of a temporary spool into a temporary state folder, against a project's published copy (R-201).
+// seat/research-account.ts: root's install of the spool and the scan's and runner's units through a recording runner,
+// the scan of each file of a temporary spool into a temporary state folder, against a project's published copy, and
+// its advance of each queued question's runs (R-201, R-210).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
@@ -9,9 +10,24 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Ran } from "../../seat/program.ts";
 import { type ResearchInput, runResearch } from "../../seat/research-account.ts";
-import { RESEARCH_SERVICE, RESEARCH_TIMER, researchUnitFiles } from "../../seat/units.ts";
+import {
+	RESEARCH_RUN_SERVICE,
+	RESEARCH_RUN_TIMER,
+	RESEARCH_SERVICE,
+	RESEARCH_TIMER,
+	researchUnitFiles,
+} from "../../seat/units.ts";
 import { PLANT_LIMITS } from "../../src/project/limits.ts";
 import { PLANT_ROUTES } from "../../src/project/routes.ts";
+import {
+	endPath,
+	handOffName,
+	type RunEnd,
+	type RunKey,
+	readCollected,
+	readHandOff,
+	workFolder,
+} from "../../src/research/runs.ts";
 import { scanQuestion } from "../../src/research/scanner.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
@@ -40,22 +56,26 @@ type Fixture = {
 	readonly spool: string;
 	readonly state: string;
 	readonly copies: string;
+	/** The runner's state folder, whose work folders the scan reads an end file from. */
+	readonly run: string;
 };
 
 async function fixture(t: TestContext): Promise<Fixture> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-research-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const home = join(dir, "agents");
-	const [units, spool, state, copies] = [
+	const [units, spool, state, copies, run] = [
 		join(dir, "units"),
 		join(dir, "spool"),
 		join(dir, "state"),
 		join(dir, "copies"),
+		join(dir, "run"),
 	];
 	await mkdir(join(home, ".limen"), { recursive: true });
-	await Promise.all([units, spool, state, copies].map((folder) => mkdir(folder)));
+	await Promise.all([units, spool, state, copies, run].map((folder) => mkdir(folder)));
 	const registry = join(home, ".limen", "projects");
-	await writeFile(registry, `${join(dir, "project")}\n`);
+	// B12: a registered root below /home, which the runner's unit hides; it need not exist.
+	await writeFile(registry, "/home/agents/project\n");
 	const passwd = join(dir, "passwd");
 	await writeFile(
 		passwd,
@@ -67,8 +87,13 @@ async function fixture(t: TestContext): Promise<Fixture> {
 			"",
 		].join("\n"),
 	);
-	withEnvironment(t, { LIMEN_RESEARCH_SPOOL: spool, LIMEN_RESEARCH_STATE: state, LIMEN_COPY_ROOT: copies });
-	return { dir, passwd, registry, units, spool, state, copies };
+	withEnvironment(t, {
+		LIMEN_RESEARCH_SPOOL: spool,
+		LIMEN_RESEARCH_STATE: state,
+		LIMEN_RESEARCH_RUN: run,
+		LIMEN_COPY_ROOT: copies,
+	});
+	return { dir, passwd, registry, units, spool, state, copies, run };
 }
 
 /** A runner that records every program it is asked to run and answers each with `answer`, success by default. */
@@ -98,14 +123,21 @@ const INSTALL = ["install", "--account", ACCOUNT, "--agents", AGENTS] as const;
 /** The install's probes of the seat tools it needs (T-12), each a call that prints only a version. */
 const PROBES = ["setfacl --version", "systemd-analyze --version", "systemctl --version"];
 
-/** The commands of an install for `f`: the probes, the spool and its default ACL, the units and the timer. */
+/** The four units of the research account, the scan's and the runner's, in the order the install writes them. */
+const UNITS = [RESEARCH_SERVICE, RESEARCH_TIMER, RESEARCH_RUN_SERVICE, RESEARCH_RUN_TIMER];
+
+/** The verification of the four units in `f`'s unit folder. */
+const verifyCommand = (f: Fixture) => `systemd-analyze verify ${UNITS.map((unit) => join(f.units, unit)).join(" ")}`;
+
+/** The commands of an install for `f`: the probes, the spool and its default ACL, the four units and both timers. */
 const installCommands = (f: Fixture) => [
 	...PROBES,
 	`install -d -o ${RESEARCH_UID} -g ${AGENTS_GID} -m 1770 ${f.spool}`,
 	`setfacl -d -m u:${ACCOUNT}:r-- ${f.spool}`,
-	`systemd-analyze verify ${join(f.units, RESEARCH_SERVICE)} ${join(f.units, RESEARCH_TIMER)}`,
+	verifyCommand(f),
 	"systemctl daemon-reload",
 	`systemctl enable --now ${RESEARCH_TIMER}`,
+	`systemctl enable --now ${RESEARCH_RUN_TIMER}`,
 ];
 
 const unitText = (name: string) =>
@@ -114,16 +146,17 @@ const unitText = (name: string) =>
 // R-201 B1 as Decision 6 amends it: the agents' group reads the spool, since the atomic-write module's folder sync
 // opens the folder to read once the submit placed a request; the default ACL lets the scan read each file whatever the
 // agents' umask, and the sticky bit keeps a file from being removed by any account but its own and the folder's owner.
-test("install makes the spool the research account's with the agents' group and mode 1770, gives it the default ACL, writes both units, verifies them, reloads and enables the timer", async (t) => {
+test("install makes the spool the research account's with the agents' group and mode 1770, gives it the default ACL, writes the four units, verifies them, reloads and enables both timers", async (t) => {
 	const f = await fixture(t);
 	const { calls, run } = runner();
 	const ran = await runResearch(input(f, INSTALL, { run }));
 	assert.equal(ran.code, 0, ran.stderr);
 	assert.deepEqual(calls, installCommands(f));
 	assert.deepEqual(
-		await Promise.all([RESEARCH_SERVICE, RESEARCH_TIMER].map((name) => readFile(join(f.units, name), "utf8"))),
-		[unitText(RESEARCH_SERVICE), unitText(RESEARCH_TIMER)],
+		await Promise.all(UNITS.map((name) => readFile(join(f.units, name), "utf8"))),
+		UNITS.map((name) => unitText(name)),
 	);
+	assert.match(ran.stdout, /enabled limen-research-run\.timer: each minute it runs one handed run's engine/);
 });
 
 test("install takes its two flags in either order", async (t) => {
@@ -214,19 +247,55 @@ test("units writes the units for the account, verifies them and reloads, and mak
 	const { calls, run } = runner();
 	const ran = await runResearch(input(f, ["units", "--account", ACCOUNT], { run }));
 	assert.equal(ran.code, 0, ran.stderr);
-	assert.deepEqual(calls, [
-		`systemd-analyze verify ${join(f.units, RESEARCH_SERVICE)} ${join(f.units, RESEARCH_TIMER)}`,
-		"systemctl daemon-reload",
-	]);
-	assert.equal(await readFile(join(f.units, RESEARCH_SERVICE), "utf8"), unitText(RESEARCH_SERVICE));
+	assert.deepEqual(calls, [verifyCommand(f), "systemctl daemon-reload"]);
+	assert.equal(await readFile(join(f.units, RESEARCH_RUN_SERVICE), "utf8"), unitText(RESEARCH_RUN_SERVICE));
 });
 
-test("a wrong use exits 2 and names the three subcommands", async (t) => {
+// B12: the runner's unit hides /home and /root alone, so a repository outside them would be readable to a research run.
+// The root is fixed, not the fixture's: the temporary folder lies below /home when TMPDIR does, as the gate sets it.
+// It need not exist: the registry reader takes a missing root for one that is not a project, which the check refuses.
+test("install and units refuse with exit 1 and run nothing for a registered project root outside /home and /root, naming it", async (t) => {
 	const f = await fixture(t);
-	for (const args of [[], ["install", "--account", ACCOUNT], ["scan", "--now"], ["units", "--agents", AGENTS]]) {
+	const outside = "/srv/agents/project";
+	await writeFile(f.registry, `/home/agents/project\n${outside}\n`);
+	for (const args of [INSTALL, ["units", "--account", ACCOUNT]]) {
+		const stderr = await refusedInstall(f, args);
+		assert.ok(
+			stderr.includes(`refused: the project root ${outside} of ${f.registry} lies outside /home and /root`),
+			stderr,
+		);
+	}
+});
+
+// Decision 12 (4), B12: a run reads a repository by its real path, so a root that links outside /home and /root is
+// refused whatever its text. The link's target, /usr, lies outside both wherever the temporary folder lies; where the
+// fixture lies below /home, as under the gate, the real path alone refuses it.
+test("install and units refuse with exit 1 and run nothing for a registered project root that links outside /home and /root, naming its text and its real path", async (t) => {
+	const f = await fixture(t);
+	const root = join(f.dir, "agents", "project");
+	await symlink("/usr", root);
+	const real = await realpath(root);
+	await writeFile(f.registry, `/home/agents/project\n${root}\n`);
+	for (const args of [INSTALL, ["units", "--account", ACCOUNT]]) {
+		const stderr = await refusedInstall(f, args);
+		const named = `refused: the project root ${root} of ${f.registry}, whose real path is ${real}, lies outside /home and /root`;
+		assert.ok(stderr.includes(named), stderr);
+	}
+});
+
+test("a wrong use exits 2 and names the four subcommands", async (t) => {
+	const f = await fixture(t);
+	const wrong = [
+		[],
+		["install", "--account", ACCOUNT],
+		["scan", "--now"],
+		["run", "--now"],
+		["units", "--agents", AGENTS],
+	];
+	for (const args of wrong) {
 		const ran = await runResearch(input(f, args));
 		assert.equal(ran.code, 2, `${args.join(" ")}: ${ran.stderr}`);
-		assert.match(ran.stderr, /scan\n.*install --account <research account> --agents <agents' account>\n.*units/);
+		assert.match(ran.stderr, /scan\n.*run\n.*install --account <research account> --agents <agents' account>\n.*units/);
 	}
 });
 
@@ -276,12 +345,15 @@ const stateNames = (f: Fixture, part: "queue" | "refused") => readdir(join(f.sta
 
 const scan = (f: Fixture) => runResearch(input(f, ["scan"]));
 
+/** The journal line of a hand-off of run `n` of a question of the project `project`, which names no folder. */
+const handed = (project: string, n: number) => `handed run ${n} of a question of project ${project} to the runner`;
+
 test("a scan writes a valid request whole into the queue with the researcher route of its project's copy, and removes it from the spool", async (t) => {
 	const f = await fixture(t);
 	const { request, name } = requestOf(await project(t, f));
 	await spoolFile(f, name, `${JSON.stringify(request, null, "\t")}\n`);
 	const ran = await scan(f);
-	assert.deepEqual([ran.code, ran.stdout, ran.stderr], [0, `queued ${name}\n`, ""]);
+	assert.deepEqual([ran.code, ran.stdout, ran.stderr], [0, `queued ${name}\n${handed(request.project, 1)}\n`, ""]);
 	assert.deepEqual(await stateFile(f, "queue", name), { ...request, route: ROUTE });
 	assert.deepEqual([await readdir(f.spool), await stateNames(f, "refused")], [[], []]);
 	assert.equal((await stat(join(f.state, "queue"))).mode & 0o777, 0o700);
@@ -413,7 +485,16 @@ test("a scan takes the spool's files in name order, whatever order they were wri
 	const ran = await scan(f);
 	assert.deepEqual(
 		[ran.code, ran.stdout],
-		[0, `queued ${first.name}\nqueued ${second.name}\nqueued ${third.name}\n`],
+		[
+			0,
+			[
+				`queued ${first.name}`,
+				`queued ${second.name}`,
+				`queued ${third.name}`,
+				...Array.from({ length: 3 }, () => handed(first.request.project, 1)),
+				"",
+			].join("\n"),
+		],
 		ran.stderr,
 	);
 });
@@ -427,7 +508,11 @@ test("a scan leaves a folder it cannot remove in the spool, takes the files afte
 	const after = requestOf(root, QUESTION, "2026-12-10-b");
 	await spoolFile(f, after.name, JSON.stringify(after.request));
 	const ran = await scan(f);
-	assert.deepEqual([ran.code, ran.stdout], [4, `queued ${after.name}\n`], ran.stderr);
+	assert.deepEqual(
+		[ran.code, ran.stdout],
+		[4, `queued ${after.name}\n${handed(coordinatorId(root), 1)}\n`],
+		ran.stderr,
+	);
 	assert.ok(ran.stderr.includes(full) && ran.stderr.includes("ENOTEMPTY"), ran.stderr);
 	assert.deepEqual(await readdir(f.spool), [full]);
 	assert.deepEqual(await stateNames(f, "queue"), [after.name]);
@@ -439,4 +524,154 @@ test("a scan without a spool folder exits 4 and names the install", async (t) =>
 	const ran = await scan(f);
 	assert.equal(ran.code, 4, ran.stderr);
 	assert.match(ran.stderr, /install --account <research account> --agents <agents' account>/);
+});
+
+/** A question of `f`'s project, queued by a scan, which hands run 1 to the runner; its request and its run 1. */
+async function queuedQuestion(t: TestContext, f: Fixture) {
+	const { request, name } = requestOf(await project(t, f));
+	await spoolFile(f, name, JSON.stringify(request));
+	assert.equal((await scan(f)).code, 0);
+	const run: RunKey = { project: request.project, folder: request.folder, n: 1 };
+	return { request, run };
+}
+
+/** Writes the end file `end` of `run` into the run's work folder, as the runner does; or the text `text`. */
+async function runnerEnd(run: RunKey, fields: Partial<RunEnd>, text?: string): Promise<RunEnd> {
+	const end: RunEnd = {
+		version: 1,
+		...run,
+		role: "researcher",
+		state: "done",
+		failure: null,
+		resetAt: null,
+		report: `report ${run.n}`,
+		startedAt: "2026-12-11T10:00:00.000Z",
+		endedAt: "2026-12-11T10:20:00.000Z",
+		...fields,
+	};
+	const work = workFolder(handOffName(run));
+	await mkdir(work, { recursive: true });
+	await writeFile(endPath(work), text ?? JSON.stringify(end));
+	return end;
+}
+
+// R-210 Change 2, Decision 1: the scan, which runs no model, decides a question's runs; the journal names no folder.
+test("a scan hands a queued question's run 1 to the runner, role researcher, with its question and route, in a line that names no folder", async (t) => {
+	const f = await fixture(t);
+	const { request, run } = await queuedQuestion(t, f);
+	assert.deepEqual(await readHandOff(handOffName(run)), {
+		version: 1,
+		...run,
+		role: "researcher",
+		question: QUESTION,
+		route: ROUTE,
+	});
+	const again = await scan(f);
+	assert.deepEqual([again.code, again.stdout], [0, ""], again.stderr);
+	assert.ok(!handed(request.project, 1).includes(request.folder));
+});
+
+test("a scan collects a run whose work folder holds an end file, removes its hand-off and, after a done run 1, hands run 2 at once", async (t) => {
+	const f = await fixture(t);
+	const { request, run } = await queuedQuestion(t, f);
+	const end = await runnerEnd(run, {});
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout],
+		[0, `collected run 1 of a question of project ${request.project}: done\n${handed(request.project, 2)}\n`],
+		ran.stderr,
+	);
+	assert.deepEqual(await readCollected(run), end);
+	assert.equal(await readHandOff(handOffName(run)), undefined);
+	const second = { ...run, n: 2 };
+	assert.deepEqual(await readHandOff(handOffName(second)), {
+		version: 1,
+		...second,
+		role: "researcher",
+		question: QUESTION,
+		route: ROUTE,
+	});
+	const results = join(f.state, "results", `${request.project}.${request.folder}`);
+	assert.deepEqual(
+		[(await stat(results)).mode & 0o777, (await stat(join(results, "1", "end.json"))).mode & 0o777],
+		[0o755, 0o644],
+	);
+});
+
+test("a scan collects run 2 and then waits: a question with both runs collected gets no hand-off", async (t) => {
+	const f = await fixture(t);
+	const { request, run } = await queuedQuestion(t, f);
+	await runnerEnd(run, {});
+	await scan(f);
+	await runnerEnd({ ...run, n: 2 }, {});
+	const ran = await scan(f);
+	assert.deepEqual([ran.code, ran.stdout], [0, `collected run 2 of a question of project ${request.project}: done\n`]);
+	const last = await scan(f);
+	assert.deepEqual([last.code, last.stdout], [0, ""]);
+	assert.deepEqual(await readdir(join(f.state, "runs")), []);
+});
+
+// R-202 settles a failed question: the scan stops it.
+test("a scan collects a failed run 1 and stops the question: no hand-off of run 2, then and at the next scan", async (t) => {
+	const f = await fixture(t);
+	const { request, run } = await queuedQuestion(t, f);
+	const failure = { kind: "timeout", detail: "timeout after 60000ms" } as const;
+	await runnerEnd(run, { state: "failed", failure, report: null });
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout],
+		[0, `collected run 1 of a question of project ${request.project}: failed, kind timeout\n`],
+	);
+	assert.deepEqual([(await scan(f)).stdout, await readdir(join(f.state, "runs"))], ["", []]);
+});
+
+// The engine can write its work folder: an end file the reader rejects is collected as the scan's own failure.
+test("a scan collects an end file the reader rejects as failed, kind internal, with the reader's reason", async (t) => {
+	const f = await fixture(t);
+	const { run } = await queuedQuestion(t, f);
+	await runnerEnd(run, {}, "not json at all");
+	assert.equal((await scan(f)).code, 0);
+	const collected = await readCollected(run);
+	assert.ok(collected !== undefined && !("why" in collected), JSON.stringify(collected));
+	assert.deepEqual(
+		[collected.state, collected.failure, collected.report, collected.role],
+		["failed", { kind: "internal", detail: "a text that is not JSON" }, null, "researcher"],
+	);
+});
+
+// An end file of another role than its hand-off's names a run the scan did not hand over, so it is not the run's end.
+test("a scan collects an end file whose role is not its hand-off's as failed, kind internal, with its hand-off's role", async (t) => {
+	const f = await fixture(t);
+	const { run } = await queuedQuestion(t, f);
+	await runnerEnd(run, { role: "judge" });
+	assert.equal((await scan(f)).code, 0);
+	const collected = await readCollected(run);
+	assert.ok(collected !== undefined && !("why" in collected), JSON.stringify(collected));
+	assert.deepEqual(
+		[collected.state, collected.failure, collected.role],
+		["failed", { kind: "internal", detail: "an end file whose role is not its run's" }, "researcher"],
+	);
+});
+
+test("a scan removes the hand-off of a collected run that an earlier scan left, so the runner never runs it again", async (t) => {
+	const f = await fixture(t);
+	const { request, run } = await queuedQuestion(t, f);
+	await runnerEnd(run, { state: "failed", failure: { kind: "exit", detail: "the engine exited with code 1" } });
+	await scan(f);
+	await mkdir(join(f.state, "runs"), { recursive: true });
+	const handOff = { version: 1, ...run, role: "researcher", question: QUESTION, route: ROUTE };
+	await writeFile(join(f.state, "runs", handOffName(run)), JSON.stringify(handOff));
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout],
+		[0, `removed the hand-off of run 1 of a question of project ${request.project}, which is collected\n`],
+	);
+	assert.equal(await readHandOff(handOffName(run)), undefined);
+});
+
+test("run with no hand-off exits 0 and says nothing, and run with words exits 2", async (t) => {
+	const f = await fixture(t);
+	const ran = await runResearch(input(f, ["run"]));
+	assert.deepEqual([ran.code, ran.stdout, ran.stderr], [0, "", ""]);
+	assert.equal((await runResearch(input(f, ["run", "now"]))).code, 2);
 });

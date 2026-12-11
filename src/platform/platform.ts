@@ -119,6 +119,13 @@ export type CgroupContent =
 	| { readonly kind: "populated" }
 	| { readonly kind: "empty" }
 	| { readonly kind: "unreadable"; readonly detail: string };
+/**
+ * The processes of one cgroup alone, by pid, from its `cgroup.procs`, which the kernel keeps; or why it does not read
+ * (T-01).
+ */
+export type CgroupProcesses =
+	| { readonly kind: "read"; readonly pids: readonly number[] }
+	| { readonly kind: "unreadable"; readonly detail: string };
 /** `done`: the call to the user manager, or its verification, succeeded; `failed`: it did not, as it says. */
 export type ManagerCall = { readonly kind: "done" } | { readonly kind: "failed"; readonly detail: string };
 /**
@@ -213,6 +220,11 @@ export interface Platform {
 	 * note 7).
 	 */
 	cgroupPopulated(cgroup: string): CgroupContent;
+	/**
+	 * The processes of the cgroup `cgroup` alone, a path of the cgroup v2 hierarchy as `ownCgroup` gives it, which the
+	 * research runner reads after its engine's exit to write a run's end only once no other process is left (R-210, B8).
+	 */
+	cgroupProcesses(cgroup: string): CgroupProcesses;
 	/** The readings of the cgroup `cgroup`, a path of the cgroup v2 hierarchy as `ownCgroup` gives it. */
 	scopeReadings(cgroup: string): Promise<ScopeReadings>;
 	/** The CPU time of the cgroup `cgroup` alone, from its `cpu.stat`, which a job's wrapper reads at every tick. */

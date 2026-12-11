@@ -51,7 +51,10 @@
    poza słowami busctl z seata słowa odmów są zgadnięte.
    Od R-176 linia LOOK 5.10 obok obu sum rozpisuje najnowszy start każdego koordynatora i najnowszego joba na kroki
    z wpisu `limen-start-times` sesji (rejestracja albo spawn, proces Pi, początek fabryki każdego hooka, start sesji,
-   wiadomość kontekstowa albo pierwsza tura), a sesję bez takiego wpisu od startu nazywa sesją sprzed R-176. */
+   wiadomość kontekstowa albo pierwsza tura), a sesję bez takiego wpisu od startu nazywa sesją sprzed R-176.
+   Od R-210 kontrola 5.3 ustawień bridge'a i kontrola 5.20 jednego pliku wykonywalnego Claude Code obejmują w bloku
+   engine także folder agenta research, obok folderów joba i koordynatora, bo runner badań jest jego pierwszym
+   czytelnikiem. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -105,6 +108,7 @@ import {
 	BRIDGE_SETTINGS,
 	COORDINATOR_SETTING_SOURCES,
 	JOB_SETTING_SOURCES,
+	RESEARCH_SETTING_SOURCES,
 	storeLinks,
 } from "../../src/platform/job-agent-folder.ts";
 import {
@@ -1843,6 +1847,7 @@ function engine(seat, report) {
 	for (const [what, folder, sources] of [
 		["job", ENGINE.agentFolder, JOB_SETTING_SOURCES],
 		["coordinator", ENGINE.coordinatorAgentFolder, COORDINATOR_SETTING_SOURCES],
+		["research", ENGINE.researchAgentFolder, RESEARCH_SETTING_SOURCES],
 	]) {
 		report.check("5.3", `the ${what} agent folder's bridge settings load ${JSON.stringify(sources)}`, () => {
 			const settings = json(seat, join(folder, BRIDGE_SETTINGS)).provider ?? {};
@@ -1851,15 +1856,19 @@ function engine(seat, report) {
 				: `they load ${JSON.stringify(settings.settingSources)}`;
 		});
 	}
-	report.check("5.20", "both agent folders name one Claude Code executable in the engine", () => {
-		const paths = [ENGINE.agentFolder, ENGINE.coordinatorAgentFolder].map(
-			(folder) => json(seat, join(folder, BRIDGE_SETTINGS)).provider?.pathToClaudeCodeExecutable,
-		);
-		if (paths[0] !== paths[1] || !String(paths[0]).startsWith(`${ENGINE.claudeCode}/`)) {
-			return `they name ${paths.join(" and ")}`;
-		}
-		return info(seat, paths[0])?.kind === "file" ? undefined : `${paths[0]} is missing`;
-	});
+	report.check(
+		"5.20",
+		"the job, coordinator and research agent folders name one Claude Code executable in the engine",
+		() => {
+			const paths = [ENGINE.agentFolder, ENGINE.coordinatorAgentFolder, ENGINE.researchAgentFolder].map(
+				(folder) => json(seat, join(folder, BRIDGE_SETTINGS)).provider?.pathToClaudeCodeExecutable,
+			);
+			if (paths.some((path) => path !== paths[0]) || !String(paths[0]).startsWith(`${ENGINE.claudeCode}/`)) {
+				return `they name ${paths.join(", ")}`;
+			}
+			return info(seat, paths[0])?.kind === "file" ? undefined : `${paths[0]} is missing`;
+		},
+	);
 	// No check of root's coordinator route file: from a0.6.0 the coordinator's route is the published copy's
 	// `routes.json` and no code reads that file, which root removes at step 6.1 (R-152).
 }

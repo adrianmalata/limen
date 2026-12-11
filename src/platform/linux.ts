@@ -24,6 +24,7 @@ import type {
 	AccountProcess,
 	AclCopy,
 	CgroupContent,
+	CgroupProcesses,
 	CoreTimes,
 	CpuTime,
 	ListedLines,
@@ -445,6 +446,27 @@ function ownCgroup(): string | undefined {
 }
 
 /**
+ * The processes of the cgroup `cgroup` alone: the pids its `cgroup.procs` lists, one a line, which the kernel keeps. A
+ * folder or a file that is gone, and anything else that does not read, is unreadable with why, since the reader then
+ * cannot tell that no other process is left (T-01).
+ */
+function cgroupProcesses(cgroup: string): CgroupProcesses {
+	const path = `${cgroupFolder(cgroup)}/cgroup.procs`;
+	let text: string;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (error) {
+		return { kind: "unreadable", detail: error instanceof Error ? error.message : String(error) };
+	}
+	const lines = text.split("\n").filter((line) => line.trim() !== "");
+	const pids = lines.map((line) => Number(line.trim()));
+	if (pids.some((pid) => !Number.isSafeInteger(pid) || pid <= 0)) {
+		return { kind: "unreadable", detail: `${path} holds a line that is no pid` };
+	}
+	return { kind: "read", pids };
+}
+
+/**
  * Whether a process is in the cgroup `cgroup` or below it: the `populated` line of its `cgroup.events`, which the
  * kernel keeps; a folder that is gone holds none, and anything else that does not read says why.
  */
@@ -743,6 +765,7 @@ export const linux: Platform = {
 	probeUserScope,
 	ownCgroup,
 	cgroupPopulated,
+	cgroupProcesses,
 	scopeReadings,
 	cpuTime,
 	userUnits,

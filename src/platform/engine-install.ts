@@ -53,8 +53,10 @@ const STORES = "/var/lib/limen-engine-auth";
 /**
  * The folder of the research account's stores of logins on the seat, beside the agents' and a folder of its own, since
  * that one is the agents' account's alone with mode 0700 and the research account runs outside it (G2 B2c, D-251 (8)).
+ * The research runner's unit names it as the one folder outside its state that it writes (seat/units.ts, R-210), since
+ * Pi locks its store at every read.
  */
-const RESEARCH_STORES = "/var/lib/limen-research-auth";
+export const RESEARCH_STORES = "/var/lib/limen-research-auth";
 /** What a test's install root takes after its name for the folder of its stores, which lies beside it. */
 const BESIDE_ROOT = "-auth";
 /** What a test's install root takes after its name for the folder of its research stores, beside it too. */

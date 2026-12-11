@@ -12,6 +12,7 @@ import {
 	ignoredSettings,
 	type Kind,
 	type Name,
+	researchEnvironment,
 	setTestKnob,
 	testKnob,
 	transport,
@@ -168,6 +169,7 @@ const INVENTORY = {
 		"LIMEN_COPY_ROOT",
 		"LIMEN_RESEARCH_SPOOL",
 		"LIMEN_RESEARCH_STATE",
+		"LIMEN_RESEARCH_RUN",
 		"LIMEN_PACKAGE_ROOT",
 		"LIMEN_TEST_MODE",
 		"LIMEN_CRITERIA_MINUTE_MS",
@@ -685,6 +687,56 @@ test("the coordinator's PATH, agent folder and bridge isolation are Limen's valu
 		Object.fromEntries(Object.keys(COORDINATOR_VALUES).map((name) => [name, environment[name]])),
 		COORDINATOR_VALUES,
 	);
+});
+
+// R-210 Change 1: the runner's state folder moves for a test, as the scan's does, and only in test mode (T-03).
+test("LIMEN_RESEARCH_RUN is a test knob, read only in test mode, that names the runner's state folder", (t) => {
+	assert.equal(ENVIRONMENT.LIMEN_RESEARCH_RUN.kind, "test");
+	withEnvironment(t, { LIMEN_RESEARCH_RUN: "/elsewhere/run", LIMEN_TEST_MODE: "0" });
+	assert.equal(testKnob("LIMEN_RESEARCH_RUN"), undefined);
+	process.env.LIMEN_TEST_MODE = "1";
+	assert.equal(testKnob("LIMEN_RESEARCH_RUN"), "/elsewhere/run");
+});
+
+/** A research run's facts (src/research/engine-run.ts). */
+const RESEARCH_FACTS = {
+	agentFolder: "/opt/limen-engine/research-agent",
+	home: "/var/lib/limen-research-run/home",
+	claude: "/var/lib/limen-research-run/claude",
+	root: "/var/lib/limen-research-run/work/0a1b",
+	temporary: "/var/lib/limen-research-run/work/0a1b/tmp",
+	jobId: "2026-12-11-researcher-0a1b2c3d",
+} as const;
+
+// R-210 B10, A-004 T1: the bridge forwards the whole environment to Claude Code (E-4), so a research run holds the
+// list's names and Limen's values alone: no proxy name, no token, no removed marker and no test knob, even in test
+// mode.
+test("A-004: a research run's environment holds the runner's locale and time zone, Limen's values and the hooks' three names, and nothing else", () => {
+	const unit = {
+		...SPAWNER,
+		...PROXY,
+		LIMEN_COORDINATOR: "1",
+		LIMEN_TEST_MODE: "1",
+		LIMEN_RESEARCH_RUN: "/elsewhere",
+		CLAUDE_CONFIG_DIR: "/home/research/.claude",
+		PI_CODING_AGENT_DIR: "/home/research/.pi/agent",
+	};
+	assert.deepEqual(researchEnvironment(unit, RESEARCH_FACTS), {
+		LANG: "C.UTF-8",
+		LC_TIME: "en_GB.UTF-8",
+		TZ: "Europe/Warsaw",
+		PATH: "/usr/local/bin:/usr/bin:/bin",
+		HOME: RESEARCH_FACTS.home,
+		TMPDIR: RESEARCH_FACTS.temporary,
+		DISABLE_UPDATES: "1",
+		CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+		CLAUDE_BRIDGE_ISOLATED: "1",
+		PI_CODING_AGENT_DIR: RESEARCH_FACTS.agentFolder,
+		CLAUDE_CONFIG_DIR: RESEARCH_FACTS.claude,
+		LIMEN_JOB: "1",
+		LIMEN_JOB_ID: RESEARCH_FACTS.jobId,
+		LIMEN_CONTEXT_ROOT: RESEARCH_FACTS.root,
+	});
 });
 
 test("engineEnvironment drops every wrapper or git transport name and every Herdr name of its base, and keeps the rest", () => {

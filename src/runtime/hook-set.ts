@@ -1,13 +1,16 @@
-// The one function that names a session's hooks (R-044, A-082): the job wrapper passes a job's set to Pi, and the
-// coordinator's start tool, the one way a coordinator starts, passes every hook a coordinator holds by its absolute
-// path in the start tool's own install (`coordinatorHooks`, src/runtime/coordinator-session.ts; D-178 (2), R-130); and
-// the one function that names the file Pi gets for a hook, its entry in `hook/entry/` (R-194). Each hook that a
-// session may not need gates itself: it asks for its set in its factory and registers nothing outside it (R-044
-// Decision 7). A coordinator never gets the group hook: it leads a group as the project's registered coordinator and
-// hears it once, by the project's wake of the wake hook (A-080, A-082, R-206 Change 4), so no module switch changes its
-// set; a job gets the group hook only as a group's member; steering acts only in a job; the owner's Polish status line
-// and the handoff load only in a coordinator (A-047, R-052). Which hooks load in a session is fixed when its factories
-// run: at its start, at `/reload` and at `/new` (E-11).
+// The one function that names a session's hooks (R-044, A-082): the job wrapper passes a job's set to Pi, the research
+// runner a research run's (src/research/engine-run.ts, R-210), and the coordinator's start tool, the one way a
+// coordinator starts, passes every hook a coordinator holds by its absolute path in the start tool's own install
+// (`coordinatorHooks`, src/runtime/coordinator-session.ts; D-178 (2), R-130); and the one function that names the file
+// Pi gets for a hook, its entry in `hook/entry/` (R-194). Each hook that a session may not need gates itself: it asks
+// for its set in its factory and registers nothing outside it (R-044 Decision 7). A coordinator never gets the group
+// hook: it leads a group as the project's registered coordinator and hears it once, by the project's wake of the wake
+// hook (A-080, A-082, R-206 Change 4), so no module switch changes its set; a job gets the group hook only as a group's
+// member; steering acts only in a job; the owner's Polish status line and the handoff load only in a coordinator
+// (A-047, R-052). A research run, which works in a job-shaped folder of its own and in no project, loads only `finish`,
+// `steering`, for its deadline steer, and `rate-limit`, for the reset time of a limit (B9 (b)); each is in a job's set
+// too, so its factory, which reads `LIMEN_JOB`, registers in a run. Which hooks load in a session is fixed when its
+// factories run: at its start, at `/reload` and at `/new` (E-11).
 import { fileURLToPath } from "node:url";
 import { transport } from "../config.ts";
 
@@ -21,13 +24,22 @@ export type Hook =
 	| "group-peer"
 	| "finish"
 	| "rate-limit";
-/** A session as its hooks depend on it: the owner-facing coordinator's, or a job's, a group's member or not. */
-export type HookSession = { readonly session: "coordinator" } | { readonly session: "job"; readonly member: boolean };
+/**
+ * A session as its hooks depend on it: the owner-facing coordinator's, a job's, a group's member or not, or a research
+ * run's.
+ */
+export type HookSession =
+	| { readonly session: "coordinator" }
+	| { readonly session: "job"; readonly member: boolean }
+	| { readonly session: "research" };
 
 /** The hooks of `session`, in the order Pi loads them. */
 export function hookSet(session: HookSession): readonly Hook[] {
 	if (session.session === "coordinator") {
 		return ["wake", "communication", "statusline", "handoff"];
+	}
+	if (session.session === "research") {
+		return ["finish", "steering", "rate-limit"];
 	}
 	return ["finish", "steering", "communication", "rate-limit", ...(session.member ? (["group-peer"] as const) : [])];
 }

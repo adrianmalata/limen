@@ -1,0 +1,552 @@
+// The research runner (R-210, D-251 (7), (10), (12), (13), D-255, B8, B9 (b)): one run of the research account's
+// runner unit runs at most one engine. It first settles the work folders a run before it left (src/research/runs.ts):
+// one whose run the scan collected goes, one no hand-off names goes, and one with no end file whose hand-off is there
+// gets an end file, `failed`, kind `reaped`, since the runner cannot tell afterwards whether a lingering process, a
+// stop or a reboot cut that run (Decision 4). Then it runs the first hand-off in name order that has no work folder
+// and no collected run. A run fails, kind `launch`, with no engine started, when the research store is no regular file
+// or its route's timeout and the stop's grace pass the unit's bound (Decision 5). Otherwise its work folder is a
+// job-shaped folder (B9 (b)): the engine's working folder and its hooks' project root, with a job folder whose record
+// `createRecord` makes and `transition` moves to `running` and to its end, and whose task holds the role's preamble and
+// the question alone. Pi runs with the role's tools, the research hooks and the route, in an environment built from
+// the research allow-list (src/config.ts, B10); the deadline steer comes at the registry's share of the route's
+// timeout, the engine is ended at the timeout, kind `timeout`, and at the registry's tool cap, kind `tool-cap`
+// (Decision 6). The end comes from Pi's stdout stream alone and the record's rate-limit event, never from a file the
+// engine wrote (Decision 3, A-016 (1)), and the runner writes it only once its own cgroup holds no other process; else
+// it writes nothing and its unit's end kills what is left, so the next run records the run `reaped` (B8). The end file
+// comes before the record's move to its end, since the engine can write the record (Decision 12 (3)).
+import { type ChildProcess, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { appendFile, lstat, mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
+import { researchEnvironment } from "../config.ts";
+import { isFailedStopReason } from "../job/finalize.ts";
+import { appendLimenLog, createRecord, engineStopKind, limitReset, readRecord, transition } from "../job/record.ts";
+import { withNewJobId } from "../job/reference.ts";
+import { enqueueSteer } from "../job/steer-inbox.ts";
+import { limitMilliseconds, limitValue } from "../limit-registry.ts";
+import { ENGINE_SETUP, engineInstall } from "../platform/engine-install.ts";
+import { platform } from "../platform/platform.ts";
+import { withoutComments } from "../runtime/context-message.ts";
+import { argvFor, ENGINES } from "../runtime/engine.ts";
+import { hookEntry, hookSet } from "../runtime/hook-set.ts";
+import { stopGraceMs } from "../runtime/reap.ts";
+import { type JobRole, jobRole, resolvePreamble } from "../runtime/roles.ts";
+import { createStreamParser, type StreamEvent } from "../runtime/stream.ts";
+import { deadlineSteer, deadlineSteerText } from "../runtime/wrapper.ts";
+import { missingPath } from "../system-error.ts";
+import { entryKind } from "./requests.ts";
+import {
+	claudeFolder,
+	endPath,
+	type HandOff,
+	handOffNames,
+	type RunEnd,
+	type RunFailure,
+	type RunKey,
+	readCollected,
+	readHandOff,
+	runHome,
+	runOfName,
+	runWords,
+	workFolder,
+	workFolderNames,
+	workRoot,
+	writeEnd,
+} from "./runs.ts";
+
+/** The runner unit's bound, its `TimeoutStartSec=` (seat/units.ts): no run whose route would pass it starts. */
+const RUN_BOUND_MS = limitMilliseconds("research-run-minutes");
+/** The tool starts after which the runner ends a run's engine (Decision 6), since its unit hides the limits file. */
+const TOOL_CALLS = limitValue("tool-calls");
+/** The share of the route's timeout at which a run gets its one deadline steer (A-059, D-251 (13)). */
+const STEER_PERCENT = limitValue("deadline-steer-percent");
+/** The task file of a run's job folder, as a job's is named. */
+const TASK = "task.md";
+
+/** What one run of the runner did: its journal lines, and what it could not do, which ends it with exit 4. */
+export type RunnerReport = { readonly lines: string[]; readonly problems: string[] };
+
+/** A run's end before its fields of the run and its times: how it ended, its reset time and its report. */
+type Ending = Pick<RunEnd, "state" | "failure" | "resetAt" | "report">;
+
+/** How a run's engine ended, once the runner's cgroup holds no other process: its end and its stop reason. */
+type Ended = { readonly kind: "ended"; readonly ending: Ending; readonly stopReason: string };
+
+/** How a run's engine ended; or why the runner writes no end. */
+type EngineEnd = Ended | { readonly kind: "not alone"; readonly why: string };
+
+/** The run of one hand-off: its name, the hand-off, its work folder and when it started. */
+type Run = { readonly name: string; readonly handOff: HandOff; readonly work: string; readonly startedAt: string };
+
+/**
+ * One run of the runner: the work folders settled, then at most one engine, of the first hand-off in name order with
+ * no work folder and no collected run. A hand-off that does not read is named among the problems and skipped.
+ */
+export async function runResearchRun(): Promise<RunnerReport> {
+	const report: RunnerReport = { lines: [], problems: [] };
+	const names = await handOffNames();
+	await settleWorkFolders(names, report);
+	for (const name of names) {
+		if (await taken(name)) {
+			continue;
+		}
+		const handOff = await readHandOff(name);
+		if (handOff === undefined) {
+			continue;
+		}
+		if ("why" in handOff) {
+			report.problems.push(`the hand-off of ${words(name)} is no hand-off: ${handOff.why}`);
+			continue;
+		}
+		await runHandOff(name, handOff, report);
+		break;
+	}
+	return report;
+}
+
+/** How a journal line names the run of the hand-off `name`, which `handOffNames` gave. */
+function words(name: string): string {
+	return runWords(runOfName(name) ?? { project: "unknown", folder: "unknown", n: 0 });
+}
+
+/** Whether the run of the hand-off `name` has a work folder, of any kind, or a collected run. */
+async function taken(name: string): Promise<boolean> {
+	const run = runOfName(name);
+	return (await entryThere(workFolder(name))) || (run !== undefined && (await readCollected(run)) !== undefined);
+}
+
+/** Whether anything is at `path`, not followed through a link. */
+async function entryThere(path: string): Promise<boolean> {
+	try {
+		await lstat(path);
+		return true;
+	} catch (error) {
+		if (missingPath(error)) {
+			return false;
+		}
+		throw error;
+	}
+}
+
+/**
+ * Settles each entry of the work folders' root that a run before this one left (Decisions 2, 4): an entry no hand-off
+ * of `names` names goes, and so does the work folder of a collected run, each with `rm`, which follows no link; a work
+ * folder with no end file whose hand-off is there gets one, `failed`, kind `reaped`.
+ */
+async function settleWorkFolders(names: readonly string[], report: RunnerReport): Promise<void> {
+	const byFolder = new Map(names.map((name) => [workFolder(name), name]));
+	for (const entry of await workFolderNames()) {
+		const work = join(workRoot(), entry);
+		const name = byFolder.get(work);
+		const run = name === undefined ? undefined : runOfName(name);
+		if (name === undefined || run === undefined) {
+			await rm(work, { recursive: true, force: true });
+			report.lines.push("removed a work folder that no hand-off names");
+		} else if ((await readCollected(run)) !== undefined) {
+			await rm(work, { recursive: true, force: true });
+			report.lines.push(`removed the work folder of ${runWords(run)}, which the scan collected`);
+		} else if (!(await entryThere(endPath(work)))) {
+			await reap(name, run, work, report);
+		}
+	}
+}
+
+/** Writes the end of the cut run `run` of the hand-off `name` into its work folder `work`: `failed`, kind `reaped`. */
+async function reap(name: string, run: RunKey, work: string, report: RunnerReport): Promise<void> {
+	const handOff = await readHandOff(name);
+	if (handOff === undefined) {
+		return;
+	}
+	if ("why" in handOff) {
+		report.problems.push(`the hand-off of ${runWords(run)} is no hand-off: ${handOff.why}`);
+		return;
+	}
+	const failure: RunFailure = { kind: "reaped", detail: "the run ended with no end file" };
+	const ending: Ending = { state: "failed", failure, resetAt: null, report: null };
+	await endRun({ name, handOff, work, startedAt: null }, ending, report);
+}
+
+/**
+ * Writes the end `ending` of `run` once into its work folder, with its run's fields and its times, and says it in a
+ * journal line; an end file already there, which the engine wrote, fails the run with no write (B8).
+ */
+async function endRun(
+	run: Omit<Run, "startedAt"> & { readonly startedAt: string | null },
+	ending: Ending,
+	report: RunnerReport,
+): Promise<void> {
+	const { project, folder, n, role } = run.handOff;
+	const end: RunEnd = {
+		version: 1,
+		project,
+		folder,
+		n,
+		role,
+		...ending,
+		startedAt: run.startedAt,
+		endedAt: new Date().toISOString(),
+	};
+	const what = runWords(run.handOff);
+	if (!(await writeEnd(run.work, end))) {
+		report.problems.push(`${what} found an end file in its work folder before it wrote its own, so it wrote none`);
+		return;
+	}
+	const how = end.failure === null ? end.state : `${end.state}, kind ${end.failure.kind}`;
+	report.lines.push(`${run.startedAt === null ? "recorded" : "ran"} ${what}: ${how}`);
+}
+
+/**
+ * Runs the hand-off `handOff` of the name `name` in a new work folder: a run that cannot launch fails with no engine;
+ * any other runs its engine in a job-shaped folder and ends as the engine's end says, its end file first and then its
+ * record, unless the runner's cgroup holds another process then, which leaves no end file.
+ */
+async function runHandOff(name: string, handOff: HandOff, report: RunnerReport): Promise<void> {
+	const work = workFolder(name);
+	await makeDurableFolder(workRoot(), 0o700);
+	await mkdir(work, { mode: 0o700 });
+	const run: Run = { name, handOff, work, startedAt: new Date().toISOString() };
+	const refusal = await launchRefusal(handOff);
+	const role = jobRole(handOff.role);
+	if (refusal !== undefined || role === undefined) {
+		const detail = refusal ?? `the role ${handOff.role} has no entry in the role table, so the engine did not start`;
+		await endRun(run, { state: "failed", failure: { kind: "launch", detail }, resetAt: null, report: null }, report);
+		return;
+	}
+	const { id, jobDir } = await jobFolder(run);
+	const ended = await runEngine(run, role, id, jobDir, report);
+	if (ended.kind === "not alone") {
+		report.problems.push(`${runWords(handOff)} ${ended.why}, so it wrote no end file; the next run records it reaped`);
+		return;
+	}
+	await endRun(run, ended.ending, report);
+	await closeRecord(jobDir, ended, runWords(handOff), report);
+}
+
+/**
+ * Moves the record of `jobDir` from `running` to the end `ended` holds, after the run's end file (Decision 12 (3)): the
+ * record lies in the work folder the engine can write, so the end file is the run's one result (B8), and a record the
+ * engine rewrote or broke, which does not move, is named and changes no end.
+ */
+async function closeRecord(jobDir: string, ended: Ended, what: string, report: RunnerReport): Promise<void> {
+	const { ending, stopReason } = ended;
+	const failure = ending.failure === null ? null : { ...ending.failure, resetAt: ending.resetAt };
+	const set = { failure, stopReason: stopReason === "" ? null : stopReason };
+	const why = await transition(jobDir, { from: ["running"], to: ending.state, set }).then(
+		(moved) => (moved === undefined ? "it was missing or not running" : undefined),
+		(error: unknown) => String(error),
+	);
+	if (why !== undefined) {
+		await sideProblem(jobDir, `its record did not move to ${ending.state} at the run's end: ${why}`, { what, report });
+	}
+}
+
+/**
+ * Names `problem` of the run `what` in the job's log of `jobDir` and among the runner's problems, which end the runner
+ * with exit 4 after the end file (T-01): the job's log goes with its work folder once the scan collected the run.
+ */
+async function sideProblem(
+	jobDir: string,
+	problem: string,
+	run: { readonly what: string; readonly report: RunnerReport },
+): Promise<void> {
+	run.report.problems.push(`${run.what}: ${problem}`);
+	await appendLimenLog(jobDir, problem).catch((error: unknown) => {
+		run.report.problems.push(`${run.what}: the job's log could not be written: ${String(error)}`);
+	});
+}
+
+/**
+ * Why the run of `handOff` cannot launch, kind `launch`, before any engine starts: the research store of root's install
+ * is no regular file, so Pi has no store of logins to lock (D-202), or the route's timeout and the stop's grace pass
+ * the unit's bound, which would stop the run with no end (Decision 5). Undefined when it can.
+ */
+async function launchRefusal(handOff: HandOff): Promise<string | undefined> {
+	const store = engineInstall().researchAgentStore;
+	let kind: string;
+	try {
+		const info = await lstat(store);
+		kind = info.isFile() ? "" : entryKind(info);
+	} catch (error) {
+		if (!missingPath(error)) {
+			throw error;
+		}
+		kind = "missing";
+	}
+	if (kind !== "") {
+		return `the research store ${store} is ${kind}, not a regular file; root makes it with ${ENGINE_SETUP}`;
+	}
+	const grace = stopGraceMs();
+	if (handOff.route.timeout + grace > RUN_BOUND_MS) {
+		const minutes = RUN_BOUND_MS / 60_000;
+		return `the route's timeout of ${handOff.route.timeout} ms and the stop's grace of ${grace} ms pass the runner's bound of ${minutes} minutes (research-run-minutes), so its unit would stop it with no end`;
+	}
+	return undefined;
+}
+
+/**
+ * The job-shaped folder of `run` in its work folder (B9 (b)): `.limen/jobs/<id>/`, an id of the job id's module,
+ * with the record of the hand-off's role and route, moved to `running`, and the task file, the role's preamble without
+ * its comments and the question, nothing else, so the request's folder text reaches no task (Decision 2).
+ */
+async function jobFolder(run: Run): Promise<{ readonly id: string; readonly jobDir: string }> {
+	const { work, handOff } = run;
+	const jobs = join(work, ".limen", "jobs");
+	const id = await withNewJobId(work, handOff.role, async (made) => {
+		await mkdir(join(jobs, made), { recursive: true, mode: 0o700 });
+		const { provider, model, thinking, timeout } = handOff.route;
+		await createRecord(join(jobs, made), made, {
+			label: null,
+			branch: null,
+			worktree: null,
+			base: null,
+			role: handOff.role,
+			repo: null,
+			origin: { tab: null, pane: null, session: null },
+			group: null,
+			team: null,
+			parent: null,
+			spawner: null,
+			spawnedBy: null,
+			candidate: null,
+			priority: null,
+			route: { engine: ENGINES.pi.id, model, provider, thinking, timeout },
+			extensions: null,
+			spawnerPid: null,
+			startedAt: run.startedAt,
+		});
+		return made;
+	});
+	const jobDir = join(jobs, id);
+	await transition(jobDir, { from: ["starting"], to: "running" });
+	const preamble = withoutComments(readFileSync(resolvePreamble(work, handOff.role, "record"), "utf8")).trim();
+	await atomicWrite(join(jobDir, TASK), `${preamble}\n\n${handOff.question.trim()}\n`, { mode: 0o600 });
+	return { id, jobDir };
+}
+
+/** What the runner has seen of the engine's stream: the last non-empty assistant text, the last stop reason, tools. */
+type Seen = { report: string | null; stop: string; stopAt: number; tools: number };
+
+/** How the engine process ended: its exit code or its signal, or why it did not start. */
+type Exit = { readonly code: number | null; readonly signal: NodeJS.Signals | null; readonly error?: Error };
+
+/**
+ * Runs the engine of `run` as `role` in its job folder `jobDir` of the id `id`, and its end: the deadline steer at the
+ * registry's share of the route's timeout, the engine ended at that timeout and at the tool cap, with the stop's grace
+ * before a KILL of its process group; then, after its exit, the runner's cgroup read for any other process.
+ */
+async function runEngine(
+	run: Run,
+	role: JobRole,
+	id: string,
+	jobDir: string,
+	report: RunnerReport,
+): Promise<EngineEnd> {
+	const { handOff, work } = run;
+	const { provider, model, thinking, timeout } = handOff.route;
+	const [program, ...args] = argvFor(ENGINES.pi, {
+		jobDir,
+		label: id,
+		tools: role.tools,
+		skills: [],
+		extensions: hookSet({ session: "research" }).map((hook) => hookEntry(hook)),
+		provider,
+		model,
+		thinking,
+		taskFile: join(jobDir, TASK),
+	});
+	const temporary = join(work, "tmp");
+	for (const folder of [runHome(), claudeFolder(), temporary]) {
+		await makeDurableFolder(folder, 0o700);
+	}
+	const agentFolder = engineInstall().researchAgentFolder;
+	const facts = { agentFolder, home: runHome(), claude: claudeFolder(), root: work, temporary, jobId: id };
+	const child = spawn(program, args, {
+		cwd: work,
+		env: researchEnvironment(process.env, facts),
+		detached: true,
+		stdio: ["ignore", "pipe", "pipe"],
+	});
+	const watched = watchEngine(child, jobDir, timeout, handOff.role);
+	const exit = await watched.exit;
+	watched.stop();
+	const crowd = othersInCgroup();
+	if (crowd !== undefined) {
+		child.stdout?.destroy();
+		child.stderr?.destroy();
+		child.unref();
+		return { kind: "not alone", why: crowd };
+	}
+	await watched.closed;
+	const what = runWords(handOff);
+	const problems = await watched.problems();
+	report.problems.push(...problems.map((problem) => `${what}: ${problem}`));
+	const seen = watched.seen;
+	const end = ending(exit, seen, watched.ownEnd());
+	const recorded = end.failure?.kind === "quota" ? await recordedReset(jobDir, { what, report }) : null;
+	return { kind: "ended", ending: { ...end, resetAt: recorded ?? end.resetAt }, stopReason: seen.stop };
+}
+
+/**
+ * The reset the rate-limit hook recorded from the bridge's event in the record of `jobDir` (E-9), which a quota end
+ * takes before the one its limit's text names (A-016 (1)); null when it holds none, and when the record does not read,
+ * since the engine can write it: that is named as `sideProblem` names it, and the end keeps the text's reset.
+ */
+async function recordedReset(
+	jobDir: string,
+	run: { readonly what: string; readonly report: RunnerReport },
+): Promise<string | null> {
+	return readRecord(jobDir).then(
+		(record) => record?.rateLimit?.resetAt ?? null,
+		async (error: unknown) => {
+			const problem = `its record did not read, so the end takes the reset its limit's text names: ${String(error)}`;
+			await sideProblem(jobDir, problem, run);
+			return null;
+		},
+	);
+}
+
+/**
+ * Watches the engine `child` of the job folder `jobDir`: its stream, its stderr into the job's log, the deadline steer
+ * and the ends the runner makes of it, at the route's `timeout` and at the tool cap. `exit` resolves at the engine's
+ * exit, `closed` once its pipes closed, `stop` clears the timers, and `problems` names what the side channels could
+ * not write (T-01).
+ */
+function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role: string) {
+	const parser = createStreamParser();
+	const seen: Seen = { report: null, stop: "", stopAt: 0, tools: 0 };
+	const failed: string[] = [];
+	let own: RunFailure | undefined;
+	let exited = false;
+	let kill: NodeJS.Timeout | undefined;
+	let logging = Promise.resolve();
+	let steering = Promise.resolve();
+	const signal = (sent: "SIGTERM" | "SIGKILL") => {
+		if (child.pid !== undefined && !exited) {
+			platform.signalProcessGroup(child.pid, sent);
+		}
+	};
+	const end = (failure: RunFailure) => {
+		if (own !== undefined || exited) {
+			return;
+		}
+		own = failure;
+		signal("SIGTERM");
+		kill = setTimeout(() => signal("SIGKILL"), stopGraceMs());
+	};
+	const take = (events: readonly StreamEvent[]) => {
+		for (const event of events) {
+			if (event.kind === "assistant") {
+				seen.report = event.text === "" ? seen.report : event.text;
+				seen.stop = event.stopReason ?? "";
+				seen.stopAt = Date.now();
+			} else if (event.kind === "tool") {
+				seen.tools += 1;
+				if (seen.tools >= TOOL_CALLS) {
+					end({ kind: "tool-cap", detail: `tool-call cap reached after ${seen.tools} calls` });
+				}
+			}
+		}
+	};
+	child.stdout?.setEncoding("utf8");
+	child.stdout?.on("data", (chunk: string) => take(parser.push(chunk)));
+	child.stderr?.on("data", (chunk: Buffer) => {
+		logging = logging
+			.then(() => appendFile(join(jobDir, "log"), chunk))
+			.catch((error: unknown) => {
+				failed.push(`its stderr could not be written to the job's log: ${String(error)}`);
+			});
+	});
+	const steer = deadlineSteer(timeout, STEER_PERCENT);
+	const steerTimer = setTimeout(() => {
+		const text = deadlineSteerText({ role }, steer.minutes);
+		steering = enqueueSteer(jobDir, "limen-deadline", text).then(
+			() => undefined,
+			(error: unknown) => {
+				failed.push(`its deadline steer could not be queued: ${String(error)}`);
+			},
+		);
+	}, steer.at);
+	const timeoutTimer = setTimeout(() => end({ kind: "timeout", detail: `timeout after ${timeout}ms` }), timeout);
+	const exit = new Promise<Exit>((resolve) => {
+		child.once("error", (error) => resolve({ code: null, signal: null, error }));
+		child.once("exit", (code, signal) => resolve({ code, signal }));
+	});
+	const closed = new Promise<void>((resolve) => {
+		child.once("close", () => resolve());
+		child.once("error", () => {
+			if (child.pid === undefined) {
+				resolve();
+			}
+		});
+	});
+	return {
+		seen,
+		exit,
+		closed: closed.then(() => take(parser.flush())),
+		ownEnd: () => own,
+		stop: () => {
+			exited = true;
+			clearTimeout(steerTimer);
+			clearTimeout(timeoutTimer);
+			clearTimeout(kill);
+		},
+		problems: async () => {
+			await Promise.all([logging, steering]);
+			return failed;
+		},
+	};
+}
+
+/**
+ * Why the runner's own cgroup does not hold its process alone after the engine's exit (B8): the pids of the others,
+ * or why the cgroup does not read; undefined when it holds this process alone.
+ */
+function othersInCgroup(): string | undefined {
+	const cgroup = platform.ownCgroup();
+	if (cgroup === undefined) {
+		return "found no cgroup of the runner to read";
+	}
+	const read = platform.cgroupProcesses(cgroup);
+	if (read.kind === "unreadable") {
+		return `could not read the runner's cgroup ${cgroup}: ${read.detail}`;
+	}
+	const others = read.pids.filter((pid) => pid !== process.pid);
+	return others.length === 0 ? undefined : `left processes ${others.join(", ")} in the runner's cgroup ${cgroup}`;
+}
+
+/**
+ * The end of a run whose engine exited as `exit`, from what the stream gave, `seen`, and the end the runner made of it,
+ * `own`: the runner's own end first; a spawn error is `launch`; a failed stop reason is `engineStopKind`'s kind, a
+ * `quota` with the reset the provider's text names (A-016 (1)), which the caller replaces by the rate-limit event's;
+ * a signal or a non-zero exit with none is `signal` or `exit`; a clean exit is `done` with the report, or `exit` with
+ * no report.
+ */
+function ending(exit: Exit, seen: Seen, own: RunFailure | undefined): Ending {
+	const failed = (failure: RunFailure, resetAt: string | null = null): Ending => ({
+		state: "failed",
+		failure,
+		resetAt,
+		report: seen.report,
+	});
+	if (own !== undefined) {
+		return failed(own);
+	}
+	if (exit.error !== undefined) {
+		return failed({ kind: "launch", detail: exit.error.message });
+	}
+	if (isFailedStopReason(seen.stop)) {
+		const kind = engineStopKind(seen.stop);
+		return failed({ kind, detail: seen.stop }, kind === "quota" ? limitReset(seen.stop, seen.stopAt) : null);
+	}
+	if (exit.signal !== null) {
+		return failed({ kind: "signal", detail: `killed by ${exit.signal}` });
+	}
+	if (exit.code !== 0) {
+		return failed({ kind: "exit", detail: `the engine exited with code ${exit.code ?? "unknown"}` });
+	}
+	if (seen.report === null) {
+		return failed({ kind: "exit", detail: "the engine ended with no report" });
+	}
+	return { state: "done", failure: null, resetAt: null, report: seen.report };
+}

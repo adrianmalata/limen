@@ -105,16 +105,24 @@ const ENTRIES = {
 	"deadline-steer-percent": {
 		value: 80,
 		unit: "percent",
-		enforcedAt: [{ path: "src/runtime/wrapper.ts", at: "deadlineSteer" }],
-		reason: "at this share of its time limit a job gets one Limen notice to commit, or give its verdict or report, now",
+		enforcedAt: [
+			{ path: "src/runtime/wrapper.ts", at: "deadlineSteer" },
+			{ path: "src/research/engine-run.ts", at: "STEER_PERCENT" },
+		],
+		reason:
+			"at this share of its time limit a job, and a research run of its route's, gets one Limen notice to commit, or give its verdict or report, now",
 		source: "A-059",
 		test: { file: "test/runtime/wrapper.test.ts", title: "the 80 % steer comes at 80 % of a job's time limit" },
 	},
 	"tool-calls": {
 		value: 900,
 		unit: "tool calls",
-		enforcedAt: [{ path: "src/runtime/wrapper.ts", at: "toolCallCap" }],
-		reason: "a job is ended when it starts one more tool, kind tool-cap, so a loop of calls stops",
+		enforcedAt: [
+			{ path: "src/runtime/wrapper.ts", at: "toolCallCap" },
+			{ path: "src/research/engine-run.ts", at: "TOOL_CALLS" },
+		],
+		reason:
+			"a job is ended when it starts one more tool, kind tool-cap, so a loop of calls stops; a research run is ended at this count, since its unit hides the limits file",
 		source: "A-059",
 		ownerKey: "toolCalls",
 		test: { file: "test/s3-finish-wake.test.ts", title: "the tool cap of the project's limits file ends a job once" },
@@ -610,6 +618,30 @@ const ENTRIES = {
 			"the research account's scan removes a larger file of the spool as no request, since the submit writes none so large, and reads no more of it",
 		source: "T-10",
 		test: { file: "test/research/requests.test.ts", title: "a file of 16,385 bytes is no request" },
+	},
+	"research-run-minutes": {
+		value: 180,
+		unit: "minutes",
+		enforcedAt: [
+			{ path: "seat/units.ts", at: "RUN_BOUND_SECONDS" },
+			{ path: "src/research/engine-run.ts", at: "RUN_BOUND_MS" },
+		],
+		reason:
+			"the research runner's unit is stopped after this (TimeoutStartSec=), so a run whose route's timeout and stop grace exceed it fails before its engine starts, kind launch",
+		source: "T-10",
+		test: {
+			file: "test/research/engine-run.test.ts",
+			title: "a route whose timeout and grace exceed 180 minutes fails the run, kind launch",
+		},
+	},
+	"research-end-bytes": {
+		value: 1024 * 1024,
+		unit: "bytes",
+		enforcedAt: [{ path: "src/research/runs.ts", at: "RUN_FILE_BYTES" }],
+		reason:
+			"the research scan collects a larger end file of a run as failed, kind internal, and reads no more of it; the runner reads no larger hand-off",
+		source: "T-10",
+		test: { file: "test/research/runs.test.ts", title: "an end file of 1,048,577 bytes is no end" },
 	},
 	"sleep-seconds": {
 		value: 30,

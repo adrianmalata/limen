@@ -1,6 +1,6 @@
-// seat/units.ts: the alerts' units, the owner channel's, the GitHub poller's and the research scan's as golden texts,
-// the refusal of an account that is no system account name, and the User= reader. The renderer itself is src/platform/systemd-units.ts's
-// (test/platform/systemd-units.test.ts).
+// seat/units.ts: the alerts' units, the owner channel's, the GitHub poller's, and the research scan's and runner's as
+// golden texts, the refusal of an account that is no system account name, and the User= reader. The renderer itself
+// is src/platform/systemd-units.ts's (test/platform/systemd-units.test.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -15,6 +15,8 @@ import {
 	OWNER_TIMER,
 	ownerChannelUnitFiles,
 	ownerChannelUnits,
+	RESEARCH_RUN_SERVICE,
+	RESEARCH_RUN_TIMER,
 	RESEARCH_SERVICE,
 	RESEARCH_TIMER,
 	researchUnitFiles,
@@ -219,7 +221,7 @@ test("T-10: every line of both GitHub poller units is at most 100 characters", (
 	assert.deepEqual(wide, []);
 });
 
-/** The text of the research scan's unit `name` for `RESEARCH`. */
+/** The text of the research scan's or runner's unit `name` for `RESEARCH`. */
 function research(name: string): string {
 	const unit = researchUnitFiles(RESEARCH).find((each) => each.file === name);
 	assert.ok(unit, `no unit ${name}`);
@@ -282,6 +284,96 @@ test("T-10: every line of both research scan units is at most 100 characters", (
 		.flatMap((name) => research(name).split("\n"))
 		.filter((line) => [...line].length > 100);
 	assert.deepEqual(wide, []);
+});
+
+// R-210 Change 5, B18, T-43: the sandbox applies to the whole unit, the runner's own code included, so the runner
+// writes only what its engine can: its state folder and the research stores; it sees no home, no spool and no published
+// copy.
+test("limen-research-run.service renders as its golden text: a oneshot run in a sandbox that writes only its state folder and the research stores and sees no home, spool or copy", () => {
+	assert.equal(
+		research(RESEARCH_RUN_SERVICE),
+		[
+			"# Written by /opt/limen/seat/research-account.ts install; seat/deploy.ts rewrites it at each tag.",
+			"[Unit]",
+			"Description=Limen research: run one researcher of a queued question in a sandbox",
+			"",
+			"[Service]",
+			"Type=oneshot",
+			"User=research-test",
+			"UMask=0077",
+			"ExecStart=/usr/bin/node /opt/limen/seat/research-account.ts run",
+			"StateDirectory=limen-research-run",
+			"StateDirectoryMode=0700",
+			"ReadWritePaths=-/var/lib/limen-research-auth",
+			"InaccessiblePaths=-/var/spool/limen-research -/var/lib/limen/published",
+			// research-run-minutes, 180 minutes.
+			"TimeoutStartSec=10800",
+			"ProtectSystem=strict",
+			"ProtectHome=yes",
+			"PrivateTmp=yes",
+			"PrivateDevices=yes",
+			"PrivateIPC=yes",
+			"NoNewPrivileges=yes",
+			"ProtectProc=invisible",
+			"ProtectKernelTunables=yes",
+			"ProtectKernelModules=yes",
+			"ProtectKernelLogs=yes",
+			"ProtectControlGroups=yes",
+			"ProtectClock=yes",
+			"ProtectHostname=yes",
+			"RestrictSUIDSGID=yes",
+			"RestrictNamespaces=yes",
+			"LockPersonality=yes",
+			"CapabilityBoundingSet=",
+			"RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+			"",
+		].join("\n"),
+	);
+});
+
+test("limen-research-run.service sets no memory or CPU budget and no MemoryDenyWriteExecute=, which breaks Node's JIT", () => {
+	const keys = research(RESEARCH_RUN_SERVICE)
+		.split("\n")
+		.map((line) => line.split("=", 1)[0]);
+	assert.deepEqual(
+		keys.filter((key) => ["MemoryMax", "MemoryHigh", "CPUQuota", "MemoryDenyWriteExecute"].includes(key ?? "")),
+		[],
+	);
+});
+
+// B6: a timer never starts a second run of its oneshot while one runs, so one engine runs at a time.
+test("limen-research-run.timer renders as its golden text: a minute after boot and a minute after each run ends", () => {
+	assert.equal(
+		research(RESEARCH_RUN_TIMER),
+		[
+			"# Written by /opt/limen/seat/research-account.ts install; seat/deploy.ts rewrites it at each tag.",
+			"[Unit]",
+			"Description=Run the Limen research runner every minute",
+			"",
+			"[Timer]",
+			"OnBootSec=1min",
+			"OnUnitInactiveSec=1min",
+			"Unit=limen-research-run.service",
+			"",
+			"[Install]",
+			"WantedBy=timers.target",
+			"",
+		].join("\n"),
+	);
+});
+
+test("T-10: every line of both research runner units is at most 100 characters", () => {
+	const wide = [RESEARCH_RUN_SERVICE, RESEARCH_RUN_TIMER]
+		.flatMap((name) => research(name).split("\n"))
+		.filter((line) => [...line].length > 100);
+	assert.deepEqual(wide, []);
+});
+
+test("the research units are the scan's service and timer, then the runner's", () => {
+	assert.deepEqual(
+		researchUnitFiles(RESEARCH).map((unit) => unit.file),
+		[RESEARCH_SERVICE, RESEARCH_TIMER, RESEARCH_RUN_SERVICE, RESEARCH_RUN_TIMER],
+	);
 });
 
 test("a research account name that is not a system account name is refused before a unit holds it", () => {

@@ -17,7 +17,8 @@
  * account's in the same way (D-251 (8)); then it swaps the tree in by rename and keeps the one tree before it beside
  * it. A failure before the swap removes the staging tree and leaves the installed tree as it was. It refuses unless
  * root runs it, for an account that does not exist or is root's, for a research account that is the agents' (G2 B2c),
- * and while a job runs (seat/running-jobs.ts), since a job loads Pi's files as it runs (D-008 (1)).
+ * and while a job or the research runner runs (seat/running-jobs.ts, R-210 B16), since a job and a research run load
+ * Pi's files as they run (D-008 (1)).
  *
  *   node /opt/limen/seat/engine-setup.ts install --account <agents>   root: deployment step 5.3, then for a newer
  *                                                                    Claude Code; <agents> runs the engine
@@ -66,7 +67,7 @@ import { rootOwnedProblem, rootOwnedTop, rootOwnedTreeProblem } from "../src/pla
 import { hasCode, missingPath } from "../src/system-error.ts";
 import { accountEntry } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
-import { refuseWhileJobsRun } from "./running-jobs.ts";
+import { refuseWhileJobsRun, refuseWhileResearchRuns } from "./running-jobs.ts";
 import { printable, reason, requiredText, SeatFailure, type SeatOutcome, shapeOf } from "./tool-outcome.ts";
 import { accountName } from "./units.ts";
 
@@ -109,6 +110,9 @@ const EMPTY_STORE = "{}\n";
 /** Why the install waits for every running job, the end of the running-job check's refusal. */
 const UNDER_A_JOB =
 	"an install now would change the files of Pi, the bridge or Claude Code under a job that loads them";
+/** Why the install waits for the research runner, the end of the refusal while it runs (R-210, B16). */
+const UNDER_A_RUN =
+	"an install now would change the files of Pi, the bridge or Claude Code under the research run that loads them";
 /** Why the research account is an account of its own, the end of each refusal of one that is not (G2 B2c). */
 const APART =
 	"a research run has an open network and its own Claude login and must reach neither the repos nor the agents' home, so it runs as an account of its own";
@@ -298,8 +302,9 @@ function researchAccount(path: string, passwd: string, name: string, agents: Acc
 }
 
 /**
- * The install, while this run holds the install's lock: the running-job check when a tree is installed, npm's build
- * of the staging tree, the check again just before the swap, the stores of logins of `accounts`, and the swap. Without
+ * The install, while this run holds the install's lock: the running-job check, and the check that the research runner
+ * does not run (B16), when a tree is installed, npm's build of the staging tree, both checks again just before the
+ * swap, the stores of logins of `accounts`, and the swap. Without
  * an installed tree no job runs, since a spawn refuses without root's install (R-127), and `limen init`, which
  * registers a project, refuses without root's Pi, so a first install checks no job. Returns once the new tree is in
  * place.
@@ -307,14 +312,16 @@ function researchAccount(path: string, passwd: string, name: string, agents: Acc
 async function install(input: EngineInput, accounts: Accounts, said: string[]): Promise<"installed"> {
 	const trees = { root: input.root, staging: `${input.root}.new`, previous: `${input.root}.previous` };
 	const installed = existsSync(trees.root);
-	const check = () =>
-		refuseWhileJobsRun({
+	const check = async () => {
+		await refuseWhileJobsRun({
 			passwd: input.passwd,
 			now: input.now(),
 			retry: ENGINE_SETUP,
 			why: UNDER_A_JOB,
 			checked: said,
 		});
+		refuseWhileResearchRuns(input.run, ENGINE_SETUP, UNDER_A_RUN);
+	};
 	if (installed) {
 		await check();
 	} else {

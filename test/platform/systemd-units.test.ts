@@ -236,6 +236,19 @@ test("a unit value with a line break is refused, so a value cannot add a directi
 	assert.throws(() => renderUnit(unit), /User/);
 });
 
+// R-210 Decision 10 (1): systemd reads an empty CapabilityBoundingSet= as the empty set; any other empty value resets a
+// list an earlier line set, which no unit means.
+test("an empty value is written only for CapabilityBoundingSet, which systemd reads as the empty set, and refused for any other key", () => {
+	const unit = (key: string) =>
+		({
+			file: "odd.service",
+			header: "# a unit of the test",
+			sections: [{ name: "Service", directives: [[key, ""]] }],
+		}) satisfies UnitDefinition;
+	assert.equal(renderUnit(unit("CapabilityBoundingSet")), "# a unit of the test\n[Service]\nCapabilityBoundingSet=\n");
+	assert.throws(() => renderUnit(unit("ReadWritePaths")), /ReadWritePaths/);
+});
+
 test("a header that is no comment line is refused, so the first line of a unit cannot be a directive", () => {
 	const unit = {
 		file: "odd.service",

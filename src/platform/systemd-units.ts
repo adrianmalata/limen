@@ -205,9 +205,19 @@ export function renderUnit(unit: UnitDefinition): string {
 	return `${unit.header}\n${sections.join("\n\n")}\n`;
 }
 
-/** `Key=value`; a key of another form, an empty value or a control character in it would change what systemd reads. */
+/**
+ * The keys whose empty assignment systemd reads as the empty set, which a unit means: `CapabilityBoundingSet=` leaves
+ * a service no capability (the research runner's unit, R-210 Decision 10 (1)). For any other key an empty value resets
+ * what an earlier line set, which no unit here means.
+ */
+const EMPTY_SETS: ReadonlySet<string> = new Set(["CapabilityBoundingSet"]);
+
+/**
+ * `Key=value`; a key of another form, an empty value but of a key of `EMPTY_SETS`, or a control character in it would
+ * change what systemd reads.
+ */
 function directiveLine(file: string, [key, value]: Directive): string {
-	if (!KEY.test(key) || value === "" || /\p{Cc}/u.test(value)) {
+	if (!KEY.test(key) || (value === "" && !EMPTY_SETS.has(key)) || /\p{Cc}/u.test(value)) {
 		throw new Error(`${file}: the directive ${JSON.stringify(key)}=${JSON.stringify(value)} cannot be written`);
 	}
 	return `${key}=${value}`;

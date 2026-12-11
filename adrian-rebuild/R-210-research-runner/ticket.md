@@ -3,7 +3,7 @@ uruchamia co minutę jeden przebieg silnika badacza z przekazania, które usług
 w piaskownicy systemd bez dostępu do spoola, domów i opublikowanych kopii; po końcu silnika, gdy w grupie cgroup nie
 został żaden inny proces, zapisuje plik końca z rodzajem awarii i czasem resetu z wyniku silnika. Skaner (bez
 modelu) zbiera zakończony przebieg do `results/`, a dopiero potem pisze przekazanie drugiego badacza. Pobieranie
-źródeł to R-211, sędzia i zapis raportów po stronie agentów to R-202. Stan: napisany 10.12 z inwentarza R-201, sprawdzony 11.12 przy `86d1918b`, gotowy. -->
+źródeł to R-211, sędzia i zapis raportów po stronie agentów to R-202. Stan: napisany 10.12 z inwentarza R-201, sprawdzony przy `86d1918b` i `1981002f`, zamknięty 11.12 (Decyzje 9–12). -->
 
 # R-210 A runner unit runs a queued question's two researchers, one at a time, in a sandbox
 
@@ -50,15 +50,15 @@ modelu) zbiera zakończony przebieg do `results/`, a dopiero potem pisze przekaz
 - Today at `86d1918b`: the scan (`seat/research-account.ts` `scan`, line 309) writes a passed request with its route to
   `/var/lib/limen-research/queue/<project>.<folder>.json` (`queueRequest`, `src/research/requests.ts` line 369), and
   nothing reads it: the file's header says "Nothing runs a queued question yet: its run is R-210's" (line 12), the
-  install's line says "none runs yet (R-210)" (line 195), and `docs/seat/README.md` line 156, `docs/setup.md` line 222,
-  `docs/commands.md` line 458 and `src/job/job-slots.ts` line 5 say so too. Root's engine install makes `research-agent/` and, with `--research`,
+  install's line says "none runs yet (R-210)" (line 195), and `docs/seat/README.md` line 156, `docs/setup.md` line 225,
+  `docs/commands.md` line 453 and `src/job/job-slots.ts` line 5 say so too. Root's engine install makes `research-agent/` and, with `--research`,
   the research store (`src/platform/engine-install.ts` `researchAgentFolder`, `researchAgentStore`, R-209). The job's
-  pieces the run reuses: `argvFor` (`src/runtime/engine.ts` line 175), `createStreamParser`, `assistantText` and
+  pieces the run reuses: `argvFor` (`src/runtime/engine.ts` line 163), `createStreamParser`, `assistantText` and
   `assistantStopReason` (`src/runtime/stream.ts` lines 14, 74, 95), `createRecord`, `transition`, `engineStopKind`,
-  `limitReset` and the `rateLimit` the hook records (`src/job/record.ts` lines 1434, 1579, 1615, 1718), `enqueueSteer`
+  `limitReset` and the `rateLimit` the hook records (`src/job/record.ts` lines 1450, 1595, 1631, 1734), `enqueueSteer`
   with origin `limen-deadline` (`src/job/steer-inbox.ts` line 37), `deadlineSteer` and `deadlineSteerText`, whose
   researcher text is "give your report in your final message now." (`src/runtime/wrapper.ts` lines 82-118), the roles'
-  tools `read`, `bash`, `finish` (`src/runtime/roles.ts` lines 40, 58-59), `hookSet` (`src/runtime/hook-set.ts` line 33),
+  tools `read`, `bash`, `finish` (`src/runtime/roles.ts` lines 40, 60-61), `hookSet` (`src/runtime/hook-set.ts` line 28),
   `refuseWhileJobsRun` (`seat/running-jobs.ts` line 34, called by `seat/engine-setup.ts` line 311 and `seat/deploy.ts`
   line 139).
 - Engine facts, quoted from the vendored code:
@@ -169,8 +169,8 @@ modelu) zbiera zakończony przebieg do `results/`, a dopiero potem pisze przekaz
 10. **Docs and comments**, each sentence true at this commit (D-121): `docs/seat/README.md` → `## Research` (the
     runner, its sandbox, the work and results folders, the cut run, how the owner logs the research account in at step
     8.2 with `CLAUDE_CONFIG_DIR=/var/lib/limen-research-run/claude`, that nothing files a report yet, R-202, in place
-    of line 156's "the runner comes with R-210"), the sentences of `docs/setup.md` line 222, `docs/commands.md` line
-    458 ("Nothing runs a queued question yet."), `src/job/job-slots.ts` line 5 and `seat/research-account.ts` lines 12
+    of line 156's "the runner comes with R-210"), the sentences of `docs/setup.md` line 225, `docs/commands.md` line
+    453 ("Nothing runs a queued question yet."), `src/job/job-slots.ts` line 5 and `seat/research-account.ts` lines 12
     and 195;
     `test/seat/units.test.ts` line 2 rewrapped within 120 columns.
 11. **Tests first**, failing at `HEAD` (T-28 (4)), each named after its subject (T-29): `test/research/runs.test.ts`
@@ -263,3 +263,58 @@ Settled by `limen-rebuild-106` on 2026-12-10 under D-183, D-186 and D-255, from 
    `claude/` (B10, B11), so the scan's state, `results/` included, is read-only to the engine.
 8. R-209's open point on the seat check of the research folder's bridge settings is closed here (Change 9), since the
    runner is the folder's first reader.
+
+Settled by `limen-rebuild-107` on 2026-12-11 under D-183 and D-186, after the implementer's `BLOCKED` on Change 7, each
+Adrian's to overturn:
+9. **Whether the runner runs** (Change 7, AC-2; `refuseWhileResearchRuns`). The runner is a `Type=oneshot` with no
+   `RemainAfterExit=`. While it runs, its unit is `activating`, never `active`, so `systemctl is-active` exits 3 for it.
+   Option (a) settles it, the repository's own rule for `is-active` (`src/platform/linux.ts`, `ENDED_STATES` and
+   `scopeState`, R-032): the printed word decides.
+   - Exit 0, or exit 3 or 4 with any state but `inactive` or `failed` (`activating`, `deactivating`, …): refuse with
+     exit 1 and a `next`.
+   - Exit 3 or 4 with `inactive` or `failed`: go on.
+   - Any other exit: exit 4.
+
+   Tests: `active`/0 and `activating`/3 refuse; `inactive`/3, `failed`/3 and `inactive`/4 go on; exit 1 gives exit 4.
+   Rejected: (b) `systemctl show -P ActiveState`, a second form of the same question beside the repository's one;
+   (c) the rule as written, which never refuses while a run runs, so B16 and B17 would not hold.
+10. **The implementer's eight engineering choices** (its report of 2026-12-11), taken as it proposed (T-25, A-083):
+    1. `renderUnit` allows an empty value only for a listed key whose empty assignment systemd reads as the empty
+       set (`CapabilityBoundingSet`).
+    2. `deadlineSteer` takes the percent from its caller; the wrapper and the runner each read
+       `limitValue("deadline-steer-percent")`.
+    3. A platform function `cgroupProcesses` reads `cgroup.procs`, tested through the cgroup knobs.
+    4. A reaped run's end file has `startedAt` `null`.
+    5. `install` and `units` check every registry of the password file's homes for B12, as `seat/running-jobs.ts`
+       reads them.
+    6. `DeployInput` gains a `run` for the `systemctl` call; the existing deploy tests get a default that answers
+       `inactive`/4.
+    7. `src/platform/engine-install.ts` exports `RESEARCH_STORES` for the unit's `ReadWritePaths=`.
+    8. The runner ignores a hook refusal that the record holds, as the ticket's end rules name none.
+11. **The main session's gate after `DONE`** (2026-12-11, protocol step 4; `node adrian-rebuild/tools/gate.mjs --out
+    node_modules/.rebuild-review/R-210.gate` → exit 1, 4019 / 4020, tools 842 / 842). One test fails:
+    `test/seat/research-account.test.ts:255`, "install and units refuse with exit 1 and run nothing for a registered
+    project root outside /home and /root, naming it". At `:188` (`refusedInstall`, called at `:261`) it gets exit 0
+    where it expects 1.
+    - The cause: the test's "outside" root is `join(f.dir, "project")`, in the OS temporary folder. The gate sets
+      `TMPDIR` to a private folder in the user's cache under the home folder (`adrian-rebuild/tools/gate-env.mjs`
+      lines 49-52, D-001, D-015). There the root lies inside `/home`, and the refusal rightly does not fire.
+    - The fix is the test's: its root must lie outside `/home` and `/root` wherever the temporary folder is, for
+      example a fixed absolute path the check needs not to exist, or a folder the fixture makes outside both.
+    - The test must keep proving the refusal, and stay free of any write outside the fixture.
+12. **Review round 1's notes to fix** (`review.md` → Round 1, notes 1, 2, 3, 5 and 7; the round-2 fixes):
+    1. The new comment lines past 120 columns are rewrapped (T-27): `seat/deploy.ts:4`, `src/runtime/hook-set.ts:2`,
+       `test/platform/linux.test.ts:3`, and any other line this change adds past 120.
+    2. `src/platform/platform.ts:115-125`: `CgroupContent`'s doc comment goes back above `CgroupContent`, and
+       `CgroupProcesses` gets its own.
+    3. `src/research/engine-run.ts` `runHandOff`: the end file is written before the record's `transition`, so that a
+       record the engine rewrote or broke cannot lose the run's real end (B8). A failed `transition` after the end is
+       written is named in the job's `log` and does not change the end. Test first: a run whose engine rewrites
+       `record.json` before it ends gets its real end file, not a `reaped` end from the next run.
+    4. B12 (`seat/research-account.ts`, the check of the registered roots): a root that exists is checked by its real
+       path too (`realpath`), so that a root registered under `/home` that links outside `/home` and `/root` is
+       refused, naming both forms. A root that does not exist is checked by its text, as now. Test first: a
+       registered root under a fixture home that is a symbolic link to a folder outside both is refused.
+    5. The two tests that combine mechanisms are split, one mechanism each (T-29 (3)): the scan's test of a rejected
+       end file and of an end of another role (`test/seat/research-account.test.ts`), and
+       `test/research/engine-run.test.ts:320` (a collected run's work folder, a stray folder, no rerun).

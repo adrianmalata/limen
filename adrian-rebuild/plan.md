@@ -4222,7 +4222,7 @@ Columns:
 | R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | done |
 | R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | done |
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
-| R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | ready |
+| R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | done |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | planned |
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
 | R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | planned |
@@ -6303,10 +6303,14 @@ paragraph (its entry).
   `sendUserMessage(…, { deliverAs: "steer" })`, `_queueSteer`, `hasPendingMessages`, `_runBeforeSettleBoundary`,
   `emitBoundary`'s order and `agent_start`/`agent_settled`. Its line references to `hook/group-peer.ts` are checked
   at the HEAD after R-208, which renamed the role it holds to `team`.
+- R-210 `done`: `BLOCKED` on Change 7 settled as Decisions 9 and 10 (the printed `is-active` word decides, as
+  `scopeState`); a gate failure of the B12 test under the gate's `TMPDIR` fixed by a fresh implementer (Decision 11);
+  review PASS in round 2 after one fix round (Decision 12: the end file before the record's transition, B12 by real
+  paths).
 
-Next (for `limen-rebuild-107` or its handover, by day; stage 8: R-192–R-201, R-203–R-209, R-212, R-079, R-080 and
-R-167 `done`; R-210 `ready`; R-077, R-078, R-202, R-211 and R-213 `planned`):
-0. By day, the `ready` and draftable tickets by protocol step 1: R-210 (M, `delegated`, API pi and systemd); R-213's
+Next (for `limen-rebuild-107` or its handover, by day; stage 8: R-192–R-201, R-203–R-210, R-212, R-079, R-080 and
+R-167 `done`; R-077, R-078, R-202, R-211 and R-213 `planned`):
+0. By day, the draftable tickets by protocol step 1: R-213's
    `ticket.md` from its draft (above), checked at the current HEAD, then `ready`; R-211 from its draft in
    `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md`, checked at the HEAD after R-210 (its `<HEAD after
    R-210>` and line references). A night

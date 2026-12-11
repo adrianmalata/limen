@@ -9,6 +9,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runDeploy, seatServices, VERIFICATIONS, type Verification } from "../../seat/deploy.ts";
+import type { Ran, Runner } from "../../seat/program.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
@@ -105,18 +106,31 @@ const NO_UNITS_STEP = (account: string): Verification => ({
 /** The units step of each seat service a test gives, by the service's name; every other one fails loudly. */
 type Steps = Readonly<Partial<Record<string, (account: string) => Verification>>>;
 
+/** What `systemctl is-active` answers for a unit systemd does not hold, the research runner's on most seats (E-18). */
+const NOT_LOADED: Ran = { status: 4, stdout: "inactive\n", stderr: "" };
+
+/** A runner that answers `systemctl is-active` with `answer` and records each call in `calls`. */
+function systemctl(answer: Ran, calls: string[] = []): Runner {
+	return (argv) => {
+		calls.push(argv.join(" "));
+		return argv[0] === "systemctl" && argv[1] === "is-active" ? answer : assert.fail(argv.join(" "));
+	};
+}
+
 function deployTo(
 	f: Fixture,
 	sha: string,
 	verifications: readonly Verification[] = [],
 	env: NodeJS.ProcessEnv = process.env,
 	steps: Steps = {},
+	run: Runner = systemctl(NOT_LOADED),
 ) {
 	const services = seatServices(f.repo, unitFolder(f)).map((service) => ({
 		...service,
 		step: steps[service.name] ?? NO_UNITS_STEP,
 	}));
-	return runDeploy({ args: [sha], repo: f.repo, passwd: f.passwd, now: () => NOW, verifications, env, services });
+	const input = { args: [sha], repo: f.repo, passwd: f.passwd, now: () => NOW, verifications, env, services, run };
+	return runDeploy(input);
 }
 const head = (f: Fixture) => git(f.repo, "rev-parse", "HEAD");
 const tags = (f: Fixture) => git(f.repo, "tag", "--list");
@@ -296,6 +310,43 @@ test("a changed tracked file in the checkout refuses the deployment and lists th
 	const run = await deployTo(f, f.newer);
 	assert.deepEqual([run.code, head(f), tags(f)], [1, f.older, ""], run.stderr);
 	assert.ok(run.stderr.split("\n").includes(" M README.md"), run.stderr);
+});
+
+// R-210 B17, Decision 9: the runner is a oneshot, so while it runs systemd prints activating and exits 3; the printed
+// state decides, as scopeState reads it (src/platform/linux.ts).
+test("a research runner that is active or activating refuses the deployment with exit 1 before the fetch, naming its unit", async (t) => {
+	const f = await fixture(t);
+	for (const answer of [
+		{ status: 0, stdout: "active\n", stderr: "" },
+		{ status: 3, stdout: "activating\n", stderr: "" },
+	]) {
+		const calls: string[] = [];
+		const run = await deployTo(f, f.newer, [], process.env, {}, systemctl(answer, calls));
+		assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [1, f.older, "", f.older], run.stderr);
+		assert.match(run.stderr, /refused: limen-research-run\.service is activ(e|ating), so a research run runs/);
+		assert.match(run.stderr, /next: wait until systemctl is-active limen-research-run\.service prints inactive/);
+		assert.deepEqual(calls, ["systemctl is-active limen-research-run.service"]);
+	}
+});
+
+test("a research runner that is inactive or failed with exit 3, or inactive with exit 4, lets the deployment go on", async (t) => {
+	for (const answer of [
+		{ status: 3, stdout: "inactive\n", stderr: "" },
+		{ status: 3, stdout: "failed\n", stderr: "" },
+		NOT_LOADED,
+	]) {
+		const f = await fixture(t);
+		const run = await deployTo(f, f.newer, [], process.env, {}, systemctl(answer));
+		assert.deepEqual([run.code, head(f)], [0, f.newer], run.stderr);
+	}
+});
+
+test("an is-active of the research runner that exits 1 ends the deployment with exit 4 before the fetch", async (t) => {
+	const f = await fixture(t);
+	const failing = systemctl({ status: 1, stdout: "", stderr: "Failed to connect to bus" });
+	const run = await deployTo(f, f.newer, [], process.env, {}, failing);
+	assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [4, f.older, "", f.older], run.stderr);
+	assert.match(run.stderr, /systemctl is-active limen-research-run\.service failed: Failed to connect to bus/);
 });
 
 test("no project registry under any home directory refuses the deployment with exit 4 before the fetch", async (t) => {

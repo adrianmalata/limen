@@ -1,25 +1,30 @@
 /**
- * The research account's seat tool (G1.11, G2 B2c, D-251 (7), (14), R-201): root's install of the spool, where `limen
- * research submit` of the agents' account queues a question's request (src/research/requests.ts), and of the service
- * that scans every request of the spool again on the research account, outside the agents' account, since a job of
- * that account can write the spool past the submit. A run takes the spool's files one at a time in name order through
- * the one reader of a request, which follows no link. A request whose project's published copy has the research module
- * on and a researcher route, and which the scanner passes (src/research/scanner.ts), is written whole with that route
- * into the account's queue; any other request leaves its refusal's code and message, with no text of the question
- * (A-008), in `refused/`, where the agents' side reads it (R-202); either way the spool's file goes after the write. Any
- * other entry goes with a journal line and no refusal, since it names no project, and a temporary file of the
- * atomic-write module stays. The scan finds the copy by the project's id, which the reader checked against the
- * request's root, since its unit hides every home. Nothing runs a queued question yet: its run is R-210's.
+ * The research account's seat tool (G1.11, G2 B2c, D-251 (7), (14), R-201, R-210): root's install of the spool, where
+ * `limen research submit` of the agents' account queues a question's request (src/research/requests.ts), of the
+ * service that scans every request of the spool again on the research account, outside the agents' account, since a
+ * job of that account can write the spool past the submit, and of the runner, which runs a queued question's
+ * researchers. A scan takes the spool's files one at a time in name order through the one reader of a request, which
+ * follows no link. A request whose project's published copy has the research module on and a researcher route, and
+ * which the scanner passes (src/research/scanner.ts), is written whole with that route into the account's queue; any
+ * other request leaves its refusal's code and message, with no text of the question (A-008), in `refused/`, where the
+ * agents' side reads it (R-202); either way the spool's file goes after the write. Any other entry goes with a journal
+ * line and no refusal, since it names no project, and a temporary file of the atomic-write module stays. The scan finds
+ * the copy by the project's id, which the reader checked against the request's root, since its unit hides every home.
+ * Then the scan, which runs no model, advances each queued question (src/research/runs.ts): it hands the runner run 1,
+ * collects a run the runner ended, and hands it run 2 once run 1 is done. The runner, a unit of its own in a sandbox,
+ * runs one hand-off's engine a run (src/research/engine-run.ts). Nothing files a report yet: that is R-202's.
  *
  *   node /opt/limen/seat/research-account.ts scan
- *       the service, every minute, on the research account
+ *       the scan's service, every minute, on the research account
+ *   node /opt/limen/seat/research-account.ts run
+ *       the runner's service, every minute, on the research account
  *   node /opt/limen/seat/research-account.ts install --account <name> --agents <name>
- *       root, once: the spool, the units and the timer
+ *       root, once: the spool, the units and the timers
  *   node /opt/limen/seat/research-account.ts units --account <name>
  *       root, from seat/deploy.ts: this version's units
  */
 import { existsSync, realpathSync, type Stats } from "node:fs";
-import { lstat, readdir, rmdir, stat, unlink } from "node:fs/promises";
+import { lstat, readdir, realpath, rmdir, stat, unlink } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
@@ -29,22 +34,41 @@ import { placeUnitFiles } from "../src/platform/systemd-units.ts";
 import { moduleOnInCopy, switchPlace } from "../src/project/modules.ts";
 import { copyRootOf } from "../src/project/published-copy.ts";
 import { copyJobRoute, type JobRoute } from "../src/project/routes.ts";
+import { runResearchRun } from "../src/research/engine-run.ts";
 import {
 	entryKind,
 	type QuestionRequest,
+	type QueuedRequest,
+	queuedNames,
 	queueRequest,
 	type RequestRefusal,
+	readQueuedRequest,
 	readSpoolRequest,
 	refuseRequest,
 	spoolFolder,
 } from "../src/research/requests.ts";
+import {
+	collectRun,
+	endPath,
+	handOffName,
+	type RunEnd,
+	type RunKey,
+	readCollected,
+	readEnd,
+	readHandOff,
+	removeHandOff,
+	runWords,
+	workFolder,
+	writeHandOff,
+} from "../src/research/runs.ts";
 import { scanQuestion } from "../src/research/scanner.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
-import { registryOf } from "./registries.ts";
+import { readRegistry, registryOf, registryPaths } from "./registries.ts";
+import { unreadable } from "./running-jobs.ts";
 import { counted, printable, reason, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
-import { accountName, RESEARCH_TIMER, researchUnitFiles } from "./units.ts";
+import { accountName, RESEARCH_RUN_TIMER, RESEARCH_TIMER, researchUnitFiles } from "./units.ts";
 
 const SCRIPT = "/opt/limen/seat/research-account.ts";
 const ACCOUNT_FLAGS = "--account <research account>";
@@ -52,6 +76,7 @@ const INSTALL_FLAGS = `${ACCOUNT_FLAGS} --agents <agents' account>`;
 const INSTALL = `node ${SCRIPT} install ${INSTALL_FLAGS}`;
 const USAGE = [
 	`usage: node ${SCRIPT} scan`,
+	`       node ${SCRIPT} run`,
 	`       node ${SCRIPT} install ${INSTALL_FLAGS}`,
 	`       node ${SCRIPT} units ${ACCOUNT_FLAGS}`,
 ].join("\n");
@@ -72,8 +97,13 @@ const TEMPORARY = ".tmp";
 const SEAT_TOOLS: ReadonlyArray<{ readonly probe: readonly [string, ...string[]]; readonly need: string }> = [
 	{ probe: ["setfacl", "--version"], need: "the install gives the spool its default ACL (the package acl)" },
 	{ probe: ["systemd-analyze", "--version"], need: "the install verifies the units before they are loaded (D-010)" },
-	{ probe: ["systemctl", "--version"], need: "the install reloads the units and enables the timer" },
+	{ probe: ["systemctl", "--version"], need: "the install reloads the units and enables the timers" },
 ];
+/**
+ * The folders the runner's unit hides (`ProtectHome=yes`, seat/units.ts): a project root below neither is one it could
+ * read, so the install and the units step refuse it (B12).
+ */
+const HIDDEN_HOMES = ["/home", "/root"] as const;
 
 export type ResearchInput = {
 	/** The command-line arguments: the subcommand and its flags. */
@@ -118,6 +148,11 @@ async function perform(input: ResearchInput, said: string[]): Promise<void> {
 				throw usage(`scan takes no arguments (given: ${rest.join(" ")})`);
 			}
 			return scan(said);
+		case "run":
+			if (rest.length > 0) {
+				throw usage(`run takes no arguments (given: ${rest.join(" ")})`);
+			}
+			return runner(said);
 		case "install": {
 			const flags = accountFlags(rest, ["--account", "--agents"], INSTALL_FLAGS);
 			return install(input, { account: flags.get("--account") ?? "", agents: flags.get("--agents") ?? "" }, said);
@@ -130,7 +165,11 @@ async function perform(input: ResearchInput, said: string[]): Promise<void> {
 }
 
 function usage(problem: string): SeatFailure {
-	return new SeatFailure(2, `${problem}\n${USAGE}`, `node ${SCRIPT} scan (the service) or ${INSTALL} (root, once)`);
+	return new SeatFailure(
+		2,
+		`${problem}\n${USAGE}`,
+		`node ${SCRIPT} scan or node ${SCRIPT} run (the services), or ${INSTALL} (root, once)`,
+	);
 }
 
 /**
@@ -161,11 +200,12 @@ function accountFlags(
 }
 
 /**
- * Root's install (R-201 Change 1): it refuses before any change unless it runs as root, both accounts exist, and the
- * research account is its own (`requireOwnAccount`), and every seat tool runs. Then it makes the spool the research
+ * Root's install (R-201 Change 1, R-210 Change 6): it refuses before any change unless it runs as root, both accounts
+ * exist, the research account is its own (`requireOwnAccount`), no registered project root lies outside the homes
+ * the runner's unit hides (`refuseVisibleRoots`, B12), and every seat tool runs. Then it makes the spool the research
  * account's, with the agents' primary group and `SPOOL_MODE`, and gives it the default ACL that lets the research
- * account read each file the agents make there, whatever their umask (B1); places and verifies the units; and enables
- * the timer. Run again, it changes nothing that is already in place.
+ * account read each file the agents make there, whatever their umask (B1); places and verifies the four units; and
+ * enables both timers. Run again, it changes nothing that is already in place.
  */
 async function install(input: ResearchInput, accounts: Accounts, said: string[]): Promise<void> {
 	refuseUnlessRoot(input, "install", INSTALL);
@@ -177,6 +217,7 @@ async function install(input: ResearchInput, accounts: Accounts, said: string[])
 	const named = `name the agents' account, whose home holds the Limen registry: ${INSTALL}`;
 	const agentsEntry = accountEntry(passwd, agents, input.passwd, named);
 	await requireOwnAccount(research, agentsEntry, accounts);
+	await refuseVisibleRoots(input.passwd, passwd, again);
 	for (const { probe, need } of SEAT_TOOLS) {
 		const ran = input.run(probe);
 		if (failed(ran)) {
@@ -191,16 +232,78 @@ async function install(input: ResearchInput, accounts: Accounts, said: string[])
 		`made ${spool} ${account}'s with the group of ${agents} and mode ${SPOOL_MODE}, and a default ACL by which ${account} reads each file ${agents} makes there`,
 	);
 	await placeUnits(input, account, said);
-	step(input.run, ["systemctl", "enable", "--now", RESEARCH_TIMER], "enabling the timer");
-	said.push(`enabled ${RESEARCH_TIMER}: each minute it queues or refuses the spool's requests; none runs yet (R-210)`);
+	for (const timer of [RESEARCH_TIMER, RESEARCH_RUN_TIMER]) {
+		step(input.run, ["systemctl", "enable", "--now", timer], `enabling ${timer}`);
+	}
+	said.push(
+		`enabled ${RESEARCH_TIMER}: each minute it queues or refuses the spool's requests, hands a queued question's runs to the runner and collects each run that ended`,
+		`enabled ${RESEARCH_RUN_TIMER}: each minute it runs one handed run's engine in its sandbox; nothing files a report yet (R-202)`,
+	);
 }
 
 /** The units step of `seat/deploy.ts`: this version's units for the account the installed service holds. */
 async function refreshUnits(input: ResearchInput, account: string, said: string[]): Promise<void> {
 	const again = `node ${SCRIPT} units --account ${account}`;
 	refuseUnlessRoot(input, "units", again);
-	accountEntry(await requiredText(input.passwd, again), account, input.passwd, `as root, run ${INSTALL}`);
+	const passwd = await requiredText(input.passwd, again);
+	accountEntry(passwd, account, input.passwd, `as root, run ${INSTALL}`);
+	await refuseVisibleRoots(input.passwd, passwd, again);
 	await placeUnits(input, account, said);
+}
+
+/**
+ * B12: the runner's unit hides `/home` and `/root` alone (`ProtectHome=yes`), so a project root registered outside
+ * both is a repository a research run could read. Root reads the registry of every home of the password file `path`,
+ * whose text is `passwd`, as the running-job check does (seat/running-jobs.ts), and refuses (exit 1) the first such
+ * root, naming it and its registry. A root that exists is checked by its real path too, since a run reads it through
+ * any link (Decision 12 (4)), and the refusal then names both; a root that does not exist is checked by its text. A
+ * registry or a root it cannot read ends the tool with exit 4, since the check could not see it.
+ */
+async function refuseVisibleRoots(path: string, passwd: string, again: string): Promise<void> {
+	for (const registry of registryPaths(passwd)) {
+		const read = await readRegistry(registry);
+		if (read.kind === "closed" || read.kind === "unreadable") {
+			throw unreadable(registry, read.error, again);
+		}
+		for (const line of read.kind === "read" ? read.lines : []) {
+			if (line.kind === "unreadable") {
+				throw unreadable(line.path, line.error, again);
+			}
+			if (line.kind === "skipped") {
+				continue;
+			}
+			const real = await realRoot(line.root, again);
+			if (!(hiddenByUnit(line.root) && (real === undefined || hiddenByUnit(real)))) {
+				const named =
+					real === undefined || real === line.root ? "" : `, whose real path is ${printable(real, "escape")},`;
+				throw new SeatFailure(
+					1,
+					`refused: the project root ${printable(line.root, "escape")} of ${registry}${named} lies outside ${HIDDEN_HOMES.join(" and ")}, which the research runner's unit does not hide, so a research run could read its repository (${path} names the homes)`,
+					`move the project below /home and register it there, or remove its line from ${registry}, then run ${again}`,
+				);
+			}
+		}
+	}
+}
+
+/** Whether the runner's unit hides `path`: it is `/home` or `/root`, or lies below one of them. */
+function hiddenByUnit(path: string): boolean {
+	return HIDDEN_HOMES.some((home) => path === home || path.startsWith(`${home}/`));
+}
+
+/**
+ * The real path of the registered root `root`, every link on it resolved; undefined when it does not exist, and exit 4
+ * when it cannot be resolved, as for a root that does not read.
+ */
+async function realRoot(root: string, again: string): Promise<string | undefined> {
+	try {
+		return await realpath(root);
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw unreadable(root, error, again);
+	}
 }
 
 function refuseUnlessRoot(input: ResearchInput, command: string, again: string): void {
@@ -302,9 +405,10 @@ function step(run: Runner, argv: readonly [string, ...string[]], doing: string):
 }
 
 /**
- * One run of the service (R-201 Change 3): each file of the spool in name order but a temporary one, each on its own,
- * with one journal line for what became of it. A file it cannot take stays in the spool for the next run, and is named
- * once every other file is done, with exit 4, so one file never stops the rest (z. 10).
+ * One run of the scan's service (R-201 Change 3, R-210 Change 2): each file of the spool in name order but a temporary
+ * one, each on its own, with one journal line for what became of it; then each queued question in name order, which it
+ * advances (`advance`). A file it cannot take stays in the spool, and a question it cannot advance in the queue, for
+ * the next run, and each is named once every other one is done, with exit 4, so one never stops the rest (z. 10).
  */
 async function scan(said: string[]): Promise<void> {
 	const spool = spoolFolder();
@@ -317,11 +421,126 @@ async function scan(said: string[]): Promise<void> {
 			problems.push(printable(`${name}: ${reason(error)}`, "escape"));
 		}
 	}
-	if (problems.length > 0) {
+	const stalled: string[] = [];
+	for (const name of await queuedNames()) {
+		try {
+			await advance(name, said);
+		} catch (error) {
+			stalled.push(printable(reason(error), "escape"));
+		}
+	}
+	const failures = [
+		...(problems.length > 0
+			? [`the scan could not take ${counted(problems.length, "file")} of ${spool}, left there:`, ...problems]
+			: []),
+		...(stalled.length > 0
+			? [`the scan could not advance ${counted(stalled.length, "queued question")}:`, ...stalled]
+			: []),
+	];
+	if (failures.length > 0) {
+		throw new SeatFailure(4, failures.join("\n"), "fix the cause; the next run of the scan takes each again");
+	}
+}
+
+/**
+ * Advances the queued question `name` of `queue/` (R-210 Change 2, Decision 1), with one journal line in `said` for
+ * each change, naming the project's id and the run's number, never the question or its folder. Run `n` is the lowest
+ * of 1 and 2 with no collected run: a collected run whose state is `failed` stops the question, which R-202 settles,
+ * and so does a question whose two runs are collected; the hand-off of a collected run goes, one a run before this one
+ * left too. A question that does not read throws, naming its project at most.
+ */
+async function advance(name: string, said: string[]): Promise<void> {
+	const queued = await readQueuedRequest(name);
+	if (queued === undefined) {
+		return;
+	}
+	if ("why" in queued) {
+		throw new Error(`a queued request is none: ${queued.why}`);
+	}
+	for (const n of [1, 2]) {
+		const run: RunKey = { project: queued.project, folder: queued.folder, n };
+		const collected = await readCollected(run);
+		if (collected === undefined) {
+			await advanceRun(queued, run, said);
+			return;
+		}
+		if ("why" in collected) {
+			throw new Error(`the collected ${runWords(run)} is none: ${collected.why}`);
+		}
+		if ((await readHandOff(handOffName(run))) !== undefined) {
+			await removeHandOff(handOffName(run));
+			said.push(`removed the hand-off of ${runWords(run)}, which is collected`);
+		}
+		if (collected.state === "failed") {
+			return;
+		}
+	}
+}
+
+/**
+ * Advances the run `run` of `queued`, which no collected run holds: with no hand-off, it hands the run to the
+ * runner, role `researcher`; once the runner's work folder of the run holds an end file, it collects the end through
+ * its reader, an end the reader rejects, or of another role, as `failed`, kind `internal`, with the reason, removes
+ * the hand-off and, after a `done` run 1, hands run 2 at once.
+ */
+async function advanceRun(queued: QueuedRequest, run: RunKey, said: string[]): Promise<void> {
+	const name = handOffName(run);
+	const handOff = await readHandOff(name);
+	if (handOff === undefined) {
+		await handOver(queued, run, said);
+		return;
+	}
+	if ("why" in handOff) {
+		throw new Error(`the hand-off of ${runWords(run)} is none: ${handOff.why}`);
+	}
+	const read = await readEnd(endPath(workFolder(name)), run);
+	if (read === undefined) {
+		return;
+	}
+	let end: RunEnd;
+	if ("why" in read) {
+		end = rejectedEnd(run, handOff.role, read.why);
+	} else if (read.role !== handOff.role) {
+		end = rejectedEnd(run, handOff.role, "an end file whose role is not its run's");
+	} else {
+		end = read;
+	}
+	await collectRun(end);
+	await removeHandOff(name);
+	said.push(
+		`collected ${runWords(run)}: ${end.failure === null ? end.state : `${end.state}, kind ${end.failure.kind}`}`,
+	);
+	if (run.n === 1 && end.state === "done") {
+		await handOver(queued, { ...run, n: 2 }, said);
+	}
+}
+
+/** The collected end of `run` of `role` whose end file the reader rejected for `why`: `failed`, kind `internal`. */
+function rejectedEnd(run: RunKey, role: string, why: string): RunEnd {
+	const failure = { kind: "internal", detail: why } as const;
+	const times = { startedAt: null, endedAt: new Date().toISOString() };
+	return { version: 1, ...run, role, state: "failed", failure, resetAt: null, report: null, ...times };
+}
+
+/** Writes the hand-off of `run` of `queued`, role `researcher`, with its question and its route. */
+async function handOver(queued: QueuedRequest, run: RunKey, said: string[]): Promise<void> {
+	await writeHandOff({ version: 1, ...run, role: "researcher", question: queued.question, route: queued.route });
+	said.push(`handed ${runWords(run)} to the runner`);
+}
+
+/**
+ * One run of the runner's service (R-210 Change 3): the runner settles the work folders and runs at most one engine
+ * (src/research/engine-run.ts), with one journal line for each change; what it could not do ends it with exit 4, a
+ * run that left another process in its cgroup among them, which the unit's end then kills (B8).
+ */
+async function runner(said: string[]): Promise<void> {
+	const report = await runResearchRun();
+	said.push(...report.lines);
+	if (report.problems.length > 0) {
 		throw new SeatFailure(
 			4,
-			`the scan could not take ${counted(problems.length, "file")} of ${spool}, left there:\n${problems.join("\n")}`,
-			"fix the cause; the next run of the scan takes each again",
+			report.problems.join("\n"),
+			"the next run of the runner, a minute after this one ends, records or takes each again",
 		);
 	}
 }

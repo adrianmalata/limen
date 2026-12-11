@@ -10,7 +10,8 @@
  * gets (`mainMoveEnvironment`).
  * The last setting the environment gave until a ticket replaced it, `LIMEN_WORKER_MODEL`, ended with the routes file
  * (D-052 (1), R-152), and the kind of such names with it. The module also builds a job's environment from its
- * allow-list, T1 of A-004 (R-087), and the coordinator's from its own (D-179 (4)), and names the proxy names of the
+ * allow-list, T1 of A-004 (R-087), the coordinator's from its own (D-179 (4)) and a research run's engine's from its
+ * own (R-210, B10), and names the proxy names of the
  * agents' profile, which pass into a job, into the coordinator and into the seat sweep's and usage poll's user units
  * (R-056), and which the coordinator's start requires while the egress rule is installed (A-106).
  */
@@ -163,6 +164,11 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries:
 			"a folder in place of /var/lib/limen-research, the research account's state, where its scan queues or refuses each request",
+	},
+	LIMEN_RESEARCH_RUN: {
+		kind: "test",
+		carries:
+			"a folder in place of /var/lib/limen-research-run, the research runner's state, which holds each run's work folder",
 	},
 	LIMEN_PACKAGE_ROOT: {
 		kind: "test",
@@ -544,6 +550,98 @@ export const JOB_SETS = {
  */
 export function jobTemporaryFolder(jobDir: string): string {
 	return join(jobDir, "tmp");
+}
+
+/** The PATH of a research run's engine: root's folders of programs alone (B10). */
+const RESEARCH_PATH = "/usr/local/bin:/usr/bin:/bin";
+
+/**
+ * B10 (R-210): the allow-list of what a research run's engine sees of the environment of its runner, the research
+ * account's unit, which systemd sets: the locale and the time zone. A key ending in `*` stands for every name with that
+ * prefix. Every other name stays out: a proxy name, since the research account reaches the network without one (G2
+ * B2c), a token, every `LIMEN_*` name of the runner, the coordinator's old marker among them, and its PATH and HOME,
+ * which the run's own values replace.
+ */
+export const RESEARCH_PASSES = {
+	LANG: { carries: "the locale of the tools' text" },
+	"LC_*": { carries: "the locale of one category of the tools' text" },
+	TZ: { carries: "the time zone of the tools' times" },
+} as const satisfies Readonly<Record<string, { readonly carries: string }>>;
+
+/**
+ * What a research run's values depend on: the research agent folder of root's install, the runner's home and Claude
+ * folders (src/research/runs.ts, B10, B11), the run's work folder, which is its engine's working folder and its hooks'
+ * project root, the run's temporary folder in it, and the id of the job-shaped folder its hooks write (B9 (b)).
+ */
+export type ResearchFacts = {
+	readonly agentFolder: string;
+	readonly home: string;
+	readonly claude: string;
+	readonly root: string;
+	readonly temporary: string;
+	readonly jobId: string;
+};
+/** A name Limen sets in a research run's environment, with its value for `facts`. */
+type ResearchValue = { readonly value: (facts: ResearchFacts) => string; readonly carries: string };
+
+/** B10, B11: what Limen sets in a research run's environment, over any value its runner holds. */
+export const RESEARCH_SETS = {
+	PATH: {
+		value: () => RESEARCH_PATH,
+		carries: "root's folders of programs, never a folder the research account writes",
+	},
+	HOME: {
+		value: (facts) => facts.home,
+		carries: "an empty folder of the runner's state, since the runner's unit hides every home (ProtectHome=yes)",
+	},
+	TMPDIR: {
+		value: (facts) => facts.temporary,
+		carries: "the run's own temporary folder in its work folder, which goes with the work folder",
+	},
+	DISABLE_UPDATES: {
+		value: () => "1",
+		carries: "1, so Claude Code does not update itself (D-017); the boundary is the owner of its binary",
+	},
+	CLAUDE_CODE_DISABLE_AUTO_MEMORY: {
+		value: () => "1",
+		carries: "1, so Claude Code keeps no notes of a model that a later run of the research account would load (D-208)",
+	},
+	CLAUDE_BRIDGE_ISOLATED: {
+		value: () => "1",
+		carries: "1, so the bridge forwards no AGENTS* file and reads no project .pi/ settings (E-15)",
+	},
+	PI_CODING_AGENT_DIR: {
+		value: (facts) => facts.agentFolder,
+		carries: "the research agent folder, root's, whose bridge settings load no settings source (D-255 (2))",
+	},
+	CLAUDE_CONFIG_DIR: {
+		value: (facts) => facts.claude,
+		carries:
+			"the folder of the runner's state that holds the research account's Claude login, outside every home (B11)",
+	},
+} as const satisfies Readonly<Record<string, ResearchValue>>;
+
+const RESEARCH_PASSED: ReadonlyMap<string, { readonly carries: string }> = new Map(Object.entries(RESEARCH_PASSES));
+
+/**
+ * The environment of a research run's engine, built from the allow-list alone, never from a copy of `unit`, its
+ * runner's own (B10, T1 of A-004): the names of `unit` that `RESEARCH_PASSES` lists, then Limen's `RESEARCH_SETS` for
+ * `facts`, then the transport names the run's hooks read (`LIMEN_JOB`, `LIMEN_JOB_ID`, `LIMEN_CONTEXT_ROOT`, B9 (b)).
+ * The bridge forwards the whole environment to Claude Code (E-4), so nothing else is there: no proxy name, no
+ * `LIMEN_COORDINATOR`, no test knob and no token.
+ */
+export function researchEnvironment(unit: NodeJS.ProcessEnv, facts: ResearchFacts): NodeJS.ProcessEnv {
+	const environment: NodeJS.ProcessEnv = {};
+	for (const [name, value] of Object.entries(unit)) {
+		if (value !== undefined && !ENTRIES.has(name) && listedEntry(RESEARCH_PASSED, name) !== undefined) {
+			environment[name] = value;
+		}
+	}
+	for (const [name, own] of Object.entries(RESEARCH_SETS)) {
+		environment[name] = own.value(facts);
+	}
+	const hooks = { LIMEN_JOB: "1", LIMEN_JOB_ID: facts.jobId, LIMEN_CONTEXT_ROOT: facts.root };
+	return { ...environment, ...transportValues(hooks) };
 }
 
 /** A name the coordinator's environment takes from the shell that runs its start tool, unchanged. */

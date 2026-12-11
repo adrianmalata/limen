@@ -51,7 +51,8 @@
    uid), a dwa testy przepuszczają odmowę połączenia resolvectl z gniazdem oraz odmowę magistrali słowami dbus-broker
    albo tekstem EACCES. Od R-176 dwa testy sprawdzają linię LOOK 5.10: podaje kroki startu koordynatora alpha
    i najnowszego joba z ich wpisów `limen-start-times`, a koordynatora i joba bez takiego wpisu nazywa sesjami sprzed
-   R-176. */
+   R-176. Od R-210 dwa przypadki bloku engine psują ustawienia bridge'a folderu agenta research: źródła ustawień
+   (pada tylko jego linia 5.3) i plik wykonywalny Claude Code (pada linia 5.20 o trzech folderach agentów). */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -1820,13 +1821,31 @@ const CASES = [
 	],
 	[
 		"engine",
-		["5.20 both agent folders name one Claude Code executable in the engine"],
+		["5.20 the job, coordinator and research agent folders name one Claude Code executable in the engine"],
 		(fx) =>
 			setText(
 				fx,
 				join(ENGINE.coordinatorAgentFolder, "claude-bridge.json"),
 				bridgeSettings("/usr/local/bin/claude", []),
 			),
+	],
+	// R-210 Change 9: the runner is the research agent folder's first reader, so its settings are checked beside the
+	// others.
+	[
+		"engine",
+		["5.3 the research agent folder's bridge settings load []"],
+		(fx) =>
+			setText(
+				fx,
+				join(ENGINE.researchAgentFolder, "claude-bridge.json"),
+				bridgeSettings(CLAUDE_EXECUTABLE, ["project"]),
+			),
+	],
+	[
+		"engine",
+		["5.20 the job, coordinator and research agent folders name one Claude Code executable in the engine"],
+		(fx) =>
+			setText(fx, join(ENGINE.researchAgentFolder, "claude-bridge.json"), bridgeSettings("/usr/local/bin/claude", [])),
 	],
 	// account
 	...OLD.map((path) => [

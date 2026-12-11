@@ -1,15 +1,30 @@
 /**
  * The running-job check of root's seat tools (D-008 (1), §7 D3): no deployment of the release (seat/deploy.ts) and no
- * install of the engine (seat/engine-setup.ts) while a job of any registered project runs or starts, since either would
- * change, under a running job, the files that it loads as it runs (D-008 (1)). It reads the project registry
- * of every home of the password file and each registered project's job records, as root, and lists what it covered,
- * so root sees it on success and on every refusal (D-045, D-046); one module, so both tools follow one rule (T-25).
+ * install of the engine (seat/engine-setup.ts) while a job of any registered project runs or starts, or while the
+ * research runner runs (R-210, B16, B17), since either would change, under a running job or run, the files that it
+ * loads as it runs (D-008 (1)). It reads the project registry of every home of the password file and each registered
+ * project's job records, as root, and lists what it covered, so root sees it on success and on every refusal (D-045,
+ * D-046), and asks systemd whether the runner's unit runs; one module, so both tools follow one rule (T-25).
  */
 import { join } from "node:path";
 import { liveJobs } from "../src/job/migration.ts";
 import { LimenError } from "../src/outcome.ts";
+import { type Runner, why as said } from "./program.ts";
 import { type ReadLine, readRegistry, registryPaths } from "./registries.ts";
 import { counted, printable, reason, requiredText, SeatFailure } from "./tool-outcome.ts";
+import { RESEARCH_RUN_SERVICE } from "./units.ts";
+
+/**
+ * The exits of `systemctl is-active` for a unit that is not active: 3, and 4, which systemd 259 gives for a unit it
+ * does not hold (E-18); the printed state decides, as `scopeState` reads it (src/platform/linux.ts).
+ */
+const NOT_ACTIVE: ReadonlySet<number> = new Set([3, 4]);
+/**
+ * The states `systemctl is-active` prints for a unit with no process left. The runner is a oneshot with no
+ * `RemainAfterExit=`, so while it runs it is `activating`, never `active`, and `is-active` exits 3 for it
+ * (R-210 Decision 9).
+ */
+const ENDED_STATES: ReadonlySet<string> = new Set(["inactive", "failed"]);
 
 type RunningJob = { readonly root: string; readonly id: string; readonly label: string };
 type Registry = { readonly path: string; readonly lines: readonly ReadLine[] };
@@ -37,6 +52,33 @@ export async function refuseWhileJobsRun(check: RunningJobCheck): Promise<void> 
 	check.checked.push(...checkedList(found, running));
 	refuseNoProject(found, check.retry);
 	refuseRunningJobs([...running.values()].flat(), check);
+}
+
+/**
+ * Refuses (exit 1) while the research runner runs (R-210, B16, B17), `why` the end of the refusal's first line and
+ * `retry` the command its `next` names: `systemctl is-active` of its unit, run by `run`, exits 0, or exits 3 or 4
+ * with a state but `inactive` or `failed`, such as `activating` while its oneshot runs; 3 or 4 with `inactive` or
+ * `failed` go on; any other exit, or a call that does not run, is the environment's (exit 4).
+ */
+export function refuseWhileResearchRuns(run: Runner, retry: string, why: string): void {
+	const asked = run(["systemctl", "is-active", RESEARCH_RUN_SERVICE]);
+	const state = asked.stdout.trim().split("\n", 1)[0] ?? "";
+	const status = asked.error === undefined ? asked.status : null;
+	if (status !== null && NOT_ACTIVE.has(status) && ENDED_STATES.has(state)) {
+		return;
+	}
+	if (status === 0 || (status !== null && NOT_ACTIVE.has(status))) {
+		throw new SeatFailure(
+			1,
+			`refused: ${RESEARCH_RUN_SERVICE} is ${printable(state || "active", "escape")}, so a research run runs, and ${why}`,
+			`wait until systemctl is-active ${RESEARCH_RUN_SERVICE} prints inactive, then run the same command again: ${retry}`,
+		);
+	}
+	throw new SeatFailure(
+		4,
+		`systemctl is-active ${RESEARCH_RUN_SERVICE} failed: ${said(asked)}, so it is not known whether a research run runs`,
+		`fix it, then run ${retry}`,
+	);
 }
 
 /** The running jobs of each project root, each root once in the order of the registries. */

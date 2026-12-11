@@ -18,6 +18,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
 import { type Identity, readProgressSync, readRecordSync, transition } from "../../src/job/record.ts";
+import { limitValue } from "../../src/limit-registry.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
@@ -376,7 +377,7 @@ test("the 80 % steer asks a reviewer of a candidate for the verdict and the judg
 // A-059: a model cannot see the clock, so the steer comes early enough to leave a commit or a verdict before the end.
 test("the 80 % steer comes at 80 % of a job's time limit and names the whole minutes left, at least one", () => {
 	assert.deepEqual(
-		[deadlineSteer(90 * 60_000), deadlineSteer(60 * 60_000), deadlineSteer(3_000)],
+		[90 * 60_000, 60 * 60_000, 3_000].map((limit) => deadlineSteer(limit, limitValue("deadline-steer-percent"))),
 		[
 			{ at: 72 * 60_000, minutes: 18 },
 			{ at: 48 * 60_000, minutes: 12 },

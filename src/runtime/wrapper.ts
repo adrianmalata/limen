@@ -109,10 +109,11 @@ export function deadlineSteerText(
 
 /**
  * When the deadline steer of a job with the time limit `timeoutMs` comes, in milliseconds after its engine's start, at
- * the registry's share of the limit, and the whole minutes it says are left, at least one.
+ * `percent` of the limit, the registry's share that each caller reads (the wrapper's job, a research run of
+ * src/research/engine-run.ts), and the whole minutes it says are left, at least one.
  */
-export function deadlineSteer(timeoutMs: number): { readonly at: number; readonly minutes: number } {
-	const at = Math.round((timeoutMs * limitValue("deadline-steer-percent")) / 100);
+export function deadlineSteer(timeoutMs: number, percent: number): { readonly at: number; readonly minutes: number } {
+	const at = Math.round((timeoutMs * percent) / 100);
 	return { at, minutes: Math.max(1, Math.round((timeoutMs - at) / 60_000)) };
 }
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: internal job runner
@@ -389,7 +390,7 @@ export async function runInternalJob(): Promise<void> {
 	const timeout = setTimeout(() => exhaust({ kind: "timeout", detail: `timeout after ${timeoutMs}ms` }), timeoutMs);
 	// A model cannot see the clock; one steer before the timeout lets it leave a commit, a verdict or a report. It is
 	// Limen's notice (`limen-deadline`), the one steer a review job's hook delivers (A-028).
-	const steer = deadlineSteer(timeoutMs);
+	const steer = deadlineSteer(timeoutMs, limitValue("deadline-steer-percent"));
 	const steerTimer = setTimeout(() => {
 		if (ownEnd) {
 			return;

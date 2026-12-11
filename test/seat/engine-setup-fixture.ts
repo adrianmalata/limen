@@ -1,6 +1,7 @@
 // The fixture of root's install of the engine (seat/engine-setup.ts) for the tests that run it: a folder that counts as
 // root's alone, with a password file, a project registry and the folders of the stores of logins, and a fake npm that
-// unpacks Pi, the bridge and Claude Code into the staging tree, so a test gets the layout the install itself makes.
+// unpacks Pi, the bridge and Claude Code into the staging tree, so a test gets the layout the install itself makes, and
+// answers the install's question whether the research runner runs.
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -92,6 +93,10 @@ export type Npm = {
 	integrity: Readonly<Record<string, string>>;
 	/** The stderr of a run of npm that fails, for every run but `--version`. */
 	fails?: string;
+	/** Each `systemctl is-active` of the research runner's unit the tool ran (R-210, B16), apart from npm's calls. */
+	readonly systemctl: string[][];
+	/** What `systemctl is-active` answers: by default `inactive` with exit 4, a unit systemd does not hold (E-18). */
+	active: Ran;
 };
 
 /** A fake npm whose latest Claude Code is `latest`, which gives Pi and the bridge their declared integrity. */
@@ -102,6 +107,8 @@ export function npmWith(latest: string): Npm {
 		ciManifests: [],
 		latest,
 		integrity: { [PI.package]: PI.integrity, [BRIDGE.package]: BRIDGE.integrity },
+		systemctl: [],
+		active: { status: 4, stdout: "inactive\n", stderr: "" },
 	};
 }
 
@@ -201,12 +208,17 @@ function named(npm: Npm, words: readonly string[]): Record<string, string> {
 }
 
 /**
- * The runner of the tool, as npm would act in the tree that `--prefix` names: `ci` installs the lockfile's versions
- * and records the pair of package.json and lockfile it met; `install` of named packages installs them over the
- * lockfile's and, with `--save-exact`, writes their exact versions into package.json; each writes the lockfile.
+ * The runner of the tool: `systemctl is-active` answers `npm.active` (R-210, B16), and npm acts in the tree that
+ * `--prefix` names: `ci` installs the lockfile's versions and records the pair of package.json and lockfile it met;
+ * `install` of named packages installs them over the lockfile's and, with `--save-exact`, writes their exact versions
+ * into package.json; each writes the lockfile.
  */
 export function fakeNpm(npm: Npm): Runner {
 	return (argv) => {
+		if (argv[0] === "systemctl" && argv[1] === "is-active") {
+			npm.systemctl.push([...argv]);
+			return npm.active;
+		}
 		npm.calls.push([...argv]);
 		const [program, command, ...rest] = argv;
 		if (program !== "npm") {

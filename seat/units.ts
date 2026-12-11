@@ -1,17 +1,20 @@
 /**
  * The seat's system units as typed data (D-010): the alerts' service and timer (D-085), the owner channel's (R-055),
- * the GitHub poller's (A-047) and the research scan's (R-201), rendered by the one renderer of
+ * the GitHub poller's (A-047), and the research scan's (R-201) and runner's (R-210), rendered by the one renderer of
  * src/platform/systemd-units.ts, which holds the unit model and the seat sweep's user units too (R-032).
  * `seat/alerts.ts install` writes the alerts' units, `seat/owner-channel.ts install` the owner channel's and
- * `seat/research-account.ts install` the research scan's; `seat/github-setup.ts install` writes the poller's at each
- * run; and `seat/deploy.ts` has the new version's `units` step of each write them again at each deployment. Root's
- * seat files in `/etc/limen/` are named here too: the alerts' topic, the `main` watcher's entries, and the owner
- * channel's token and entries.
+ * `seat/research-account.ts install` the research scan's and runner's; `seat/github-setup.ts install` writes the
+ * poller's at each run; and `seat/deploy.ts` has the new version's `units` step of each write them again at each
+ * deployment. Root's seat files in `/etc/limen/` are named here too: the alerts' topic, the `main` watcher's entries,
+ * and the owner channel's token and entries.
  */
 import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
+import { limitMilliseconds } from "../src/limit-registry.ts";
+import { RESEARCH_STORES } from "../src/platform/engine-install.ts";
 import { renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
 import { COPY_FOLDER } from "../src/project/published-copy.ts";
 import { RESEARCH_SPOOL, RESEARCH_STATE_NAME } from "../src/research/requests.ts";
+import { RESEARCH_RUN_NAME } from "../src/research/runs.ts";
 
 export const ALERTS_SERVICE = "limen-alerts.service";
 export const ALERTS_TIMER = "limen-alerts.timer";
@@ -261,17 +264,33 @@ const RESEARCH_RUN = "/usr/bin/node /opt/limen/seat/research-account.ts scan";
 const RESEARCH_HEADER =
 	"# Written by /opt/limen/seat/research-account.ts install; seat/deploy.ts rewrites it at each tag.";
 
+export const RESEARCH_RUN_SERVICE = "limen-research-run.service";
+export const RESEARCH_RUN_TIMER = "limen-research-run.timer";
+/** What the research runner's service runs, by absolute paths: root's Node and the deployed checkout (D-010). */
+const RESEARCH_RUNNER = "/usr/bin/node /opt/limen/seat/research-account.ts run";
 /**
- * The research scan's service and timer for the research account `account` (R-201, G2 B2c): a oneshot run a minute
- * after boot and a minute after each run ends, so no run starts while one runs (B6), on its own account, which sees no
- * home and writes only its state folder, the queue and the refusals, and the spool, whose files it removes. Its state
- * folder has mode 0755 and its umask is 0022, so the agents' side reads `refused/` (B4); the queue is the scan's own
- * folder of mode 0700 (src/research/requests.ts).
+ * The runner's bound, its `TimeoutStartSec=` in seconds: the registry's `research-run-minutes`, which the runner
+ * reads too, so a run whose route's timeout would pass it fails before its engine starts (R-210 Decision 5).
+ */
+const RUN_BOUND_SECONDS = limitMilliseconds("research-run-minutes") / 1000;
+
+/**
+ * The research scan's and the research runner's services and timers for the research account `account` (R-201,
+ * R-210, G2 B2c), each a oneshot run a minute after boot and a minute after each run ends, so no run of either starts
+ * while one runs (B6). The scan runs no model; it sees no home and writes only its state folder, which holds the queue,
+ * the refusals, the hand-offs and the collected runs, and the spool, whose files it removes. Its state folder has mode
+ * 0755 and its umask is 0022, so the agents' side reads `refused/` and `results/` (B4); the queue and the hand-offs
+ * are folders of mode 0700 (src/research/requests.ts, src/research/runs.ts).
  */
 export function researchUnits(account: string): readonly UnitDefinition[] {
 	if (!accountName(account)) {
 		throw new Error(`the research account ${JSON.stringify(account)} is not a system account name`);
 	}
+	return [...researchScanUnits(account), ...researchRunUnits(account)];
+}
+
+/** The research scan's service and timer for `account` (R-201). */
+function researchScanUnits(account: string): readonly UnitDefinition[] {
 	return [
 		{
 			file: RESEARCH_SERVICE,
@@ -321,7 +340,81 @@ export function researchUnits(account: string): readonly UnitDefinition[] {
 	];
 }
 
-/** The research scan's units for `account` as the files systemd reads: each one's name and its rendered text. */
+/**
+ * The research runner's service and timer for `account` (R-210, D-251 (7), B18): one engine a run, in a sandbox that
+ * applies to the whole unit, the runner's own code included. It writes only its state folder (`StateDirectory=`, mode
+ * 0700, umask 0077) and the research account's stores of logins, which Pi locks at every read; it sees no home, so no
+ * repository of a project (B12), and neither the spool nor the published copies; and it is stopped after
+ * `research-run-minutes`. It sets no memory or CPU budget (T-43) and no `MemoryDenyWriteExecute=`, which breaks Node's
+ * JIT. Every directive is checked on the seat at step 8.2 (T-28 (5)).
+ */
+function researchRunUnits(account: string): readonly UnitDefinition[] {
+	return [
+		{
+			file: RESEARCH_RUN_SERVICE,
+			header: RESEARCH_HEADER,
+			sections: [
+				{
+					name: "Unit",
+					directives: [["Description", "Limen research: run one researcher of a queued question in a sandbox"]],
+				},
+				{
+					name: "Service",
+					directives: [
+						["Type", "oneshot"],
+						["User", account],
+						["UMask", "0077"],
+						["ExecStart", RESEARCH_RUNNER],
+						["StateDirectory", RESEARCH_RUN_NAME],
+						["StateDirectoryMode", "0700"],
+						["ReadWritePaths", `-${RESEARCH_STORES}`],
+						["InaccessiblePaths", `-${RESEARCH_SPOOL} -${COPY_FOLDER}`],
+						["TimeoutStartSec", String(RUN_BOUND_SECONDS)],
+						["ProtectSystem", "strict"],
+						["ProtectHome", "yes"],
+						["PrivateTmp", "yes"],
+						["PrivateDevices", "yes"],
+						["PrivateIPC", "yes"],
+						["NoNewPrivileges", "yes"],
+						["ProtectProc", "invisible"],
+						["ProtectKernelTunables", "yes"],
+						["ProtectKernelModules", "yes"],
+						["ProtectKernelLogs", "yes"],
+						["ProtectControlGroups", "yes"],
+						["ProtectClock", "yes"],
+						["ProtectHostname", "yes"],
+						["RestrictSUIDSGID", "yes"],
+						["RestrictNamespaces", "yes"],
+						["LockPersonality", "yes"],
+						["CapabilityBoundingSet", ""],
+						["RestrictAddressFamilies", "AF_UNIX AF_INET AF_INET6"],
+					],
+				},
+			],
+		},
+		{
+			file: RESEARCH_RUN_TIMER,
+			header: RESEARCH_HEADER,
+			sections: [
+				{ name: "Unit", directives: [["Description", "Run the Limen research runner every minute"]] },
+				{
+					name: "Timer",
+					directives: [
+						["OnBootSec", "1min"],
+						["OnUnitInactiveSec", "1min"],
+						["Unit", RESEARCH_RUN_SERVICE],
+					],
+				},
+				{ name: "Install", directives: [["WantedBy", "timers.target"]] },
+			],
+		},
+	];
+}
+
+/**
+ * The research scan's and runner's units for `account` as the files systemd reads: each one's name and its rendered
+ * text.
+ */
 export function researchUnitFiles(account: string): readonly { readonly file: string; readonly text: string }[] {
 	return researchUnits(account).map((unit) => ({ file: unit.file, text: renderUnit(unit) }));
 }

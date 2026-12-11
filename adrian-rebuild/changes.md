@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208. -->
+R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210. -->
 
 # Changes
 
@@ -1632,3 +1632,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; a real Pi run of the fixture's group is seat step 8.1, and groups are off on every project)
 - Commit: R-208
 - Rollback: git revert $(git log --format=%H --grep='^R-208:' adrian-rebuild --) (a record or run written after it with the role `team` reads as an unknown role before it, so the revert runs with no group run open, D-079)
+
+## 2026-12-11 R-210 A runner unit runs a queued question's two researchers, one at a time, in a sandbox
+- What: `src/research/runs.ts` and `src/research/engine-run.ts` (new: the hand-off, the run in its work folder, the end file written only when the unit's cgroup holds no other process, before the record's transition), `seat/research-account.ts` (the runner's `run`, the scan's collection into `results/` and the next hand-off, B12 with real paths), `seat/units.ts` (the runner's timer and sandboxed oneshot service), `seat/deploy.ts`, `seat/engine-setup.ts` and `seat/running-jobs.ts` (refusal while a run runs, by the printed `is-active` word), `src/config.ts` (`researchEnvironment`), `src/platform/` (`cgroupProcesses`, the empty `CapabilityBoundingSet`, `RESEARCH_STORES`), `src/runtime/hook-set.ts`, `src/runtime/wrapper.ts`, `src/limit-registry.ts`, `src/job/job-slots.ts`, `src/research/requests.ts`; `adrian-rebuild/tools/seat-check.mjs` and its test; `docs/seat/README.md`, `docs/setup.md`, `docs/commands.md`, `docs/seat/agent-setup.md`; tests in 12 files of `test/`
+- Why: G1.11, A-004, A-016, B2c, D-251, D-255; `ticket.md` → Decisions 9–12
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-210.gate` → exit 0 (4026/4026, tools 842/842); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-210.fails` → exit 0 (15 of 225 tests of the 12 changed files fail at HEAD); review PASS in round 2, after one fix round (Decision 12)
+- Measurement: unmeasured (plan.md → Measurement: M-11, the research runs' failure kinds; the sandbox, the cgroup and the login are seat step 8.2)
+- Commit: R-210
+- Rollback: git revert $(git log --format=%H --grep='^R-210:' adrian-rebuild --) (with the research module off on every project nothing on disk depends on it; on a seat with step 8.2 done, `systemctl disable --now` of the runner's timer first)

@@ -248,6 +248,55 @@ test("a next install while a job runs is refused with exit 1, naming the job, be
 	assert.ok(run.stdout.includes(`  ${f.project}: 1 running job`), run.stdout);
 });
 
+// R-210 B16, Decision 9: a research run loads Pi's files as it runs; the runner is a oneshot, so while it runs systemd
+// prints activating and exits 3, and the printed state decides.
+test("a next install while the research runner is active or activating is refused with exit 1, naming its unit, before npm runs", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	assert.equal((await runEngine(input(f, npm))).code, 0);
+	const before = treeOf(f.root);
+	for (const active of [
+		{ status: 0, stdout: "active\n", stderr: "" },
+		{ status: 3, stdout: "activating\n", stderr: "" },
+	]) {
+		npm.active = active;
+		npm.calls.length = 0;
+		npm.systemctl.length = 0;
+		const run = await runEngine(input(f, npm));
+		assert.deepEqual([run.code, npmRuns(npm), treeOf(f.root)], [1, [], before], run.stderr);
+		assert.match(run.stderr, /refused: limen-research-run\.service is activ(e|ating), so a research run runs/);
+		assert.deepEqual(npm.systemctl, [["systemctl", "is-active", "limen-research-run.service"]]);
+	}
+});
+
+test("a next install goes on while the research runner is inactive or failed with exit 3, or inactive with exit 4, and asks again before the swap", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	assert.equal((await runEngine(input(f, npm))).code, 0);
+	for (const active of [
+		{ status: 3, stdout: "inactive\n", stderr: "" },
+		{ status: 3, stdout: "failed\n", stderr: "" },
+		{ status: 4, stdout: "inactive\n", stderr: "" },
+	]) {
+		npm.active = active;
+		npm.systemctl.length = 0;
+		const run = await runEngine(input(f, npm));
+		assert.equal(run.code, 0, run.stderr);
+		assert.equal(npm.systemctl.length, 2);
+	}
+});
+
+test("an is-active of the research runner that exits 1 ends a next install with exit 4 before npm runs", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	assert.equal((await runEngine(input(f, npm))).code, 0);
+	npm.active = { status: 1, stdout: "", stderr: "Failed to connect to bus" };
+	npm.calls.length = 0;
+	const run = await runEngine(input(f, npm));
+	assert.deepEqual([run.code, npmRuns(npm)], [4, []], run.stderr);
+	assert.match(run.stderr, /systemctl is-active limen-research-run\.service failed: Failed to connect to bus/);
+});
+
 // No job runs before root's tree exists (R-127), and `limen init`, which registers a project,
 // refuses without root's Pi, so a fresh seat has no project to check yet.
 test("a first install, with no installed tree, runs where no project registry exists", async (t) => {

@@ -1,0 +1,414 @@
+// src/research/engine-run.ts: the research runner on the fake engine (test/fake-engine.mjs), in temporary state
+// folders, an engine install of the test's own and a fake cgroup that only test mode reads (R-210, T-28 (5)).
+import assert from "node:assert/strict";
+import { existsSync, readdirSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { runResearch } from "../../seat/research-account.ts";
+import { readRecord } from "../../src/job/record.ts";
+import { limitValue } from "../../src/limit-registry.ts";
+import { engineInstallAt } from "../../src/platform/engine-install.ts";
+import { type RunnerReport, runResearchRun } from "../../src/research/engine-run.ts";
+import {
+	collectRun,
+	endPath,
+	type HandOff,
+	handOffName,
+	type RunEnd,
+	readEnd,
+	workFolder,
+	writeHandOff,
+} from "../../src/research/runs.ts";
+import { withoutComments } from "../../src/runtime/context-message.ts";
+import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
+import { resolvePreamble } from "../../src/runtime/roles.ts";
+import { withEnvironment } from "../environment.ts";
+import { engineInstallRoot, until } from "../plant.ts";
+
+const PROJECT = "0123456789ab";
+const FOLDER = "2026-12-11-why-does-url-parse";
+const RUN = { project: PROJECT, folder: FOLDER, n: 1 } as const;
+/** The runner's cgroup as its unit's would be, in the tests' fake hierarchy. */
+const CGROUP = "/system.slice/limen-research-run.service";
+/** A route of the fake engine whose timeout lies far within the unit's bound. */
+const ROUTE = { provider: "p", model: "m", thinking: "high", timeout: 60_000 } as const;
+
+type Fixture = {
+	readonly dir: string;
+	readonly state: string;
+	readonly run: string;
+	readonly engine: string;
+	readonly procs: string;
+};
+
+/**
+ * Temporary state folders of the scan and the runner, an engine install whose Pi is the fake engine with the research
+ * store made, unless `store` is false, and a fake cgroup of the runner that holds this process alone.
+ */
+async function fixture(t: TestContext, options: { readonly store?: false } = {}): Promise<Fixture> {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-engine-run-")));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const [state, run, cgroups] = [join(dir, "state"), join(dir, "run"), join(dir, "cgroup")];
+	await Promise.all([mkdir(state), mkdir(run), mkdir(join(cgroups, CGROUP), { recursive: true })]);
+	const engine = await engineInstallRoot(dir, "engine");
+	if (options.store !== false) {
+		const store = engineInstallAt(engine).researchAgentStore;
+		await mkdir(join(store, ".."), { recursive: true });
+		await writeFile(store, "{}\n");
+	}
+	const procs = join(cgroups, CGROUP, "cgroup.procs");
+	await writeFile(procs, `${process.pid}\n`);
+	withEnvironment(t, {
+		LIMEN_RESEARCH_STATE: state,
+		LIMEN_RESEARCH_RUN: run,
+		LIMEN_ENGINE_DIR: engine,
+		LIMEN_CGROUP_ROOT: cgroups,
+		LIMEN_CGROUP: CGROUP,
+		LIMEN_STOP_GRACE_MS: "300",
+		LANG: "C.UTF-8",
+		TZ: "UTC",
+		DEMO_API_TOKEN: "dummy-not-a-secret",
+		HTTPS_PROXY: "http://127.0.0.1:3128",
+		LIMEN_COORDINATOR: "1",
+	});
+	return { dir, state, run, engine, procs };
+}
+
+/** Hands the runner run 1 of `question`, as the scan does, on `route`. */
+async function handOff(question: string, route: HandOff["route"] = ROUTE): Promise<string> {
+	await writeHandOff({ version: 1, ...RUN, role: "researcher", question, route });
+	return handOffName(RUN);
+}
+
+/** The work folder of run 1, and its job folder, the one folder of its `.limen/jobs/`. */
+async function folders(): Promise<{ readonly work: string; readonly jobDir: string }> {
+	const work = workFolder(handOffName(RUN));
+	const [id] = await readdir(join(work, ".limen", "jobs"));
+	assert.ok(id, "the work folder holds no job folder");
+	return { work, jobDir: join(work, ".limen", "jobs", id) };
+}
+
+/** The end file of run 1, which must read. */
+async function endOf(): Promise<RunEnd> {
+	const end = await readEnd(endPath(workFolder(handOffName(RUN))), RUN);
+	assert.ok(end !== undefined && !("why" in end), JSON.stringify(end));
+	return end;
+}
+
+/** The words the fake engine recorded in the JSON file `path` of its job folder. */
+async function recorded(path: string): Promise<string[]> {
+	return JSON.parse(await readFile(path, "utf8"));
+}
+
+/**
+ * The runner's report of run 1 of `script`, whose engine first waits at a `block` while the test writes text that does
+ * not read into the run's record, as the engine's bash could, since the work folder is its own (B8).
+ */
+async function withBrokenRecord(f: Fixture, t: TestContext, script: string): Promise<RunnerReport> {
+	await handOff(`block\n${script}`);
+	const running = runResearchRun();
+	const jobs = join(workFolder(handOffName(RUN)), ".limen", "jobs");
+	const blocked = () =>
+		existsSync(jobs) && readdirSync(jobs).some((id) => existsSync(join(jobs, id, "fake-blocked-1")));
+	await until(f.run, blocked, t.signal);
+	const { jobDir } = await folders();
+	await writeFile(join(jobDir, "record.json"), "a record the engine rewrote\n");
+	await writeFile(join(jobDir, "fake-gate"), "go\n");
+	return running;
+}
+
+// Decision 2, B9 (b): the task holds the role's text and the question alone, so the request's folder reaches no task.
+test("a run's task holds the researcher's preamble without its comments and the question, nothing else", async (t) => {
+	await fixture(t);
+	await handOff("say The answer is 42.");
+	await runResearchRun();
+	const { jobDir } = await folders();
+	const preamble = withoutComments(await readFile(resolvePreamble("", "researcher"), "utf8")).trim();
+	assert.equal(await readFile(join(jobDir, "fake-task.txt"), "utf8"), `${preamble}\n\nsay The answer is 42.\n`);
+	assert.ok(!(await readFile(join(jobDir, "fake-task.txt"), "utf8")).includes(FOLDER));
+});
+
+test("a run's engine gets the researcher's tools, no skill, the research hooks, the route and the record's id as its label, in its work folder", async (t) => {
+	await fixture(t);
+	await handOff("say done");
+	await runResearchRun();
+	const { work, jobDir } = await folders();
+	const argv = await recorded(join(jobDir, "fake-argv.json"));
+	const after = (flag: string) => argv[argv.indexOf(flag) + 1];
+	const extensions = argv.flatMap((word, index) => (word === "--extension" ? [argv[index + 1]] : []));
+	assert.deepEqual(
+		[after("--tools"), argv.includes("--no-skills"), argv.includes("--skill"), extensions],
+		["read,bash,finish", true, false, hookSet({ session: "research" }).map((hook) => hookEntry(hook))],
+	);
+	assert.deepEqual(
+		[after("--provider"), after("--model"), after("--thinking"), after("--name"), after("--session-dir")],
+		["p", "m", "high", `limen: ${jobDir.split("/").at(-1)}`, join(jobDir, "session")],
+	);
+	assert.ok(!argv.join(" ").includes(FOLDER), "the argv holds the folder's text");
+	assert.equal(work, workFolder(handOffName(RUN)));
+});
+
+// B10, A-004 T1: the bridge forwards the whole environment to Claude Code (E-4).
+test("A-004: a run's engine holds exactly the research allow-list's names, and no token, proxy name, knob or old marker of the runner", async (t) => {
+	await fixture(t);
+	await handOff("say done");
+	await runResearchRun();
+	const { jobDir } = await folders();
+	const locale = Object.keys(process.env).filter((name) => /^LC_/.test(name));
+	const expected = [
+		"CLAUDE_BRIDGE_ISOLATED",
+		"CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+		"CLAUDE_CONFIG_DIR",
+		"DISABLE_UPDATES",
+		"HOME",
+		"LANG",
+		"LIMEN_CONTEXT_ROOT",
+		"LIMEN_JOB",
+		"LIMEN_JOB_ID",
+		"PATH",
+		"PI_CODING_AGENT_DIR",
+		"TMPDIR",
+		"TZ",
+		...locale,
+	].sort();
+	assert.deepEqual(await recorded(join(jobDir, "fake-env.json")), expected);
+});
+
+test("a run whose engine says its report and exits 0 ends done with that report, and its record done", async (t) => {
+	await fixture(t);
+	await handOff("say URL.parse returns null for an invalid URL.");
+	const report = await runResearchRun();
+	const end = await endOf();
+	const { jobDir } = await folders();
+	assert.deepEqual(
+		[end.state, end.failure, end.resetAt, end.report, end.role, end.n],
+		["done", null, null, "URL.parse returns null for an invalid URL.", "researcher", 1],
+	);
+	assert.ok(end.startedAt !== null && end.startedAt <= end.endedAt, JSON.stringify(end));
+	assert.deepEqual(report, { lines: [`ran run 1 of a question of project ${PROJECT}: done`], problems: [] });
+	assert.equal((await readRecord(jobDir))?.state, "done");
+});
+
+// A-016 (1), E-9: the reset time comes from the provider's error text in the engine's result, never from model text.
+test("a run whose engine stops on error with a limit's text fails, kind quota, with the reset the text names", async (t) => {
+	await fixture(t);
+	await handOff("error You've hit your session limit · resets 3pm (UTC)");
+	const started = Date.now();
+	await runResearchRun();
+	const end = await endOf();
+	assert.deepEqual([end.state, end.failure?.kind], ["failed", "quota"]);
+	assert.match(end.failure?.detail ?? "", /^error: You've hit your session limit/);
+	const reset = Date.parse(end.resetAt ?? "");
+	assert.ok(
+		end.resetAt?.endsWith("T15:00:00.000Z") && reset > started && reset - started <= 86_400_000,
+		String(end.resetAt),
+	);
+});
+
+test("a run whose engine got the bridge's rate-limit event before its limit's error fails, kind quota, with the event's reset", async (t) => {
+	await fixture(t);
+	const resetAtMs = Date.parse("2026-12-11T18:30:00.000Z");
+	await handOff(`rate-limit five_hour ${resetAtMs}\nerror You've hit your session limit · resets 3pm (UTC)`);
+	await runResearchRun();
+	const end = await endOf();
+	assert.deepEqual([end.failure?.kind, end.resetAt], ["quota", "2026-12-11T18:30:00.000Z"]);
+});
+
+test("a run whose engine stops on error with another text fails, kind engine-error, with no reset", async (t) => {
+	await fixture(t);
+	await handOff("error the provider went away");
+	await runResearchRun();
+	const end = await endOf();
+	assert.deepEqual(
+		[end.failure?.kind, end.failure?.detail, end.resetAt],
+		["engine-error", "error: the provider went away", null],
+	);
+});
+
+test("a run whose engine exits non-zero with no stop reason fails, kind exit, naming the code", async (t) => {
+	await fixture(t);
+	await handOff("say \nfail 3");
+	await runResearchRun();
+	assert.deepEqual((await endOf()).failure, { kind: "exit", detail: "the engine exited with code 3" });
+});
+
+test("a run whose engine exits 0 with no assistant text fails, kind exit, the engine ended with no report", async (t) => {
+	await fixture(t);
+	await handOff("say ");
+	await runResearchRun();
+	const end = await endOf();
+	assert.deepEqual([end.failure, end.report], [{ kind: "exit", detail: "the engine ended with no report" }, null]);
+});
+
+// A-059, D-251 (13): one Limen notice at 80 % of the route's timeout, then the engine's end at the timeout.
+test("a run whose engine runs past its route's timeout fails, kind timeout, after the 80 % steer with the researcher's text", async (t) => {
+	await fixture(t);
+	await handOff("idle", { ...ROUTE, timeout: 3_000 });
+	await runResearchRun();
+	const end = await endOf();
+	assert.deepEqual(end.failure, { kind: "timeout", detail: "timeout after 3000ms" });
+	const { jobDir } = await folders();
+	const steers = [];
+	for (const part of ["inbox", "delivered"]) {
+		const folder = join(jobDir, "steer", part);
+		for (const name of existsSync(folder) ? await readdir(folder) : []) {
+			const entry = join(folder, name);
+			steers.push(await readFile(part === "inbox" ? entry : join(entry, "text"), "utf8"));
+		}
+	}
+	assert.equal(steers.length, 1, JSON.stringify(steers));
+	assert.match(steers[0] ?? "", /1 min left before the timeout: give your report in your final message now\./);
+});
+
+// Decision 6: the unit hides the published copy, so the cap is the registry's.
+test("a run whose engine starts the registry's count of tools fails, kind tool-cap", async (t) => {
+	await fixture(t);
+	const cap = limitValue("tool-calls");
+	await handOff([...Array.from({ length: cap + 5 }, () => "tool true"), "say never"].join("\n"));
+	await runResearchRun();
+	assert.deepEqual((await endOf()).failure, { kind: "tool-cap", detail: `tool-call cap reached after ${cap} calls` });
+});
+
+// B8: an end written while a process of the run lingers could be changed after it; the unit's end kills that process.
+test("a run that leaves another process in the runner's cgroup writes no end file, and the runner exits 4 naming the pids", async (t) => {
+	const f = await fixture(t);
+	// The fake cgroup lists the process the unit's end would kill: the lingering child holds the engine's pipes.
+	await writeFile(f.procs, `${process.pid}\n4242\n`);
+	await handOff("linger\nsay done");
+	const ran = await runResearch({
+		args: ["run"],
+		passwd: join(f.dir, "passwd"),
+		uid: 0,
+		rootUid: 0,
+		run: () => assert.fail("the runner starts no program through the seat's runner"),
+		unitFolder: join(f.dir, "units"),
+	});
+	const { work, jobDir } = await folders();
+	const linger = Number(await readFile(join(jobDir, "fake-linger"), "utf8"));
+	t.after(() => process.kill(linger, "SIGKILL"));
+	assert.equal(ran.code, 4, ran.stderr);
+	assert.match(ran.stderr, /run 1 of a question of project 0123456789ab left processes 4242 in the runner's cgroup/);
+	assert.equal(existsSync(endPath(work)), false);
+	assert.equal((await readRecord(jobDir))?.state, "running");
+});
+
+// Decision 12 (3), B8: the record lies in the work folder the engine can write, so the end file comes before the
+// record's move, and a record the engine broke cannot lose the run's end to the next run's `reaped`.
+test("a run whose engine breaks its record before it ends gets its end file from the stream, and the record's failed move is named in the job's log and the report", async (t) => {
+	const f = await fixture(t);
+	const report = await withBrokenRecord(f, t, "say URL.parse returns null for an invalid URL.");
+	const end = await endOf();
+	assert.deepEqual([end.state, end.failure, end.report], ["done", null, "URL.parse returns null for an invalid URL."]);
+	const { jobDir } = await folders();
+	const moved = "its record did not move to done at the run's end: LimenError: ";
+	assert.ok((await readFile(join(jobDir, "log"), "utf8")).includes(moved));
+	const named = (problem: string) => problem.startsWith(`run 1 of a question of project ${PROJECT}: ${moved}`);
+	assert.deepEqual(
+		[report.lines, report.problems.map(named)],
+		[[`ran run 1 of a question of project ${PROJECT}: done`], [true]],
+	);
+});
+
+// Decision 12 (3), A-016 (1): the record's rate-limit event is read only for a quota end, and a record that does not
+// read leaves the reset the provider's text names.
+test("a run whose engine breaks its record and stops on a limit's error fails, kind quota, with the reset its text names", async (t) => {
+	const f = await fixture(t);
+	const report = await withBrokenRecord(f, t, "error You've hit your session limit · resets 3pm (UTC)");
+	const end = await endOf();
+	assert.deepEqual([end.failure?.kind, end.resetAt?.endsWith("T15:00:00.000Z")], ["quota", true], JSON.stringify(end));
+	const { jobDir } = await folders();
+	const unread = "its record did not read, so the end takes the reset its limit's text names: LimenError: ";
+	assert.ok((await readFile(join(jobDir, "log"), "utf8")).includes(unread));
+	assert.ok(
+		report.problems.some((problem) => problem.includes(unread)),
+		JSON.stringify(report.problems),
+	);
+});
+
+test("a run with no research store fails, kind launch, naming the store, and starts no engine", async (t) => {
+	const f = await fixture(t, { store: false });
+	await handOff("say done");
+	await runResearchRun();
+	const end = await endOf();
+	const store = engineInstallAt(f.engine).researchAgentStore;
+	assert.deepEqual([end.state, end.failure?.kind], ["failed", "launch"]);
+	assert.ok(
+		end.failure?.detail.startsWith(`the research store ${store} is missing, not a regular file`),
+		end.failure?.detail,
+	);
+	assert.equal(existsSync(join(workFolder(handOffName(RUN)), ".limen")), false);
+});
+
+// Decision 5: a route's timeout has no upper bound, so the run fails before systemd could stop it with no end.
+test("a route whose timeout and grace exceed 180 minutes fails the run, kind launch, with no engine started", async (t) => {
+	await fixture(t);
+	await handOff("say done", { ...ROUTE, timeout: 180 * 60_000 });
+	await runResearchRun();
+	const end = await endOf();
+	assert.equal(end.failure?.kind, "launch");
+	assert.match(end.failure?.detail ?? "", /pass the runner's bound of 180 minutes \(research-run-minutes\)/);
+	assert.equal(existsSync(join(workFolder(handOffName(RUN)), ".limen")), false);
+});
+
+// Decision 4: the runner cannot tell afterwards whether a lingering process, a stop or a reboot cut a run.
+test("a work folder with no end file whose hand-off is there gets an end, failed, kind reaped, and no engine starts for it", async (t) => {
+	await fixture(t);
+	const name = await handOff("say done");
+	await mkdir(workFolder(name), { recursive: true });
+	const report = await runResearchRun();
+	const end = await endOf();
+	assert.deepEqual(
+		[end.state, end.failure, end.startedAt, end.report],
+		["failed", { kind: "reaped", detail: "the run ended with no end file" }, null, null],
+	);
+	assert.deepEqual(report.lines, [`recorded run 1 of a question of project ${PROJECT}: failed, kind reaped`]);
+	assert.equal(existsSync(join(workFolder(name), ".limen")), false);
+});
+
+/** Collects run 1, done with a report, as the scan does. */
+async function collectRunOne(): Promise<void> {
+	const end: RunEnd = {
+		version: 1,
+		...RUN,
+		role: "researcher",
+		state: "done",
+		failure: null,
+		resetAt: null,
+		report: "r",
+		startedAt: null,
+		endedAt: new Date().toISOString(),
+	};
+	await collectRun(end);
+}
+
+test("the work folder of a collected run is removed, with a line that says the scan collected it", async (t) => {
+	await fixture(t);
+	const name = await handOff("say done");
+	await mkdir(workFolder(name), { recursive: true });
+	await writeFile(join(workFolder(name), "left"), "");
+	await collectRunOne();
+	const report = await runResearchRun();
+	assert.equal(existsSync(join(workFolder(name), "left")), false);
+	const removed = `removed the work folder of run 1 of a question of project ${PROJECT}, which the scan collected`;
+	assert.ok(report.lines.includes(removed), JSON.stringify(report.lines));
+});
+
+test("a work folder that no hand-off names is removed, with a line that names no run", async (t) => {
+	const f = await fixture(t);
+	const stray = join(f.run, "work", "f".repeat(64));
+	await mkdir(stray, { recursive: true });
+	const report = await runResearchRun();
+	assert.equal(existsSync(stray), false);
+	assert.deepEqual(report, { lines: ["removed a work folder that no hand-off names"], problems: [] });
+});
+
+test("a hand-off whose run the scan collected does not run again", async (t) => {
+	await fixture(t);
+	const name = await handOff("say done");
+	await collectRunOne();
+	const report = await runResearchRun();
+	assert.equal(existsSync(workFolder(name)), false);
+	assert.deepEqual(report, { lines: [], problems: [] });
+});
