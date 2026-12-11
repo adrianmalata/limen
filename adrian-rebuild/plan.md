@@ -4317,8 +4317,8 @@ Columns:
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
 | R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | done |
 | R-214 | The research scan hands each question its judge after both reports, on routes the published copy gives each run | 8 | G1.11, §6, D-251, D-261 | R-211 | M | delegated | night | — | — | 8.2 | done |
-| R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | planned |
-| R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | planned |
+| R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | ready |
+| R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | ready |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202, R-214, R-215, R-216 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -6392,38 +6392,22 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-11/12, until 10:00, started 20:52 by `night.mjs`, the restart after R-202's `ticket.md`):
-`log-previous` moved 1 paragraph of the section to `state-log.md` (`limen-rebuild-109`'s entry). HEAD `8febece7` =
-`origin/adrian-rebuild`.
-- R-202 `done` (commit `R-202:`), started at `8febece7` (no change of `src`, `seat`, `test`, `docs` or `bin` since
-  `a001cf94`, where its facts were checked). A new step of the seat sweep (`src/runtime/research-step.ts`), after the
-  quality wake and before the quota resume, under the `ticket-lanes` lock, files `report-1.md`, `report-2.md` and
-  `judgment.md` of `spec/research/<folder>/` on `main`, one commit each with the trailer `file-research <folder>` (one
-  coverage entry), each with a header of Limen's data and each citation's check (a guessed reason cut at
-  `research-reason-characters`, 200) and the judgment's open count; a failed try stays `pending` with its reason
-  (`limen status`) and is tried the next minute; a question ends `done`, `refused` or `failed` (a failed run of any
-  kind, a request lost past two sweep periods, the module off), which frees its slot. The scan makes the results
-  folder at queue time, removes the queue file after run 3 or a failure not `quota`, and prunes at
-  `research-results-days` (14) once a day. Two review rounds, each `PASS`, one of fixes; **settled by this run under
-  D-186, Adrian's to overturn** (`ticket.md` → Decisions 1 and 2): round 1's notes 1 (a test of `lostRequest`'s
-  results-folder guard), 2 (the prune test split in three, T-29 (3)) and 4 (three comments true at this commit,
-  `src/project/modules.ts` among the files); round 2's note 1, no change: a cut try's file is known by its title, not
-  its whole header (Deviation 9). The implementer's deviations 1–8 (`outcome.md`), among them the values 200 and 14
-  (D-183), `src/spec/lanes.ts`'s `board: "unchanged"` and `src/config.ts`'s `MAIN_MOVERS`. Gate 4126/4126, tools
-  869/869; `fails-before.mjs` 30 of 270 at HEAD. No night default.
-- `fails-before.mjs` showed one test R-202 does not change failing at HEAD: A-066's status test in
-  `test/cli/status.test.ts` expects the alerts' install command on one line with the checkout's absolute path, which
-  wraps in the tool's longer copy path; the gate passes it (`outcome.md` → Fails before, Open points 4). Not a flaky
-  test: it fails by the path's length, the same at every run.
-- The night ends `no-ticket`: no other ticket of stage 8 is `ready` (R-215 and R-216 wait for their `ticket.md`, R-077
-  and R-078 are `pair`).
+`limen-rebuild-109` (2026-12-11, by day, after the night's second run): `log-previous` moved 1 paragraph (the night
+run's entry).
+- The night run restarted at 20:52 ended `no-ticket` at 22:53 with R-202 `done` (`state-log.md`, its entry);
+  `.night/questions.md` holds no new entry.
+- R-215's and R-216's `ticket.md` from their drafts, checked at `e991b6d8`: R-215 adds R-214's note (a `researcher`
+  list makes `limen spawn researcher` refuse `ROUTE_MISSING` until its own refusal, which comes before any route is
+  read) and takes the open count R-202 stores (`JudgmentCount`), with no separate count of guessed resolutions; R-216
+  names R-202's hooks for it (the queue file kept after a `quota` run, the prune that keeps it, the step that still
+  ends such a question `failed`). Both `ready`; the night restarts with the same `--until 10:00` (D-227 (2)).
 
 Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-214, R-079, R-080 and
-R-167 `done`; R-215, R-216, R-077 and R-078 `planned`):
+R-167 `done`; R-215 and R-216 `ready`; R-077 and R-078 `planned`):
 0. First read `## Vision` (D-259 (1)). While `night.mjs` holds `.night/lock` the day session only reads (D-102 (1))
    and drafts in its scratchpad. When the runner ends (D-227): settle its `.night/questions.md` entries under D-183 and
-   D-186; check R-215's and R-216's drafts (`.night/drafts/R-215-research-wake-ticket.md`,
-   `R-216-research-quota-ticket.md`) at the HEAD after R-202, write their `ticket.md` and make them `ready`; commit,
+   D-186; once R-215 and R-216 are `done`, stage 8 holds only the `pair` tickets R-077 and R-078, whose
+   variants sheets go to Adrian at 10:00 (item 1); while a `ready` ticket is left and it is before 10:00: commit,
    push, repeat D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
    `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean
    tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`) and start `night.mjs` again with the
