@@ -1,5 +1,5 @@
-// src/project/routes.ts: the route of each role, its provider, model, reasoning level and time limit, from the routes
-// file of a project's published copy, the only place that sets one (A-030, T-03).
+// src/project/routes.ts: the route of each role, its provider, model, reasoning level and time limit, and of each team
+// of a group, from the routes file of a project's published copy, the only place that sets one (A-030, T-03, R-208).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -14,8 +14,10 @@ import {
 	ignoredRoutes,
 	jobRoute,
 	PLANT_ROUTES,
+	ROUTE_KEYS,
 	ROUTE_ROLES,
 	routesFile,
+	teamRoutes,
 } from "../../src/project/routes.ts";
 import { withEnvironment } from "../environment.ts";
 import { republish, testCopyRoot } from "../plant.ts";
@@ -283,7 +285,7 @@ test("an unknown role and an unknown field of an entry are ignored and named, an
 					code: "BAD_DATA",
 					file: PLANT_ROUTES,
 					field: "scout",
-					message: `${PLANT_ROUTES}: scout: expected one of the roles ${ROUTE_ROLES.slice(0, -1).join(", ")} or ${ROUTE_ROLES.at(-1)}, got {"model":"m"}`,
+					message: `${PLANT_ROUTES}: scout: expected one of the roles ${ROUTE_KEYS.slice(0, -1).join(", ")} or ${ROUTE_KEYS.at(-1)}, got {"model":"m"}`,
 				},
 			],
 			worker: { ...FULL.worker, timeout: 90 * 60_000 },
@@ -336,6 +338,124 @@ test("COORDINATOR_ROUTE: a routes file that cannot be read, a folder at its path
 			`${file} cannot be read: ${readFailure(file)}; the owner changes it through the owner channel's land-owner`,
 		],
 	);
+});
+
+/** A team list of three routes, team-1's first: a Sol and two Opus, as a group of draft, critique and final runs. */
+const TEAMS = [
+	{ provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high" },
+	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" },
+	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "xhigh" },
+] as const;
+
+/** `FULL` with the key `team` holding `list`, as the text of a routes file. */
+function withTeams(list: unknown): string {
+	return `${JSON.stringify({ ...FULL, team: list })}\n`;
+}
+
+/** The ready request of the owner that a refusal of the team list names in `next`, for `what` of it (T-21 (1)). */
+function teamRequest(what: string): string {
+	return ownerRequest({
+		need: `${what} set in .agents/limen/routes.json`,
+		without: "no group of this project starts",
+		question: `Which route do you set for ${what}?`,
+	});
+}
+
+/** The whole team list as a refusal and its request name it. */
+const TEAM_LIST = "the team list, one route of provider, model and thinking per team";
+
+// R-208 Change 1, D-254 (2): a group's teams are the entries of one key's list, in order, each with no time limit, since
+// a team's job runs on the group's deadline (Decision 1); an unknown field of an entry is ignored and named.
+test("the team key gives a group's teams their routes in the list's order, each provider, model and reasoning level, and an unknown field of an entry is ignored and named", async (t) => {
+	const root = await project(t, withTeams([TEAMS[0], { ...TEAMS[1], timeout: "90m" }, TEAMS[2]]));
+	assert.deepEqual(
+		{
+			teams: teamRoutes(root),
+			ignored: ignoredRoutes(root).map(({ field, message }) => ({ field, message })),
+			worker: jobRoute(root, "worker").model,
+		},
+		{
+			teams: TEAMS,
+			ignored: [
+				{
+					field: "team.1.timeout",
+					message: `${PLANT_ROUTES}: team.1.timeout: expected one of the fields provider, model or thinking, got "90m"`,
+				},
+			],
+			worker: FULL.worker.model,
+		},
+	);
+});
+
+// R-208 Change 1, A-030: no default route stands in for a team list the file lacks, so a start refuses and names the
+// file, the field and the owner's request, as a role's missing entry does.
+test("ROUTE_MISSING: a routes file with no team key, or a team key that is no list or an empty list, refuses the teams' routes with exit code 4, naming the file and the list", async (t) => {
+	const [none, object, empty] = await Promise.all([
+		project(t, fullWith()),
+		project(t, withTeams({ model: "m" })),
+		project(t, withTeams([])),
+	]);
+	const refusal = (root: string) => {
+		const error = thrown(() => teamRoutes(root));
+		return [error.class, error.code, error.next, error.message];
+	};
+	const tail = `; every group start refuses until the owner sets ${TEAM_LIST} in that file through the owner channel's land-owner`;
+	assert.deepEqual(
+		[refusal(none), refusal(object), refusal(empty)],
+		[
+			["environment", "ROUTE_MISSING", teamRequest(TEAM_LIST), `${routesFile(none)} has no team list${tail}`],
+			[
+				"environment",
+				"ROUTE_MISSING",
+				teamRequest(TEAM_LIST),
+				`${routesFile(object)}: team: expected an array, got {"model":"m"}${tail}`,
+			],
+			["environment", "ROUTE_MISSING", teamRequest(TEAM_LIST), `${routesFile(empty)} holds an empty team list${tail}`],
+		],
+	);
+});
+
+// R-208 Change 1: one reader takes each entry of a list (T-25), so an entry with a missing or bad field refuses naming
+// that entry's field, and an entry that is no object names the entry.
+test("ROUTE_MISSING: a team entry that is no object, or lacks a field, or holds one that is not one word, refuses naming the file and that entry's field", async (t) => {
+	const [text, missing, words] = await Promise.all([
+		project(t, withTeams([TEAMS[0], "opus"])),
+		project(t, withTeams([TEAMS[0], TEAMS[1], { provider: "pi-claude", model: "claude-opus-5-5" }])),
+		project(t, withTeams([{ ...TEAMS[0], model: "two words" }])),
+	]);
+	const refusal = (root: string) => {
+		const error = thrown(() => teamRoutes(root));
+		return [error.code, error.next, error.message];
+	};
+	const tail = (field: string) =>
+		`; every group start refuses until the owner sets ${field} in that file through the owner channel's land-owner`;
+	assert.deepEqual(
+		[refusal(text), refusal(missing), refusal(words)],
+		[
+			[
+				"ROUTE_MISSING",
+				teamRequest("team.1"),
+				`${routesFile(text)}: team.1: expected an object, got "opus"${tail("team.1")}`,
+			],
+			[
+				"ROUTE_MISSING",
+				teamRequest("team.2.thinking"),
+				`${routesFile(missing)}: team.2.thinking: expected one word, got nothing${tail("team.2.thinking")}`,
+			],
+			[
+				"ROUTE_MISSING",
+				teamRequest("team.0.model"),
+				`${routesFile(words)}: team.0.model: expected one word, got "two words"${tail("team.0.model")}`,
+			],
+		],
+	);
+});
+
+// R-208 Change 1, A-011 (a): as every route, a team's comes from the published copy, never from the checkout.
+test("A-011: the teams' routes come from the published copy's routes file while the checkout's holds another list", async (t) => {
+	const root = await project(t, withTeams(TEAMS));
+	await writeFile(join(root, PLANT_ROUTES), withTeams([{ provider: "p", model: "checkout-model", thinking: "low" }]));
+	assert.deepEqual(teamRoutes(root), TEAMS);
 });
 
 // A-011 (a), T-03: a job can write the checkout, so a route read there would be one a job chose for itself.

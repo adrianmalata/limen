@@ -50,7 +50,7 @@ async function runningMember(t: TestContext): Promise<{ readonly root: string; r
 	const member: GroupMember = {
 		id: "2026-11-22-f001-team-1-1a2b3c4d",
 		team: "team-1",
-		role: "coordinator",
+		role: "team",
 		deadline: 0,
 	};
 	await writeRecord(join(root, ".limen/jobs", member.id), { state: "running", group: RUN.id, team: member.team });

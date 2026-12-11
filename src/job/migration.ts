@@ -461,7 +461,9 @@ const GROUP_LEADS = ".limen/group-leads/";
  * The report's lines of what the groups of an older Limen left in the project at `root` (R-206 Change 9): the lead
  * hook's `.limen/group-leads/`, which nothing reads since the lead is the registered coordinator, for the owner to
  * remove, and each run neither stopped nor closed, to stop or close before the deployment, which runs with no job
- * (D-079); a run whose file does not read, by its code. It removes and changes nothing.
+ * (D-079); a run whose file does not read, by its code, whatever kept it from reading, since the run's reader gives
+ * every failure of its file as a typed error (`readRun`, R-206 review round 3 note 3, R-208 Change 6), and the report
+ * goes on with the next run. It removes and changes nothing.
  */
 async function groupLines(root: string): Promise<string[]> {
 	const leads = existsSync(join(root, GROUP_LEADS))

@@ -2,7 +2,8 @@
    zatwierdzony w repozytorium tymczasowym, gdzie raport daje dla każdej roli z szablonów (od R-165 bez keepera)
    wiadomość kontekstową o rozmiarze jej pliku wzorcowego z test/runtime/context-message/ oraz niepuste cue (także
    cue budzenia koordynatora) z pierwszego handlera hooka (od R-110 są trzy), a bez `src/job/task-note.ts` (od R-042)
-   żadnej linii o notatce zadania. Forma stara: ref a0.3.0, gdzie zostają kolumny promptu systemowego i rozmiary notatki. Oba
+   żadnej linii o notatce zadania; rola zespołu grupy to od R-208 `team`. Forma stara: ref a0.3.0, gdzie zostają kolumny
+   promptu systemowego, rozmiary notatki i zespół grupy jako `coordinator.md`. Oba
    przebiegi idą bez `pi` na PATH, bo fikstura daje atrapę (od R-127 fiksturę robi plant testów refu z instalacją
    silnika i kopią opublikowaną, więc repozytorium tymczasowe ma też `test/`), a raport trafia do katalogu
    tymczasowego systemu. Stan: działa. */
@@ -30,9 +31,11 @@ const ROWS = [
 	["quality", "quality.md"],
 	["researcher", "researcher.md"],
 	["reviewer", "reviewer.md"],
+	["team", "group-team.md"],
 	["worker", "worker.md"],
-	["group team (`coordinator.md`)", "group-team.md"],
 ];
+/** The rows of the older ref, whose group team had the preamble `coordinator.md` and a role of that name (R-208). */
+const OLDER_ROWS = [...ROWS.filter(([name]) => name !== "team").map(([name]) => name), "group team (`coordinator.md`)"];
 
 function run(command, args, options = {}) {
 	const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 1 << 30, ...options });
@@ -167,10 +170,10 @@ test(`for an older ref, ${OLDER}, the report keeps the system prompt's columns a
 	assert.deepEqual(
 		{
 			header: report.includes(`\n${header}\n`),
-			rows: ROWS.map(([name]) => Boolean(row(report, name))),
+			rows: OLDER_ROWS.map((name) => Boolean(row(report, name))),
 			cut: ["scout", "picture"].map((name) => Boolean(row(report, name))),
 			note: report.includes("\nPer event (job roles): note check "),
 		},
-		{ header: true, rows: ROWS.map(() => true), cut: [false, false], note: true },
+		{ header: true, rows: OLDER_ROWS.map(() => true), cut: [false, false], note: true },
 	);
 });

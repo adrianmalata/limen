@@ -14,7 +14,8 @@
 // board step (R-164) prints each section of an older board written by hand that the generator does not write, whole
 // and with the commit that holds it, then writes the generated board in one commit with its own trailer. It installs
 // the hook on main where git reads it, replacing Limen's older hooks, a0.6.0's among them (R-170), and refusing the
-// project's own (R-156).
+// project's own (R-156). It names a group whose run file does not read and goes on, and it reads an older team's record
+// and run file, whose role `coordinator` reads as `team`, as show and stats do (R-208).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -22,6 +23,7 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { readRun } from "../../src/job/group-cabinet.ts";
 import { readProgressSync, readRecordSync } from "../../src/job/record.ts";
 import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
@@ -788,6 +790,80 @@ test("both runs of migrate name a leftover .limen/group-leads/ for removal and e
 		runs.map((run) => run.stderr).join("\n"),
 	);
 	assert.deepEqual(folders(), before);
+});
+
+// R-206 review round 3 note 3, R-208 Change 6: the run file's read gives every failure but a missing file as a typed
+// error, so a run file that does not read, a folder at its path here, is named and the report goes on with the next run.
+test("both runs of migrate name a group whose run file is a folder as one whose run file does not read, go on with the next group and exit 0", async (t) => {
+	const p = await project(t);
+	await mkdir(join(p.root, ".limen/groups/a-folder/run.json"), { recursive: true });
+	await groupRun(p, "open-run", { stopped: false, closed: false });
+	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
+	const expected = [
+		"group a-folder: its run file does not read (GROUP_RECORD), so it may be open; inspect it",
+		`group open-run (${dirname(TICKET)}): neither stopped nor closed; run limen group stop open-run, then limen group close open-run, before the deployment`,
+	];
+	const groupLines = (report: string) => report.split("\n").filter((line) => line.startsWith("group "));
+	assert.deepEqual(
+		runs.map((run) => [run.status, groupLines(outputText(run))]),
+		[
+			[0, expected],
+			[0, expected],
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+});
+
+/** A team's job of the run `old-run`, which an older Limen recorded with the role `coordinator`. */
+const OLD_TEAM_JOB = "2026-11-20-f001-team-1-1a2b3c4d";
+
+// R-208 Change 4, D-079: before R-208 every record and run file named a group's team job `coordinator`, the word that
+// now names only the owner-facing coordinator (T-18); they stay as an older Limen wrote them, with no version raise, so
+// their readers take that role of a group's job as `team`, and show, stats and migrate read them as before.
+test("an old team record and an old run file with the role coordinator read as the role team, limen show and limen migrate read them, and limen stats counts the job as team", async (t) => {
+	const p = await project(t);
+	await groupRun(p, "old-run", {
+		stopped: true,
+		closed: true,
+		members: [{ id: OLD_TEAM_JOB, team: "team-1", role: "coordinator", deadline: 0, round: 0 }],
+	});
+	const dir = join(p.root, ".limen/jobs", OLD_TEAM_JOB);
+	const times = ["2026-11-20T08:00:00.000Z", "2026-11-20T08:01:00.000Z", "2026-11-20T08:30:00.000Z"] as const;
+	await writeRecord(dir, {
+		state: "done",
+		role: "coordinator",
+		group: "old-run",
+		team: "team-1",
+		route: { engine: "pi", provider: "p", model: "m", thinking: "high" },
+		startedAt: times[0],
+		finishedAt: times[2],
+		transitions: [
+			{ from: null, to: "starting", at: times[0] },
+			{ from: "starting", to: "running", at: times[1] },
+			{ from: "running", to: "done", at: times[2] },
+		],
+	});
+	const [show, stats, migrate] = [
+		limen(p, ["show", OLD_TEAM_JOB]),
+		limen(p, ["stats"]),
+		limen(p, ["migrate", "--dry-run"]),
+	];
+	// The row of the job's route and role, with one job that ran and ended done, and no row of the role coordinator.
+	const rows = outputText(stats)
+		.split("\n")
+		.filter((line) => /^ {2}p\/m high +(team|coordinator) /.test(line))
+		.map((line) => /^ {2}p\/m high +(\S+) +(\d+) +(\d+) /.exec(line)?.slice(1));
+	assert.deepEqual(
+		[
+			readRecordSync(dir)?.role,
+			(await readRun(p.root, "old-run")).members.map((member) => member.role),
+			show.status,
+			[stats.status, rows],
+			[migrate.status, outputText(migrate).includes("group: in use (.limen/groups/old-run/run.json)")],
+		],
+		["team", ["team"], 0, [0, [["team", "1", "1"]]], [0, true]],
+		[show.stderr, stats.stderr, migrate.stderr].join("\n"),
+	);
 });
 
 /** The report's lines that name a difference of the checkout from what the readers take (R-137 Change 4). */

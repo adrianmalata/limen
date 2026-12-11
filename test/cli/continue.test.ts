@@ -351,7 +351,7 @@ async function qualityParent(p: Plant): Promise<string> {
 }
 
 /**
- * A finished job of a group's team, the role `coordinator`. Only `limen group start` spawns one, and its rounds need a
+ * A finished job of a group's team, the role `team`. Only `limen group start` spawns one, and its rounds need a
  * registered lead, so a worker's finished job is made a team's: its record's role, its `context.md` and the context
  * message its transcript holds, each the team's reference message.
  */
@@ -359,7 +359,7 @@ async function teamParent(p: Plant): Promise<string> {
 	const id = await spawned([])(p);
 	const dir = jobDir(p, id);
 	const team = readFileSync(join(REFERENCES, "group-team.md"), "utf8");
-	await editRecord(dir, () => ({ role: "coordinator" }));
+	await editRecord(dir, () => ({ role: "team" }));
 	await writeFile(join(dir, "context.md"), team);
 	const transcript = join(dir, "session", "fake.jsonl");
 	const entries = readFileSync(transcript, "utf8")
@@ -386,7 +386,7 @@ const CONTINUED: ReadonlyArray<{
 	{ name: "judge", reference: "judge", modules: ["research"], parent: spawned(["--role", "judge"]) },
 	{ name: "researcher", reference: "researcher", modules: ["research"], parent: spawned(["--role", "researcher"]) },
 	{ name: "quality", reference: "quality", modules: ["quality"], parent: qualityParent },
-	{ name: "group team", reference: "group-team", modules: ["group"], parent: teamParent },
+	{ name: "team", reference: "group-team", modules: ["group"], parent: teamParent },
 ];
 
 /** The first model call of a continuation of a finished parent that `parent` starts in `p`, after `change`. */

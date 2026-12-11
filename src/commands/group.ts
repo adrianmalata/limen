@@ -17,7 +17,6 @@ export const groupStartCommand = operationHandler(async function groupStartComma
 ): Promise<Success> {
 	const request = {
 		folder: values.get("folder") ?? "",
-		teams: values.list("team"),
 		rounds: values.get("rounds"),
 		workers: values.get("workers"),
 		timeout: values.get("timeout"),

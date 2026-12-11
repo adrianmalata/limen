@@ -51,6 +51,7 @@ import {
 	queueLeft,
 	readRecord,
 	type SideFailure,
+	TEAM_ROLE,
 	transition,
 } from "./record.ts";
 import { verdictSource } from "./result.ts";
@@ -332,7 +333,7 @@ async function afterEnd(jobDir: string, ended: JobRecord): Promise<void> {
 				appendLimenLog(jobDir, `group events could not be updated: ${message(error)}`),
 			);
 		}
-		if (membership?.member?.role === "coordinator") {
+		if (membership?.member?.role === TEAM_ROLE) {
 			await startGroupAdvance(membership.run).catch((error: unknown) =>
 				appendLimenLog(jobDir, `the group's next round could not start: ${message(error)}`),
 			);

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { withoutComments } from "../runtime/context-message.ts";
 import type { GroupMember, GroupRun, TeamRoute } from "./group-cabinet.ts";
 import { teamRoute } from "./group-cabinet.ts";
+import { TEAM_ROLE } from "./record.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
 
@@ -48,7 +49,7 @@ export async function memberPacket(run: GroupRun, team: string, member: GroupMem
 		`Group: ${run.id} · ${team} · feature ${run.feature}`,
 		`Limen command (use this path for every limen command): ${PACKAGE_ROOT}/bin/limen`,
 	];
-	if (member.role === "coordinator") {
+	if (member.role === TEAM_ROLE) {
 		lines.push(
 			run.workersPerTeam
 				? `Worker allowance: ${run.workersPerTeam}. Launch each worker with limen spawn worker "task"; it runs on your team's route, ${routeName(route)}.`
@@ -59,7 +60,7 @@ export async function memberPacket(run: GroupRun, team: string, member: GroupMem
 		}
 	}
 	lines.push(...(await packetFiles(run, team)));
-	if (member.role === "coordinator") {
+	if (member.role === TEAM_ROLE) {
 		lines.push("", await roundInstruction(run, member.round ?? 0));
 	}
 	return lines.join("\n");

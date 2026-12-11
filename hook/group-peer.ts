@@ -17,7 +17,7 @@ import {
 	releaseBatch,
 } from "../src/job/group-events.ts";
 import { isTerminal } from "../src/job/job.ts";
-import { readRecord } from "../src/job/record.ts";
+import { readRecord, TEAM_ROLE } from "../src/job/record.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";
 import {
 	type PiApi,
@@ -162,7 +162,7 @@ function onBeforeSettle(pi: Pick<PiApi, "on">, { leased }: Leases): void {
 			}
 			const context = piContext("agent_before_settle", rawContext, ["cwd", "hasPendingMessages", "signal"]);
 			const [identity] = await identities(context);
-			if (identity?.member?.role !== "coordinator") {
+			if (identity?.member?.role !== TEAM_ROLE) {
 				return undefined;
 			}
 			const batch = await heldBatch(identity, identity.member, context);

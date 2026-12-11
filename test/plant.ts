@@ -653,20 +653,38 @@ const FIXTURE_ROUTES: Readonly<Record<string, Readonly<Record<string, string>>>>
 	quality: { ...PLANT_ROUTE, timeout: "90m" },
 };
 
+/** The fixture's team list (R-208): one team on `PLANT_ROUTE`, so a test's group start starts one team. */
+const FIXTURE_TEAMS: readonly Readonly<Record<string, unknown>>[] = [PLANT_ROUTE];
+
 /**
  * Writes the routes file of the checkout of the project at `root`: each role's fixture entry (`FIXTURE_ROUTES`) with
- * the fields `entries` gives that role over its own, replacing the file it held. Limen reads the file only from the
- * published copy, so a test publishes it with `republish` before a start reads it (R-152).
+ * the fields `entries` gives that role over its own, and the team list `teams`, a group's teams in order, or no team
+ * key for null, replacing the file it held. Limen reads the file only from the published copy, so a test publishes it
+ * with `republish` before a start reads it (R-152, R-208).
  */
 export async function writeRoutes(
 	root: string,
 	entries: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {},
+	teams: readonly Readonly<Record<string, unknown>>[] | null = FIXTURE_TEAMS,
 ): Promise<void> {
 	const routes = Object.fromEntries(
 		Object.entries(FIXTURE_ROUTES).map(([role, entry]) => [role, { ...entry, ...entries[role] }]),
 	);
 	await mkdir(join(root, ".agents/limen"), { recursive: true });
-	await writeFile(join(root, ROUTES_FILE), `${JSON.stringify(routes)}\n`);
+	const file = teams === null ? routes : { ...routes, team: teams };
+	await writeFile(join(root, ROUTES_FILE), `${JSON.stringify(file)}\n`);
+}
+
+/**
+ * Gives the plant `p` the team list `teams`, or no team key for null, over the fixture's routes, and publishes it, so
+ * the next group start takes its teams from it (R-208).
+ */
+export async function publishTeams(
+	p: Plant,
+	teams: readonly Readonly<Record<string, unknown>>[] | null,
+): Promise<void> {
+	await writeRoutes(p.root, {}, teams);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 }
 
 /** The version of Claude Code in a plant's install root: no test runs Claude Code, so it is a fixture's own. */

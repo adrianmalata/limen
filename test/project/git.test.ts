@@ -2,7 +2,8 @@
 // working folder that does not exist one that names the folder, with no fallback git, and any other spawn error goes up
 // as it is), the primitives of the closing commit: the branch's compare-and-swap, the checkout's two-way read-tree and
 // the hook run (R-037), the index's catch-up of a ticket commit in SHA-1 and SHA-256 repositories (R-065), the
-// checkout's changed files among the paths of a move, and land's merge of two commits outside the checkout (R-187).
+// checkout's changed files among the paths of a move, land's merge of two commits outside the checkout (R-187), and a
+// group member's project root, whose run file reads with no wait (R-208).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -288,5 +289,46 @@ test("a git call in a working folder that does not exist takes no fallback git: 
 	assert.deepEqual(
 		{ status: run.status, stderr: run.stderr, calls: existsSync(calls) ? await readFile(calls, "utf8") : "" },
 		{ status: 0, stderr: "", calls: "rev-parse --show-toplevel\n" },
+	);
+});
+
+/** Far longer than a read that does not wait takes, so a read that waits on a FIFO fails the test instead of hanging it. */
+const NO_WAIT_BOUND_MS = 30_000;
+/** A group of the project and its member, by the variables of the member's environment. */
+const GROUP = "3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f";
+const MEMBER = "2026-12-11-f012-team-1-5a6b7c8d";
+
+// R-206 review round 3 note 1, R-208 review round 1 note 3: a group member's project root is checked against its run,
+// whose path a job can fill with any file, so the run reads through the one read of a run file (`readRunSync`), which
+// waits on no pipe and refuses what it does not take with a typed error. A read that waited would block the process
+// that runs it, so the call runs in a process of its own within a bound.
+test("a group member's project root refuses a run file that is a FIFO with no writer with GROUP_RECORD, read with no wait", async (t) => {
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "limen-git-")));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	const file = join(folder, ".limen", "groups", GROUP, "run.json");
+	await mkdir(join(file, ".."), { recursive: true });
+	execFileSync("mkfifo", [file]);
+	const script = [
+		`import { limenRoot } from ${JSON.stringify(GIT_MODULE)};`,
+		"try {",
+		"\tlimenRoot(process.argv[1]);",
+		"} catch (error) {",
+		"\tconsole.log(JSON.stringify({ class: error.class, code: error.code, message: error.message }));",
+		"}",
+	].join("\n");
+	const member = { LIMEN_GROUP_ID: GROUP, LIMEN_CONTEXT_ROOT: folder, LIMEN_JOB_ID: MEMBER, LIMEN_TEAM_ID: "team-1" };
+	const run = spawnSync(process.execPath, ["--input-type=module", "--eval", script, folder], {
+		env: { ...process.env, ...member },
+		encoding: "utf8",
+		timeout: NO_WAIT_BOUND_MS,
+	});
+	const message = `the run file of group ${GROUP} does not read: ${file}: expected a regular file with one name, got "another kind of file"`;
+	assert.deepEqual(
+		{ failure: run.error?.message, status: run.status, refusal: run.stdout },
+		{
+			failure: undefined,
+			status: 0,
+			refusal: `${JSON.stringify({ class: "refused", code: "GROUP_RECORD", message })}\n`,
+		},
 	);
 });

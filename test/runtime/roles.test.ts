@@ -58,8 +58,22 @@ test("A-081: exactly the reviewer, the judge and the researcher are read-only, a
 	);
 });
 
-// D-123: the coordinator's start tool applies the coordinator's entry; it is no table key, since the table's
-// coordinator is a group's team. R-052: Pi's allowlist also filters a hook's tools, so the entry names `handoff`.
+// R-208 Change 4, T-18: `coordinator` names only the owner-facing coordinator, which is no job, so a group's team is
+// the role `team`, the word of its key in the routes file, whose preamble is the package's templates/team.md.
+test("T-18: a group's team is the job role team of the group module, which writes, with its preamble templates/team.md, and no job role is named coordinator", async (t) => {
+	const root = await project(t);
+	const team = JOB_ROLES.find((role) => role.name === "team");
+	assert.deepEqual(
+		{
+			team: [team?.module, team?.readOnly, resolvePreamble(root, "team")],
+			coordinator: JOB_ROLES.filter((role) => role.name === "coordinator"),
+		},
+		{ team: ["group", false, join(TEMPLATES, "team.md")], coordinator: [] },
+	);
+});
+
+// D-123: the coordinator's start tool applies the coordinator's entry; it is no table key, since the owner-facing
+// coordinator is no job. R-052: Pi's allowlist also filters a hook's tools, so the entry names `handoff`.
 test("D-123: the coordinator session's entry holds Pi's four default tools and handoff, no skill, and is not read-only", () => {
 	assert.deepEqual(
 		{ ...COORDINATOR_SESSION, keyed: JOB_ROLES.some((role) => role === COORDINATOR_SESSION) },
@@ -98,7 +112,7 @@ test("resolvePreamble returns the package's templates/worker.md although the pro
 
 /** The refusal of a role outside the role table (src/runtime/roles.ts), as resolvePreamble words it. */
 const notJobRole = (role: string) =>
-	`${role} is no job role; a job runs as worker, reviewer, judge, researcher, quality, coordinator or group-member`;
+	`${role} is no job role; a job runs as worker, reviewer, judge, researcher, quality, team or group-member`;
 
 // A-042: a project file no longer adds a role, so a role outside the package's table refuses.
 test("ROLE_UNKNOWN: a role the package has no template for refuses, naming the job roles, although the project holds .agents/limen/<role>.md, and leaves the snapshot identical", async (t) => {

@@ -349,6 +349,8 @@ test("the 80 % steer asks a reviewer of a candidate for the verdict and the judg
 		{ role: "worker", ticket },
 		{ role: "quality", ticket },
 		{ role: null, ticket },
+		// R-208 Change 4: a group's team is the role team, which writes and works on no ticket of its own record.
+		{ role: "team" },
 	];
 	const texts = records.map((record) => deadlineSteerText(record, 18));
 	assert.deepEqual(
@@ -364,6 +366,7 @@ test("the 80 % steer asks a reviewer of a candidate for the verdict and the judg
 				"18 min left before the timeout: commit your work now; Limen runs the checks.",
 				"18 min left before the timeout: commit your work now; Limen runs the checks.",
 				"18 min left before the timeout: commit your work now; Limen runs the checks.",
+				"18 min left before the timeout: commit your work now.",
 			],
 			note: [],
 		},

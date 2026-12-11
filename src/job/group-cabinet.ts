@@ -2,26 +2,26 @@
 // run's lock, its launch slots and the round folders. The group's lead is the project's registered
 // coordinator (A-033, R-206 Change 3), which no file of the run names: a lead's command that names its group refuses
 // NOT_COORDINATOR from any other process (`groupIdentity`).
-import { readFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { endedJobEnvironment, transport } from "../config.ts";
 import { withLock } from "../lock.ts";
 import { stateChanged } from "../operation.ts";
-import { LimenError, refused, usageError } from "../outcome.ts";
+import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
 import { limenRoot } from "../project/git.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { startLimen } from "../runtime/launcher.ts";
 import { ownerState } from "../runtime/liveness.ts";
-import { hasCode } from "../system-error.ts";
+import { codeOf } from "../system-error.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
-import { GROUP_ID, readRecord } from "./record.ts";
+import { type FileStart, GROUP_ID, jobFolderFileStart, readRecord, recordedRole, TEAM_ROLE } from "./record.ts";
 
 export type GroupMember = {
 	id: string;
 	team: string;
-	role: "coordinator" | "worker";
+	/** A team's own job, `team`, which a run written before R-208 names `coordinator` (`recordedRole`), or a worker. */
+	role: typeof TEAM_ROLE | "worker";
 	parent?: string;
 	deadline: number;
 	/** The round a team's own job works; workers carry none. */
@@ -70,7 +70,10 @@ export type GroupRun = {
 export type GroupIdentity = { run: GroupRun; member?: GroupMember; recipient: string };
 /** The form of the id `limen group start` gives a run, a UUID (`randomUUID`, src/job/group-control.ts). */
 export const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** The form of a team's name, `team-N` in the order of its start's --team flags (src/job/group-control.ts). */
+/**
+ * The form of a team's name, `team-N` in the order of the team list of the routes file that its start read
+ * (src/job/group-control.ts, R-208).
+ */
 export const TEAM_NAME = /^team-[1-9]\d*$/;
 export const groupPath = (run: Pick<GroupRun, "root" | "id">): string => `${run.root}/.limen/groups/${run.id}`;
 /**
@@ -102,7 +105,7 @@ export function teamRoute(run: GroupRun, team: string): TeamRoute {
 }
 /** The team's own jobs in one round, newest last. */
 export const roundJobs = (run: GroupRun, round: number): GroupMember[] =>
-	run.members.filter((member) => member.role === "coordinator" && (member.round ?? 0) === round);
+	run.members.filter((member) => member.role === TEAM_ROLE && (member.round ?? 0) === round);
 /**
  * The job of the group's one final result (T-35 (2)): the first team job of the round the run ended in, when that round
  * is `final`; none when the run ended in another round, so each team's result is the run's.
@@ -117,32 +120,64 @@ type RunSource = "argument" | "record";
  * The run `id` of the project at `root`. `source` says where the id comes from: the command line or a member's own
  * environment, whose id that names no run is a usage error (exit 2), or a job's record, whose group is gone or
  * malformed: a refusal (exit 1), since the command itself was well formed (T-02). A run's file that is no JSON object
- * is damaged data, GROUP_RECORD (T-01).
+ * is damaged data, GROUP_RECORD (T-01). Its read is `readRunSync`'s, the one read of a run file (T-25 (1)).
  */
 export async function readRun(root: string, id: string, source: RunSource = "argument"): Promise<GroupRun> {
-	const file = runFile(root, id, source);
-	let text: string;
-	try {
-		text = await readFile(file, "utf8");
-	} catch (error) {
-		throw noRun(error, id, source);
-	}
-	return runOf(file, id, text);
+	return readRunSync(root, id, source);
 }
 
 /**
- * The run `id` of the project at `root`, as `readRun` gives it, read with no wait: the hook computes a group's wake from
- * it (src/project/project-wake.ts).
+ * The run `id` of the project at `root`, as `readRun` gives it, read with no wait, as the hook reads it to compute a
+ * group's wake (src/project/project-wake.ts): its text (`runText`), the role of each member as the one mapping of the
+ * team's role gives it (`recordedRole`, R-208 Change 4), and the defaults of an older Limen's run (`runOf`).
  */
 export function readRunSync(root: string, id: string, source: RunSource = "argument"): GroupRun {
 	const file = runFile(root, id, source);
-	let text: string;
+	return runOf(file, id, runText(file, id, source));
+}
+
+/** The largest run file a read takes, as large as a job's record may be; a larger one is damaged data (T-10). */
+const RUN_BYTES = 1024 * 1024;
+
+/**
+ * The text of the run file `file` of the group `id` under the record module's read rule (`jobFolderFileStart`, R-052
+ * Decision 8), since a job can put any file at its path: it follows no link and waits on no pipe, and takes only a
+ * regular file with one name within `RUN_BYTES`. Nothing at the path is no run (`noRun`); a file of another kind or
+ * size is GROUP_RECORD; any other failure of the file system to read it is GROUP_UNREADABLE (exit code 4), each naming
+ * the file, so no reader of a run meets a raw error of the file system (R-206 review round 3, R-208 Change 6).
+ */
+function runText(file: string, id: string, source: RunSource): string {
+	let read: FileStart | undefined;
 	try {
-		text = readFileSync(file, "utf8");
+		read = jobFolderFileStart(file, RUN_BYTES);
 	} catch (error) {
-		throw noRun(error, id, source);
+		throw unreadRun(error, file, id);
 	}
-	return runOf(file, id, text);
+	if (read === undefined) {
+		throw noRun(id, source);
+	}
+	if (read.size > RUN_BYTES) {
+		throw refused("GROUP_RECORD", `the run file ${file} of group ${id} is larger than ${RUN_BYTES} bytes`);
+	}
+	return read.start.toString("utf8");
+}
+
+/**
+ * The typed error of a run file that `jobFolderFileStart` failed to read with `error`: GROUP_RECORD for a file it does
+ * not take (BAD_DATA), GROUP_UNREADABLE with the reason for a failure of the file system, such as a folder above it that
+ * is a file or no right to read it; any other error, which no read of a file gives, as it is.
+ */
+function unreadRun(error: unknown, file: string, id: string): unknown {
+	if (error instanceof LimenError) {
+		return error.code === "BAD_DATA"
+			? refused("GROUP_RECORD", `the run file of group ${id} does not read: ${error.message}`)
+			: error;
+	}
+	if (codeOf(error) === undefined) {
+		return error;
+	}
+	const reason = error instanceof Error ? error.message : String(error);
+	return environmentError("GROUP_UNREADABLE", `the run file ${file} of group ${id} cannot be read: ${reason}`);
 }
 
 /** The file of the run `id` of the project at `root`; an id that is no group's is refused as `source` says. */
@@ -154,11 +189,8 @@ function runFile(root: string, id: string, source: RunSource): string {
 	return `${root}/.limen/groups/${id}/run.json`;
 }
 
-/** The error of a read of the file of the run `id` that failed: for no file, that no run is there, as `source` says. */
-function noRun(error: unknown, id: string, source: RunSource): unknown {
-	if (!hasCode(error, "ENOENT")) {
-		return error;
-	}
+/** The error of the run `id` whose file is not there: that no run is there, as `source` says. */
+function noRun(id: string, source: RunSource): LimenError {
 	const message = `no group record for ${id}; run limen group start FEATURE with the group settings`;
 	return source === "record" ? refused("GROUP_GONE", message) : usageError("GROUP_NOT_FOUND", message);
 }
@@ -178,6 +210,7 @@ function runOf(file: string, id: string, text: string): GroupRun {
 	if (damaged !== undefined) {
 		throw refused("GROUP_RECORD", `invalid ${damaged.field} in group ${id}: expected ${damaged.expected}`);
 	}
+	run.members = run.members.map((member) => ({ ...member, role: recordedRole(member.role, id) }));
 	if ("teamExtensions" in run) {
 		const selections = run.teamExtensions;
 		// The lists are complete for the run's teams, so teams that are no list are damaged too, never read as one.
@@ -371,10 +404,10 @@ export function memberSlotProblem(
 			(role === "worker" || (entry.round ?? 0) === round) &&
 			!givenBack.includes(entry.id),
 	).length;
-	if (used >= (role === "coordinator" ? 1 : run.workersPerTeam)) {
+	if (used >= (role === TEAM_ROLE ? 1 : run.workersPerTeam)) {
 		return refused(
 			"GROUP_ALLOWANCE",
-			`${team} has used its ${role === "coordinator" ? `round ${round + 1} job` : "worker"} allowance; run limen group status ${run.id} before asking the lead`,
+			`${team} has used its ${role === TEAM_ROLE ? `round ${round + 1} job` : "worker"} allowance; run limen group status ${run.id} before asking the lead`,
 			status,
 		);
 	}
@@ -390,7 +423,7 @@ export function memberSlotProblem(
 
 /** The deadline of a `role` job of `run`: the run's own, or for a worker its wrap-up reserve earlier. */
 function memberDeadline(run: GroupRun, role: GroupMember["role"]): number {
-	return role === "coordinator" ? run.deadline : run.deadline - run.reserveMs;
+	return role === TEAM_ROLE ? run.deadline : run.deadline - run.reserveMs;
 }
 
 /**
@@ -440,7 +473,7 @@ export async function claimMember(
 				role,
 				deadline: memberDeadline(current, role),
 				...(parent ? { parent } : {}),
-				...(role === "coordinator" ? { round } : {}),
+				...(role === TEAM_ROLE ? { round } : {}),
 			};
 			current.members.push(member);
 			await saveJson(`${groupPath(run)}/run.json`, current);

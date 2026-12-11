@@ -297,7 +297,7 @@ test("the coordinator's context message names an unknown role and an unknown fie
 	const part = [
 		"## Ignored routes (.agents/limen/routes.json)",
 		"Limen ignores each entry below of the published routes file; the owner fixes the file through the owner channel's land-owner.",
-		'- scout: expected one of the roles coordinator, worker, reviewer, researcher, judge or quality, got {"model":"m"}',
+		'- scout: expected one of the roles coordinator, worker, reviewer, researcher, judge, quality or team, got {"model":"m"}',
 		'- worker.engine: expected one of the fields provider, model, thinking or timeout, got "pi"',
 	].join("\n");
 	assert.equal(sent.includes(`\n\n${part}\n\n`), true, sent);

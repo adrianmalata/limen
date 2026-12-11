@@ -30,8 +30,9 @@ const EACH_FOLDER = "*";
 const IDENTICAL_COPIES = [["AGENTS.md", "templates/manual.md"]] as const;
 
 /**
- * Each role whose project copy `.agents/limen/<role>.md` R-040 leaves unread: the package's roles and three cut ones,
- * the keeper's since R-165.
+ * Each role whose project copy `.agents/limen/<role>.md` R-040 leaves unread: the package's roles as R-040 named them,
+ * a group's team then `coordinator` (R-208 renamed it `team`, which no project copy ever had), and three cut ones, the
+ * keeper's since R-165.
  */
 const ROLE_COPIES = [
 	"coordinator",

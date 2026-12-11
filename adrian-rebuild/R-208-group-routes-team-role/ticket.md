@@ -1,10 +1,10 @@
 <!-- PL: Ticket R-208 (etap 8, ostatnia delegowana część podziału R-077 według D-254): grupa bierze trasy zespołów
 z klucza `team` pliku `routes.json` opublikowanej kopii, czyli listy tras, po jednej na zespół; flaga `--team` znika
 (exit 2 z `next` `limen group start <folder>`). Rola zespołu w tabeli ról i w rekordach nazywa się `team` zamiast
-`coordinator`, a stare rekordy i przebiegi z `coordinator` nadal się czytają. Fikstura grup wypisuje
-`LIMEN_JOB_AGENT_DIR`, włącza moduł grup i drukuje nową formę startu z leadem będącym zarejestrowanym koordynatorem.
-Bierze też trzy uwagi rundy 3 R-206 o odczycie pliku przebiegu, rekordu zadania końcowego i `limen migrate`. Stan:
-napisany 11.12 z inwentarza R-077, sprawdzony przy `a47f5e61`, gotowy. -->
+`coordinator`, a stare rekordy i przebiegi z `coordinator` nadal się czytają. Fikstura grup włącza moduł grup,
+zapisuje listę `team` i drukuje kroki na seacie: koordynatora projektu startuje narzędzie roota, a on wydaje nową
+formę startu grupy (Decyzja 4, po BLOCKED implementera). Bierze też trzy uwagi rundy 3 R-206 o odczycie pliku
+przebiegu, rekordu zadania końcowego i `limen migrate`. Stan: zamknięty 11.12, recenzja PASS w rundzie 3 (Decyzje 4–10). -->
 
 # R-208 Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs
 
@@ -86,6 +86,9 @@ napisany 11.12 z inwentarza R-077, sprawdzony przy `a47f5e61`, gotowy. -->
    `LIMEN_JOB_AGENT_DIR` and start form); `test/project/project-wake.test.ts` (a folder and a FIFO at `run.json` give the
    `group` wake's `gone` and the next wake is still delivered; a NOT_MIGRATED final record reads as none); and in
    `test/cli/migrate.test.ts` a run file that is a folder is named and the dry run goes on.
+9. **The rebuild's size tool's test** (`adrian-rebuild/tools/test-context-size.mjs`, by the main session, since a
+   reserved path is no implementer's, D-015; Decision 7): the newest ref's rows name the role `team` beside the other
+   job roles; the older ref's keep `group team (\`coordinator.md\`)`.
 
 ## Out of scope
 
@@ -129,3 +132,81 @@ Settled by `limen-rebuild-106` on 2026-12-11 under D-183, D-186 and D-254, each 
 3. R-206's review round 3, notes 1-3, go here (D-092), since this ticket rewrites the run file's reader for the role
    mapping and `limen migrate`'s count of groups; the steer of a held team job (R-207 `outcome.md` → Open points) is
    R-213's, a ticket of its own on `hook/steering.ts` (D-258).
+
+Settled by `limen-rebuild-107` on 2026-12-11 under D-183 and D-186, after the implementer's `BLOCKED` on Change 5,
+each Adrian's to overturn:
+4. **The fixture's lead** (amends Change 5): the lead the fixture prints is the project's coordinator started by
+   root's start tool on the seat. Since R-206 a group's lead is the project's registered coordinator (A-033), which
+   only the start tool registers (`seat/coordinator.ts:139`, the one caller of `registerCoordinator`), and which gets
+   no `LIMEN_*` name (`coordinatorEnvironment`, D-179 (4)); every start needs the project's published copy, which the
+   owner channel makes only for a repository that root's entries name (D-117 (3)). So a lead started by hand refuses
+   `NOT_COORDINATOR`, no export reaches the start tool's lead, and the fixture cannot run on a laptop.
+   - The fixture prints no `LIMEN_*` export. `LIMEN_JOB_AGENT_DIR` was removed by R-127 (`src/config.ts:258-262`,
+     `kind: "removed"`), and Change 5's mention of it came from a note older than that removal.
+   - It prints no Pi started by hand.
+   - It commits `limits.json` with the group module on and `routes.json` with a `team` list of three routes.
+   - It prints three things, in order. First, the seat steps it cannot take itself: a remote, root's owner entries
+     and the owner channel's install, each by its section of `docs/setup.md`. Second, the start tool's command
+     (`COORDINATOR_START`). Third, the coordinator's `limen group start <feature> --detached --timeout 30m --rounds
+     draft,critique,final`.
+   - R-206 supersedes R-130 Decisions 2 and 5 (a lead started by hand, with the candidate's hooks and the test
+     exports). The fixture's tests are rewritten for the new output, the hooks test and the exports test among them.
+   - Whether the fixture is used at all is decided at gate 5.8, with seat step 8.1.
+
+   Rejected: (b) a test-mode registration path in `bin/`, which the start tool's checks do not guard (A-033); (c)
+   keeping a lead that refuses `NOT_COORDINATOR`, which leaves D-254 (1)'s "the fixture runs" false.
+5. **The old form's `next`** (Change 3): the same `group start` without `--team`, keeping every other flag it was
+   given (`--rounds`, `--workers`, `--timeout`, `--extension`, `--team-extension`), as the removals of `land --yes` and
+   `ticket new --lane` do; with no other flag it is exactly `limen group start <folder>`.
+6. **One more reader** (Change 4): `src/picture/activity.ts` `groupRuns` parses `run.json` itself and compares
+   `member.role === "coordinator"`; it reads through Change 4's one mapping, as every other reader does (T-25).
+7. **The size tool's test** (Change 9, the implementer's open point 1): with `templates/team.md` a job role's preamble,
+   `context-size.mjs` reports the row `team` between `reviewer` and `worker` at the working tree, while
+   `test-context-size.mjs` expected `group team (\`coordinator.md\`)` there, so 3 of its 6 tests failed. The tool is
+   right, since `GROUP_ROLES` still names the older refs' `coordinator.md`. The test's rows change, not the tool.
+8. **The main session's gate after `DONE`** (2026-12-11, protocol step 4; `node adrian-rebuild/tools/gate.mjs --out
+   node_modules/.rebuild-review/R-208.gate` → exit 1, 3959 / 3961, tools 840 / 840). Two tests outside Change 8's list
+   still expect the old role; fix both expectations, not the code:
+   - `test/hook/communication.test.ts:280` ("the coordinator's context message names an unknown role and an unknown
+     field of the published routes file in a part of its own"), at `:303`: the part now reads `- scout: expected one
+     of the roles coordinator, worker, reviewer, researcher, judge, quality or team, got {"model":"m"}`, where the
+     test expects `… judge or quality, got …`.
+   - `test/project/modules.test.ts:70` ("every role of the role table that belongs to a module and that an engine runs
+     has its template in templates/"): actual `['team', 'group']`, expected `['coordinator', 'group']`.
+
+   Also, `adrian-rebuild/tools/test-context-size.mjs` is the main session's (Change 9), done: leave it.
+9. **Review round 1's findings to fix** (`review.md` → Round 1, findings 1–4; the round-2 fixes):
+   1. `docs/commands.md:17`, the exit-code table's usage row, gives `BAD_ENGINE` as an example of a value a command
+      cannot take. Since this change removed `resolveSpawnEngine` and the registry's entry, no command gives
+      `BAD_ENGINE`. Name an example code that a command still gives. The same row's "a removed command, flag, engine
+      or role on the command line (`REMOVED`)" is also false: `refuseRemovedEngine` is now called only for a record
+      (`src/runtime/engine.ts:60`). Every sentence of the row must be true at this commit (D-121). If the
+      command-line `source` of `refuseRemovedEngine` is now dead, remove it (T-25).
+   2. `test/project/project-wake.test.ts`, the test "the group wake has no header for a run file that is a folder or
+      a FIFO…": its FIFO half has a writer (`printf x > fifo`), so a plain blocking read at HEAD would also give
+      GROUP_RECORD. Make the FIFO have no writer, so that a blocking read hangs and the test fails by its own time
+      limit. That way it proves the no-wait read (T-29).
+   3. `src/picture/activity.ts:319` (`groupRuns`, `readFile` of `run.json`) and `src/project/git.ts:78` (`limenRoot`,
+      `JSON.parse(readFileSync(…/run.json))`) read the run file through `readRunSync` or `readRun`. That makes true
+      the comment on `readRun`: "the one read of a run file (T-25 (1))". A FIFO at `run.json` then blocks no reader
+      (R-206 note 1). Each keeps its own behaviour on a run that does not read: `groupRuns` skips it, and
+      `limenRoot` refuses as it does today, now with the typed error. Add a test for each change.
+   4. `docs/jobs.md:162` ("A reviewer or team coordinator spawn does not wait") and `docs/commands.md:180` ("a group's
+      team coordinators work on a candidate") name the team's job without the word `coordinator` (T-18).
+10. **Review round 2's findings to fix** (`review.md` → Round 2, findings 1, 2, 4, 5 and 6; the last round of fixes):
+    1. `docs/commands.md:29`, the sentence on `REMOVED`'s `next`: add the same `limen group start` without `--team`
+       for `group start --team` to the list of removed names whose `next` is built from the words given, so that
+       "every other removed name has `null`" holds (D-121).
+    2. A test of `GROUP_UNREADABLE` (T-02): a run whose read fails in the file system, such as `.limen/groups/<id>`
+       made a file (ENOTDIR). It asserts the exit code 4 and the code at a command that reads the run (for example
+       `limen group status <id>`), and it asserts that the `group` wake's header gives its `gone` with a log line
+       through `unlessRunUnread`'s branch for that code.
+    3. `docs/setup.md:199`, the Routes file's intro: the time limit belongs to every job role but `team`, whose
+       entries have none (Decision 1), so that the intro agrees with the section's later bullet.
+    4. `validateGroupStart` (`src/job/group-control.ts`): when the feature has an open run (the rerun that
+       `GROUP_PARTIAL_START`'s `next` names), the teams and their routes are the run's recorded ones, and the routes
+       file is not read; `checkGroupPacket` checks the run's team names. A new start reads the file as now. Test
+       first: a partial start's rerun after the team list left the published copy starts the missing teams on their
+       recorded routes.
+    5. `test/cli/spawn.test.ts` (lines 133, 691, 704, 740, 744, 784, 798, 2233, 2244 and 2258 at the working tree):
+       its test names and comments name a team's job without the word `coordinator` (T-18).

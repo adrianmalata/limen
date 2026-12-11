@@ -102,7 +102,7 @@ import { memberPacket } from "./group-packet.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { jobLabel } from "./label.ts";
 import { PRIOR_FINDINGS, priorFindings } from "./prior-findings.ts";
-import { type JobRecord, readRecord, transition } from "./record.ts";
+import { type JobRecord, readRecord, TEAM_ROLE, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
 import { countedRecord, requireRoundLeft, ticketNumberOf } from "./rounds.ts";
 import { newestWork, type Takeover, takesOver, unlandedSummary, unlandedWork, type Work } from "./unlanded.ts";
@@ -187,7 +187,7 @@ const HANDSHAKE_MS = 10_000;
 type SpawnGroup = {
 	run: GroupRun;
 	team: string;
-	role: "coordinator" | "worker";
+	role: GroupMember["role"];
 	/** Members of the team whose jobs never ran, whose slots a start run again takes (`neverRan`). */
 	replaces: readonly string[];
 };
@@ -354,10 +354,10 @@ async function validateSpawn(
 	request: SpawnRequest,
 	cwd: string,
 	out: CommandText,
-	coordinator: TeamLaunch | undefined,
+	team: TeamLaunch | undefined,
 	again: string | null,
 ): Promise<SpawnPlan> {
-	const group = await spawnGroup(cwd, coordinator);
+	const group = await spawnGroup(cwd, team);
 	const parsed = spawnOptions(request, group);
 	await checkLaunchAuthority(parsed, group);
 	const given = parsed.code === undefined && parsed.qualityPass === undefined;
@@ -775,7 +775,8 @@ function spawnLabel({ role, round, ticket, title, task }: SpawnFacts): string {
 }
 /**
  * The route of a spawn's job of `role` in the project at `root` (A-030): a group's job runs on its team's route, which
- * `--team` gave at group start and its run holds, with the time limit its member's deadline gives (R-152 Decision 3);
+ * the routes file's team list gave at group start and its run holds, with the time limit its member's deadline gives
+ * (R-152 Decision 3, R-208 Change 2);
  * every other job on its role's route and time limit in the published routes file (src/project/routes.ts), whose
  * refusal names the file, the role and the field. Pi is the one engine.
  */
@@ -787,16 +788,16 @@ function spawnRoute(root: string, role: string, group: SpawnGroup | undefined): 
 	return { engine: "pi", ...jobRoute(root, role) };
 }
 /** The group a spawn launches in: the team job a group start or round names, or the caller's own membership. */
-async function spawnGroup(cwd: string, coordinator: TeamLaunch | undefined): Promise<SpawnGroup | undefined> {
-	if (coordinator) {
-		return { run: coordinator.run, team: coordinator.team, role: "coordinator", replaces: coordinator.replaces ?? [] };
+async function spawnGroup(cwd: string, launch: TeamLaunch | undefined): Promise<SpawnGroup | undefined> {
+	if (launch) {
+		return { run: launch.run, team: launch.team, role: TEAM_ROLE, replaces: launch.replaces ?? [] };
 	}
 	const identity = await groupIdentity(cwd);
 	// A worker is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029): one that
 	// drops them spawns as a job outside its group. The state condition that holds without them is the job slots of
 	// `maxJobs` (`holdJobSlots`), which every starting or running job holds, a group's included, and every start asks.
 	if (identity?.member?.role === "worker") {
-		throw refused("GROUP_WORKER_SPAWN", "group workers cannot launch jobs; ask their team coordinator");
+		throw refused("GROUP_WORKER_SPAWN", "group workers cannot launch jobs; ask their team's own job");
 	}
 	return identity?.member ? { run: identity.run, team: identity.member.team, role: "worker", replaces: [] } : undefined;
 }
@@ -830,7 +831,7 @@ async function checkWorkerSpawn(
  * `needs-decision` waits for the owner's answer, so it refuses only a spawn for its own ticket, which a continuation
  * with the answer takes on: a spawn of another ticket passes it (T-05 (5), R-068); each job's ticket is the one its
  * record holds (R-063), which a ticket's spawn takes from its number (R-181). Validate holds the fact, so work that a
- * job leaves before apply ends the spawn in STATE_CHANGED. A reviewer or team coordinator works on a candidate, so its
+ * job leaves before apply ends the spawn in STATE_CHANGED. A reviewer or a team's own job works on a candidate, so its
  * spawn does not refuse.
  */
 async function checkNoUnlandedWork(
@@ -870,7 +871,7 @@ async function checkMemberSlot(view: StateView, group: SpawnGroup | undefined): 
 	if (!group) {
 		return;
 	}
-	if (group.role === "coordinator") {
+	if (group.role === TEAM_ROLE) {
 		const problem = memberSlotProblem(group.run, group.team, group.role, 0, Date.now(), group.replaces);
 		if (problem) {
 			throw problem;
@@ -1372,9 +1373,14 @@ function executeWorktree(root: string, plan: WorktreePlan): string {
 	}
 	return plan.path;
 }
+/**
+ * Why a spawn outside a group of `role` claims the owner-facing lead, the project's coordinator, which is no job: its
+ * name or `lead`; undefined for any other role. A group's team job is the role `team`, which only a group start
+ * launches (R-208 Change 4).
+ */
 function claimsOwnerFacingLead(role: string | undefined): string | undefined {
 	if (role === "coordinator" || role === "lead") {
-		return `refusing spawn coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the project's registered coordinator, which ${COORDINATOR_START} <project root> starts — never limen spawn a substitute lead job`;
+		return `refusing spawn coordinator/lead: a group's team jobs come only from limen group start; the owner-facing lead is the project's registered coordinator, which ${COORDINATOR_START} <project root> starts — never limen spawn a substitute lead job`;
 	}
 }
 

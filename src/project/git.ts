@@ -1,7 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { type MainMover, mainMoveEnvironment, transport } from "../config.ts";
+import { readRunSync } from "../job/group-cabinet.ts";
 import { environmentError, refused, usageError } from "../outcome.ts";
 import { gitStartFailure } from "../platform/requirements.ts";
 import { hasCode } from "../system-error.ts";
@@ -75,10 +76,9 @@ export function limenRoot(cwd: string): string {
 		if (!root || !/^[A-Za-z0-9-]+$/.test(id)) {
 			throw refused("GROUP_CONTEXT", "group routing context is incomplete");
 		}
-		const run = JSON.parse(readFileSync(`${root}/.limen/groups/${id}/run.json`, "utf8")) as {
-			root: string;
-			members: { id: string; team: string }[];
-		};
+		// A job can put any file at the run's path, so the run is read by the one read of a run file, which waits on no
+		// pipe and gives a typed error for a run that does not read (T-25 (1), R-208 Change 6).
+		const run = readRunSync(root, id);
 		if (
 			run.root !== root ||
 			!run.members.some(

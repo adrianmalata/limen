@@ -73,7 +73,7 @@ test("every role of the role table that belongs to a module and that an engine r
 			["judge", "research"],
 			["researcher", "research"],
 			["quality", "quality"],
-			["coordinator", "group"],
+			["team", "group"],
 			["group-member", "group"],
 			["group-land", "group"],
 		],

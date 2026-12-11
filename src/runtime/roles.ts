@@ -47,8 +47,10 @@ const WRITES: SessionTools = { tools: ["read", "bash", "edit", "write", "finish"
 const NO_ENGINE = { tools: [], skills: [], readOnly: false, engine: false } as const;
 
 /**
- * The job roles of the package. `coordinator` is a group's team (`templates/coordinator.md`), not the owner-facing
- * coordinator, which is no job; `group-member` is the contract every member reads (src/job/group-packet.ts);
+ * The job roles of the package. `team` is a group's team (`templates/team.md`), the word of its key in the routes
+ * file, so that `coordinator` names only the owner-facing coordinator, which is no job (T-18, R-208 Change 4); a record
+ * or a run file of an older Limen that names a team's job `coordinator` reads as `team` (`recordedRole`,
+ * src/job/record.ts); `group-member` is the contract every member reads (src/job/group-packet.ts);
  * `group-land` is the job `limen group land` makes of a group's final result (src/job/group-land.ts). The quality role
  * writes its findings file, so it writes (R-045 Decision 1).
  */
@@ -58,7 +60,7 @@ export const JOB_ROLES: readonly JobRole[] = [
 	{ name: "judge", module: "research", ...READS },
 	{ name: "researcher", module: "research", ...READS },
 	{ name: "quality", module: "quality", ...WRITES },
-	{ name: "coordinator", module: "group", ...WRITES },
+	{ name: "team", module: "group", ...WRITES },
 	{ name: "group-member", module: "group", ...WRITES },
 	{ name: "group-land", module: "group", ...NO_ENGINE },
 ];
@@ -67,8 +69,8 @@ export const ENGINE_ROLES: readonly JobRole[] = JOB_ROLES.filter((role) => role.
 
 /**
  * The owner-facing coordinator's session (D-123): Pi's four default tools, the handoff hook's `handoff`, which Pi's
- * allowlist would filter out otherwise (R-052), and no skill. It is no table key, since the table's `coordinator` is a
- * group's team; the coordinator's start tool applies it (`coordinatorArgv`, src/runtime/coordinator-session.ts).
+ * allowlist would filter out otherwise (R-052), and no skill. It is no table key, since the owner-facing coordinator is
+ * no job; the coordinator's start tool applies it (`coordinatorArgv`, src/runtime/coordinator-session.ts).
  */
 export const COORDINATOR_SESSION: SessionTools = {
 	tools: ["read", "bash", "edit", "write", "handoff"],

@@ -5,13 +5,29 @@
 // escalation wake, from the question file and the records (R-178 Change 8), the header of the quality wake, from
 // main's landings since the newest findings file and the limits file of the copy (R-079 Change 4), and the header of the
 // group wake, from the run's file, its final job's record and its final result (R-206 Change 1, Decisions 6 and 7), and
-// none of a damaged run file (Decision 11).
+// none of a damaged run file (Decision 11), nor of one that is no regular file, read with no wait, or that cannot be
+// read, while the next wake keeps its header, and an older Limen's folder of the final job as no record that reads
+// (R-208 Change 6).
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, truncate, writeFile } from "node:fs/promises";
+import {
+	cp,
+	lstat,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	realpath,
+	rm,
+	symlink,
+	truncate,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { readRunSync } from "../../src/job/group-cabinet.ts";
 import type { JobRecord, QuestionResolved } from "../../src/job/record.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { PLANT_LIMITS } from "../../src/project/limits.ts";
@@ -671,6 +687,104 @@ test("the group wake has no header for a run file whose rounds are no list of na
 	assert.deepEqual(
 		[projectWakeHeader(root, wake), projectWakeGone("group").includes("GROUP_RECORD")],
 		[undefined, true],
+	);
+});
+
+/** A second finished group of the same project, whose wake the hook delivers after the first one's. */
+const LATER = "8b7c6d5e-4f3a-4b2c-9d1e-0f1a2b3c4d5e";
+
+/**
+ * The finished groups `GROUP` and `LATER` of the project at `root`, each with one open divergence in its final result:
+ * their wakes, in the order the hook delivers them, and the header of `LATER`'s.
+ */
+async function twoFinishedGroups(root: string): Promise<{ readonly wakes: ProjectWake[]; readonly later: string }> {
+	await finishedGroup(root, "D-1: open: a / b\n");
+	const groups = join(root, ".limen", "groups");
+	await cp(join(groups, GROUP), join(groups, LATER), { recursive: true });
+	const run = JSON.parse(await readFile(join(groups, LATER, "run.json"), "utf8"));
+	await writeFile(join(groups, LATER, "run.json"), `${JSON.stringify({ ...run, id: LATER })}\n`);
+	const wakes = [GROUP, LATER].map(
+		(key): ProjectWake => ({ folder: join(projectWakesFolder(root), `group-${key}`), kind: "group", key }),
+	);
+	const result = join(groups, LATER, "rounds", "2-final", "team-1.md");
+	const land = `Run limen group land ${LATER} to make a job at its final result's tip, which review and limen land take as any job.`;
+	const later = [`Group ${LATER} finished: its final result ${result} holds 1 open divergence.`, land].join("\n");
+	return { wakes, later };
+}
+
+// R-206 review round 3 note 1, R-208 Change 6: a job can put any file at a run's path, so its read takes only a regular
+// file within a bound and gives every other failure as a typed error, which the header takes as its run gone: the hook
+// names that in the wake's log and delivers the project's next wake, where a raw error ended its whole delivery.
+test("the group wake has no header for a run file that is a folder, its reason names GROUP_RECORD, and the next group's wake keeps its header", async (t) => {
+	const root = await project(t);
+	const { wakes, later } = await twoFinishedGroups(root);
+	const file = join(root, ".limen", "groups", GROUP, "run.json");
+	await rm(file);
+	await mkdir(file);
+	assert.deepEqual(
+		[wakes.map((wake) => projectWakeHeader(root, wake)), projectWakeGone("group").includes("GROUP_RECORD")],
+		[[undefined, later], true],
+	);
+});
+
+/** The module under test, for a test that runs it in a process of its own, since a read that waits blocks its process. */
+const WAKE_MODULE = new URL("../../src/project/project-wake.ts", import.meta.url).href;
+/** Far longer than a read that does not wait takes, so a read that waits on a FIFO fails the test instead of hanging it. */
+const NO_WAIT_BOUND_MS = 30_000;
+
+// R-206 review round 3 note 1, R-208 Change 6 (review round 1, note 2): a FIFO with no writer at a run's path makes a
+// read that waits on it block, so the headers are computed in a process of their own within a bound: the read takes no
+// pipe, so the run is gone at once and the next group's wake keeps its header.
+test("the group wake has no header for a run file that is a FIFO with no writer, read with no wait, and the next group's wake keeps its header", async (t) => {
+	const root = await project(t);
+	const { wakes, later } = await twoFinishedGroups(root);
+	const file = join(root, ".limen", "groups", GROUP, "run.json");
+	await rm(file);
+	execFileSync("mkfifo", [file]);
+	const script = [
+		`import { projectWakeHeader } from ${JSON.stringify(WAKE_MODULE)};`,
+		"const [root, wakes] = [process.argv[1], JSON.parse(process.argv[2])];",
+		"console.log(JSON.stringify(wakes.map((wake) => projectWakeHeader(root, wake) ?? null)));",
+	].join("\n");
+	const run = spawnSync(process.execPath, ["--input-type=module", "--eval", script, root, JSON.stringify(wakes)], {
+		encoding: "utf8",
+		timeout: NO_WAIT_BOUND_MS,
+	});
+	assert.deepEqual(
+		{ failure: run.error?.message, status: run.status, headers: run.stdout },
+		{ failure: undefined, status: 0, headers: `${JSON.stringify([null, later])}\n` },
+	);
+});
+
+// R-206 review round 3 note 1, R-208 review round 2 (note 2), T-02: a run's folder that is a file makes its read fail in
+// the file system (ENOTDIR), which the read gives as GROUP_UNREADABLE, and the header takes that code as its run gone:
+// the hook names it in the wake's log and delivers the project's next wake.
+test("the group wake has no header for a run whose folder is a file, which reads as GROUP_UNREADABLE, its reason names that code, and the next group's wake keeps its header", async (t) => {
+	const root = await project(t);
+	const { wakes, later } = await twoFinishedGroups(root);
+	const folder = join(root, ".limen", "groups", GROUP);
+	await rm(folder, { recursive: true });
+	await writeFile(folder, "a file where the run's folder was\n");
+	assert.throws(() => readRunSync(root, GROUP), { name: "LimenError", code: "GROUP_UNREADABLE" });
+	assert.deepEqual(
+		[wakes.map((wake) => projectWakeHeader(root, wake)), projectWakeGone("group").includes("GROUP_UNREADABLE")],
+		[[undefined, later], true],
+	);
+});
+
+// R-206 review round 3 note 2, R-208 Change 6: an older Limen's folder of the final job holds no record that reads, as a
+// damaged record does, so the header says so, where the record's refusal NOT_MIGRATED ended the hook's delivery.
+test("the group wake's header of a run whose final job's folder an older Limen wrote says the job has no record that reads and names group status", async (t) => {
+	const root = await project(t);
+	const { wake } = await finishedGroup(root, "D-1: open: a / b\n", { state: null });
+	await mkdir(join(root, ".limen", "jobs", FINAL), { recursive: true });
+	await writeFile(join(root, ".limen", "jobs", FINAL, "state"), "done\n");
+	assert.equal(
+		projectWakeHeader(root, wake),
+		[
+			`Group ${GROUP} finished: its final job has no record that reads, so the group has no final result.`,
+			GROUP_STATUS,
+		].join("\n"),
 	);
 });
 

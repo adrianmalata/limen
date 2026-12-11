@@ -679,7 +679,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"BAD_REPO",
 	"BAD_ROOT",
 	"BAD_ROUND",
-	"BAD_TEAM",
 	"BAD_TEAM_EXTENSION",
 	"BAD_WORKERS",
 	"BRANCH_EXISTS",
@@ -709,7 +708,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"NO_COMMIT",
 	"NO_GROUP",
 	"NO_INSTRUCTION",
-	"NO_TEAM",
 	"PICTURE_NO_MAP",
 	"PIN_WITHOUT_REVIEW",
 	"RECORD_EXTENSIONS",
@@ -732,11 +730,9 @@ test("T-28 (1): every declared code has a test named CODE: …, except the liste
  * and R-082 brings it to zero.
  */
 const WITHOUT_SNAPSHOT: readonly string[] = [
-	"test/cli/group.test.ts: BAD_ARGUMENT: group start without --team exits 2, names the missing flag and shows the usage line",
 	"test/cli/land.test.ts: JOB_NOT_EXACT: land with a job's label exits 2, names the command with the token in next and leaves the record byte-identical",
 	"test/cli/old-names.test.ts: REMOVED: a form of limen jobs with a flag names limen status --all, a ref alone names limen show <ref>, and each next is a command main runs",
 	"test/cli/old-names.test.ts: REMOVED: every removed command and subcommand on the command line exits 2 and names what replaced it",
-	"test/cli/old-names.test.ts: REMOVED: every removed engine value of group start --team exits 2 and names what replaced it",
 	"test/cli/old-names.test.ts: REMOVED: every removed flag on the command line exits 2 and names what replaced it",
 	"test/cli/old-names.test.ts: REMOVED: every removed role as spawn's first word exits 2 and names what replaced it",
 	"test/cli/old-names.test.ts: REMOVED: group status with a group id and the removed --json names group status with that id",

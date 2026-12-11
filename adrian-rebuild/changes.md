@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205, R-206, R-207. -->
+R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208. -->
 
 # Changes
 
@@ -1624,3 +1624,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the hold under the real Pi and the bridge is a check of seat step 8.1, and groups are off on every project)
 - Commit: R-207
 - Rollback: git revert $(git log --format=%H --grep='^R-207:' adrian-rebuild --) (nothing on disk changes form; a team job then needs `group wait` again, which its old prompt names)
+
+## 2026-12-11 R-208 Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs
+- What: `src/project/routes.ts` (the `team` key, a list of routes, and one reader of a list entry), `src/job/group-control.ts` (a start takes its teams from the list, a rerun after `GROUP_PARTIAL_START` from its run), `src/old-names.ts` (`group start --team` exits 2 with the same start without it; `refuseRemovedEngine` loses its command-line source), the role `team` in `src/runtime/roles.ts` with `git mv templates/coordinator.md templates/team.md`, one mapping of an old `coordinator` team role in the record and run readers (`src/job/record.ts`, `src/job/group-cabinet.ts`, `src/picture/activity.ts`), one guarded read of `run.json` with typed errors and `GROUP_UNREADABLE` (`src/job/group-cabinet.ts`, `src/project/project-wake.ts`, `src/job/migration.ts`, `src/project/git.ts`), `bin/limen-group-fixture.mjs` (seat steps, the start tool's lead, the module on, a `team` list), `src/registry.ts`, `src/runtime/engine.ts`, `src/runtime/wrapper.ts`, `src/job/spawning.ts` and the other readers, `hook/group-peer.ts`; `docs/groups.md`, `docs/setup.md`, `docs/commands.md`, `docs/jobs.md`; `adrian-rebuild/tools/test-context-size.mjs`; tests in 22 files of `test/`
+- Why: A-030, G1.2, T-18, T-25, T-37, D-079, D-092, D-254 (1)–(3), D-258 (2); R-206 review round 3, notes 1–3; `ticket.md` → Decisions 4–10
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-208.gate` → exit 0 (3967/3967, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-208.fails` → exit 0 (76 of 731 tests of the 22 changed files fail at HEAD); review PASS in round 3, after two fix rounds (Decisions 9 and 10)
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; a real Pi run of the fixture's group is seat step 8.1, and groups are off on every project)
+- Commit: R-208
+- Rollback: git revert $(git log --format=%H --grep='^R-208:' adrian-rebuild --) (a record or run written after it with the role `team` reads as an unknown role before it, so the revert runs with no group run open, D-079)

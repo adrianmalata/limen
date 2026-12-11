@@ -457,7 +457,9 @@ nie zostawił pytania do Adriana; D-251 dzieli R-078 na R-199–R-202 (synteza, 
 raportów i sędzia) i zostawia R-078 teksty promptów (`pair`). Noc 10/11.12: R-209 zrobiony (instalacja silnika
 buduje folder agenta research, a z `--research` magazyn loginów konta research) i R-212 zrobiony (odczyt pokrętła
 startu, którego nie da się sparsować, znaczy brak odczytu; testy zapisują go atomowo). 11.12: D-258 dodaje R-213 (steer
-dociera do joba zespołu wstrzymanego na końcu przebiegu) i daje R-208 trzy uwagi R-206 o odczycie pliku przebiegu. -->
+dociera do joba zespołu wstrzymanego na końcu przebiegu) i daje R-208 trzy uwagi R-206 o odczycie pliku przebiegu.
+Tego dnia R-208 zamknięty (trasy zespołów z klucza `team`, rola `team`, fikstura grup na seacie, Decyzje 4–10);
+wiersz etapu 8 liczy 27 ticketów. -->
 
 
 
@@ -3880,7 +3882,7 @@ questions; their number cannot be known in advance.
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
-| 8 | a0.8.0 | 25: 11 / 14 / 0 | 3: R-195 (day), R-077 and R-078 (day-after, or night once each sheet is dated, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
+| 8 | a0.8.0 | 27: 13 / 14 / 0 | 3: R-195 (day), R-077 and R-078 (day-after, or night once each sheet is dated, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
 | 9 | a1.0.0 | 7: 1 / 4 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
@@ -4218,7 +4220,7 @@ Columns:
 | R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | done |
 | R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | done |
 | R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | done |
-| R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | ready |
+| R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | done |
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | ready |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | planned |
@@ -5316,6 +5318,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   (`src/job/synthesis.ts`) names a divergence's ID, and one of `checkCitation` and `unsettled`
   (`src/research/sources.ts`) a citation's source, each text the model wrote with no length limit; the ticket whose
   wake carries such a reason caps or leaves out those values, by a limit of the registry.
+- R-077 (R-208 `review.md` → Round 2, note 3, and `outcome.md` → Open points 2 and 3; D-092): the coordinator's group
+  module text, `templates/modules/group/manual.md` line 4 at R-208, still teaches `--team ENGINE:PROVIDER/MODEL:THINKING`
+  and a continuation's route choices, though since R-208 a group start takes its teams from `routes.json`'s `team` list
+  and `--team` exits 2 (`REMOVED`, its `next` the same start without the flag); `templates/team.md` still opens
+  `# Group team`. Both texts are R-077's, by its variants sheet.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6281,24 +6288,28 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-106` (2026-12-11, by day, after the night's third run, `end-time` at 07:21): `log-previous` moved 1
-paragraph (the night run's entry).
-- D-258 settles the night's two open points under D-183 and D-186: the steer of a held team job is a new ticket R-213
-  (S, `delegated`, `night`, after R-207, API pi), option (b) of R-207's open point; R-206's review round 3, notes 1-3,
-  go to R-208 (its Change 6 and Decision 3). R-208 made `ready` from the draft written while the night ran, checked at
-  `a47f5e61`. R-211's draft waits for R-210 in `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md`
-  (untracked), written at `86d1918b` from `evidence/inventories/R-201.md`; it is checked at the HEAD after R-210 and
-  copied to `adrian-rebuild/R-211-research-fetch/ticket.md` when R-210 is `done`. The night default R-206 Decision 4
-  (AC-5 excludes `src/job/migration.ts`, D-054 (2) (a)) is listed to Adrian.
-- Handover at about 40 % of context at this safe point (D-167), before the day's first ticket.
+`limen-rebuild-107` (2026-12-11, by day): `close-previous` closed `limen-rebuild-106`; `log-previous` moved 1
+paragraph (its entry).
+- R-208 `done`. The implementer's `BLOCKED` on Change 5 was settled under D-183 and D-186 as Decisions 4–6: the
+  fixture's lead is the project's coordinator, started by root's start tool on the seat (option (a)); the old form's
+  `next` keeps the other flags; `src/picture/activity.ts` follows the role mapping. The main session changed
+  `test-context-size.mjs` itself (Change 9, Decision 7). The first gate failed on two old expectations, which a fresh
+  implementer fixed (Decision 8). The reviews went FAIL, FAIL, PASS over the two fix rounds (Decisions 9 and 10), and
+  the main session fixed two `docs/groups.md` sentences after round 3 (D-053 (2)).
+- `## Stages` row 8 now counts 27 tickets (13 S, 14 M); it had not counted R-212 and R-213. The notes of `## Tickets`
+  give R-077 the group module text's `--team` and `# Group team` (R-208 review round 2, note 3).
+- R-213's `ticket.md` is drafted in `adrian-rebuild/.night/drafts/R-213-steer-held-team-ticket.md` (untracked). It was
+  written at `73101666` from R-207's `outcome.md` → Open points (b), `hook/steering.ts` and the vendored Pi code of
+  `sendUserMessage(…, { deliverAs: "steer" })`, `_queueSteer`, `hasPendingMessages`, `_runBeforeSettleBoundary`,
+  `emitBoundary`'s order and `agent_start`/`agent_settled`. Its line references to `hook/group-peer.ts` are checked
+  at the HEAD after R-208, which renamed the role it holds to `team`.
 
-Next (for `limen-rebuild-107`, the handover of `limen-rebuild-106`, by day; stage 8: R-192–R-201, R-203–R-207, R-209,
-R-212, R-079, R-080 and R-167 `done`; R-208 and R-210 `ready`; R-077, R-078, R-202, R-211 and R-213 `planned`):
-0. By day, the `ready` tickets by protocol step 1: R-208 (M, `delegated`), then R-210 (M, `delegated`, API pi and
-   systemd); then R-211 from its draft in `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md`, checked at the
-   HEAD after R-210 (its `<HEAD after R-210>` and line references), and R-213's `ticket.md`, written from R-207's
-   `outcome.md` → Open points, option (b), and `hook/steering.ts`, quoting the vendored Pi code of
-   `sendUserMessage(…, { deliverAs: "steer" })` and of the queue `_runBeforeSettleBoundary` reads (D-209 (1)). A night
+Next (for `limen-rebuild-107` or its handover, by day; stage 8: R-192–R-201, R-203–R-209, R-212, R-079, R-080 and
+R-167 `done`; R-210 `ready`; R-077, R-078, R-202, R-211 and R-213 `planned`):
+0. By day, the `ready` and draftable tickets by protocol step 1: R-210 (M, `delegated`, API pi and systemd); R-213's
+   `ticket.md` from its draft (above), checked at the current HEAD, then `ready`; R-211 from its draft in
+   `adrian-rebuild/.night/drafts/R-211-research-fetch-ticket.md`, checked at the HEAD after R-210 (its `<HEAD after
+   R-210>` and line references). A night
    is asked about only in the evening (D-054 (1)); it starts after D-024's preflight (`node --test
    adrian-rebuild/tools/test-night.mjs`, `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal
    to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`), as
@@ -6325,8 +6336,8 @@ R-212, R-079, R-080 and R-167 `done`; R-208 and R-210 `ready`; R-077, R-078, R-2
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-106` is
-   `limen-rebuild-107`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-107` is
+   `limen-rebuild-108`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's

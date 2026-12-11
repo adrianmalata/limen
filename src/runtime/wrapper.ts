@@ -75,7 +75,7 @@ const CHECKS_ASK = "commit your work now; Limen runs the checks.";
 const JUDGMENTS_ASK = "write your verdict and the judgments now.";
 /**
  * What the deadline steer asks of each role, only what is true at this commit (D-121): a verdict of the roles that judge,
- * the final report of a researcher, a commit of every role that writes, a group's team (`coordinator`) and its workers
+ * the final report of a researcher, a commit of every role that writes, a group's team (`team`, R-208) and its workers
  * included; a writing role on a ticket hears `CHECKS_ASK` instead, since only its end starts a run, and a reviewer
  * asked judgments `JUDGMENTS_ASK`.
  */
@@ -85,7 +85,7 @@ const DEADLINE_ASKS: ReadonlyMap<string, string> = new Map([
 	["researcher", "give your report in your final message now."],
 	["worker", COMMIT_ASK],
 	["quality", COMMIT_ASK],
-	["coordinator", COMMIT_ASK],
+	["team", COMMIT_ASK],
 ]);
 
 /**

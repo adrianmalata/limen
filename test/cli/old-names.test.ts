@@ -2,16 +2,16 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { commandOf } from "../../src/main.ts";
-import { OLD_ENGINES, OLD_FLAGS, OLD_NAMES, OLD_ROLES } from "../../src/old-names.ts";
+import { OLD_FLAGS, OLD_NAMES, OLD_ROLES } from "../../src/old-names.ts";
 import { LimenError } from "../../src/outcome.ts";
 import type { Module } from "../../src/project/modules.ts";
-import { checkNext, outputText, readOutcome } from "../final-line.ts";
+import { checkNext, outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
 	editRecord,
 	engineEvents,
@@ -20,6 +20,7 @@ import {
 	lockReleased,
 	type Plant,
 	plant,
+	registerThisProcess,
 	spawnJob,
 	TICKET,
 	waitJob,
@@ -122,19 +123,6 @@ test("limen linear status and limen linear off refuse with one removal line and 
 		const run = limen(p, args);
 		assert.notEqual(run.status, 0, args.join(" "));
 		assert.equal(outputText(run), `${LINEAR_REFUSAL}\n`, args.join(" "));
-	}
-	assert.deepEqual(snapshot(p.root), before);
-});
-
-// R-152: no spawn names an engine, so a removed one reaches a command line only in a group's --team.
-test("group start with a removed engine in --team refuses with one removal line and makes no group or job", async (t) => {
-	const p = await plant({ modules: ["group"] });
-	t.after(() => p.cleanup());
-	const before = snapshot(p.root);
-	for (const [engine, refusal] of Object.entries(ENGINE_REFUSALS)) {
-		const run = limen(p, ["group", "start", dirname(TICKET), "--team", `${engine}:p/m:high`]);
-		assert.notEqual(run.status, 0, engine);
-		assert.equal(outputText(run), `${refusal}\n`, engine);
 	}
 	assert.deepEqual(snapshot(p.root), before);
 });
@@ -471,6 +459,8 @@ test("every old engine has a feature, a ticket and a pointer, and engineProfile 
 		assert.deepEqual(empty, [], `old engine ${entry.name}`);
 		assert.throws(() => engineProfile(entry.name), { message: removedEngine(entry.name) }, entry.name);
 	}
+	// R-208: no command line names an engine since group start's --team went, so a job record is where one is read.
+	assert.deepEqual(Object.fromEntries(OLD_ENGINES.map(({ name }) => [name, removedEngine(name)])), ENGINE_REFUSALS);
 });
 
 /**
@@ -501,6 +491,8 @@ const NEXTS: Readonly<Record<string, readonly [string, string]>> = {
 	"spawn --review": ["limen spawn --help", "limen spawn --help"],
 	// R-185: the same land without --yes; with no job the old words do not parse, so next names land's help.
 	"land --yes": ["limen land --help", "limen land a1b2c3d4"],
+	// R-208: the same group start without --team; with no folder the old words do not parse, so next names its help.
+	"group start --team": ["limen group start --help", "limen group start a1b2c3d4"],
 };
 
 /** The `next` that NEXTS gives a removed name with no words after it. */
@@ -578,16 +570,46 @@ test("REMOVED: group status with a group id and the removed --json names group s
 	]);
 });
 
-// R-152: spawn names no engine, so a removed engine reaches a command line only as a team's engine of group start.
-test("REMOVED: every removed engine value of group start --team exits 2 and names what replaced it", async (t) => {
-	await refusesAsRemoved(
-		t,
-		OLD_ENGINES.map(
-			(old) =>
-				[["group", "start", dirname(TICKET), "--team", `${old.name}:p/m:high`], nextOf(`engine ${old.name}`)] as const,
-		),
-		["group"],
+/** The job of the first team of the one group of `p`, which its start launched. */
+function startedTeam(p: Plant): string {
+	const [id = ""] = readdirSync(join(p.root, ".limen/groups")).filter((name) => !name.startsWith("."));
+	return JSON.parse(readFileSync(join(p.root, ".limen/groups", id, "run.json"), "utf8")).members[0]?.id ?? "";
+}
+
+/** The refusal of group start's `--team` (R-208), written out so that a change of wording fails here. */
+const TEAM_REFUSAL =
+	"limen group start --team was removed with teams' routes from the owner's routes file (R-208); a group's teams are the entries of the team list of .agents/limen/routes.json in the published copy, team-1 first, each a provider, model and reasoning level; the owner changes the file through the owner channel's land-owner";
+
+// R-208 Change 3, Decision 5, T-18: a group's teams take their routes from the team list of the published routes file,
+// so --team, given once or more, refuses with the same start without it in next, every other flag kept, which runs.
+test("REMOVED: group start with --team exits 2, names the same start without --team in next with its other flags, which runs, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	await registerThisProcess(p.root);
+	const folder = dirname(TICKET);
+	const flags = ["--rounds", "draft,final", "--workers", "1", "--timeout", "30m", "--detached"];
+	const forms: readonly Form[] = [
+		[["group", "start", folder, "--team", "pi:p/m:high"], `limen group start ${folder}`],
+		[
+			["group", "start", folder, "--team", "pi:p/m:high", "--team=pi:p/m:low", ...flags],
+			`limen group start ${folder} ${flags.join(" ")}`,
+		],
+	];
+	const before = snapshot(p.root);
+	const refused = forms.map(([args]) => {
+		const run = limen(p, args);
+		return [args.join(" "), run.status, readOutcome(run), outputText(run)];
+	});
+	assert.deepEqual(
+		[refused, snapshot(p.root)],
+		[
+			forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }, `${TEAM_REFUSAL}\n`]),
+			before,
+		],
 	);
+	const started = limen(p, shellWords(forms[1]?.[1] ?? "").slice(1));
+	assert.equal(started.status, 0, started.stderr);
+	waitJob(p, startedTeam(p));
 });
 
 test("REMOVED: every removed role as spawn's first word exits 2 and names what replaced it", async (t) => {

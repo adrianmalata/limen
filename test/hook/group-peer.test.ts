@@ -65,7 +65,7 @@ async function memberOfGroup(t: TestContext, options: GroupOptions = {}) {
 	const [own, peer]: GroupMember[] = ["team-1", "team-2"].map((team) => ({
 		id: `${team}-coordinator`,
 		team,
-		role: "coordinator",
+		role: "team",
 		deadline: team === "team-1" ? (options.deadline ?? now + 60 * 60_000) : now + 60 * 60_000,
 	}));
 	assert.ok(own && peer);

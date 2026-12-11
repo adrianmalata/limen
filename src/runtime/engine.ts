@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JobRecord } from "../job/record.ts";
 import { refuseRemovedEngine } from "../old-names.ts";
-import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
+import { environmentError, LimenError, refused } from "../outcome.ts";
 import { BRIDGE, ENGINE_SETUP, type EngineInstall, engineInstall, PI, ROOT_NODE } from "../platform/engine-install.ts";
 import { checkJobAgentFolder } from "../platform/job-agent-folder.ts";
 import { versionFailure } from "../platform/requirements.ts";
@@ -57,20 +57,8 @@ export function engineProfile(id: string): EngineProfile {
 	if (id === "pi") {
 		return ENGINES[id];
 	}
-	refuseRemovedEngine(id, "record");
+	refuseRemovedEngine(id);
 	throw refused("ENGINE_UNKNOWN", `unknown engine ${id}`);
-}
-/**
- * The engine a command line names, the engine of a group's `--team`; a removed one is a usage error with its line (exit
- * code 2, T-18). Every other job takes Pi, the one engine (R-152), so no flag or variable chooses one.
- */
-export function resolveSpawnEngine(flag: string): EngineProfile {
-	const raw = flag.trim();
-	if (raw === "pi") {
-		return ENGINES[raw];
-	}
-	refuseRemovedEngine(raw, "argument");
-	throw usageError("BAD_ENGINE", "the engine of --team must be pi");
 }
 /** The engine of the job's recorded route; a record without one ran on pi. */
 export function jobProfile(record: JobRecord | undefined): EngineProfile {

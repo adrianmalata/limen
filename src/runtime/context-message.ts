@@ -64,13 +64,6 @@ const JOB_REGISTER = "templates/registers/job.md";
 /** The glossary: one `- <term>: <definition>` line per term, of which a message holds the terms it uses (T-14). */
 const GLOSSARY = "templates/registers/glossary.md";
 /**
- * The name the marker and the role part give a job of the role `coordinator`, a group's team
- * (`templates/coordinator.md`), whose record keeps that role until R-077, so that `coordinator` names only the owner's
- * coordinator (T-18).
- */
-const GROUP_TEAM = "group team";
-
-/**
  * Whose session a message opens: the owner's coordinator's, as `coordinatorAudience`
  * (src/runtime/coordinator-session.ts) builds it, or a job's of `role`, whose preamble is the file `preamble` of the
  * role's template, as `jobAudience` (src/runtime/roles.ts) builds it for spawn, continue and the communication hook;
@@ -110,12 +103,12 @@ export function contextMessage(root: string, audience: ContextAudience): string 
 	return [`<limen-context role="${roleName(audience)}">`, ...texts, CLOSING_TAG].join("\n\n");
 }
 
-/** The name the marker and a job's role part give the role of `audience` (T-18): `coordinator`, `group team`, its role. */
+/**
+ * The name the marker and a job's role part give the role of `audience` (T-18): `coordinator` for the owner's
+ * coordinator, else the job's role, a group's team's `team` (R-208 Change 4).
+ */
 function roleName(audience: ContextAudience): string {
-	if (audience.session === "coordinator") {
-		return "coordinator";
-	}
-	return audience.role === "coordinator" ? GROUP_TEAM : audience.role;
+	return audience.session === "coordinator" ? "coordinator" : audience.role;
 }
 
 /**

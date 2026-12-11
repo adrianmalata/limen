@@ -148,8 +148,11 @@ export const MODULES_HEADER =
 function refusals(...groups: ReadonlyArray<readonly string[]>): readonly string[] {
 	return [...new Set(groups.flat())].sort();
 }
-/** `limenRoot` (src/project/git.ts): a folder outside every project, or a group member's incomplete context. */
-const IN_PROJECT = ["GROUP_CONTEXT", "NOT_A_PROJECT"];
+/**
+ * `limenRoot` (src/project/git.ts): a folder outside every project, or a group member's incomplete context, or its
+ * group's run that is not there or does not read (`readRunSync`, R-208 Change 6).
+ */
+const IN_PROJECT = ["GROUP_CONTEXT", "GROUP_NOT_FOUND", "GROUP_RECORD", "NOT_A_PROJECT"];
 /** `resolveJob` for a read (src/job/reference.ts, T-20): a word that names no job exactly. */
 const JOB_WORD = ["JOB_NOT_EXACT", "JOB_NOT_FOUND", "JOB_TOKEN_SHARED"];
 /** `resolveJob` for control: a job word, and a group member that names another team's job. */
@@ -1454,17 +1457,10 @@ const GROUP: readonly Entry[] = [
 		object: "group",
 		kind: "change",
 		visibility: "public",
-		summary: "start one agent per --team on one ticket; the lead gets the result once",
+		summary: "start one agent per team of routes.json on one ticket; the lead gets the result once",
 		abbreviated: true,
 		schema: [
 			{ positional: "folder", type: "path", about: "the ticket's folder, spec/features/active/FNNN-slug" },
-			{
-				flag: "team",
-				value: "route",
-				repeatable: true,
-				required: true,
-				about: "one team as ENGINE:PROVIDER/MODEL:THINKING; repeat it for each team",
-			},
 			{ flag: "rounds", value: "rounds", about: "the rounds in order, by commas; default draft; Limen adds final" },
 			{ flag: "workers", value: "n", about: "the workers each team may start; default 0" },
 			{ flag: "timeout", value: "duration", about: `the group's time limit; default ${limitValue("group-minutes")}m` },
@@ -1477,18 +1473,18 @@ const GROUP: readonly Entry[] = [
 			},
 			DETACHED,
 			{ removed: "tab" },
+			// R-208: a group's teams are the team list of the published routes file, so no flag gives a team's route.
+			{ removed: "team" },
 		],
 		ids: [],
 		// It runs spawn's operation for each team's first job, whose codes spawn declares (D-075); its own check of the
 		// job limit for all its teams at once refuses MAX_JOBS too, and only the registered coordinator, the lead, starts
-		// one (R-206 Change 3).
+		// one (R-206 Change 3). A routes file with no team list ends it with ROUTE_MISSING, of class environment (R-208).
 		refuses: refusals(GROUP_RUN, MODULE_SWITCH, JOB_LIMIT, COORDINATOR_ONLY, [
 			"BAD_DURATION",
-			"BAD_ENGINE",
 			"BAD_EXTENSION",
 			"BAD_FEATURE",
 			"BAD_ROUND",
-			"BAD_TEAM",
 			"BAD_TEAM_EXTENSION",
 			"BAD_WORKERS",
 			"FINAL_NOT_LAST",
@@ -1498,10 +1494,9 @@ const GROUP: readonly Entry[] = [
 			"GROUP_PACKET_UNCOMMITTED",
 			"GROUP_RUN_LIVE",
 			"GROUP_TIMEOUT_SHORT",
-			"NO_TEAM",
 			"NOT_A_PROJECT",
 		]),
-		example: "limen group start spec/features/active/F012-demo --team pi:pi-claude/claude-opus-5-5:high",
+		example: "limen group start spec/features/active/F012-demo --rounds draft,critique,final",
 		handler: groupStartCommand,
 	},
 	{

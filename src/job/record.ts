@@ -76,6 +76,22 @@ export const DONE_BY = ["coordinator"] as const;
  */
 export const GROUP_ID = /^[a-zA-Z0-9-]+$/;
 export type DoneBy = (typeof DONE_BY)[number];
+/** The role of a group's team job (src/runtime/roles.ts), the word of its key in the routes file (D-254 (2)). */
+export const TEAM_ROLE = "team";
+/**
+ * The role an older Limen gave a group's team job in its record and its run file, which R-208 renamed, since the word
+ * names only the owner-facing coordinator (T-18).
+ */
+const OLD_TEAM_ROLE = "coordinator";
+/**
+ * The role a record or a run file names, `role`, as Limen reads it: the old team role of a job of a group, `group` its
+ * group's id, reads as `team`, and every other role as it is. The one mapping of R-208 Change 4, which the record's
+ * reader and the run's readers take, so a record or run written before R-208 reads, shows and counts as a team's with
+ * no version raise (D-079); a record with that role and no group is no team's job and keeps it.
+ */
+export function recordedRole<R extends string | null>(role: R, group: string | null): R | typeof TEAM_ROLE {
+	return role === OLD_TEAM_ROLE && group !== null ? TEAM_ROLE : role;
+}
 /**
  * The kinds of a question to the owner (T-15): a decision with its options, a request with none, or the coordinator's
  * escalation of a ticket that used its review rounds, which only an action of the owner channel closes (T-05 3a,
@@ -2212,7 +2228,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 		branch: read("branch", text),
 		worktree: read("worktree", text),
 		base: read("base", text),
-		role: read("role", text),
+		role: recordedRole(read("role", text), read("group", text)),
 		repo: read("repo", text),
 		origin: read("origin", originOf),
 		group: read("group", text),

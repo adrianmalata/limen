@@ -13,9 +13,9 @@ import {
 	jobRecord,
 	limen,
 	plant,
+	publishTeams,
 	type RunOptions,
 	registerThisProcess,
-	republish,
 	startedJob,
 	TICKET,
 	waitJob,
@@ -24,9 +24,12 @@ import { snapshot } from "./snapshot.ts";
 
 /** The lead's environment: none of its own, since the registered coordinator leads (R-206 Change 3). */
 const lead: Readonly<Record<string, string>> = {};
-/** Each team's route; a team's workers and continuations take it from the group's run, never from a flag (R-152). */
-const team = "pi:fixture/fixture:high";
-const settings = ["--team", team, "--team", team, "--workers", "3", "--timeout", "30m"];
+/**
+ * Each of the two teams' routes, the team list of the published routes file (R-208); a team's workers and
+ * continuations take it from the group's run, never from a flag (R-152).
+ */
+const team = { provider: "fixture", model: "fixture", thinking: "high" } as const;
+const settings = ["--workers", "3", "--timeout", "30m"];
 // A Herdr that opens log tabs: role spaces and tabs get IDs; every other verb, such as the tail command, answers empty.
 const herdr = `#!/usr/bin/env node
 const { randomUUID } = require('node:crypto');
@@ -46,8 +49,9 @@ async function fixture() {
 	}
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "group packet");
-	// The packet is in the ticket's folder, and a team's job needs the folder's last commit on main published (R-065).
-	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	// The packet is in the ticket's folder, and a team's job needs the folder's last commit on main published (R-065);
+	// the published routes file gives the group its two teams.
+	await publishTeams(p, [team, team]);
 	// The lead is the project's registered coordinator, this process, from which every limen of the test descends (R-206).
 	await registerThisProcess(p.root);
 	// A job loads only extensions that root alone can change, which the plant's own account stands in for up to the
@@ -67,7 +71,7 @@ async function fixture() {
 	const start = (...extra: string[]) => run(["group", "start", feature, ...settings, mode, ...extra]);
 	const member = (run: GroupRun, team: string) => ({
 		LIMEN_JOB: "1",
-		LIMEN_JOB_ID: run.members.find((entry) => entry.team === team && entry.role === "coordinator")?.id ?? "",
+		LIMEN_JOB_ID: run.members.find((entry) => entry.team === team && entry.role === "team")?.id ?? "",
 		LIMEN_CONTEXT_ROOT: p.root,
 		LIMEN_GROUP_ID: run.id,
 		LIMEN_TEAM_ID: team,

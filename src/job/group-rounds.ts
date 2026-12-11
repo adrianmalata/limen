@@ -30,7 +30,7 @@ import {
 import { escapedJson, groupEvents } from "./group-events.ts";
 import { roundInstruction, routeName } from "./group-packet.ts";
 import { isTerminal } from "./job.ts";
-import { type JobRecord, readRecord, textFile } from "./record.ts";
+import { type JobRecord, readRecord, TEAM_ROLE, textFile } from "./record.ts";
 
 /**
  * `F1048 team-1 gpt-6.1-sol · draft`: the feature, by the one ticket number of src/spec/ticket-number.ts, the team, its
@@ -254,7 +254,7 @@ async function groupResult(run: GroupRun): Promise<string> {
 	}
 	lines.push("Teams:");
 	for (const team of run.teams) {
-		const job = run.members.findLast((member) => member.team === team && member.role === "coordinator");
+		const job = run.members.findLast((member) => member.team === team && member.role === TEAM_ROLE);
 		const record = job ? await memberRecord(run, job) : undefined;
 		const state = job ? (record?.state ?? "") : "not started";
 		const branch = record?.branch ?? "";

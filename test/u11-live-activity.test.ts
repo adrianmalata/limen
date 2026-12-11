@@ -119,7 +119,7 @@ test("the reader reads a job folder by its owner, its log and its session", asyn
 
 test("a coordinator's workers and a group's teams nest as one tree with their states counted", async () => {
 	const root = await mkdtemp(join(tmpdir(), "limen-tree-"));
-	const jobs = join(root, "jobs");
+	const jobs = join(root, ".limen", "jobs");
 	const running = { state: "running", identity: await processIdentity(), role: "worker" } as const;
 	const think = { activity: "think", lastTool: "", toolCalls: 0 };
 	const planted = (record: Partial<JobRecord>, progress = think): Planted => ({
@@ -136,7 +136,7 @@ test("a coordinator's workers and a group's teams nest as one tree with their st
 	await folder(jobs, "boss", planted({ role: "coordinator" }));
 	await folder(jobs, "helper", planted({ spawnedBy: "boss" }));
 	await folder(jobs, "orphan", planted({ spawnedBy: "2026-01-01-long-gone-00000000" }));
-	await mkdir(join(root, "groups", "g1"), { recursive: true });
+	await mkdir(join(root, ".limen", "groups", "g1"), { recursive: true });
 	const roster = [
 		{ id: "w1", team: "team-1", role: "worker" },
 		{ id: "c1", team: "team-1", role: "coordinator" },
@@ -149,7 +149,7 @@ test("a coordinator's workers and a group's teams nest as one tree with their st
 		deadline: Date.parse("2026-10-09T09:15:00Z"),
 		teams: ["team-1", "team-2"],
 	};
-	await writeFile(join(root, "groups/g1/run.json"), JSON.stringify({ ...run, members: roster }));
+	await writeFile(join(root, ".limen/groups/g1/run.json"), JSON.stringify({ ...run, members: roster }));
 	const snapshot = await activityReader(jobs)();
 	const parents = { boss: null, c1: null, helper: "boss", orphan: null, w1: "c1", w2: null };
 	assert.deepEqual(Object.fromEntries(snapshot.jobs.map((live) => [live.id, live.parent])), parents);

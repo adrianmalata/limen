@@ -33,7 +33,7 @@ const INIT_COPIES = [
 ] as const;
 /**
  * Each role with the name its marker gives it and its reference file: the owner's coordinator, which is no job, then
- * each job role by the role its record names, a group team's (`coordinator`, `templates/coordinator.md`) last.
+ * each job role by the role its record names, a group's team's (`team`, `templates/team.md`, R-208) last.
  */
 const ROLES = [
 	{ name: "coordinator", reference: "owner-facing-coordinator.md", role: undefined },
@@ -42,7 +42,7 @@ const ROLES = [
 	{ name: "judge", reference: "judge.md", role: "judge" },
 	{ name: "researcher", reference: "researcher.md", role: "researcher" },
 	{ name: "quality", reference: "quality.md", role: "quality" },
-	{ name: "group team", reference: "group-team.md", role: "coordinator" },
+	{ name: "team", reference: "group-team.md", role: "team" },
 ] as const;
 
 /**
@@ -173,9 +173,8 @@ test("A-051: the worker's context message with the picture module on is its refe
 });
 
 // E-14: until the seat shows how Claude Code takes a leading slash, the message never starts with one. T-18 names the
-// owner's coordinator `coordinator`, so a group's team, whose record keeps the role `coordinator` until R-077, is
-// `group team`.
-test("D-114 (3): every message opens with the marker that names its role, the owner's coordinator and a group team apart, and ends with the closing tag, so none starts with a slash", async (t) => {
+// owner's coordinator `coordinator`, so a group's team is the role `team`, which its marker names (R-208 Change 4).
+test("D-114 (3): every message opens with the marker that names its role, the owner's coordinator and a group's team apart, and ends with the closing tag, so none starts with a slash", async (t) => {
 	const root = await initProject(t);
 	const marks = everyMessage(root).map((message) => [
 		message.split("\n", 1)[0],
@@ -623,7 +622,7 @@ const BUDGETS: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
 	judge: 1_451,
 	researcher: 1_468,
 	quality: 1_551,
-	"group team": 1_546,
+	team: 1_546,
 };
 
 for (const { name, role } of ROLES) {

@@ -128,12 +128,12 @@ test("a spawn takes the worker's provider, model, reasoning level and time limit
 	);
 });
 
-// A-030, Decision 3: a group's team runs the route its --team gave, which the group's run holds, so a team's worker
-// runs on it whatever the routes file names for a worker.
-test("a team coordinator's worker spawn runs on its team's recorded route, not the worker's route of the routes file", async (t) => {
+// A-030, Decision 3: a group's team runs the route its run recorded at the group's start, so a team's worker runs on it
+// whatever the routes file names for a worker.
+test("a team job's worker spawn runs on its team's recorded route, not the worker's route of the routes file", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const env = await teamRun(p, "coordinator", {
+	const env = await teamRun(p, "team", {
 		workersPerTeam: 1,
 		routes: { "team-1": { engine: "pi", provider: "team-p", model: "team-m", thinking: "medium" } },
 	});
@@ -688,10 +688,10 @@ test("REVIEW_HEAD_MOVED: a review pinned to a head its branch has left exits 1 a
 });
 
 // A group's member reviews a branch of its team by its words, as before R-181 (Decision (4)).
-test("REVIEW_NEEDS_BRANCH: a team coordinator's review without --branch exits 2 and leaves the snapshot identical", async (t) => {
+test("REVIEW_NEEDS_BRANCH: a team job's review without --branch exits 2 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const env = await teamRun(p, "coordinator", { workersPerTeam: 1 });
+	const env = await teamRun(p, "team", { workersPerTeam: 1 });
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", "reviewer", "review it"], { env });
 	assert.deepEqual(
@@ -701,11 +701,11 @@ test("REVIEW_NEEDS_BRANCH: a team coordinator's review without --branch exits 2 
 	);
 });
 
-test("BRANCH_MISSING: a team coordinator's review of its team's branch that does not exist exits 1 and leaves the snapshot identical", async (t) => {
+test("BRANCH_MISSING: a team job's review of its team's branch that does not exist exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const env = await teamRun(p, "coordinator", { workersPerTeam: 1 });
-	await writeRecord(jobDir(p, TEAM_COORDINATOR), { state: "running", role: "coordinator", branch: "nope" });
+	const env = await teamRun(p, "team", { workersPerTeam: 1 });
+	await writeRecord(jobDir(p, TEAM_RUN_JOB), { state: "running", role: "coordinator", branch: "nope" });
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", "reviewer", "--branch", "nope", "review it"], { env });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "BRANCH_MISSING", before], run.stderr);
@@ -737,15 +737,16 @@ test("BRANCH_LIVE_JOB: a spawn on a branch a running job works on exits 1 and le
 	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "BRANCH_LIVE_JOB", before], run.stderr);
 });
 
-/** The job of the team coordinator of `teamRun`. */
-const TEAM_COORDINATOR = "2026-11-21-f001-team-1-1a2b3c4d";
+/** The team's own job of `teamRun`. */
+const TEAM_RUN_JOB = "2026-11-21-f001-team-1-1a2b3c4d";
 
 /**
- * A run of one team on the test route, written as group start writes it, with a team coordinator; the environment of
- * the member `as` names. No process owns its jobs, so nothing writes in the plant beside the command under test.
+ * A run of one team on the test route with the team's own job, whose role is `coordinator`, as a run before R-208 names
+ * it and the run's reader takes as `team` (R-208 Change 4); the environment of the member `as` names. No process owns
+ * its jobs, so nothing writes in the plant beside the command under test.
  */
-async function teamRun(p: Plant, as: "coordinator" | "worker", fields: Record<string, unknown> = {}) {
-	const coordinator = TEAM_COORDINATOR;
+async function teamRun(p: Plant, as: "team" | "worker", fields: Record<string, unknown> = {}) {
+	const teamJob = TEAM_RUN_JOB;
 	const worker = "2026-11-21-f001-worker-5e6f7a8b";
 	const now = Date.now();
 	const run = {
@@ -764,7 +765,7 @@ async function teamRun(p: Plant, as: "coordinator" | "worker", fields: Record<st
 		stopped: false,
 		closed: false,
 		members: [
-			{ id: coordinator, team: "team-1", role: "coordinator", deadline: now + 60 * 60_000, round: 0 },
+			{ id: teamJob, team: "team-1", role: "coordinator", deadline: now + 60 * 60_000, round: 0 },
 			...(as === "worker" ? [{ id: worker, team: "team-1", role: "worker", deadline: now + 60 * 60_000 }] : []),
 		],
 		...fields,
@@ -773,7 +774,7 @@ async function teamRun(p: Plant, as: "coordinator" | "worker", fields: Record<st
 	await writeFile(join(p.root, ".limen/groups", run.id, "run.json"), `${JSON.stringify(run)}\n`);
 	return {
 		LIMEN_JOB: "1",
-		LIMEN_JOB_ID: as === "worker" ? worker : coordinator,
+		LIMEN_JOB_ID: as === "worker" ? worker : teamJob,
 		LIMEN_CONTEXT_ROOT: p.root,
 		LIMEN_GROUP_ID: run.id,
 		LIMEN_TEAM_ID: "team-1",
@@ -781,10 +782,10 @@ async function teamRun(p: Plant, as: "coordinator" | "worker", fields: Record<st
 }
 
 // Before R-092 the slot was claimed after the group's launch lock (a folder that stays) and the folder of job worktrees.
-test("GROUP_ALLOWANCE: a team coordinator's spawn past its team's worker allowance exits 1 and leaves the snapshot identical", async (t) => {
+test("GROUP_ALLOWANCE: a team job's spawn past its team's worker allowance exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const env = await teamRun(p, "coordinator");
+	const env = await teamRun(p, "team");
 	const before = snapshot(p.root);
 	const spawn = limen(p, ["spawn", "worker", "say worker"], { env });
 	assert.deepEqual(
@@ -795,10 +796,10 @@ test("GROUP_ALLOWANCE: a team coordinator's spawn past its team's worker allowan
 });
 
 // Before R-092 the review's team check came after the group's launch lock, a folder that stays.
-test("GROUP_REVIEW_BRANCH: a team coordinator's review of a branch its team does not own exits 1 and leaves the snapshot identical", async (t) => {
+test("GROUP_REVIEW_BRANCH: a team job's review of a branch its team does not own exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const env = await teamRun(p, "coordinator", { workersPerTeam: 1 });
+	const env = await teamRun(p, "team", { workersPerTeam: 1 });
 	const before = snapshot(p.root);
 	const spawn = limen(p, ["spawn", "reviewer", "--branch", "main", "review it"], { env });
 	assert.deepEqual(
@@ -2230,18 +2231,18 @@ test("a review's task lists each asked judgment and no Check, under the answer l
 });
 
 /**
- * A team coordinator's review of its team's branch `feature` in `p` (`teamRun`), whose record names that branch, with
+ * A team job's review of its team's branch `feature` in `p` (`teamRun`), whose record names that branch, with
  * the words `words` after `limen spawn reviewer`: a group's member reviews by its words, as before R-181 (Decision (4)).
  */
 async function teamReview(p: Plant, words: readonly string[]): Promise<string> {
 	featureBranch(p);
-	const env = await teamRun(p, "coordinator", { workersPerTeam: 1 });
-	await writeRecord(jobDir(p, TEAM_COORDINATOR), { state: "running", role: "coordinator", branch: "feature" });
+	const env = await teamRun(p, "team", { workersPerTeam: 1 });
+	await writeRecord(jobDir(p, TEAM_RUN_JOB), { state: "running", role: "coordinator", branch: "feature" });
 	return startedJob(limen(p, ["spawn", "reviewer", "--branch", "feature", ...words], { env }));
 }
 
 // R-064 Decision 12 (4): a task file's bytes stay as they are, and the candidate and the criteria follow them.
-test("a team coordinator's review spawned with --task-file gets its candidate line and the asked judgments after the file's bytes", async (t) => {
+test("a team job's review spawned with --task-file gets its candidate line and the asked judgments after the file's bytes", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const file = join(p.parent, "review-task.md");
@@ -2255,7 +2256,7 @@ test("a team coordinator's review spawned with --task-file gets its candidate li
 });
 
 // R-064 Decision 12 (2): a review's criteria come from the reviewed job, so its task's own pointers are not read.
-test("a team coordinator's review whose task names two tickets, one the published copy lacks, starts and records no ticket", async (t) => {
+test("a team job's review whose task names two tickets, one the published copy lacks, starts and records no ticket", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);

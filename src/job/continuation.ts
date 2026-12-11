@@ -62,7 +62,7 @@ import { jobLabel } from "./label.ts";
 import { noContinuation, takenOverRefusal, takeOver } from "./land-conditions.ts";
 import { filedOnMain, findingsLine } from "./prior-findings.ts";
 import { carriedStartState } from "./read-only.ts";
-import { type JobRecord, readRecord } from "./record.ts";
+import { type JobRecord, readRecord, TEAM_ROLE } from "./record.ts";
 import { type JobReference, jobsLock, newJobId, referenceWord, resolveJob } from "./reference.ts";
 import { requireRoundLeft, ticketNumberOf } from "./rounds.ts";
 import { recordVersions, waitForHandshake } from "./spawning.ts";
@@ -324,7 +324,7 @@ async function validateContinue(
 	});
 	if (membership?.member) {
 		const { run, member } = membership;
-		const slot = round === undefined ? "worker" : "coordinator";
+		const slot = round === undefined ? "worker" : TEAM_ROLE;
 		await view.hold(`the launch slots of group ${run.feature} (${run.id})`, async () => {
 			const problem = memberSlotProblem(await readRun(run.root, run.id), member.team, slot, round);
 			if (problem) {
@@ -489,7 +489,7 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 	// The new token stays unique while the jobs lock is held, until the job's creation has made its folder (T-20 (1)).
 	const id = await newJobId(root, plan.label);
 	const jobDir = `${root}/.limen/jobs/${id}`;
-	const slot = round === undefined ? "worker" : "coordinator";
+	const slot = round === undefined ? "worker" : TEAM_ROLE;
 	const member = membership?.member
 		? await claimMember(membership.run, membership.member.team, slot, id, parent.id, round)
 		: undefined;
@@ -562,13 +562,13 @@ async function launchContinuation(
 	const versions = recordVersions(continuation.jobDir);
 	await startDetachedContinuation({ ...continuation, versions }, run, out);
 }
-/** A group worker continues only from its team's coordinator or the lead; a team's own job only through the round driver. */
+/** A group worker continues only from its team's own job or the lead; a team's own job only through the round driver. */
 async function checkGroupContinuation(
 	membership: GroupIdentity,
 	cwd: string,
 	round: number | undefined,
 ): Promise<void> {
-	if ((membership.member?.role === "coordinator") !== (round !== undefined)) {
+	if ((membership.member?.role === TEAM_ROLE) !== (round !== undefined)) {
 		throw refused(
 			"GROUP_TEAM_JOB",
 			"a team's own job continues only into its next group round, which Limen starts; continue a worker instead",
@@ -581,11 +581,11 @@ async function checkGroupContinuation(
 		const caller = await groupIdentity(cwd, membership.run.id);
 		if (
 			!caller ||
-			(caller.member && (caller.member.role !== "coordinator" || caller.member.team !== membership.member?.team))
+			(caller.member && (caller.member.role !== TEAM_ROLE || caller.member.team !== membership.member?.team))
 		) {
 			throw refused(
 				"GROUP_NOT_ALLOWED",
-				"only this team's coordinator or the group's lead, the project's registered coordinator, may continue its worker",
+				"only this team's own job or the group's lead, the project's registered coordinator, may continue its worker",
 			);
 		}
 	}

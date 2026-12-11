@@ -99,7 +99,7 @@ const KINDS = {
 	group: {
 		key: RUN_ID,
 		header: groupHeader,
-		gone: "its run file is gone or damaged (GROUP_NOT_FOUND, GROUP_RECORD) or names a final job or team not of Limen's form, or the run has not finished or is closed",
+		gone: "its run file is gone, damaged or no regular file, or cannot be read (GROUP_NOT_FOUND, GROUP_RECORD, GROUP_UNREADABLE), or names a final job or team not of Limen's form, or the run has not finished or is closed",
 	},
 } as const satisfies Readonly<
 	Record<
@@ -421,10 +421,11 @@ function noFinalResult(id: string, ended: string): string {
  * How the final job `job` of the project at `root` ended when it did not end done (R-206 Decision 6): its id and the
  * state of its record, or that it has no record that reads, without its id, which only the run's file names, and a job
  * can write it (A-008); undefined for a done final job, whose result is the group's. The record is read with no wait, as
- * the hook reads it.
+ * the hook reads it; a folder an older Limen wrote (NOT_MIGRATED) holds no record that reads, as a damaged record does
+ * (R-206 review round 3 note 2, R-208 Change 6).
  */
 function finalJobEnd(root: string, job: string): string | undefined {
-	const record = unlessDamaged(() => readRecordSync(join(root, ".limen", "jobs", job)));
+	const record = unlessDamaged(() => readRecordSync(join(root, ".limen", "jobs", job)), "NOT_MIGRATED");
 	if (record === undefined) {
 		return "has no record that reads";
 	}
@@ -470,15 +471,16 @@ function finalResultState(read: FinalResult | undefined): string {
 }
 
 /**
- * The run `read` gives, or undefined while its file is gone or holds no run or a field not of Limen's form
- * (GROUP_NOT_FOUND, GROUP_RECORD), as `unlessDamaged` gives for damaged data, so the hook's delivery goes on to the
- * project's other wakes; any other failure goes on.
+ * The run `read` gives, or undefined while its file is gone, holds no run or a field not of Limen's form, is no regular
+ * file within its bound, or cannot be read (GROUP_NOT_FOUND, GROUP_RECORD, GROUP_UNREADABLE), as `unlessDamaged` gives
+ * for damaged data, so the hook's delivery goes on to the project's other wakes (R-206 review round 3 note 1); any
+ * other failure goes on.
  */
 function unlessRunUnread(read: () => GroupRun): GroupRun | undefined {
 	try {
 		return read();
 	} catch (error) {
-		if (hasCode(error, "GROUP_NOT_FOUND") || hasCode(error, "GROUP_RECORD")) {
+		if (["GROUP_NOT_FOUND", "GROUP_RECORD", "GROUP_UNREADABLE"].some((code) => hasCode(error, code))) {
 			return undefined;
 		}
 		throw error;
@@ -531,12 +533,15 @@ function unlessUnread<T>(read: () => T | undefined): T | undefined {
 	}
 }
 
-/** What `read` gives, or undefined when what it reads is damaged data (BAD_DATA); any other failure goes on. */
-function unlessDamaged<T>(read: () => T | undefined): T | undefined {
+/**
+ * What `read` gives, or undefined when what it reads is damaged data (BAD_DATA), or a typed error of the code `also`
+ * takes the same way; any other failure goes on.
+ */
+function unlessDamaged<T>(read: () => T | undefined, also?: string): T | undefined {
 	try {
 		return read();
 	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
+		if (error instanceof LimenError && (error.code === "BAD_DATA" || error.code === also)) {
 			return undefined;
 		}
 		throw error;

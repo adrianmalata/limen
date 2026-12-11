@@ -1,10 +1,11 @@
-// The operations of a group (T-26 (2)): its start with one job per team, its status, a finding shared with the other
-// teams, and the lead's stop and close. Start, status and stop are operations of T-38 (src/operation.ts): their
-// validate makes every check before the first write. A start's team jobs come after its run.json, each a recorded step
-// (its member in run.json), so the same start run again starts the teams that have none (T-38 (3)); a stop's steps
-// after its stopped flag are idempotent, so a stop run again finishes them. Their text goes to `out`, which the shared
-// wrapper prints at the end. The lead is the project's registered coordinator (A-033, R-206 Change 3), which a start
-// and every lead's command require (`requireCoordinator`, `groupIdentity`).
+// The operations of a group (T-26 (2)): its start with one job per team of the team list of the published routes file
+// (R-208), its status, a finding shared with the other teams, and the lead's stop and close. Start, status and stop are
+// operations of T-38 (src/operation.ts): their validate makes every check before the first write. A start's team jobs
+// come after its run.json, each a recorded step (its member in run.json), so the same start run again starts the teams
+// that have none (T-38 (3)); a stop's steps after its stopped flag are idempotent, so a stop run again finishes them.
+// Their text goes to `out`, which the shared wrapper prints at the end. The lead is the project's registered
+// coordinator (A-033, R-206 Change 3), which a start and every lead's command require (`requireCoordinator`,
+// `groupIdentity`).
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -17,8 +18,9 @@ import { type Checked, cleanedUp, runOperation, type StateView, stepFailure } fr
 import { type CommandText, type FailureClass, failureOf, LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { commitHasFile, headCommit, repoRoot, worktreeState } from "../project/git.ts";
+import { PLANT_ROUTES, type RoleRoute, teamRoutes } from "../project/routes.ts";
 import { COORDINATOR_START } from "../runtime/coordinator-registration.ts";
-import { preflightEngine, resolveSpawnEngine } from "../runtime/engine.ts";
+import { engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import type { GroupIdentity, GroupMember, GroupRun, TeamRoute } from "./group-cabinet.ts";
 import {
@@ -38,7 +40,7 @@ import { roundNames } from "./group-packet.ts";
 import { teamJobLabel } from "./group-rounds.ts";
 import { parseDuration } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
-import { type JobRecord, readRecord, transition } from "./record.ts";
+import { type JobRecord, readRecord, TEAM_ROLE, transition } from "./record.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "./spawning.ts";
 import { stopJob } from "./stopping.ts";
 
@@ -46,27 +48,26 @@ import { stopJob } from "./stopping.ts";
 const WRAP_UP_RESERVE_MS = limitMilliseconds("group-reserve-seconds");
 /** A group's time limit when its start gives no --timeout, in the --timeout form (A-075). */
 const DEFAULT_TIMEOUT = `${limitValue("group-minutes")}m`;
-const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"];
 /** A group's rounds when its start gives no --rounds, before the final round a start adds (`groupSettings`). */
 const DEFAULT_ROUNDS = "draft";
 /** The round that writes the group's one result (T-35 (1)), which a start adds last when --rounds lacks it. */
 const FINAL_ROUND = "final";
 
 type GroupStartOptions = {
-	readonly routes: readonly TeamRoute[];
 	readonly rounds: readonly string[];
 	readonly workers: string;
 	readonly timeout: string;
 	readonly extensions: readonly string[];
 	readonly teamSelections: Readonly<Record<string, readonly string[]>>;
 };
-const GROUP_START = `run limen group start FEATURE --team ENGINE:PROVIDER/MODEL:THINKING (once per team) [--rounds draft,critique,final] [--workers N] [--timeout ${DEFAULT_TIMEOUT}]`;
-const INVALID_TEAM = `invalid --team; ${GROUP_START}, for example --team pi:openai-codex/gpt-6.1-sol:high`;
+/** A start's form; its teams are the entries of the team list of the published routes file, so no flag gives one. */
+const GROUP_START = `run limen group start FEATURE [--rounds draft,critique,final] [--workers N] [--timeout ${DEFAULT_TIMEOUT}], whose teams are the team list of ${PLANT_ROUTES}`;
+/** The engine every team runs on: Pi is the one engine (R-152), so a run records it beside each team's route. */
+const TEAM_ENGINE = "pi";
 
 /** `limen group start` as its flags give it, before any check. */
 export type GroupStartRequest = {
 	readonly folder: string;
-	readonly teams: readonly string[];
 	readonly rounds: string | undefined;
 	readonly workers: string | undefined;
 	readonly timeout: string | undefined;
@@ -75,22 +76,12 @@ export type GroupStartRequest = {
 };
 function groupStartOptions(request: GroupStartRequest): GroupStartOptions {
 	return {
-		routes: request.teams.map(teamRouteFlag),
 		rounds: (request.rounds ?? DEFAULT_ROUNDS).split(",").map((name) => name.trim()),
 		workers: request.workers ?? "0",
 		timeout: request.timeout ?? DEFAULT_TIMEOUT,
 		extensions: request.extensions,
 		teamSelections: teamExtensionPaths(request.teamExtensions),
 	};
-}
-/** `--team ENGINE:PROVIDER/MODEL:THINKING`; the model may hold `/` and `:`, the reasoning level is last. */
-function teamRouteFlag(value: string): TeamRoute {
-	const route = /^([^:/\s]+):([^:/\s]+)\/(\S+):([a-z]+)$/.exec(value);
-	if (!route?.[1] || !route[2] || !route[3] || !route[4] || !LEVELS.includes(route[4])) {
-		throw usageError("BAD_TEAM", `${INVALID_TEAM}; the reasoning level is one of ${LEVELS.join(", ")}`);
-	}
-	const engine = resolveSpawnEngine(route[1]).id;
-	return { engine, provider: route[2], model: route[3], thinking: route[4] };
 }
 function teamExtensionPaths(values: readonly string[]): Record<string, string[]> {
 	const paths: Record<string, string[]> = {};
@@ -103,14 +94,18 @@ function teamExtensionPaths(values: readonly string[]): Record<string, string[]>
 	}
 	return paths;
 }
-type GroupSettings = {
-	readonly teams: string[];
-	readonly routes: Record<string, TeamRoute>;
+/** What a start's flags give a new run; a rerun checks them too, and its run keeps its own (`validateGroupStart`). */
+type GroupFlags = {
 	readonly rounds: string[];
 	/** Whether the start added the final round, which --rounds lacked (R-206 Change 6). */
 	readonly finalAdded: boolean;
 	readonly workersPerTeam: number;
 	readonly timeout: number;
+};
+/** A new run's flags with its teams and their routes, from the team list of the published routes file. */
+type GroupSettings = GroupFlags & {
+	readonly teams: string[];
+	readonly routes: Record<string, TeamRoute>;
 };
 type GroupActivation = {
 	readonly feature: string;
@@ -186,19 +181,23 @@ async function validateGroupStart(
 	const root = repoRoot(cwd);
 	const feature = groupFeature(root, cwd, request.folder);
 	await requireCoordinator(root);
-	const settings = await groupSettings(options);
-	checkGroupPacket(root, feature, settings.teams);
+	const flags = await groupSettings(options);
 	// A finished group still holds its result for the lead; only stop or close makes room for a new paid run.
 	const open = await view.hold(`the open group run of ${feature}`, async () => {
 		const latest = (await runs(root)).filter((run) => run.feature === feature).at(-1);
 		return latest && !latest.stopped && !latest.closed ? latest.id : undefined;
 	});
 	if (open !== undefined) {
+		// The same start run again, which GROUP_PARTIAL_START's next names: its run recorded the teams and their routes,
+		// which the team jobs take (R-152 Decision 7), so the routes file, which may have changed since, is not read.
 		const run = await readRun(root, open);
+		checkGroupPacket(root, feature, run.teams);
 		const teams = await teamsToStart(run);
 		await holdTeamSlots(view, root, teams.size);
 		return { root, run, created: false, spawns: await teamSpawns(run, teams, out), finalLine: undefined };
 	}
+	const settings = { ...flags, ...groupTeams(teamRoutes(root)) };
+	checkGroupPacket(root, feature, settings.teams);
 	await assertPriorRunsEnded(
 		root,
 		(await runs(root)).filter((run) => run.feature === feature),
@@ -210,7 +209,7 @@ async function validateGroupStart(
 	}
 	const teamExtensions = await teamExtensionPathsByTeam(settings, options, cwd);
 	for (const route of Object.values(settings.routes)) {
-		preflightEngine(resolveSpawnEngine(route.engine), route.model, route.provider);
+		preflightEngine(engineProfile(route.engine), route.model, route.provider);
 	}
 	const run = newGroupRun(root, { feature, settings, options }, teamExtensions);
 	await holdTeamSlots(view, root, run.teams.length);
@@ -240,7 +239,7 @@ async function holdTeamSlots(view: StateView, root: string, teams: number): Prom
  */
 async function toReplace(run: GroupRun, team: string): Promise<readonly string[] | undefined> {
 	const members = run.members.filter(
-		(member) => member.team === team && member.role === "coordinator" && (member.round ?? 0) === 0,
+		(member) => member.team === team && member.role === TEAM_ROLE && (member.round ?? 0) === 0,
 	);
 	const latest = members.at(-1);
 	if (latest !== undefined && !(await neverRan(run, latest))) {
@@ -298,14 +297,19 @@ function groupFeature(root: string, cwd: string, featureArgument: string): strin
 	return feature;
 }
 /**
- * The roster, routes, rounds, allowance and deadline, checked before anything is written. The rounds end in the final
- * round, which a start adds when --rounds lacks it, so the group gives one final result (D-254 (2), T-35 (1)).
+ * The roster and its routes of a new run: `team-1`, `team-2`… in the order of `routes`, the team list of the published
+ * routes file, which holds one at least (`teamRoutes`, R-208 Change 2), each team on its route and Pi.
  */
-async function groupSettings({ routes, rounds, workers, timeout }: GroupStartOptions): Promise<GroupSettings> {
-	if (!routes.length) {
-		throw usageError("NO_TEAM", `group start has no team; ${GROUP_START}`);
-	}
-	const teams = routes.map((_, index) => `team-${index + 1}`);
+function groupTeams(routes: readonly RoleRoute[]): Pick<GroupSettings, "teams" | "routes"> {
+	const named = routes.map((route, index) => [`team-${index + 1}`, { engine: TEAM_ENGINE, ...route }] as const);
+	return { teams: named.map(([team]) => team), routes: Object.fromEntries(named) };
+}
+/**
+ * The rounds, allowance and deadline of a start's flags, checked before anything is written; a rerun checks them too,
+ * though its run keeps the ones it recorded. The rounds end in the final round, which a start adds when --rounds lacks
+ * it, so the group gives one final result (D-254 (2), T-35 (1)).
+ */
+async function groupSettings({ rounds, workers, timeout }: GroupStartOptions): Promise<GroupFlags> {
 	const known = await roundNames();
 	for (const [index, name] of rounds.entries()) {
 		if (!known.includes(name)) {
@@ -327,8 +331,6 @@ async function groupSettings({ routes, rounds, workers, timeout }: GroupStartOpt
 		);
 	}
 	return {
-		teams,
-		routes: Object.fromEntries(teams.map((team, index) => [team, routes[index] as TeamRoute])),
 		rounds: finalAdded ? [...rounds, FINAL_ROUND] : [...rounds],
 		finalAdded,
 		workersPerTeam: Number(workers),
@@ -525,7 +527,7 @@ async function printGroupStatus(identity: GroupIdentity, out: CommandText): Prom
 	}
 	for (const member of members) {
 		const place =
-			member.role === "coordinator" ? `round ${(member.round ?? 0) + 1} ${run.rounds[member.round ?? 0]}` : "worker";
+			member.role === TEAM_ROLE ? `round ${(member.round ?? 0) + 1} ${run.rounds[member.round ?? 0]}` : "worker";
 		out.line(`${member.team} ${place} (${member.id}): ${member.state}`);
 	}
 	if (!run.finishedAt && !run.stopped) {

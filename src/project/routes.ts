@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+	arrayOf,
 	at,
 	type BadData,
 	checkValue,
@@ -22,14 +23,26 @@ import { promptRoot } from "./published-copy.ts";
 // flag and no environment variable sets one, and nothing stands in for a route the file lacks. Every start reads only
 // its own role's entry, at the start, so a published change reaches the next start and never a running job; a
 // continuation runs on its parent's recorded route (src/job/continuation.ts), and a group's job on its team's, which
-// `--team` gave at group start (R-152 Decision 3). The file is read through the boundary module (T-27 (2)).
+// the file's team list gave at group start and its run records (R-152 Decision 3, R-208). The file is read through the
+// boundary module (T-27 (2)).
 export const PLANT_ROUTES = ".agents/limen/routes.json";
 
 /**
- * The keys of the routes file: the owner-facing coordinator, which is no job, and each job role that starts outside a
- * group (R-152 Decision 2). A group's team and its members take their team's route, so no key names a group role.
+ * The keys of the routes file whose entry is one route: the owner-facing coordinator, which is no job, and each job role
+ * that starts outside a group (R-152 Decision 2). A group's team takes its route from the team list (`ROUTE_LISTS`),
+ * and its members take their team's, so no such key names a group role.
  */
 export const ROUTE_ROLES = ["coordinator", "worker", "reviewer", "researcher", "judge", "quality"] as const;
+/**
+ * The keys of the routes file whose entry is a list of routes, one an entry, each a provider, a model and a reasoning
+ * level, and the start that reads it: `team`, a group's teams in their order, team-1 first, whose key is the word of
+ * the team's job role (D-254 (2), A-030). An entry has no time limit, since a team's job runs on the group's deadline,
+ * its `--timeout` (A-075, R-208 Decision 1).
+ */
+const ROUTE_LISTS = { team: "group" } as const;
+type RouteList = keyof typeof ROUTE_LISTS;
+/** Every key of the routes file that a start reads, which `ignoredRoutes` names a key outside of. */
+export const ROUTE_KEYS: readonly string[] = [...ROUTE_ROLES, ...Object.keys(ROUTE_LISTS)];
 /**
  * The key of a role that R-165 cut, the keeper's: no start reads it, so `ignoredRoutes` names it to the coordinator as
  * any unknown key, and `limen migrate` names it for the owner channel's removal (`cutRouteLines`).
@@ -96,6 +109,15 @@ export function jobRoute(root: string, role: string): JobRoute {
 }
 
 /**
+ * The routes of a group's teams in the project at `root`, from its published copy's routes file: the entries of its
+ * team list, in order, each a provider, a model and a reasoning level (`routeList`). Group start records them in the
+ * run, from which every job of a team and its workers take their team's route (R-152 Decision 7, R-208 Change 2).
+ */
+export function teamRoutes(root: string): readonly RoleRoute[] {
+	return routeList(routesFile(root), "team");
+}
+
+/**
  * The route and time limit of a job of `role` from the routes file of the published copy at `copy`, the stable path
  * of `copyRootOf`, refused as `jobRoute` refuses it: for the research account's scan, which cannot reach the
  * project's root (seat/research-account.ts, R-201).
@@ -119,18 +141,19 @@ function routeIn(file: string, role: string): JobRoute {
 	}
 	const timeout = checkValue(file, entry.get("timeout"), duration, { field: at(key, "timeout") });
 	if (timeout instanceof LimenError) {
-		throw environmentError("ROUTE_MISSING", gap(timeout.message, key, `${key}.timeout`), routeRequest(key, "timeout"));
+		const field = at(key, "timeout");
+		throw environmentError("ROUTE_MISSING", gap(timeout.message, key, field), routeRequest(key, field));
 	}
 	return { ...roleRoute(file, entry, key, "ROUTE_MISSING"), timeout };
 }
 
 /**
  * The `next` of a ROUTE_MISSING whose step is the owner's change of the routes file (T-21 (1), R-068 Change 10): the
- * ready request for `field` of the entry of `role`, or for its whole entry. COORDINATOR_ROUTE, the start tool's, has
- * none, since no coordinator runs to ask.
+ * ready request for `field` of the entry of `role`, by its path, or for its whole entry. COORDINATOR_ROUTE, the start
+ * tool's, has none, since no coordinator runs to ask.
  */
 function routeRequest(role: RouteRole, field: string | undefined): string {
-	const what = field === undefined ? `the ${role} entry (${together(fieldsOf(role))})` : `${role}.${field}`;
+	const what = field ?? `the ${role} entry (${together(fieldsOf(role))})`;
 	return ownerRequest({
 		need: `${what} set in ${PLANT_ROUTES}`,
 		without: `no ${role} job of this project starts`,
@@ -159,15 +182,110 @@ function roleRoute(
 	role: RouteRole,
 	code: "ROUTE_MISSING" | "COORDINATOR_ROUTE",
 ): RoleRoute {
-	const word = (field: (typeof COORDINATOR_FIELDS)[number]): string => {
-		const value = checkValue(file, entry.get(field), WORD, { field: at(role, field) });
+	return routeFields(file, entry, role, (why, field) =>
+		environmentError(code, gap(why, role, field), code === "ROUTE_MISSING" ? routeRequest(role, field) : null),
+	);
+}
+
+/**
+ * The provider, the model and the reasoning level of `entry`, the value of the routes file `file` at the path `place`,
+ * each one word, as Pi takes them: the one reader of a route's three fields, which a role's entry and a list's entry
+ * take (T-25 (2)); a field that is missing or no word throws what `refusal` makes of the reason and the field's path.
+ */
+function routeFields(
+	file: string,
+	entry: ReadonlyMap<string, unknown>,
+	place: string,
+	refusal: (why: string, field: string) => LimenError,
+): RoleRoute {
+	const word = (name: (typeof COORDINATOR_FIELDS)[number]): string => {
+		const field = at(place, name);
+		const value = checkValue(file, entry.get(name), WORD, { field });
 		if (value instanceof LimenError) {
-			const next = code === "ROUTE_MISSING" ? routeRequest(role, field) : null;
-			throw environmentError(code, gap(value.message, role, `${role}.${field}`), next);
+			throw refusal(value.message, field);
 		}
 		return value;
 	};
 	return { provider: word("provider"), model: word("model"), thinking: word("thinking") };
+}
+
+/**
+ * The routes of the list `key` in the routes file `file`, in its order, each entry read by `listEntry`. A file that is
+ * missing or no JSON object, no `key`, a value that is no list, an empty list or a bad entry refuses with ROUTE_MISSING
+ * (exit code 4), naming the file and the field, with the owner's request in `next`, as a role's entry does (A-030); so
+ * does a file that cannot be read, named with the reason (`readRoutes`).
+ */
+function routeList(file: string, key: RouteList): readonly RoleRoute[] {
+	const list = listValue(file, readRoutes(file, "ROUTE_MISSING"), key);
+	if (typeof list === "string") {
+		throw environmentError("ROUTE_MISSING", list, listRequest(key, undefined));
+	}
+	return list.map((value, index) => listEntry(file, value, key, index));
+}
+
+/** Any value, as a list's entries are before `listEntry` reads each. */
+const ANY: Validator<unknown> = (value) => value;
+
+/**
+ * The entries of the list `key` in the routes file `file` whose text is `text`, or why it holds none, the refusal's
+ * message: no file, a text that is no JSON object, no key, a value that is no list, or an empty list.
+ */
+function listValue(file: string, text: string | undefined, key: RouteList): readonly unknown[] | string {
+	if (text === undefined) {
+		return listGap(`${file} does not exist`, key, undefined);
+	}
+	const routes = parseJson(file, text, object());
+	if (routes instanceof LimenError) {
+		return listGap(routes.message, key, undefined);
+	}
+	if (!routes.has(key)) {
+		return listGap(`${file} has no ${key} list`, key, undefined);
+	}
+	const list = checkValue(file, routes.get(key), arrayOf(ANY), { field: key });
+	if (list instanceof LimenError) {
+		return listGap(list.message, key, undefined);
+	}
+	return list.length === 0 ? listGap(`${file} holds an empty ${key} list`, key, undefined) : list;
+}
+
+/**
+ * The route of the entry `index` of the list `key` in the routes file `file`, whose value is `value`: the one reader of
+ * a list's entry (T-25 (2)), which a researchers' list takes too (D-251 (2)). An entry that is no object, or whose
+ * field is missing or no word, refuses with ROUTE_MISSING naming the file and that entry's field, counted from 0 as
+ * the boundary module names a list's entry, with the owner's request for that field in `next`.
+ */
+function listEntry(file: string, value: unknown, key: RouteList, index: number): RoleRoute {
+	const place = at(key, String(index));
+	const refusal = (why: string, field: string) =>
+		environmentError("ROUTE_MISSING", listGap(why, key, field), listRequest(key, field));
+	const entry = checkValue(file, value, object(), { field: place });
+	if (entry instanceof LimenError) {
+		throw refusal(entry.message, place);
+	}
+	return routeFields(file, entry, place, refusal);
+}
+
+/** The whole list `key`, as a refusal and its request name it. */
+function listWhole(key: RouteList): string {
+	return `the ${key} list, one route of ${together(COORDINATOR_FIELDS)} per ${key}`;
+}
+
+/**
+ * A refusal's message of the list `key`: why the file gives no route there, `why`, then that every start that reads the
+ * list refuses until the owner sets the field `field`, or the whole list, through the owner channel's land-owner.
+ */
+function listGap(why: string, key: RouteList, field: string | undefined): string {
+	return `${why}; every ${ROUTE_LISTS[key]} start refuses until the owner sets ${field ?? listWhole(key)} in that file through the owner channel's land-owner`;
+}
+
+/** The `next` of a refusal of the list `key`: the owner's ready request for `field` of it, or for the whole list. */
+function listRequest(key: RouteList, field: string | undefined): string {
+	const what = field ?? listWhole(key);
+	return ownerRequest({
+		need: `${what} set in ${PLANT_ROUTES}`,
+		without: `no ${ROUTE_LISTS[key]} of this project starts`,
+		question: `Which route do you set for ${what}?`,
+	});
 }
 
 /**
@@ -228,7 +346,8 @@ function gap(why: string, role: RouteRole, field: string | undefined): string {
 
 /**
  * The entries of the routes file of the project at `root` that no start reads, each as the typed error that names it
- * (T-27 (2)): a key that is no role, and a field of a role's entry that the role does not have, in the file's order.
+ * (T-27 (2)): a key that is no role, and a field of a role's entry that the role does not have or of a list's entry
+ * that is no route's field, such as a team's `timeout` (R-208 Decision 1), in the file's order.
  * The coordinator's context message names them (src/runtime/context-message.ts), as it names the ignored entries of
  * the limits file (R-062). A file that is missing or no JSON object names none, since every start refuses on it; a
  * file that cannot be read refuses with ROUTE_MISSING as `jobRoute` does, naming no role (`readRoutes`).
@@ -247,22 +366,38 @@ function unknownEntries(text: string): readonly BadData[] {
 	const ignored: BadData[] = [];
 	for (const [key, value] of routes) {
 		const role = ROUTE_ROLES.find((known) => known === key);
-		if (role === undefined) {
+		if (role !== undefined) {
+			ignored.push(...unknownFields(value, role, fieldsOf(role)));
+		} else if (isRouteList(key)) {
+			// A list that is no list holds no entry to name: every start that reads it refuses (`listValue`).
+			const entries: readonly unknown[] = Array.isArray(value) ? value : [];
 			ignored.push(
-				refusedValue(PLANT_ROUTES, { field: key, expected: `one of the roles ${listed(ROUTE_ROLES)}`, got: value }),
+				...entries.flatMap((entry, index) => unknownFields(entry, at(key, String(index)), COORDINATOR_FIELDS)),
 			);
-			continue;
-		}
-		const entry = checkValue(PLANT_ROUTES, value, object(), { field: role });
-		const known = fieldsOf(role);
-		for (const [field, got] of entry instanceof LimenError ? [] : entry) {
-			if (!known.includes(field)) {
-				const expected = `one of the fields ${listed(known)}`;
-				ignored.push(refusedValue(PLANT_ROUTES, { field: at(role, field), expected, got }));
-			}
+		} else {
+			ignored.push(
+				refusedValue(PLANT_ROUTES, { field: key, expected: `one of the roles ${listed(ROUTE_KEYS)}`, got: value }),
+			);
 		}
 	}
 	return ignored;
+}
+
+/** Whether `key` is a key of the routes file whose entry is a list of routes (`ROUTE_LISTS`). */
+function isRouteList(key: string): key is RouteList {
+	return Object.hasOwn(ROUTE_LISTS, key);
+}
+
+/**
+ * The fields of `value`, the entry at the path `place` of a routes file, that are not among `known`, each as the typed
+ * error that names it; none for a value that is no object, which every start that reads it refuses.
+ */
+function unknownFields(value: unknown, place: string, known: readonly string[]): BadData[] {
+	const entry = checkValue(PLANT_ROUTES, value, object(), { field: place });
+	const expected = `one of the fields ${listed(known)}`;
+	return [...(entry instanceof LimenError ? [] : entry)].flatMap(([field, got]) =>
+		known.includes(field) ? [] : [refusedValue(PLANT_ROUTES, { field: at(place, field), expected, got })],
+	);
 }
 
 /**

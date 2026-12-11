@@ -37,7 +37,7 @@ function groupRun(root: string): GroupRun {
 test("T-09: a team's packet holds the group contract and its round's instruction without the template's source comments", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "limen-group-packet-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
-	const member = { id: "job-1", team: "team-1", role: "coordinator", deadline: 0, round: 1 } satisfies GroupMember;
+	const member = { id: "job-1", team: "team-1", role: "team", deadline: 0, round: 1 } satisfies GroupMember;
 	const packet = await memberPacket(groupRun(root), "team-1", member);
 	const template = await readFile(TEMPLATE, "utf8");
 	assert.deepEqual(

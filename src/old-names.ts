@@ -11,7 +11,7 @@ import { ticketNumbersIn } from "./spec/ticket-number.ts";
  */
 export type OldWord =
 	| { readonly positional: string; readonly type: "word" | "text"; readonly optional?: true; readonly about: string }
-	| { readonly flag: string; readonly value?: string; readonly about: string };
+	| { readonly flag: string; readonly value?: string; readonly repeatable?: true; readonly about: string };
 /** The values the shared parser read from the old words, by the names the words declare. */
 export type OldValues = {
 	readonly get: (name: string) => string | undefined;
@@ -266,8 +266,8 @@ export const OLD_NAMES: readonly OldName[] = [
 ];
 
 /**
- * Every cut ticket that removes an engine adds its entry here: a job record or a group's `--team` may still name it.
- * Pi is the one engine, and no flag names one since R-152.
+ * Every cut ticket that removes an engine adds its entry here: a job record or an older group run's team route may
+ * still name it. Pi is the one engine, and no flag names one since R-152, nor group start's `--team` since R-208.
  */
 export const OLD_ENGINES: readonly OldValue[] = [
 	{ name: "devin", feature: "Devin cloud jobs", ticket: "R-003", instead: "Pi is the only engine", next: null },
@@ -331,6 +331,37 @@ const OLD_SPAWN_WORDS: readonly OldWord[] = [
 	{ flag: "extension", value: "path", about: "a Pi extension" },
 	{ flag: "detached", about: "detached" },
 ];
+/**
+ * The words of `limen group start` beside `--team` before R-208: its folder and its flags, another `--team` among them,
+ * so its refusal builds the same start without `--team` from them (`groupStartNext`).
+ */
+const OLD_GROUP_START_WORDS: readonly OldWord[] = [
+	{ positional: "folder", type: "word", about: "the ticket's folder" },
+	{ flag: "team", value: "route", repeatable: true, about: "another team's route" },
+	{ flag: "rounds", value: "rounds", about: "the rounds in order" },
+	{ flag: "workers", value: "n", about: "the workers each team may start" },
+	{ flag: "timeout", value: "duration", about: "the group's time limit" },
+	{ flag: "extension", value: "path", repeatable: true, about: "a Pi extension every team loads" },
+	{ flag: "team-extension", value: "team-N=path", repeatable: true, about: "a Pi extension one team loads" },
+	{ flag: "detached", about: "detached" },
+];
+/** The flags of the old group start that the new one keeps as they were given, in the order the start names them. */
+const KEPT_GROUP_START_FLAGS = ["rounds", "workers", "timeout", "extension", "team-extension"] as const;
+/**
+ * The group start that replaces an old one read as `values` (R-208 Decision 5): the same folder and every flag but
+ * `--team`, as the removals of `land --yes` and `ticket new --lane` keep theirs; the help when the words do not parse.
+ */
+function groupStartNext(values: OldValues | undefined): NextCommand {
+	if (values === undefined) {
+		return { name: "group start", flags: ["--help"] };
+	}
+	const flags = KEPT_GROUP_START_FLAGS.flatMap((name) => values.list(name).flatMap((value) => [`--${name}`, value]));
+	return {
+		name: "group start",
+		positionals: values.list("folder"),
+		flags: [...flags, ...(values.has("detached") ? ["--detached"] : [])],
+	};
+}
 /** The flags of the old spawn that a module role's spawn keeps as they were given. */
 const KEPT_SPAWN_FLAGS = ["branch", "repo", "task-file", "prepare", "priority", "extension"] as const;
 /**
@@ -510,6 +541,18 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 		instead: "limen spec fix commits spec/build.md generated from the ticket folders",
 		next: "limen spec fix",
 	},
+	// R-208, A-030, D-254 (2): a group's teams are the entries of the team list of the published routes file, an owner
+	// file, so the flag that gave each team's route goes; the old words build the same start without it (Decision 5).
+	{
+		command: "group start",
+		name: "--team",
+		value: true,
+		feature: "teams' routes from the owner's routes file",
+		ticket: "R-208",
+		instead:
+			"a group's teams are the entries of the team list of .agents/limen/routes.json in the published copy, team-1 first, each a provider, model and reasoning level; the owner changes the file through the owner channel's land-owner",
+		next: { words: OLD_GROUP_START_WORDS, of: (values) => groupStartNext(values) },
+	},
 	{
 		command: "picture serve",
 		name: "--dir",
@@ -568,19 +611,24 @@ export function removedCommand(name: string): string | undefined {
 }
 
 /**
- * The line of a removed engine value, or `undefined` for a value `OLD_ENGINES` does not hold. The engine readers
- * refuse with it before their own error, so a spawn and a job record that name the engine both get this line.
+ * The line of a removed engine value, or `undefined` for a value `OLD_ENGINES` does not hold. The reader of a recorded
+ * engine, a job record's or a group run's team route's, refuses with it before its own error (`engineProfile`,
+ * src/runtime/engine.ts), so such a record gets this line.
  */
 export function removedEngine(name: string): string | undefined {
 	const old = OLD_ENGINES.find((entry) => entry.name === name);
 	return old && `engine ${old.name} was removed with ${old.feature} (${old.ticket}); ${old.instead}`;
 }
 
-/** Throws the refusal of a removed engine value; a value `OLD_ENGINES` does not hold passes. */
-export function refuseRemovedEngine(name: string, source: NameSource): void {
+/**
+ * Throws the refusal of a removed engine value that a job record or a group run's team route names (exit code 1); a
+ * value `OLD_ENGINES` does not hold passes. No command line names an engine since group start's `--team` went (R-208),
+ * so recorded data is its one source.
+ */
+export function refuseRemovedEngine(name: string): void {
 	const old = OLD_ENGINES.find((entry) => entry.name === name);
 	if (old) {
-		throw removedRefusal(removedEngine(name) ?? name, old.next, source);
+		throw removedRefusal(removedEngine(name) ?? name, old.next, "record");
 	}
 }
 
