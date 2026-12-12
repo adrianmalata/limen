@@ -3800,6 +3800,8 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   "workers' results"; (10) `GROUP_PACKET_UNCOMMITTED` names the Limen command that commits the packet's files instead of
   "run git add <path> and commit", which the main guard refuses a Limen session (`src/project/main-guard.ts`).
   Check: `audit.md` → A-113, A-114; `## Tickets` rows R-077, R-078, R-217 and R-218; `taste.md` → T-35.
+  (8) **Amended at gate 5.8** (`limen-rebuild-113`, from the course check, `evidence/course-5.8.md` §6 item 9): (6)'s
+  count is 14 / 18 / 0, since R-077 is M; (7)'s budget of 1 546 is in ≈tokens, not bytes.
 - 2026-12-12 D-263 (Adrian, about 12:15–14:00, to Q-173 (sheet `.night/sheets/Q-173.md`, version 6) and Q-174
   (`Q-174.md`, version 4), and to the design the session checked as Q-175 (`Q-175.md`, not sent); his words: "b mi się
   podoba, ale przydałby się jakiś parametr ułatwiający decyzję"; "no pytanie kiedy warto uruchomić dwa zespoły nad tym
@@ -3859,6 +3861,23 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   whose reports and judgment Limen files with each citation's check and whose one wake counts the open divergences.
   8.2 may run on another day without a new deployment, since it needs only the account and the switch. Check: gate 5.8's
   runbook (`.night/seat-a0.8.0-runbook.md`), steps 8.1 and 8.2.
+- 2026-12-12 D-266 (settled by `limen-rebuild-113` under D-183, D-186 and D-259 (3), the dispositions of gate 5.8's
+  course check, `evidence/course-5.8.md`, after two independent checks of D-250 (4) (b) of the sheet
+  `.night/sheets/Q-176.md`; each Adrian's to overturn): (1) **To Adrian** (the sheet's version 3, by the next
+  session): whether stage 9 waits for a0.8.0's deployment; R-219's scope before a1.0.0 (its place was the session's,
+  D-263 (6)); V-6's wording against D-262 (3) and (7) and D-255 (2) B9 (b); A-069 against R-207's delivery at the end
+  of a team's turn (D-254 (3)), whose findings, from other teams, the team's own workers or the coordinator, can reach
+  a team job as a `user` message (`hook/group-peer.ts`, E-11). (2) **M-15**, the share of group final results and
+  research judgments that read as a synthesis (A-113), from the run and question records, first read at steps 8.1 and
+  8.2 (8.2 may run on another day), then whenever groups or research run; no stage waits for it (D-260 (3)); M-11
+  misses it, since a "no synthesis" result ends `done`. (3) **Readings named at the gate** (Next 3 of
+  `limen-rebuild-112`): D-261 (2)'s "filed" read as "accepted into the results directory" bends the word and keeps the
+  intent (§4.1); D-251 (2)'s list of two researcher routes against A-030 keeps the intent (routes only from the owner
+  file, AU-118). (4) **A research filing left `pending`** holds its slot and shows only in `limen status` (V-3's
+  "visible alert", §2): revisit at step 8.2, which switches research on in the scratch project. (5) **Record fixes**
+  in the commit `Stage 8: close`: steps 8.1 and 8.2 in D-265 (3)'s scope; the Seat column 8.1 of R-205 and R-208,
+  whose outcomes name it; the Run of R-195 in the cost table of `## Stages`; D-262 (8). Revisit when: Adrian answers
+  the sheet. Check: `## Measurement` → M-15; `evidence/course-5.8.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4112,7 +4131,7 @@ questions; their number cannot be known in advance.
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
-| 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (day), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
+| 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
 | 9 | a1.0.0 | 8: 1 / 4 / 3 | 2: R-081 and R-085 (day-after) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
@@ -4448,10 +4467,10 @@ Columns:
 | R-202 | Limen files a question's reports and judgment on main with each citation's check, and frees its slot | 8 | G1.11, A-046, §6, T-35, D-121, D-236, D-251, D-261 | R-070, R-198, R-199, R-200, R-201, R-214 | M | delegated | night | yes | — | 8.2 | done |
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | done |
-| R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | done |
+| R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | 8.1 | done |
 | R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | done |
 | R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | done |
-| R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | done |
+| R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | 8.1 | done |
 | R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | done |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | done |
@@ -6281,11 +6300,13 @@ The window, in order; each block is one run as root and one output that Adrian p
   '.jobs[] | [.id, .conclusion, .name] | @tsv'` and then `gh api repos/<repository>/actions/jobs/<job id>/logs` with
   the failed job's id it printed, each exit 0, and the second prints the job's log (`<repository>` from synchronizer's
   repository file).
-- **8.1** Groups, only when switched on: a trial group of two teams runs detached and lands through `limen group land`
-  (R-077, R-204, R-206, R-207, R-213, R-217).
-- **8.2** Research, only when G1.11 is switched on: create the research account with its own Claude login and an open
+- **8.1** Groups, in D-265 (3)'s basic scope: on the disposable repository that `bin/limen-group-fixture.mjs` makes,
+  whose own switch and team list (three routes) are on, a trial group of `draft` and `final` runs detached and lands
+  through `limen group land` and the review of its land job (`docs/groups.md` → Reproducible proof setup); groups stay
+  off in synchronizer and ledger (R-077, R-204, R-205, R-206, R-207, R-208, R-213, R-217; M-15).
+- **8.2** Research, in D-265 (3)'s basic scope, in the scratch project only and possibly on another day: create the research account with its own Claude login and an open
   network, install the queue scanner, submit one question (item 1; B2c; R-201, R-202, R-209,
-  R-210, R-211, R-214, R-215, R-216, R-217, R-218, R-078).
+  R-210, R-211, R-214, R-215, R-216, R-217, R-218, R-078; M-15). Research stays off in synchronizer and ledger.
 
 ### After stage 9 (a1.0.0)
 
@@ -6325,6 +6346,7 @@ because every attempt is a whole ticket on the shared Max window (z. 17).
 | M-12 | A footer entry stays outside the model's context (T-15) | seat step 7.2 | — | 7.2 | R-073 |
 | M-13 | Token budget of each role's context message (T-09) | the budget test of R-114 (split from R-046 by D-142), laptop | the size at the close of stage 4 | set by R-086 to the size measured then + 10 % (T-09) | R-046, R-114, R-086 |
 | M-14 | Start time: seconds from a coordinator's start to its context message and from a job's spawn to its first turn, each read after a fresh start of each coordinator and one job's first turn, with each step's share (A-107) | block `coordinator`'s 5.10 `LOOK` on the seat, as root (`node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator`), which prints each step since R-176 | a0.7.0 at 7.9: 16.4–18.5 s per coordinator (each hook about 2 s, wake → communication 5.7–6.6 s), 12.4 s for a job (`## State`, `limen-rebuild-98`) | 8.4 (R-194), 9.1 | R-176, R-194 |
+| M-15 | Synthesis share: the share of group final results and research judgments that read as a synthesis, at least one divergence line in the form of `templates/synthesis.md` (A-113, T-35; D-266 (2)) | the group run records and the research question records on the seat | none (new at a0.8.0) | steps 8.1 and 8.2, then whenever groups or research run | R-217, R-077, R-078 |
 
 The units of `limen stats` for M-03, M-04, M-06 and M-07 (R-098, D-098): a landed ticket is a land, a job with a
 `landed` marker together with its `parent` chain and the reviewers of its branch; a coordinator turn is one assistant
@@ -6550,34 +6572,59 @@ notes: `GROUP_RECORD` named in `docs/` by the main session (D-053 (2)), two to `
 the course check (a fresh read-only `Explore` subagent) → `evidence/course-5.8.md`; the first `gate-time.mjs` run at
 `675a35f9` → gate exit 1 with every test passing (4174/4174, tools 872/872), because the session wrote the ignored
 file `.night/sheets/Q-176.md` while the gate ran (D-105's guard); its record `evidence/gate-time-a0.8.0.md` is
-committed as it is, and the run is repeated at the next commit with the repository untouched.
+committed as it is, and the run is repeated at the next commit with the repository untouched. The repeated run at
+`90bfd4a2`: gate exit 0, 4174/4174, tools 872/872, M-10 1437.5 s (a0.7.0 1418.0 s); M-01 into
+`evidence/context-size-a0.8.0.md`. The gate's inventory (`evidence/gate-5.8-inventory.md`, a read-only agent with four
+extractors): 140 settled points in 27 tickets, 16 night defaults in 4, 132 open points ((a) 32, (b) 16, (c) 84), 38
+`unmeasured` items (28 with no M-NN), 15 new error codes and 9 gone. The sheet `.night/sheets/Q-176.md` had two
+independent checks of D-250 (4) (b); both found false claims (V-6's proposed wording, the team batch's form) and
+missed options, so version 3 is the next session's, with the second check's findings at the sheet's top; the session's
+own settlement of A-069 (a ticket R-220) was withdrawn, since the check showed it is Adrian's. D-266 records the course
+check's dispositions, M-15 and the record fixes (steps 8.1 and 8.2, the Seat of R-205 and R-208, the cost table, D-262
+(8)). The seat runbook's draft by a subagent: `.night/seat-a0.8.0-runbook.md`. `Stage 8: close`, the local tag
+`a0.8.0`; then the handover to `limen-rebuild-114`.
 
-Next (for `limen-rebuild-113`, the handover of `limen-rebuild-112`, by day; stage 8: every ticket `done`; stage 9
-gained R-219):
-0. First read `## Vision` (D-259 (1)). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API
-   names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is present by day and wants a0.8.0 deployed
-   today, 2026-12-12 (D-265).
-1. (Done: the tools change of D-264.)
-2. (Done: R-077.) R-219's `ticket.md` waits for stage 9.
-3. Then gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
-   naming D-261 (2)'s reading of gate 2 §6 and D-262 (3)'s reading of V-6; no stage waits for a seat measurement
-   (D-260 (3)).
-4. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
-   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
-   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
-   47710988965), and D-265's 8.1 (the group fixture's disposable repository) and 8.2 (the scratch project with
-   research on, after the research account's setup). D-113 holds: the projects stay paused until a1.0.0. The next
-   cost measurement runs at gate 5.8.
-5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+Next (for `limen-rebuild-114`, the handover of `limen-rebuild-113` at about 40 % of context, by day; stage 8 closed,
+tag `a0.8.0` on `Stage 8: close`; gate 5.8's summary not yet sent):
+0. First read `## Vision` (D-259 (1)) and `evidence/course-5.8.md`. Adrian is present by day and wants a0.8.0 deployed
+   today, 2026-12-12 (D-265 (1)).
+1. Gate 5.8's sheet, version 3: `.night/sheets/Q-176.md` opens with the second D-250 (4) (b) check's findings on its
+   version 2 (an HTML comment); write version 3 from them (the stage-9 wait with the PATCH con of `seat/deploy.ts`'s
+   ancestor rule and D-223 (3)'s precedent; R-219's scope with D-263 (2)'s condition; V-6 with a true wording and the
+   compaction con; A-069 as a question; the bulk-confirmation notice with its carve-outs), search the four sources
+   (D-083), have it checked again by a fresh read-only subagent in the foreground with the words of D-250 (4) (b), then
+   send gate 5.8's summary (`## Stages` → Closing a stage, step 5) with the questions and a push (D-228). Its facts:
+   32 tickets `done`; `fix` findings 102 of 104 closed (A-050, A-084 open, R-081), A-108–A-114 found and fixed in the
+   stage; 31 of 32 changes `unmeasured` (`evidence/gate-5.8-inventory.md` §5: 38 items, 28 with no M-NN; M-15 new);
+   140 settled points in 27 tickets and 16 night defaults in 4 (§1, §2); M-10 1437.5 s at `90bfd4a2` (a0.7.0 1418.0
+   s; the first run at `675a35f9` was voided by the session's own sheet file, D-105's guard, every test passing); M-01
+   (`evidence/context-size-a0.8.0.md` against `a0.7.0`): every role's context message unchanged but the team's,
+   6,180 B ≈1,545 (`group team`) → 6,100 B ≈1,525, and the judge's role part 1,145 → 1,261 B, its total unchanged; the
+   coordinator with every module on 7,790 → 7,659 ≈tokens (R-077 outcome); the tag's full SHA from `git rev-parse
+   a0.8.0`.
+2. The deployment with Adrian by `.night/seat-a0.8.0-runbook.md` (untracked, a subagent's draft of 23 steps, not yet
+   read whole by a session): replace `SHA_A080` with the tag's full SHA; `KONTO_BADAN` is Adrian's to name (8.2, which
+   may run another day); read each step before sending it, one at a time (D-234). The draft's own findings: a0.7.0's
+   `seat/deploy.ts` runs, so no `research:` line and its old `/reload` `next`; block `engine` waits for step 20's
+   `engine-setup.ts install --research` (R-209's tree); the group fixture has no `gateCommand`, so its land job's
+   review would refuse `CRITERIA_NOT_RUN` (the draft adds `npm test` by hand: a finding for D-265 (3)'s "passing by
+   `docs/groups.md` → Reproducible proof setup", to judge as a fix); with `maxJobs` 3 and three teams no worker starts,
+   so R-207's hold and R-213's held steer stay unmeasured; at a rollback the research units go first; R-216's Migration
+   says the deployment reinstalls the alerts, while it runs only `alerts.ts units`.
+3. Then the gate's answers into `## Decisions`; stage 9 by them. By gate 5.6's procedure: the 16 (b) open points of
+   the inventory's §4 into the notes of the tickets that rewrite each part, and an M-NN for the `unmeasured` items that
+   name none. `/tmp/r214-round2-fails-before.txt` is a stray file for Adrian to remove (`! rm
+   /tmp/r214-round2-fails-before.txt`).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
-6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-113` is
-   `limen-rebuild-114`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes ` `-style escapes
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-114` is
+   `limen-rebuild-115`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes ` `-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's

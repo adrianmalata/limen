@@ -3,14 +3,15 @@ odczytu wobec `## Vision`, priorytetów promptu, decyzji bramki 2 i 32 ticketów
 zamknięcia zostały dwa znaleziska `fix` (A-050, A-084), oba w R-081, który czeka na R-219 (L); V-1–V-5 i V-7 są bliżej
 w kodzie, ale bez dowodu na seacie; V-6 jest dalej co do litery; V-9 jest dalej w pomiarze, z decyzji Adriana (D-260 (3)).
 Plik nazywa pięć odczytów bramki 2 przez sesje (w tym D-261 (2) i D-262 (3)/(7)) i trzy pytania biznesowe; sesja
-rozstrzygnęła pierwsze sama, dwa pozostałe idą do Adriana jako Q-178 i Q-179 (arkusz `.night/sheets/Q-176.md`). -->
+po dwóch niezależnych sprawdzeniach arkusza (`.night/sheets/Q-176.md`) wszystkie trzy idą do Adriana w jego wersji 3
+(D-266 (1)). -->
 
 # Course check, gate 5.8 (2026-12-12, stage 8, HEAD `675a35f9`)
 
 Run by a fresh, read-only `Explore` subagent of `limen-rebuild-113`; its reply is saved here unchanged below this
-note. The main session's dispositions: Q1 (R-219) settled by the session under D-183 and D-186, R-219 stays as D-263
-(6) placed it; Q2 and Q3 go to Adrian as Q-178 and Q-179; §6 item 1 becomes a new metric and item 9 the record fixes
-of the commit `Stage 8: close`.
+note. The main session's dispositions (D-266): Q1 (R-219), Q2 (V-6) and Q3 (A-069) go to Adrian in version 3 of the sheet
+`.night/sheets/Q-176.md`, after two independent checks of D-250 (4) (b); §6 item 1 becomes M-15 and item 9 the record
+fixes of the commit `Stage 8: close`.
 
 ## Summary
 
