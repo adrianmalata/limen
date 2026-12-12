@@ -687,6 +687,18 @@ export async function publishTeams(
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 }
 
+/**
+ * Gives the plant `p` a `researcher` entry that is a list of two routes, which a question's two researchers take since
+ * R-214 and a job route's reader refuses (`jobRoute`, ROUTE_MISSING), over the fixture's routes, and publishes it.
+ */
+export async function publishResearcherList(p: Plant): Promise<void> {
+	const file = join(p.root, ROUTES_FILE);
+	const routes = JSON.parse(await readFile(file, "utf8"));
+	const route = { ...PLANT_ROUTE, timeout: "90m" };
+	await writeFile(file, `${JSON.stringify({ ...routes, researcher: [route, route] })}\n`);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+}
+
 /** The version of Claude Code in a plant's install root: no test runs Claude Code, so it is a fixture's own. */
 export const CLAUDE_CODE_VERSION = "2.0.0-test";
 

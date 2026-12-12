@@ -17,7 +17,8 @@
 // names the job's tab and its id, and the refused --label and task words beside --task-file (R-067); a worker's and a
 // reviewer's job by its ticket's number: a planned ticket moved by the start's commit, the candidate a reviewer reviews
 // and a worker takes over, the coordinator's lead, and the task words, task file and --branch those roles refuse, while
-// a module's role and a group's member keep their task words (R-181); the seam the base commit must hold, and the
+// a group's member keeps its task words (R-181); a researcher and a judge, which the research runner alone starts, with
+// the submit of a researcher's words in next (R-215); the seam the base commit must hold, and the
 // ticket's sections the task takes from the published copy (T-07, R-182), a planned ticket's seam checked at the commit
 // its start makes, and the filed review a repair and a re-review wait for, which main must hold (A-035, A-073, R-183);
 // the quality pass, whose task Limen builds from the landings since the last findings file, and its refusals (R-079).
@@ -26,7 +27,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
 import { type Filing, writeCriteriaRun } from "../../src/job/record.ts";
@@ -61,6 +62,7 @@ import {
 	type Plant,
 	pathWithFailingScope,
 	plant,
+	publishResearcherList,
 	release,
 	repository,
 	republish,
@@ -208,15 +210,18 @@ test("ROUTE_MISSING: a spawn whose published copy holds no routes file exits 4, 
 });
 
 // The first lone `--` ends the flags; the shared parser drops every later one from spawn's task (`dropsDashes` of the
-// task in src/registry.ts), as spawn's own filter did before the parser read its words.
+// task in src/registry.ts), as spawn's own filter did before the parser read its words. A team's worker takes task
+// words (R-181), since the research runner alone starts a researcher (R-215), and its task holds them last, after its
+// group's packet.
 test("a spawn drops each lone -- from its task words, so the job's task holds the other words alone", async (t) => {
-	const p = await plant({ modules: ["research"] });
+	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", "--", "researcher", "say", "--", "kept", "--"]);
+	const env = await teamRun(p, "team", { workersPerTeam: 1 });
+	const run = limen(p, ["spawn", "--", "worker", "say", "--", "kept", "--"], { env });
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
 	assert.equal(waitJob(p, id), "done");
-	assert.equal(jobFile(p, id, "task.md"), "say kept");
+	assert.equal(jobFile(p, id, "task.md").split("\n\n").at(-1), "say kept");
 });
 
 /** A branch `feature` one commit past main, and back on main. */
@@ -228,11 +233,17 @@ function featureBranch(p: Plant): void {
 
 /**
  * Spawns with `flags` after the role and the ticket number or task words `subject`, a worker of the plant's ticket by
- * default, in a plant where no job runs, and returns the run and both snapshots.
+ * default, in a plant where no job runs, with `env` over the plant's environment, and returns the run and both
+ * snapshots.
  */
-function refusedSpawn(p: Plant, flags: readonly string[], subject: readonly string[] = ["worker", "F001"]) {
+function refusedSpawn(
+	p: Plant,
+	flags: readonly string[],
+	subject: readonly string[] = ["worker", "F001"],
+	env: Readonly<Record<string, string>> = {},
+) {
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", ...subject, ...flags]);
+	const run = limen(p, ["spawn", ...subject, ...flags], { env });
 	return { run, before, after: snapshot(p.root) };
 }
 
@@ -240,20 +251,30 @@ function refusedSpawn(p: Plant, flags: readonly string[], subject: readonly stri
 const jobFolders = (p: Plant) =>
 	existsSync(join(p.root, ".limen/jobs")) ? readdirSync(join(p.root, ".limen/jobs")) : [];
 
-// G1.10, R-044 Decision 6: a module's role is a way into the module, so its job refuses as its commands do; the
-// refusal names the published copy's file and the owner channel's land-owner (R-137 Change 3).
-test("MODULE_OFF: a researcher spawn with the research module off exits 1, names the file and the field, and leaves no job folder", async (t) => {
+/** The refusal of a spawn of `role`, which the research runner alone starts (D-251 (13), R-215), as spawn words it. */
+const byRunner = (role: string) =>
+	`${role} is a role of a research question's runs, which the research runner alone starts after limen research submit queued the question, so no spawn or continue starts one\n`;
+
+// D-251 (6), (13), T-37, R-215 B15: the research runner alone starts a researcher, so its spawn refuses before the
+// module's switch is read, with the submit its task words make in next, as the old form's refusal names the new one.
+test("ROLE_BY_RUNNER: a researcher spawn with the research module off exits 2 before the module's switch is read, names limen research submit with its task words in next, and leaves no job folder", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
-	const { run, before, after } = refusedSpawn(p, [], ["researcher", "work"]);
+	const { run, before, after } = refusedSpawn(
+		p,
+		[],
+		["researcher", "Does the page say so?", "Read https://example.org/"],
+	);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after, jobFolders(p)],
 		[
-			1,
-			// T-21 (1), R-068 Change 10: the owner's switch, as a ready request the coordinator asks.
-			{ class: "refused", code: "MODULE_OFF", next: moduleRequest("research") },
-			`the research module is off in this project; the owner switches it on in ${link}/.agents/limen/limits.json ("modules": {"research": true}) through the owner channel's land-owner\n`,
+			2,
+			{
+				class: "usage",
+				code: "ROLE_BY_RUNNER",
+				next: "limen research submit 'Does the page say so? Read https://example.org/'",
+			},
+			byRunner("researcher"),
 			before,
 			[],
 		],
@@ -261,7 +282,8 @@ test("MODULE_OFF: a researcher spawn with the research module off exits 1, names
 	);
 });
 
-// R-079 Change 5: the quality pass is a module's job too, so its spawn with the module off refuses as a researcher's does.
+// R-079 Change 5: the quality pass is a module's job too, so its spawn with the module off refuses as the commands of
+// its module do.
 test("MODULE_OFF: a quality spawn with the quality module off exits 1, names the file and the field, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -435,11 +457,12 @@ test("a quality spawn's task leaves out a commit whose close subject names anyth
 	);
 });
 
-// R-079 Change 5: only the quality pass takes no task; every other module role still needs one.
-test("NO_TASK: a researcher spawn with no task words and no --task-file exits 2 and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+// R-079 Change 5: only the quality pass takes no task; a group's member, which takes task words (R-181), still needs
+// one.
+test("NO_TASK: a team's worker spawn with no task words and no --task-file exits 2 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
 	t.after(() => p.cleanup());
-	const { run, before, after } = refusedSpawn(p, [], ["researcher"]);
+	const { run, before, after } = refusedSpawn(p, [], ["worker"], await teamRun(p, "team"));
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after, jobFolders(p)],
 		[2, { class: "usage", code: "NO_TASK", next: null }, "spawn requires task text\n", before, []],
@@ -596,11 +619,37 @@ test("A-014: two spawns started together while one job slot is free start one jo
 	assert.equal(waitJob(p, id), "done");
 });
 
-test("a researcher spawn with the research module on starts its job, which ends done", async (t) => {
+// D-251 (6), (13), R-215 B15: with the module on too, a researcher's job is the research runner's alone; the submit in
+// next is a command that main runs (T-37, `readOutcome`).
+test("ROLE_BY_RUNNER: a researcher spawn with the research module on exits 2, names limen research submit with its task words in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["research"] });
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "say done", ["--role", "researcher"]);
-	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.role], ["done", "researcher"]);
+	const { run, before, after } = refusedSpawn(p, [], ["researcher", "read", "the notes"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after, jobFolders(p)],
+		[
+			2,
+			{ class: "usage", code: "ROLE_BY_RUNNER", next: "limen research submit 'read the notes'" },
+			byRunner("researcher"),
+			before,
+			[],
+		],
+		run.stderr,
+	);
+});
+
+// R-214 review round 1 note 3: a researcher list of two, valid for a question, is no job route, so a spawn that read
+// the route refused with ROUTE_MISSING; the spawn refuses before any route is read (R-215 B15).
+test("ROLE_BY_RUNNER: a researcher spawn while the routes file holds a researcher list of two exits 2 with no refusal of a missing route, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["research"] });
+	t.after(() => p.cleanup());
+	await publishResearcherList(p);
+	const { run, before, after } = refusedSpawn(p, [], ["researcher", "read the notes"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), after, jobFolders(p)],
+		[2, { class: "usage", code: "ROLE_BY_RUNNER", next: "limen research submit 'read the notes'" }, before, []],
+		run.stderr,
+	);
 });
 
 // G1.10, AC-16 (R-044 Decision 19 F5): a job in a workspace repository is the workspace module's, so it refuses while
@@ -830,21 +879,23 @@ test("BAD_BRANCH: a spawn on a --branch that is no branch name exits 2 and leave
 	assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_BRANCH", before], run.stderr);
 });
 
-// A task file is the task of a role that takes one, a module's role (R-181 Decision (4)).
-test("BAD_TASK_FILE: a researcher spawn whose --task-file names a folder exits 2 and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+// A task file is the task of a role that takes one, a group's member (R-181 Decision (4)), since the research runner
+// alone starts a researcher (R-215).
+test("BAD_TASK_FILE: a team's worker spawn whose --task-file names a folder exits 2 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
 	t.after(() => p.cleanup());
-	const { run, before, after } = refusedSpawn(p, ["--task-file", p.parent], ["researcher"]);
+	const { run, before, after } = refusedSpawn(p, ["--task-file", p.parent], ["worker"], await teamRun(p, "team"));
 	assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_TASK_FILE", before], run.stderr);
 });
 
 // T-24: the words beside --task-file named only the job's label, which Limen builds now, so they are refused (R-067).
-test("TASK_TWICE: a researcher spawn with task words beside --task-file exits 2, says the file is the task, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+test("TASK_TWICE: a team's worker spawn with task words beside --task-file exits 2, says the file is the task, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
 	t.after(() => p.cleanup());
 	const file = join(p.parent, "task.md");
 	await writeFile(file, "say done\n");
-	const { run, before, after } = refusedSpawn(p, ["--task-file", file], ["researcher", "a", "title"]);
+	const env = await teamRun(p, "team");
+	const { run, before, after } = refusedSpawn(p, ["--task-file", file], ["worker", "a", "title"], env);
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, outputText(run).includes("--task-file"), after],
 		[2, "TASK_TWICE", true, before],
@@ -852,13 +903,46 @@ test("TASK_TWICE: a researcher spawn with task words beside --task-file exits 2,
 	);
 });
 
-test("TASK_FILE_UNREADABLE: a researcher spawn whose --task-file cannot be read exits 4 and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+test("TASK_FILE_UNREADABLE: a team's worker spawn whose --task-file cannot be read exits 4 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
 	t.after(() => p.cleanup());
 	const file = join(p.parent, "task.md");
 	await writeFile(file, "say hidden\n", { mode: 0o000 });
-	const { run, before, after } = refusedSpawn(p, ["--task-file", file], ["researcher"]);
+	const { run, before, after } = refusedSpawn(p, ["--task-file", file], ["worker"], await teamRun(p, "team"));
 	assert.deepEqual([run.status, readOutcome(run).code, after], [4, "TASK_FILE_UNREADABLE", before], run.stderr);
+});
+
+/**
+ * Spawns the words `subject` makes of a plant with the research module on, and asserts the refusal of `role`, which the
+ * research runner alone starts (D-251 (13), R-215 B15): exit 2, ROLE_BY_RUNNER with no next, the role's line, no job
+ * folder and the snapshot identical.
+ */
+async function refusedByRunner(t: TestContext, role: string, subject: (p: Plant) => readonly string[]): Promise<void> {
+	const p = await plant({ modules: ["research"] });
+	t.after(() => p.cleanup());
+	const { run, before, after } = refusedSpawn(p, [], subject(p));
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after, jobFolders(p)],
+		[2, { class: "usage", code: "ROLE_BY_RUNNER", next: null }, byRunner(role), before, []],
+		run.stderr,
+	);
+}
+
+// D-251 (6), (13), R-215 B15: Limen starts a judge once both reports are in, so no command stands for its spawn.
+test("ROLE_BY_RUNNER: a judge spawn exits 2 with no next and leaves the snapshot identical", async (t) => {
+	await refusedByRunner(t, "judge", () => ["judge", "weigh both reports"]);
+});
+
+// R-215 B15: a task file carries no words to a question, and the refusal comes before the file is read, so a folder as
+// the task file, which a spawn that reads it refuses with BAD_TASK_FILE, gives the same refusal.
+test("ROLE_BY_RUNNER: a researcher spawn whose --task-file names a folder exits 2 with no next before the file is read, and leaves the snapshot identical", async (t) => {
+	await refusedByRunner(t, "researcher", (p) => ["researcher", "--task-file", p.parent]);
+});
+
+// R-215 B15: stdin's `-` carries no words to a question, and the refusal comes before stdin is read, so an empty stdin,
+// which a spawn that reads it refuses with NO_TASK, gives the same refusal.
+test("ROLE_BY_RUNNER: a researcher spawn with - and an empty stdin exits 2 with no next before stdin is read, and leaves the snapshot identical", async (t) => {
+	await refusedByRunner(t, "researcher", () => ["researcher", "-"]);
 });
 
 // A-033, R-132 Decision 5: spawn subscribed its shell's Pi session and recorded its Herdr tab and pane to route the
@@ -1370,17 +1454,6 @@ test("BAD_NOTE: spawn --note of no word or of 121 words exits 1 and leaves the s
 			[],
 		],
 		runs.map((run) => run.stderr).join("\n"),
-	);
-});
-
-// R-181 Decision (4): a module's role takes its task words until its stage 8 ticket, and its task is those words.
-test("a researcher spawn keeps its task words, which are its job's task", async (t) => {
-	const p = await plant({ modules: ["research"] });
-	t.after(() => p.cleanup());
-	const id = startedJob(limen(p, ["spawn", "researcher", "say", "researched"]));
-	assert.deepEqual(
-		[waitJob(p, id), jobFile(p, id, "task.md"), jobRecord(p, id)?.ticket],
-		["done", "say researched", undefined],
 	);
 });
 
@@ -1949,11 +2022,11 @@ test("a spawn of a published active ticket whose body breaks one of T-22's rules
 });
 
 // R-063 Decision 5: A-031 (1) speaks of a spawn for a ticket, so a task with no ticket pointer spawns as before, which
-// only a role that takes a task gives since R-181.
-test("a researcher spawn whose task names no ticket starts its job and records no ticket and no criteria", async (t) => {
-	const p = await plant({ modules: ["research"] });
+// only a group's member gives since R-181 and R-215.
+test("a team's worker spawn whose task names no ticket starts its job and records no ticket and no criteria", async (t) => {
+	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "say done", ["--role", "researcher"]);
+	const id = spawnJob(p, "say done", [], { env: await teamRun(p, "team", { workersPerTeam: 1 }) });
 	assert.equal(waitJob(p, id), "done");
 	const record = jobRecord(p, id) ?? {};
 	assert.deepEqual(
@@ -2020,11 +2093,11 @@ test("a worker of a ticket records the label built from the ticket's title, its 
 });
 
 // T-24: a job of no ticket has no title, so its label is its task's first line and its role word (R-067).
-test("a researcher spawn whose task names no ticket records its task's first line and its role word as its label", async (t) => {
-	const p = await plant({ modules: ["research"] });
+test("a team's worker spawn whose task names no ticket records its task's first line and its role word as its label", async (t) => {
+	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "say done\nsay more", ["--role", "researcher"]);
-	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.label], ["done", "say done · researcher"]);
+	const id = spawnJob(p, "say done\nsay more", [], { env: await teamRun(p, "team", { workersPerTeam: 1 }) });
+	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.label], ["done", "say done · worker"]);
 });
 
 // D-230 (2): the copy keeps a link that a job's branch landed in a ticket folder, and the ticket it leads to is no text
@@ -2115,14 +2188,15 @@ test("TICKET_NOT_PUBLISHED: a spawn of a ticket the published copy lacks exits 1
 });
 
 // R-063 Decision 4: a job's record holds one ticket's criteria, so a task that names two tickets refuses, naming both;
-// since R-181 only a role that takes a task, and a group's member, give a task.
-test("SEVERAL_TICKETS: a researcher spawn whose task names two tickets exits 1, names both, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+// since R-181 and R-215 only a group's member gives a task.
+test("SEVERAL_TICKETS: a team's worker spawn whose task names two tickets exits 1, names both, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
 	t.after(() => p.cleanup());
 	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const env = await teamRun(p, "team");
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", "researcher", `Read F001 and F002. Ticket: ${TICKET} Ticket: ${TYPED}`]);
+	const run = limen(p, ["spawn", "worker", `Read F001 and F002. Ticket: ${TICKET} Ticket: ${TYPED}`], { env });
 	assert.deepEqual(
 		[
 			run.status,

@@ -1,11 +1,13 @@
 // src/runtime/research-step.ts: the seat sweep's step that settles each open research question of a project from the
 // research state (R-202): its reports and its judgment filed on main, a refusal, a failed run, a lost request, the
-// module switched off, a result with no record, a filing tried again, and the job slot each end frees or keeps.
+// module switched off, a result with no record, a filing tried again, the job slot each end frees or keeps, and the
+// one project's wake each end leaves (R-215).
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { projectWakes } from "../../src/project/project-wake.ts";
 import type { JobRoute } from "../../src/project/routes.ts";
 import { queuedQuestions, queueQuestion, refuseRequest } from "../../src/research/requests.ts";
 import {
@@ -398,6 +400,60 @@ test("FILING_NOT_ON_MAIN: a checkout off main keeps report 1 pending with that r
 			now: [undefined, [{ path: path("report-1.md"), commit: git(f.root, "rev-parse", "main") }]],
 		},
 	);
+});
+
+/** The project's wakes of `f`, each as `<kind> <key>`. */
+const wakesOf = (f: Fixture) => projectWakes(f.root).wakes.map(({ kind, key }) => `${kind} ${key}`);
+
+// R-215 Change 1, B13: the coordinator hears a question once, when it ends, and never while it waits for its runs.
+test("a question that ends done leaves one project's wake research keyed by its folder, none before, and a run again leaves no other", async (t) => {
+	const f = await fixture(t);
+	await queued(f);
+	await collected(f, 1);
+	await collected(f, 2);
+	await step(f);
+	const waiting = wakesOf(f);
+	await collected(f, 3);
+	await step(f);
+	const ended = wakesOf(f);
+	await step(f);
+	assert.deepEqual([waiting, ended, wakesOf(f)], [[], [`research ${FOLDER}`], [`research ${FOLDER}`]]);
+});
+
+// R-215 Change 1, B13: the scan's refusal ends the question, so its coordinator hears of it as of a judgment.
+test("a question the scan refused leaves one project's wake research keyed by its folder", async (t) => {
+	const f = await fixture(t);
+	await queueQuestion({ root: f.root, project: f.project, folder: FOLDER, question: QUESTION, session: null });
+	await refuseRequest(
+		{ version: 1, project: f.project, root: f.root, folder: FOLDER, question: QUESTION },
+		{ code: "RESEARCH_NO_SOURCE", message: "the question names no source" },
+	);
+	await unlink(join(f.spool, `${f.project}.${FOLDER}.json`));
+	await step(f);
+	assert.deepEqual([(await record(f)).state, wakesOf(f)], ["refused", [`research ${FOLDER}`]]);
+});
+
+// R-215 Change 1, B13: a failed run ends the question, so its coordinator hears of it as of a judgment.
+test("a question whose run failed leaves one project's wake research keyed by its folder", async (t) => {
+	const f = await fixture(t);
+	await queued(f);
+	await collected(f, 1, { state: "failed", failure: { kind: "exit", detail: "pi exited 1" }, report: null });
+	await step(f);
+	assert.deepEqual([(await record(f)).state, wakesOf(f)], ["failed", [`research ${FOLDER}`]]);
+});
+
+// T-38 (3), as the escalation step leaves the wake a cut run left none of: the end is written first, so a run cut before
+// its wake leaves a question that ended with none, and the next run leaves it.
+test("a question that ended with no wake, as a run cut before it leaves one, gets its wake from the next run", async (t) => {
+	const f = await fixture(t);
+	await queueQuestion({ root: f.root, project: f.project, folder: FOLDER, question: QUESTION, session: null });
+	const failure = { kind: "request-lost", detail: "its request was lost" };
+	await writeFile(
+		join(f.root, ".limen", "research", `${FOLDER}.json`),
+		JSON.stringify({ ...(await record(f)), state: "failed", failure }),
+	);
+	const { lines, codes } = await step(f);
+	assert.deepEqual([codes, lines, wakesOf(f)], [[], [], [`research ${FOLDER}`]]);
 });
 
 // Migration: a record of R-200's form, six fields and state queued, reads, holds its slot and is advanced.

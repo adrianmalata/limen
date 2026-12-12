@@ -4,12 +4,14 @@
 // src/job/continuation.ts), the two functions every job start passes, with the workspace module for a job in a
 // workspace repository (`requireJobModules`). The table is the one list of job roles, so a role outside it starts no
 // job (`resolvePreamble`), and a project file cannot widen a role (T-03); neither does a role no engine runs, a group's
-// land job, which Limen makes done at its creation (R-205). A job's context message takes its audience from here too
+// land job, which Limen makes done at its creation (R-205), nor a role the research runner alone starts, a researcher's
+// and a judge's (D-251 (13), R-215): spawn and continue refuse it in their validate (`runnerRoleRefusal`), and the
+// runner, which starts it, calls `resolvePreamble` alone. A job's context message takes its audience from here too
 // (`jobAudience`), so spawn, continue and the communication hook build the same parts (T-25 (2)).
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type NameSource, refuseRemovedRole } from "../old-names.ts";
-import { refused, usageError } from "../outcome.ts";
+import { type Refusal, refused, usageError } from "../outcome.ts";
 import { type Module, requireModule } from "../project/modules.ts";
 import type { ContextAudience } from "./context-message.ts";
 import { engineRoute, runsBridgeIsolated } from "./engine.ts";
@@ -28,9 +30,15 @@ export type SessionTools = {
 
 /**
  * One job role: its name, the role a record names and its preamble `templates/<name>.md`, its module and its tools;
- * `engine` false for a role no engine runs, which has neither (R-205).
+ * `engine` false for a role no engine runs, which has neither (R-205); `startedBy` "runner" for a role of a research
+ * question's runs, which the research runner alone starts (D-251 (13)).
  */
-export type JobRole = SessionTools & { readonly name: string; readonly module?: Module; readonly engine?: false };
+export type JobRole = SessionTools & {
+	readonly name: string;
+	readonly module?: Module;
+	readonly engine?: false;
+	readonly startedBy?: "runner";
+};
 
 /**
  * A role that only reads: Pi's defaults less `edit` and `write`, so `bash` stays for a reviewer's checks, a
@@ -57,8 +65,8 @@ const NO_ENGINE = { tools: [], skills: [], readOnly: false, engine: false } as c
 export const JOB_ROLES: readonly JobRole[] = [
 	{ name: "worker", ...WRITES },
 	{ name: "reviewer", ...READS },
-	{ name: "judge", module: "research", ...READS },
-	{ name: "researcher", module: "research", ...READS },
+	{ name: "judge", module: "research", startedBy: "runner", ...READS },
+	{ name: "researcher", module: "research", startedBy: "runner", ...READS },
 	{ name: "quality", module: "quality", ...WRITES },
 	{ name: "team", module: "group", ...WRITES },
 	{ name: "group-member", module: "group", ...WRITES },
@@ -130,6 +138,23 @@ export function jobAudience(
 		preamble: resolvePreamble(root, role, source),
 		bridgeIsolated: runsBridgeIsolated(engineRoute(job.provider ?? undefined, job.model ?? undefined)),
 	};
+}
+
+/** Whether a job of `role` is one the research runner alone starts (D-251 (13)), a researcher's or a judge's. */
+export function startedByRunner(role: string): boolean {
+	return jobRole(role)?.startedBy === "runner";
+}
+
+/**
+ * ROLE_BY_RUNNER: the refusal of a job of `role`, one the research runner alone starts (`startedByRunner`, D-251 (13),
+ * R-215 B15): of a spawn, `source` "argument", a usage error whose `next` is `next`; of a continuation of an older
+ * record, "record", a refusal with no `next`, since no command starts such a job again. Spawn and continue throw it in
+ * their validate before the module's switch and the routes file are read, so a researcher list of the routes file,
+ * which no job route reads, gives no ROUTE_MISSING.
+ */
+export function runnerRoleRefusal(role: string, source: NameSource, next: string | null = null): Refusal {
+	const message = `${role} is a role of a research question's runs, which the research runner alone starts after limen research submit queued the question, so no spawn or continue starts one`;
+	return source === "argument" ? usageError("ROLE_BY_RUNNER", message, next) : refused("ROLE_BY_RUNNER", message);
 }
 
 /** Refuses with MODULE_OFF a job of `role` while its module is off in the project at `root`; any other role passes. */

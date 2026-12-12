@@ -403,6 +403,8 @@ const SPAWN: Entry = {
 			"REPO_REQUIRED",
 			"REVIEW_HEAD_MOVED",
 			"REVIEW_NEEDS_BRANCH",
+			// A researcher or a judge, which the research runner alone starts (D-251 (13), R-215).
+			"ROLE_BY_RUNNER",
 			// A role no engine runs, a group's land job's, which only limen group land makes (R-205).
 			"ROLE_NO_ENGINE",
 			"ROLE_UNKNOWN",
@@ -480,6 +482,8 @@ const CONTINUE: Entry = {
 			"JOB_TREE_GONE",
 			"LIVE_CONTINUATION",
 			"NO_INSTRUCTION",
+			// An older record of a researcher or a judge, which the research runner alone starts (D-251 (13), R-215).
+			"ROLE_BY_RUNNER",
 			// A record of a role no engine runs, a group's land job, as a parent (R-205).
 			"ROLE_NO_ENGINE",
 			"ROLE_UNKNOWN",

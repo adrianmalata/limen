@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210, R-211, R-213, R-214. -->
+R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210, R-211, R-213, R-214, R-202, R-215. -->
 
 # Changes
 
@@ -1672,3 +1672,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the research questions' failure kinds; the agents' account reading the research state's `results/` and `refused/` by their modes, and one question filed end to end on a real project, are seat step 8.2)
 - Commit: R-202
 - Rollback: git revert $(git log --format=%H --grep='^R-202:' adrian-rebuild --) (with the research module off on every project no question exists; a record of a later state than `queued` reads as BAD_DATA before it, and the coverage rule refuses a `file-research` commit again)
+
+## 2026-12-12 R-215 The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses
+- What: `src/project/project-wake.ts` (the project wake's kind `research`, keyed by the question's folder; its header computed at delivery: for `done` the judgment's path and the record's open count, or the line of a judgment that is no synthesis, for `refused` the research state's refusal, for `failed` the kind and the files filed, each then its command; `gone` for a record that does not read, is not a regular file within its bound or has not ended), `src/runtime/research-step.ts` (the wake left once when a question ends `done`, `refused` or `failed`, and for an ended question that has none), `src/research/requests.ts` (the record's and the refusal's files and validators exported), `src/runtime/roles.ts` (`startedBy: "runner"` on `researcher` and `judge`, `ROLE_BY_RUNNER`), `src/job/spawning.ts` (a spawn of either exits 2 before its task, the module's switch and any route; a researcher's `next` is `limen research submit` with its task words), `src/job/continuation.ts` (a continuation of either's old record exits 1), `src/old-names.ts` (the `--role` flag's `instead` and `next` name `limen research submit`), `src/registry.ts`; `docs/commands.md`, `docs/setup.md`, `docs/jobs.md`; tests in 6 files of `test/` and `test/plant.ts`
+- Why: G1.11, T-35, T-37, T-29, D-121, D-251 (6), (13), D-261 (1); `ticket.md` → Decision 1
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-215.gate` → exit 0 (4145/4145, tools 869/869); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-215.fails` → exit 0 (24 of 383 tests of the 6 changed files fail at HEAD); review PASS in round 2, after one fix round (Decision 1)
+- Measurement: unmeasured (plan.md → Measurement: M-08, owner touchpoints by kind once research runs; the wake's delivery in a live coordinator session and its handling of open divergences are seat step 8.2)
+- Commit: R-215
+- Rollback: git revert $(git log --format=%H --grep='^R-215:' adrian-rebuild --) (with the research module off on every project no question exists; a `research` wake folder left before it is not delivered after, and a spawn of a researcher or a judge starts its job again)

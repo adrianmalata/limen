@@ -41,6 +41,7 @@ import {
 	moduleRequest,
 	type Plant,
 	plant,
+	publishResearcherList,
 	type Run,
 	registerThisProcess,
 	release,
@@ -372,8 +373,9 @@ async function teamParent(p: Plant): Promise<string> {
 }
 
 /**
- * Each job role of R-039's list: its name, its reference file's name, the modules its plant switches on (R-044), and
- * the start of its finished parent.
+ * Each job role of R-039's list that a continuation starts: its name, its reference file's name, the modules its plant
+ * switches on (R-044), and the start of its finished parent. The research runner alone starts a researcher and a judge,
+ * so no continuation does (D-251 (13), R-215).
  */
 const CONTINUED: ReadonlyArray<{
 	readonly name: string;
@@ -383,8 +385,6 @@ const CONTINUED: ReadonlyArray<{
 }> = [
 	{ name: "worker", reference: "worker", modules: [], parent: spawned([]) },
 	{ name: "reviewer", reference: "reviewer", modules: [], parent: reviewerParent },
-	{ name: "judge", reference: "judge", modules: ["research"], parent: spawned(["--role", "judge"]) },
-	{ name: "researcher", reference: "researcher", modules: ["research"], parent: spawned(["--role", "researcher"]) },
 	{ name: "quality", reference: "quality", modules: ["quality"], parent: qualityParent },
 	{ name: "team", reference: "group-team", modules: ["group"], parent: teamParent },
 ];
@@ -774,18 +774,87 @@ test("BAD_EXTENSION: a continuation whose parent's record names an extension in 
 });
 
 // G1.10, R-044 Decision 6: every job start passes the module check of its role, a continuation as a spawn does.
-test("MODULE_OFF: a continuation of a researcher job after the research module went off exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+test("MODULE_OFF: a continuation of a quality pass after the quality module went off exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["quality"] });
 	t.after(() => p.cleanup());
-	const parent = spawnJob(p, "say first", ["--role", "researcher"]);
-	assert.equal(waitJob(p, parent), "done");
+	const parent = await qualityParent(p);
 	await switchModules(p.root, []);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
 	const continued = limen(p, ["continue", parent, "say second"]);
 	assert.deepEqual(
 		[continued.status, readOutcome(continued), snapshot(p.root)],
-		[1, { class: "refused", code: "MODULE_OFF", next: moduleRequest("research") }, before],
+		[1, { class: "refused", code: "MODULE_OFF", next: moduleRequest("quality") }, before],
+		continued.stderr,
+	);
+});
+
+/**
+ * A finished job of `p` whose record names `role`, as an older Limen recorded a researcher's or a judge's job before
+ * the research runner started them (R-210), with no time limit in its route, as an older record lacks it, so a
+ * continuation that took its route would read the routes file: a worker's finished job, its record's role and route
+ * changed, as `teamParent` makes a team's.
+ */
+async function runnerParent(p: Plant, role: "researcher" | "judge"): Promise<string> {
+	const id = await spawned([])(p);
+	await editRecord(jobDir(p, id), (record) => ({ role, route: { ...record.route, timeout: null } }));
+	return id;
+}
+
+/** The refusal of a continuation of a job of `role`, which the research runner alone starts (D-251 (13), R-215). */
+const byRunner = (role: string) =>
+	`${role} is a role of a research question's runs, which the research runner alone starts after limen research submit queued the question, so no spawn or continue starts one\n`;
+
+// D-251 (13), R-215 B15: an older record of a researcher or a judge still reads, and no command starts its job again,
+// so its continuation refuses as a record's refusal, with no next.
+test("ROLE_BY_RUNNER: a continuation of an older researcher's or judge's job exits 1 with no next and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["research"] });
+	t.after(() => p.cleanup());
+	const parents = [await runnerParent(p, "researcher"), await runnerParent(p, "judge")];
+	const before = snapshot(p.root);
+	const runs = parents.map((parent) => limen(p, ["continue", parent, "say second"]));
+	assert.deepEqual(
+		[runs.map((run) => [run.status, readOutcome(run), outputText(run)]), snapshot(p.root)],
+		[
+			["researcher", "judge"].map((role) => [
+				1,
+				{ class: "refused", code: "ROLE_BY_RUNNER", next: null },
+				byRunner(role),
+			]),
+			before,
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+});
+
+// R-215 B15: the refusal comes before the module's switch is read, so with the module off it is the same.
+test("ROLE_BY_RUNNER: a continuation of an older researcher's job with the research module off exits 1 before the module's switch is read and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["research"] });
+	t.after(() => p.cleanup());
+	const parent = await runnerParent(p, "researcher");
+	await switchModules(p.root, []);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const before = snapshot(p.root);
+	const continued = limen(p, ["continue", parent, "say second"]);
+	assert.deepEqual(
+		[continued.status, readOutcome(continued), snapshot(p.root)],
+		[1, { class: "refused", code: "ROLE_BY_RUNNER", next: null }, before],
+		continued.stderr,
+	);
+});
+
+// R-214 review round 1 note 3: a researcher list of two, valid for a question, is no job route, so a continuation that
+// read its role's route refused with ROUTE_MISSING; it refuses before any route is read (R-215 B15).
+test("ROLE_BY_RUNNER: a continuation of an older researcher's job while the routes file holds a researcher list of two exits 1 with no refusal of a missing route, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["research"] });
+	t.after(() => p.cleanup());
+	const parent = await runnerParent(p, "researcher");
+	await publishResearcherList(p);
+	const before = snapshot(p.root);
+	const continued = limen(p, ["continue", parent, "say second"]);
+	assert.deepEqual(
+		[continued.status, readOutcome(continued), snapshot(p.root)],
+		[1, { class: "refused", code: "ROLE_BY_RUNNER", next: null }, before],
 		continued.stderr,
 	);
 });

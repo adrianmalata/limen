@@ -13,7 +13,10 @@
 // `pending` on the record with its reason, which `limen status` shows, and the next minute's sweep tries again, so no
 // filing ends `not filed` (B6 (i): the sweep's step, not `limen file-review`, is the retry D-251 (9) names, since a
 // question's runs have no job record on the agents' account). A results folder of the project that no record names,
-// a request a job wrote past the submit, gets one line and is never filed.
+// a request a job wrote past the submit, gets one line and is never filed. Each end, `done`, `refused` or `failed`,
+// leaves the coordinator the project's wake `research` keyed by the question's folder once, after the record is written
+// (src/project/project-wake.ts, R-215 Change 1); a question that ended with none, as a run cut between the two leaves
+// it, gets it from the next run, and one that is there, delivered or not, stays as it is.
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileResearch, filingReason, TICKET_LANES } from "../job/filing.ts";
@@ -22,6 +25,7 @@ import { cleanedUp } from "../operation.ts";
 import type { CommandText } from "../outcome.ts";
 import { RESEARCH_FILES, type ResearchFile, researchPath } from "../project/coverage-rule.ts";
 import { moduleOn } from "../project/modules.ts";
+import { leaveProjectWake } from "../project/project-wake.ts";
 import {
 	inSpool,
 	type QuestionFailure,
@@ -69,9 +73,10 @@ type Ending =
 
 /**
  * The research step of the project at `root`: one line for each results folder of the project that no record names,
- * then each `queued` question settled under the lock of the ticket lanes (`settleQuestion`), each on its own, so one
- * that fails stops no other (z. 10); each failure is returned with the question's record as where it failed, for the
- * sweep to name. A project with no open question reads no module switch.
+ * the wake of each question that ended with none (R-215), then each `queued` question settled under the lock of the
+ * ticket lanes (`settleQuestion`), each on its own, so one that fails stops no other (z. 10); each failure is returned
+ * with the question's record as where it failed, for the sweep to name. A project with no open question reads no module
+ * switch.
  */
 export async function researchStep(root: string, out: CommandText): Promise<readonly JobFailure[]> {
 	const real = realpathSync(root);
@@ -85,18 +90,28 @@ export async function researchStep(root: string, out: CommandText): Promise<read
 			);
 		}
 	}
+	const failed: JobFailure[] = [];
+	const failedAt = (folder: string, error: unknown) =>
+		failed.push({ jobDir: join(real, ".limen", "research", `${folder}.json`), error });
+	for (const { folder } of records.filter((record) => record.state !== "queued")) {
+		try {
+			// A run cut after a question's end left no wake; one that is there, delivered or not, stays as it is.
+			await leaveProjectWake(real, "research", folder);
+		} catch (error) {
+			failedAt(folder, error);
+		}
+	}
 	const open = records.filter((record) => record.state === "queued");
 	if (open.length === 0) {
-		return [];
+		return failed;
 	}
 	const on = moduleOn(real, "research");
-	const failed: JobFailure[] = [];
 	for (const { folder } of open) {
 		const question: Question = { root: real, project, folder, on };
 		try {
 			await withLock({ file: join(real, ".limen", TICKET_LANES) }, () => settleQuestion(question, out));
 		} catch (error) {
-			failed.push({ jobDir: join(real, ".limen", "research", `${folder}.json`), error });
+			failedAt(folder, error);
 		}
 	}
 	return failed;
@@ -106,7 +121,8 @@ export async function researchStep(root: string, out: CommandText): Promise<read
  * Settles the question `question`, its record read again under the lock: nothing for one that is no longer `queued`;
  * else, in this order, its end by the module's switch or the scan's refusal, then each run in its order, whose file is
  * filed once it is collected `done`, a researcher's with its index, and which ends the question when it failed; with
- * no collected run 1, the check of a lost request (`lostRequest`).
+ * no collected run 1, the check of a lost request (`lostRequest`). A judgment filed now ends it `done`, which leaves its
+ * project's wake `research` (R-215), as each other end does (`ended`).
  */
 async function settleQuestion(question: Question, out: CommandText): Promise<void> {
 	const { project, folder } = question;
@@ -145,6 +161,9 @@ async function settleQuestion(question: Question, out: CommandText): Promise<voi
 		if (file !== undefined && !isFiled(record, file)) {
 			record = await fileOne(question, record, file, out);
 		}
+	}
+	if (record.state === "done") {
+		await leaveProjectWake(question.root, "research", folder);
 	}
 }
 
@@ -218,7 +237,7 @@ function failedWith(kind: QuestionFailure["kind"], detail: string): Ending {
 
 /**
  * Writes the question of `record` ended as `how`, which frees its slot, with no pending filing, since nothing is filed
- * for it afterwards, and says so in one line.
+ * for it afterwards, says so in one line, and leaves its project's wake `research` (R-215).
  */
 async function ended(question: Question, record: QuestionRecord, how: Ending, out: CommandText): Promise<void> {
 	const { pending: _pending, ...rest } = record;
@@ -226,4 +245,5 @@ async function ended(question: Question, record: QuestionRecord, how: Ending, ou
 	const said =
 		how.state === "refused" ? `is refused: ${how.refusal.code}` : `failed: ${how.failure.kind}, ${how.failure.detail}`;
 	out.line(`the research question ${question.folder} ${said}`);
+	await leaveProjectWake(question.root, "research", question.folder);
 }

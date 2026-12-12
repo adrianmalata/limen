@@ -7,13 +7,14 @@
 // (seat/research-account.ts, R-200 Decision 8); the seat sweep's research step ends it `done`, `refused` or `failed`,
 // each of which frees the slot, and writes on it the files it filed on main, `report-1.md`, `report-2.md` and
 // `judgment.md` of `spec/research/<folder>/`, and a filing that waits, with its reason (src/runtime/research-step.ts,
-// R-202). The request, `<spool>/<project id>.<folder>.json`, names the project's id first, so two projects' questions
-// of one name never collide. The spool is a folder outside every home, a constant with the test knob
-// LIMEN_RESEARCH_SPOOL (T-03), which root's install makes the research account's. The scan reads each request through
-// `readSpoolRequest`, which follows no link, since a job of the agents' account can write the spool, and writes it
-// whole with the routes of its runs into `queue/` of the research account's state folder, or its refusal into
-// `refused/` there, where the agents' side reads it (R-202); that folder is a constant with the test knob
-// LIMEN_RESEARCH_STATE. The scan reads a queued request back through `readQueuedRequest` when it hands the
+// R-202); the coordinator's hook reads an ended record and a refusal through this module's validators for the header of
+// the question's wake (src/project/project-wake.ts, R-215). The request, `<spool>/<project id>.<folder>.json`, names
+// the project's id first, so two projects' questions of one name never collide. The spool is a folder outside every
+// home, a constant with the test knob LIMEN_RESEARCH_SPOOL (T-03), which root's install makes the research account's.
+// The scan reads each request through `readSpoolRequest`, which follows no link, since a job of the agents' account
+// can write the spool, and writes it whole with the routes of its runs into `queue/` of the research account's state
+// folder, or its refusal into `refused/` there, where the agents' side reads it (R-202); that folder is a constant with
+// the test knob LIMEN_RESEARCH_STATE. The scan reads a queued request back through `readQueuedRequest` when it hands the
 // question's runs to the runner (src/research/runs.ts, R-210), removes it once the question has no run left, and
 // prunes old refusals once a day (R-202 B10 (a)); every file of the research account that another account or an
 // engine can write is read through the one capped read, `researchFileText`. Every file is written whole through the
@@ -291,15 +292,20 @@ export function questionRecords(root: string): QuestionRecord[] {
 		.map((name) => questionRecord(join(folder, name), name.slice(0, -".json".length)));
 }
 
+/** The file of the record of the question `folder` of the project at `root`, `.limen/research/<folder>.json`. */
+export function questionRecordFile(root: string, folder: string): string {
+	return join(recordsFolder(root), `${folder}.json`);
+}
+
 /** The record of the question `folder` of the project at `root`; undefined while it has none. */
 export function readQuestion(root: string, folder: string): QuestionRecord | undefined {
-	const file = join(recordsFolder(root), `${folder}.json`);
+	const file = questionRecordFile(root, folder);
 	return existsSync(file) ? questionRecord(file, folder) : undefined;
 }
 
 /** Writes `record` whole over the record of its question in the project at `root` (the research step, R-202). */
 export async function writeQuestion(root: string, record: QuestionRecord): Promise<void> {
-	await atomicWrite(join(recordsFolder(root), `${record.folder}.json`), jsonText(record));
+	await atomicWrite(questionRecordFile(root, record.folder), jsonText(record));
 }
 
 /** The ending field each state after `queued` holds, and no other state: how the question ended (B7). */
@@ -309,12 +315,19 @@ const ENDING: ReadonlyArray<readonly [QuestionState, "judgment" | "refusal" | "f
 	["failed", "failure"],
 ];
 
-/**
- * The record in `file`, whose name is `name`; BAD_DATA for a file that is no record, names another folder, or holds an
- * ending field its state does not, or lacks the one its state does (`ENDING`).
- */
+/** The record in `file`, whose name is `name`, as `questionRecordIn` takes its text. */
 function questionRecord(file: string, name: string): QuestionRecord {
-	const record = parseJson(file, readFileSync(file, "utf8"), recordOf);
+	return questionRecordIn(file, name, readFileSync(file, "utf8"));
+}
+
+/**
+ * The record that `text`, the text of the record file `file` whose name is `name`, holds: the one validator of a
+ * question's record (T-27 (2)), for a reader that reads the file itself too, as the coordinator's hook reads it with no
+ * wait for a research wake's header (src/project/project-wake.ts, R-215). BAD_DATA for a text that is no record, names
+ * another folder, or holds an ending field its state does not, or lacks the one its state does (`ENDING`).
+ */
+export function questionRecordIn(file: string, name: string, text: string): QuestionRecord {
+	const record = parseJson(file, text, recordOf);
 	if (record instanceof LimenError) {
 		throw record;
 	}
@@ -663,9 +676,14 @@ export async function refuseRequest(request: QuestionRequest, refusal: RequestRe
 	await atomicWrite(join(folder, requestName(request)), jsonText(written), { mode: 0o644 });
 }
 
+/** The file of the scan's refusal of the question `folder` of the project `project`, in `refused/` of the state. */
+export function refusalFile(project: string, folder: string): string {
+	return join(researchState(), REFUSED, requestName({ project, folder }));
+}
+
 /** The refusal of the question `folder` of the project `project` that the scan wrote; undefined while it wrote none. */
 export async function readRefusal(project: string, folder: string): Promise<RequestRefusal | NoRequest | undefined> {
-	const path = join(researchState(), REFUSED, requestName({ project, folder }));
+	const path = refusalFile(project, folder);
 	let text: string | NoRequest;
 	try {
 		text = await researchFileText(path, REQUEST_BYTES, "a refusal");
@@ -675,9 +693,15 @@ export async function readRefusal(project: string, folder: string): Promise<Requ
 		}
 		throw error;
 	}
-	if (typeof text !== "string") {
-		return text;
-	}
+	return typeof text === "string" ? refusalIn(path, text) : text;
+}
+
+/**
+ * The refusal that `text`, the text of the refusal file `path`, holds, or why it is none, in words that hold no text of
+ * the file: the one validator of a refusal, for the research step and the coordinator's hook, which reads the file
+ * itself with no wait for a research wake's header (src/project/project-wake.ts, R-215).
+ */
+export function refusalIn(path: string, text: string): RequestRefusal | NoRequest {
 	const refusal = parseJson(path, text, refusedOf);
 	return refusal instanceof LimenError ? { why: refusedField(refusal, REFUSED_FIELDS, "a refusal") } : refusal;
 }

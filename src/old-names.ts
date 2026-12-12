@@ -365,15 +365,25 @@ function groupStartNext(values: OldValues | undefined): NextCommand {
 /** The flags of the old spawn that a module role's spawn keeps as they were given. */
 const KEPT_SPAWN_FLAGS = ["branch", "repo", "task-file", "prepare", "priority", "extension"] as const;
 /**
+ * The roles of a research question's runs, which the research runner alone starts (D-251 (13), R-215), so no spawn
+ * stands for an old spawn of either; the role table marks them (`startedBy`, src/runtime/roles.ts), which imports this
+ * module.
+ */
+const RESEARCH_ROLES: readonly string[] = ["researcher", "judge"];
+/**
  * The spawn that replaces an old spawn of `role` read as `values` (R-181, T-18): a worker or a reviewer by the one
  * ticket number its task named, a reviewer with its `--base` and `--head`; a quality pass with its flags but no task,
- * which Limen writes (R-079 Decision 8), so the new form is no usage error; another module role with its task and its
- * flags; the help when the words do not parse or name no one ticket.
+ * which Limen writes (R-079 Decision 8), so the new form is no usage error; a researcher's or a judge's submit
+ * (`researchNext`); another module role with its task and its flags; the help when the words do not parse or name no
+ * one ticket.
  */
 function spawnNext(role: string | undefined, values: OldValues | undefined): NextCommand {
 	const help = { name: "spawn", flags: ["--help"] };
 	if (values === undefined || role === undefined || role === "") {
 		return help;
+	}
+	if (RESEARCH_ROLES.includes(role)) {
+		return researchNext(role, values);
 	}
 	const flagWords = (names: readonly string[]) =>
 		names.flatMap((name) => values.list(name).flatMap((value) => [`--${name}`, value]));
@@ -393,6 +403,20 @@ function spawnNext(role: string | undefined, values: OldValues | undefined): Nex
 		return help;
 	}
 	return { name: "spawn", positionals: [role, number], flags: role === "reviewer" ? flagWords(["base", "head"]) : [] };
+}
+/**
+ * The submit that stands for an old spawn of `role`, a researcher or a judge, read as `values` (D-251 (6), R-215): a
+ * researcher's task words as the question, as spawn's own refusal of the role builds it, so the new form is no usage
+ * error (T-37); the submit's help with no task words, with stdin's `-` or a task file, whose words the refusal does not
+ * read, as spawn's refusal takes them (`runnerSpawn`, src/job/spawning.ts), and for a judge, which Limen starts once
+ * both reports are in.
+ */
+function researchNext(role: string, values: OldValues): NextCommand {
+	const question = values.list("task").join(" ");
+	if (role !== "researcher" || question.trim() === "" || question === "-" || values.has("task-file")) {
+		return { name: "research submit", flags: ["--help"] };
+	}
+	return { name: "research submit", positionals: [question] };
 }
 /** The removal of spawn's role flags (R-181): the role is spawn's first word, and a ticket's job takes its number. */
 const ROLE_FLAG = { feature: "jobs spawned by their ticket's number", ticket: "R-181" } as const;
@@ -421,8 +445,9 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 		command: "spawn",
 		name: "--role",
 		value: true,
+		// D-251 (6), R-215: the research runner alone starts a researcher and a judge, so the line names the submit.
 		instead:
-			"the role is spawn's first word: limen spawn worker F012 or limen spawn reviewer F012 by the ticket's number, and a module's role with its task, limen spawn researcher \"task\"",
+			"the role is spawn's first word: limen spawn worker F012 or limen spawn reviewer F012 by the ticket's number, and limen spawn quality for a quality pass; a research question is limen research submit \"question\", whose researchers and judge Limen starts",
 		next: {
 			words: OLD_SPAWN_WORDS,
 			of: (values, role) => spawnNext(values?.has("review") ? "reviewer" : role?.trim(), values),

@@ -7,7 +7,8 @@
 // candidate, since it resumes the same review (R-177), with the ticket's review round, refused once the ticket used
 // its rounds unless it is the resume after the subscription limit, which keeps its parent's round (src/job/rounds.ts,
 // R-069); a reviewer that gave its verdict is not continued (R-178), nor is a job no engine runs, a group's land job,
-// whose refusals name the worker of its ticket that takes over its branch (R-205 Decision 6). Its task is the
+// whose refusals name the worker of its ticket that takes over its branch (R-205 Decision 6), nor an older record of a
+// researcher or a judge, which the research runner alone starts (D-251 (13), R-215). Its task is the
 // coordinator's instruction, and for a ticket's writing job after a filed FAIL the line that names the filed review on
 // main comes first (src/job/prior-findings.ts, R-183). Its label is built from its own record as a spawn's, its
 // ticket's title, its role and its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24,
@@ -36,7 +37,13 @@ import { jobRoute, type RoleRoute } from "../project/routes.ts";
 import { CONTEXT_FILE, type ContextAudience, contextMessage } from "../runtime/context-message.ts";
 import { type EngineId, type EngineProfile, engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { launchWrapper } from "../runtime/launcher.ts";
-import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/roles.ts";
+import {
+	jobAudience,
+	requireJobModules,
+	resolvePreamble,
+	runnerRoleRefusal,
+	startedByRunner,
+} from "../runtime/roles.ts";
 import { jobPriority, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions, readWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { createJob, spawnerLine } from "./creation.ts";
@@ -292,6 +299,11 @@ async function validateContinue(
 	const profile = engineProfile(parent.engine);
 	const extensions = await continuationExtensions(parent, membership, options.selected, cwd);
 	const role = parent.record.role || "worker";
+	// An older record of a role the research runner alone starts reads, and no command starts its job again, so its
+	// continuation refuses before its module's switch and any route are read (D-251 (13), R-215 B15).
+	if (startedByRunner(role)) {
+		throw runnerRoleRefusal(role, "record");
+	}
 	// A module's role, and a job in a workspace repository, continue only while the module is on, as they spawn (G1.10,
 	// R-044 Decisions 6 and 20 G1).
 	requireJobModules(root, { role, repo: parent.repo });

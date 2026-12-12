@@ -4317,7 +4317,7 @@ Columns:
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | done |
 | R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | done |
 | R-214 | The research scan hands each question its judge after both reports, on routes the published copy gives each run | 8 | G1.11, §6, D-251, D-261 | R-211 | M | delegated | night | — | — | 8.2 | done |
-| R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | ready |
+| R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | done |
 | R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | ready |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202, R-214, R-215, R-216 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
@@ -5422,6 +5422,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   each fenced, and the paths of each run's sources folder and index, while `templates/judge.md` (lines 4, 6, 9 and 11
   at R-214) still tells the judge to read `report-1.md` and `report-2.md` and says the coordinator files the judgment;
   R-078's texts say what R-214's task holds and that the reports are data.
+- R-078 (R-215 `review.md` → Round 1, note 6; D-092): since R-215 no continuation of a researcher or a judge starts, so
+  `test/runtime/context-message/judge-continuation.md` and `researcher-continuation.md` are read by no test; R-078,
+  which rewrites those roles' texts, removes both with `git rm` (its `## Change` names them).
 - R-215 (R-214 `review.md` → Round 1, note 3; D-092): a routes file whose `researcher` entry is a list of two, valid
   for a question since R-214, makes `jobRoute(root, "researcher")` refuse `ROUTE_MISSING` ("expected an object"), so
   `limen spawn researcher` and a researcher continuation refuse with that code (`src/job/spawning.ts`,
@@ -6392,15 +6395,22 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-109` (2026-12-11, by day, after the night's second run): `log-previous` moved 1 paragraph (the night
-run's entry).
-- The night run restarted at 20:52 ended `no-ticket` at 22:53 with R-202 `done` (`state-log.md`, its entry);
-  `.night/questions.md` holds no new entry.
-- R-215's and R-216's `ticket.md` from their drafts, checked at `e991b6d8`: R-215 adds R-214's note (a `researcher`
-  list makes `limen spawn researcher` refuse `ROUTE_MISSING` until its own refusal, which comes before any route is
-  read) and takes the open count R-202 stores (`JudgmentCount`), with no separate count of guessed resolutions; R-216
-  names R-202's hooks for it (the queue file kept after a `quota` run, the prune that keeps it, the step that still
-  ends such a question `failed`). Both `ready`; the night restarts with the same `--until 10:00` (D-227 (2)).
+Night run (2026-12-11/12, until 10:00, started 22:56 by `night.mjs`, the restart after R-215's and R-216's
+`ticket.md`): `log-previous` moved 1 paragraph of the section to `state-log.md` (`limen-rebuild-109`'s entry). HEAD
+`cedf7634` = `origin/adrian-rebuild`.
+- R-215 `done` (commit `R-215:`), started at `cedf7634` (no change of `src`, `test`, `docs`, `bin`, `seat` or
+  `templates` since `e991b6d8`, where its facts were checked). The seat sweep's research step leaves one project wake
+  of kind `research`, keyed by the question's folder, when a question ends `done`, `refused` or `failed` (and for an
+  ended question with none); the coordinator's hook computes its header at delivery from the record's validated
+  fields and the research state's refusal: a fact, then a command, the open count a field. `limen spawn
+  researcher|judge` exits 2 `ROLE_BY_RUNNER` before its task, the module's switch and any route (a researcher's `next`
+  `limen research submit '<words>'`), and `limen continue` of either's old record exits 1. Two review rounds, each
+  `PASS`, one of fixes; **settled by this run under D-186, Adrian's to overturn** (`ticket.md` → Decision 1): round
+  1's notes 2 (test names with one code, T-29 (2)), 4 (`-` in `researchNext`), 7 (a docs word) and 8 (a test split
+  in three); note 6 (two orphaned context-message goldens) to R-078's notes in `## Tickets`; notes 1, 3 and 5 no change
+  with a reason (`review.md`). Seven implementer deviations (`outcome.md`), among them the header wording against
+  4(a) 2's examples (Deviation 3) and `src/registry.ts`. Gate 4145/4145, tools 869/869; `fails-before.mjs` 24 of 383
+  at HEAD. No night default.
 
 Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-214, R-079, R-080 and
 R-167 `done`; R-215 and R-216 `ready`; R-077 and R-078 `planned`):

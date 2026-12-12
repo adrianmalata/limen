@@ -172,10 +172,12 @@ test("spawn and continue refuse --label with one removal line, exit 2 and leave 
 	assert.deepEqual(snapshot(p.root), before);
 });
 
+// The research runner alone starts a researcher, whose spawn refuses before its task file is read (R-215), so a role
+// whose spawn reads that file shows how the parser takes the word: a group's team.
 test("spawn --task-file --tab reads --tab as the file's name, which names no file, not as the removed flag", async (t) => {
-	const p = await plant({ modules: ["research"] });
+	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", "researcher", "--task-file", "--tab"]);
+	const run = limen(p, ["spawn", "team", "--task-file", "--tab"]);
 	assert.deepEqual([run.status, readOutcome(run).code], [2, "BAD_TASK_FILE"], run.stderr);
 });
 
@@ -621,7 +623,9 @@ test("REMOVED: every removed role as spawn's first word exits 2 and names what r
 
 // T-18, R-181 Decision (1): the role is spawn's first word and a ticket's job takes its number, so --role and --review
 // refuse with the spawn they stand for in next: the role, then the one ticket number the old task named, a reviewer's
-// pins kept, a quality pass's flags alone, or another module role's task words and flags.
+// pins kept, a quality pass's flags alone, or another module role's task words and flags. D-251 (6), R-215: the research
+// runner alone starts a researcher and a judge, so their old form names the submit of a researcher's task words, and
+// for a judge the submit's help.
 test("REMOVED: spawn --role and spawn --review exit 2, name the new form built from the old words in next, and leave the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -633,7 +637,8 @@ test("REMOVED: spawn --role and spawn --review exit 2, name the new form built f
 			["spawn", "--review", "--branch", "limen/x", "--head", "a1b2c3d4", task],
 			"limen spawn reviewer F001 --head a1b2c3d4",
 		],
-		[["spawn", "--role", "researcher", "--detached", "read the notes"], "limen spawn researcher 'read the notes'"],
+		[["spawn", "--role", "researcher", "--detached", "read the notes"], "limen research submit 'read the notes'"],
+		[["spawn", "--role", "judge", "weigh both reports"], "limen research submit --help"],
 		// R-079 Decision 8: Limen writes a quality pass's task, so its new form takes none of the old words.
 		[
 			["spawn", "--role", "quality", "--detached", "--priority", "1", "review the code"],
@@ -650,6 +655,34 @@ test("REMOVED: spawn --role and spawn --review exit 2, name the new form built f
 		[refused, snapshot(p.root)],
 		[forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }]), before],
 	);
+});
+
+// T-37, R-215 Decision 1 (2): stdin's `-` carries no task words, as spawn's own refusal of a researcher takes it, so
+// the old form names the submit's help, not a submit of `-`, which the submit refuses.
+test("REMOVED: spawn --role researcher - names the help of limen research submit in next, since - carries no task words", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", "--role", "researcher", "-"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[2, { class: "usage", code: "REMOVED", next: "limen research submit --help" }, before],
+		run.stderr,
+	);
+});
+
+/** The line of spawn's removed `--role` (R-181), written out so that a change of wording fails here. */
+const ROLE_FLAG_LINE =
+	"limen spawn --role was removed with jobs spawned by their ticket's number (R-181); the role is spawn's first word: limen spawn worker F012 or limen spawn reviewer F012 by the ticket's number, and limen spawn quality for a quality pass; a research question is limen research submit \"question\", whose researchers and judge Limen starts";
+
+// D-251 (6), (13), R-215 Change 2: no spawn starts a researcher any more, so the line of the old role flag teaches the
+// submit that asks a research question, and no spawn of a researcher.
+test("REMOVED: the line of spawn --role names limen research submit for a research question, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", "--role", "worker", "say done"]);
+	assert.deepEqual([run.status, outputText(run), snapshot(p.root)], [2, `${ROLE_FLAG_LINE}\n`, before], run.stderr);
 });
 
 // T-18, A-012, R-185 Change 2: land asks nothing, in a terminal or out of it, so --yes, which skipped its question,

@@ -714,6 +714,20 @@ test("the report names github, group, picture, research and quality in use by th
 	assert.equal(await readFile(join(p.root, ".agents/limen/limits.json"), "utf8"), limits);
 });
 
+// D-251 (13), R-215 Migration: the research runner alone starts a researcher since R-215, and an older record of one
+// still reads and shows the research module in use, as a judge's does above.
+test("the report names research in use by an older researcher's record, a role the research runner alone starts", async (t) => {
+	const p = await project(t);
+	const researcher = "2026-10-29-researcher-3c4d5e6f";
+	await writeRecord(join(p.root, ".limen/archive/2026-10", researcher), { state: "done", role: "researcher" });
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.ok(
+		moduleLines(outputText(run)).includes(`module research: in use (job ${researcher}, role researcher)`),
+		outputText(run),
+	);
+});
+
 // R-195 Decision 3: with no module in use the report says so in one line, and names no limits file, since the owner
 // has none to switch on.
 test("the report says modules: none in use in a project with no evidence of any, with no module not in use and no switch line, and writes no limits file", async (t) => {

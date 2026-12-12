@@ -3,7 +3,8 @@ przez wake projektu nowego rodzaju `research`, zostawiany, gdy pytanie dochodzi 
 potem polecenie: dla `done` liczba otwartych rozbieżności oceny, dla `refused` kod i komunikat skanera, dla `failed`
 rodzaj awarii. `limen spawn researcher` kończy się kodem 2 z `next` na `limen research submit "<słowa zadania>"`,
 `limen spawn judge` kodem 2 z pustym `next`, a `limen continue` starego joba badacza albo sędziego odmawia. Stan:
-napisany 11.12 z inwentarza R-202, sprawdzony przy `e991b6d8` (po R-202), gotowy na noc. -->
+napisany 11.12 z inwentarza R-202, sprawdzony przy `e991b6d8` (po R-202); w nocy 11/12.12 Decyzja 1 (cztery uwagi
+rundy 1 do poprawki w rundzie 2). -->
 
 # R-215 The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses
 Vision: V-2, V-7
@@ -102,3 +103,21 @@ fixtures whose snapshots show nothing changed (T-38); old records still read and
 `git revert $(git log --format=%H --grep='^R-215:' adrian-rebuild)`.
 
 ## Decisions
+
+Settled by the night run of 2026-12-11/12 under D-183 and D-186, each Adrian's to overturn:
+1. **Review round 1's notes to fix** (`review.md` → Round 1, notes 2, 4, 7 and 8; the round-2 fixes, by a fresh
+   `rebuild-implementer`):
+   (1) T-29 (2): the four test names that hold a second refusal code (`test/cli/spawn.test.ts`, "… exits 2 before
+   MODULE_OFF, …" and "… exits 2, not ROUTE_MISSING, …"; `test/cli/continue.test.ts`, "… exits 1 before MODULE_OFF …"
+   and "… exits 1, not ROUTE_MISSING, …") keep `ROLE_BY_RUNNER` as their one identifier and say the other behaviour in
+   words (e.g. "before the module's switch is read", "with no refusal of a missing route"); the assertions stay.
+   (2) T-37: `researchNext` (`src/old-names.ts`) takes `-` as no words, as `runnerSpawn` does, so `spawn --role
+   researcher -` names `limen research submit --help`; a test in `test/cli/old-names.test.ts`, failing at `HEAD`.
+   (3) T-29 (3): the test "ROLE_BY_RUNNER: a judge spawn, and a researcher spawn with --task-file or -, …"
+   (`test/cli/spawn.test.ts`) becomes three tests, one a mechanism, each with `ROLE_BY_RUNNER` as its one identifier:
+   a judge spawn exits 2 with no next; a researcher spawn whose `--task-file` names a folder exits 2 with no next before
+   the file is read; a researcher spawn with `-` and an empty stdin exits 2 with no next before stdin is read; each
+   leaves the snapshot identical.
+   (4) D-121: `docs/commands.md` → the research wake's sentence (line 464 at round 1) says "no regular file", as the
+   wake's `gone` reason does, not "no such file".
+   Note 6 goes to R-078's notes in `## Tickets` (D-092); notes 1, 3 and 5 need no change (`review.md`).

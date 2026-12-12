@@ -25,10 +25,15 @@
 // the project's root and the run's validated fields, and the count of the final result's open divergences, read only
 // for a final job whose record ends done and only up to a bound (R-206 Decisions 6 and 7), and never of Limen's
 // placeholder for a job that left no final message (Decision 10), never a text a team wrote (A-008, T-35); a run file
-// whose fields are not of Limen's form gives no header (Decisions 11 and 12). No step removes a delivered wake's folder.
+// whose fields are not of Limen's form gives no header (Decisions 11 and 12). The kind `research` (R-215 Change 1) is
+// the seat sweep's research step's (src/runtime/research-step.ts), keyed by the question's folder and left once when
+// the question ends `done`, `refused` or `failed`: its header holds the record's count of open divergences or the line
+// that breaks a judgment, the research state's refusal, which the research account alone writes, or the failure's kind
+// and the names of the files filed, never a reason's or a report's text (B14, A-008). No step removes a delivered
+// wake's folder.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { atomicRename, atomicWrite, TEMPORARY_NAME, temporaryPath } from "../atomic-write.ts";
 import {
 	finalJob,
@@ -47,9 +52,21 @@ import { parseSynthesis } from "../job/synthesis.ts";
 import { LimenError } from "../outcome.ts";
 import { coordinatorQuestion } from "../owner/questions.ts";
 import { limenCommand } from "../parser.ts";
+import {
+	type FiledFile,
+	type JudgmentCount,
+	FOLDER as QUESTION_FOLDER,
+	type QuestionFailureKind,
+	questionRecordFile,
+	questionRecordIn,
+	refusalFile,
+	refusalIn,
+} from "../research/requests.ts";
+import { coordinatorId } from "../runtime/coordinator-session.ts";
 import { jobRole } from "../runtime/roles.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 import { readCheckRecord } from "./check-records.ts";
+import { researchPath } from "./coverage-rule.ts";
 import { branchTip, commitsNotIn, holdsCommit, isAncestor } from "./git.ts";
 import { copyLayout, readRepositoryFile, repositoryFilePath } from "./published-copy.ts";
 import { dueWindow, windowStart } from "./quality-window.ts";
@@ -60,7 +77,10 @@ const FOLDER = "project-wakes";
 const FILE = "wake";
 /** The digits of a commit that a wake's folder name keeps; a question's number stays whole. */
 const KEY_DIGITS = 12;
-/** The largest wake file a read takes: a kind and a commit id or a question's number on one line. */
+/**
+ * The largest wake file a read takes: a kind and a commit id, a question's number, a run's id or a research question's
+ * folder on one line.
+ */
 const WAKE_BYTES = 256;
 /** A mebibyte, the unit the bound of a final result's read is named in. */
 const MIB = 1024 * 1024;
@@ -70,6 +90,13 @@ const MIB = 1024 * 1024;
  * can give the file any size, so a larger one is named and not read.
  */
 const FINAL_RESULT_BYTES = MIB;
+/**
+ * The largest question's record or refusal that a research wake's header reads (R-215): a record holds a question of at
+ * most research-question-characters and a failure's detail from a run's end file of at most research-end-bytes, 1 MiB,
+ * which JSON writes in at most six bytes a character, so Limen writes none this large; a job can give the record any
+ * size, so a larger one is named and not read, as a group's final result past its bound is.
+ */
+const QUESTION_FILE_BYTES = 8 * MIB;
 /** A read that follows no link and does not wait on a pipe, as the job record's guarded read opens a file. */
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 /**
@@ -101,6 +128,11 @@ const KINDS = {
 		header: groupHeader,
 		gone: "its run file is gone, damaged or no regular file, or cannot be read (GROUP_NOT_FOUND, GROUP_RECORD, GROUP_UNREADABLE), or names a final job or team not of Limen's form, or the run has not finished or is closed",
 	},
+	research: {
+		key: QUESTION_FOLDER,
+		header: researchHeader,
+		gone: "its question's record is gone, damaged, no regular file within its bound, or holds a question that has not ended, or the research state's refusal of a refused question does not read",
+	},
 } as const satisfies Readonly<
 	Record<
 		string,
@@ -116,7 +148,8 @@ const KINDS = {
 export type ProjectWakeKind = keyof typeof KINDS;
 /**
  * A project's wake as its folder holds it: the folder, its kind and its key, the full id of its commit for `hold`,
- * `check` and `quality`, the question's number for `escalation` (R-178 Decision (11)), the run's id for `group`.
+ * `check` and `quality`, the question's number for `escalation` (R-178 Decision (11)), the run's id for `group`, the
+ * research question's folder for `research`.
  */
 export type ProjectWake = { readonly folder: string; readonly kind: ProjectWakeKind; readonly key: string };
 
@@ -125,16 +158,20 @@ export function projectWakesFolder(root: string): string {
 	return join(root, ".limen", FOLDER);
 }
 
-/** The name of the folder of the wake of `kind` for the key `key`: `<kind>-<sha12>`, `<kind>-<Q-NNN>` or `<kind>-<id>`. */
+/**
+ * The name of the folder of the wake of `kind` for the key `key`: `<kind>-<sha12>`, `<kind>-<Q-NNN>`, `<kind>-<id>` or
+ * `<kind>-<folder>`.
+ */
 function wakeName(kind: ProjectWakeKind, key: string): string {
 	return `${kind}-${KINDS[kind].key === COMMIT ? key.slice(0, KEY_DIGITS) : key}`;
 }
 
 /**
- * Leaves the wake of `kind` for the key `key` (a commit's 40 hex, a question's number, or a run's id) in the project at
- * `root`, unless one is there already, as a folder delivered or not: the folder is made beside its place with its file,
- * then renamed into place in one rename, so a reader finds it whole or not at all. True when it left one. A link or
- * another kind of file at the folder of the wakes or at the wake's place is BAD_DATA, and nothing is written.
+ * Leaves the wake of `kind` for the key `key` (a commit's 40 hex, a question's number, a run's id, or a research
+ * question's folder) in the project at `root`, unless one is there already, as a folder delivered or not: the folder is
+ * made beside its place with its file, then renamed into place in one rename, so a reader finds it whole or not at all.
+ * True when it left one. A link or another kind of file at the folder of the wakes or at the wake's place is BAD_DATA,
+ * and nothing is written.
  */
 export async function leaveProjectWake(root: string, kind: ProjectWakeKind, key: string): Promise<boolean> {
 	const folder = projectWakesFolder(root);
@@ -485,6 +522,94 @@ function unlessRunUnread(read: () => GroupRun): GroupRun | undefined {
 		}
 		throw error;
 	}
+}
+
+/** The command of the header of a research question that ended done (T-35 (4)). */
+const SETTLE =
+	"Read it and settle each open divergence yourself; ask the owner a true tie with limen ask --kind decision.";
+
+/**
+ * The header of the wake of the research question `folder` (R-215 Change 1, B13): one line of the fact, then the
+ * command, as the group wake's (4(a) 2, Q-161 (a)), from the question's record, read with no wait as a regular file
+ * within its bound through its one validator (`questionRecordIn`), since a job can write it. Done: the judgment's
+ * path, which Limen builds from the folder, and the record's count of open divergences, which the research step
+ * counted when it filed the judgment, or the line that breaks a judgment that is no synthesis (T-35 Check,
+ * `doneHeader`); refused: the research state's refusal, which the research account alone writes (`refusedHeader`);
+ * failed: the failure's kind and the files filed before it (`failedHeader`). Undefined while the record does not read
+ * so, is damaged, or holds a question still queued, and for a refused question while its refusal does not read.
+ */
+function researchHeader(root: string, folder: string): string | undefined {
+	const real = realpathSync(root);
+	const file = questionRecordFile(real, folder);
+	const record = researchFile(file, (text) => questionRecordIn(file, folder, text));
+	if (record?.state === "done" && record.judgment !== undefined) {
+		return doneHeader(folder, record.judgment);
+	}
+	if (record?.state === "refused") {
+		return refusedHeader(real, folder);
+	}
+	if (record?.state === "failed" && record.failure !== undefined) {
+		return failedHeader(folder, record.failure.kind, record.filed ?? []);
+	}
+	return undefined;
+}
+
+/**
+ * The header of the question `folder` that ended done with the judgment's count `count`: its open divergences, those
+ * it holds open and those it resolved with a guessed citation (`unsettled`, R-199 Decision 8), an integer the record's
+ * validator took, or the number of the line that breaks a judgment that is no synthesis, never the words there, which
+ * the judge wrote (R-199, A-008).
+ */
+function doneHeader(folder: string, count: JudgmentCount): string {
+	const holds =
+		count.open === null
+			? `is no synthesis, since its line ${count.line} breaks the form`
+			: `holds ${count.open} open ${count.open === 1 ? "divergence" : "divergences"}, counting each one resolved with a guessed citation`;
+	return [`Research ${folder}: Limen filed ${researchPath(folder, "judgment.md")}, which ${holds}.`, SETTLE].join("\n");
+}
+
+/**
+ * The header of the question `folder` of the project at the real path `root` that the research account's scan refused:
+ * the code and the message of its refusal in the research state, never the copy the record holds, which a job can
+ * write; the scanner's message names a form or a word's place, never the question's text (R-200 Decision 1, A-008).
+ * Undefined while that refusal does not read, as once the scan pruned it (research-results-days).
+ */
+function refusedHeader(root: string, folder: string): string | undefined {
+	const file = refusalFile(coordinatorId(root), folder);
+	const refusal = researchFile(file, (text) => refusalIn(file, text));
+	if (refusal === undefined || "why" in refusal) {
+		return undefined;
+	}
+	return [
+		`Research ${folder} was refused: ${refusal.code}: ${refusal.message}.`,
+		"Fix what the refusal names and run limen research submit again.",
+	].join("\n");
+}
+
+/**
+ * The header of the question `folder` that failed with the failure of `kind`: its kind, one of Limen's, and the names of
+ * the files `filed` the research step filed before it, whose paths the record's validator took only as the question's
+ * own; never the failure's detail, which can hold an engine's text, but where the record keeps it (B14, A-008).
+ */
+function failedHeader(folder: string, kind: QuestionFailureKind, filed: readonly FiledFile[]): string {
+	const names = filed.map(({ path }) => basename(path));
+	const kept = names.length === 0 ? "nothing filed" : `${names.join(", ")} filed in spec/research/${folder}/`;
+	return [
+		`Research ${folder} failed: ${kind}, with ${kept}.`,
+		`Its detail is in .limen/research/${folder}.json; run limen research submit again once its cause is gone.`,
+	].join("\n");
+}
+
+/**
+ * What `parse` gives of the text of the file `path`, read with no wait as a regular file of at most
+ * `QUESTION_FILE_BYTES`; undefined when it does not read so, or when `parse` takes it as damaged data (BAD_DATA).
+ */
+function researchFile<T>(path: string, parse: (text: string) => T): T | undefined {
+	return unlessDamaged(() =>
+		regularFile(path, (descriptor, size) =>
+			size > QUESTION_FILE_BYTES ? undefined : parse(startText(descriptor, size)),
+		),
+	);
 }
 
 /**

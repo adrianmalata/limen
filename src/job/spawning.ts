@@ -75,7 +75,13 @@ import { COORDINATOR_START } from "../runtime/coordinator-registration.ts";
 import { type EngineProfile, engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { launchWrapper } from "../runtime/launcher.ts";
 import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/reap.ts";
-import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/roles.ts";
+import {
+	jobAudience,
+	requireJobModules,
+	resolvePreamble,
+	runnerRoleRefusal,
+	startedByRunner,
+} from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { type Criterion, criterionLine, isSurvey } from "../spec/acceptance.ts";
@@ -358,6 +364,8 @@ async function validateSpawn(
 	again: string | null,
 ): Promise<SpawnPlan> {
 	const group = await spawnGroup(cwd, team);
+	// A role the research runner alone starts refuses here, in its words' checks, before its task, its module's switch
+	// and any route are read (R-215 B15).
 	const parsed = spawnOptions(request, group);
 	await checkLaunchAuthority(parsed, group);
 	const given = parsed.code === undefined && parsed.qualityPass === undefined;
@@ -1388,6 +1396,8 @@ function claimsOwnerFacingLead(role: string | undefined): string | undefined {
 const TICKET_ROLES: readonly string[] = ["worker", "reviewer"];
 /** The role of the quality module, which takes no task either: Limen builds it from main's landings (R-079). */
 const QUALITY_ROLE = "quality";
+/** The research module's role whose spawn's task words are a question (D-251 (6)), which the research runner starts. */
+const RESEARCHER_ROLE = "researcher";
 /** A role's name: a lowercase word, so any other first word of `limen spawn` is a task of the form before R-181. */
 const ROLE_NAME = /^[a-z][a-z0-9-]*$/;
 /** A ticket number alone, in any case, as the command line gives it (src/spec/ticket-number.ts). */
@@ -1440,7 +1450,8 @@ function spawnOptions(request: SpawnRequest, group: SpawnGroup | undefined): Spa
 /**
  * What the words of `request` ask (R-181, Decisions (1), (4), (5)). An in-process caller's task and reviewer's mark
  * stand as given, and it names no role: its job's is its group's, else a reviewer's or a worker's (`validateSpawn`). On
- * the command line the role is the first word: `reviewer` asks a review; a worker or a reviewer
+ * the command line the role is the first word: a researcher or a judge, which the research runner alone starts, refuses
+ * with ROLE_BY_RUNNER before any other check (`runnerSpawn`, R-215); `reviewer` asks a review; a worker or a reviewer
  * outside a group takes exactly one ticket number and no task words or task file, which refuse with TICKET_ROLE_TASK,
  * since Limen writes its task from the ticket (T-07); a quality pass outside a group takes neither, which refuse with
  * QUALITY_ROLE_TASK, since Limen writes its task from main's landings (R-079 Decision 8); any other role, and a group's
@@ -1461,6 +1472,9 @@ function askedSubject(request: SpawnRequest, group: SpawnGroup | undefined): Ask
 	}
 	if (!ROLE_NAME.test(line.role)) {
 		throw ticketRoleTask("worker", [line.role, ...line.words], false);
+	}
+	if (startedByRunner(line.role)) {
+		throw runnerSpawn(line.role, line.words, request.taskFile !== undefined);
 	}
 	const review = line.role === "reviewer";
 	const role = review ? undefined : line.role;
@@ -1486,6 +1500,22 @@ function askedSubject(request: SpawnRequest, group: SpawnGroup | undefined): Ask
 		);
 	}
 	return { role, review, task: [], code: word.toUpperCase(), qualityPass: false };
+}
+/**
+ * ROLE_BY_RUNNER: a spawn of `role`, which the research runner alone starts (D-251 (6), (13), R-215 B15), refused with
+ * the command line's other words, before its task is read, its module's switch is checked or any route is read, so it
+ * reads and writes nothing more. A researcher's task words `words` are the question of `limen research submit` in
+ * `next`, built as the old role flag's `next` is built from its words (T-37); a task file, when `file`, stdin's `-` or
+ * no words carry none, and Limen starts a judge once both reports are in, so their `next` is null.
+ */
+function runnerSpawn(role: string, words: readonly string[], file: boolean): Refusal {
+	const question = words.join(" ");
+	const carried = role === RESEARCHER_ROLE && !file && question.trim() !== "" && question !== "-";
+	return runnerRoleRefusal(
+		role,
+		"argument",
+		carried ? limenCommand("research submit", { positionals: [question] }) : null,
+	);
 }
 /**
  * QUALITY_ROLE_TASK: a quality pass given the task words `words`, or a task file when `file` (R-079 Decision 8), as a
