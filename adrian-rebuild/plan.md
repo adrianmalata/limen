@@ -6400,8 +6400,23 @@ run's entry and its Gate 5.8 draft, now in `state-log.md` under the night run th
 - The night run restarted at 22:56 ended `no-ticket` at 02:48 with R-215 and R-216 `done` and no `.night/questions.md`
   entry; every delegated ticket of stage 8 is `done`. The session writes R-077's and R-078's variants sheets for
   Adrian's return at 10:00 (`Next` 1).
+- R-077's and R-078's text inventories (read-only, at `655332ba`): `evidence/inventories/R-077-texts.md` and
+  `R-078-texts.md`, each with the texts verbatim, the code's facts, the false sentences (26 for groups) and the tests
+  that pin them. They found what the sheets must face before any wording, each to settle under D-183 and D-186 or to
+  ask: (1) the synthesis rule has no place in code yet: a module adds a whole file after a part, once per module, so
+  with groups and research on the rule would stand twice (D-251 (5) needs code in `src/runtime/context-message.ts`),
+  and the roles' context-message budgets leave about 1 token for judge, researcher, quality and reviewer, 6 for team;
+  (2) a research run gets no context message (`src/runtime/hook-set.ts`, lines 41-42 at `655332ba`), so the judge sees only its task:
+  T-35's rule in the agent register would never reach it; (3) a judgment or a group's final result with no divergence
+  line reads as a synthesis with 0 open divergences (`src/job/synthesis.ts`, lines 49-57), and a bulleted or capitalised
+  line breaks the whole form: a silent false success, the rubric's `critical`; (4) `templates/group-member.md` also
+  reaches every worker a team spawns (`src/job/spawning.ts`, lines 800-811), its `## Round:` headings are the values of
+  `--rounds` (`src/job/group-packet.ts`, lines 25-27), and `templates/team.md` forbids the merge the final team must make;
+  (5) the research roles' context-message goldens and budgets pin a message no session receives, and their two
+  continuation goldens are read by no test. Context at about 416k tokens: the handover to `limen-rebuild-110` (D-167).
 
-Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-216, R-079, R-080 and
+
+Next (for `limen-rebuild-110`, the handover of `limen-rebuild-109`, by day; stage 8: R-192–R-216, R-079, R-080 and
 R-167 `done`; R-077 and R-078 `planned`):
 0. First read `## Vision` (D-259 (1)). The night of 2026-12-11/12 ended `no-ticket` after R-215 and R-216 with no
    `.night/questions.md` entry; stage 8 holds only the `pair` tickets R-077 and R-078, whose variants sheets go to
@@ -6410,9 +6425,14 @@ R-167 `done`; R-077 and R-078 `planned`):
    settled point in one line (D-260 (4)), D-261 among them, and the night's points of its Gate 5.8 draft
    (`state-log.md`, the night run that started at 22:56: R-215 and R-216 Decision 1, R-215 Deviation 3, R-216's alert
    subject).
-1. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)),
-   R-077's from `evidence/inventories/R-077.md` §4(a) items 6 and 7 (the prompt and refusal texts), R-078's after
-   R-202 and R-214–R-216 (D-261 (1)); whichever sheet is answered first writes the synthesis rule's section (D-254 (3)).
+1. R-077 and R-078 (`pair`, `day-after`, every delegated part `done`): one variants sheet `.night/sheets/Q-173.md`
+   (D-054 (3), D-250 (4) (b): its independent check before it is sent), from `evidence/inventories/R-077-texts.md` and
+   `R-078-texts.md`. First the structural points of `limen-rebuild-109`'s entry (1)–(5): settle each the sources
+   predict (D-186), record them in a D-NNN, and make a finding with a fix ticket of what is a defect, (3) above all
+   (D-259 (3): corrections before the rest of the stage); then the texts, with two variants on a real fragment for each
+   choice of taste (the rebuild prompt's interview rule), whichever sheet answer writes the synthesis rule's section
+   (D-254 (3)). R-077's notes and R-078's three notes of `## Tickets` (`templates/judge.md`, the orphaned goldens, the
+   `ROUTE_MISSING` of a `researcher` list now gone with R-215) go into their `ticket.md`.
 2. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
    naming D-261 (2)'s reading of gate 2 §6; no stage waits for a seat measurement (D-260 (3)).
 3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
@@ -6427,8 +6447,8 @@ R-167 `done`; R-077 and R-078 `planned`):
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-109` is
-   `limen-rebuild-110`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-110` is
+   `limen-rebuild-111`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
