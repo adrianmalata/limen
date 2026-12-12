@@ -469,8 +469,8 @@ w ogrodzeniu); noc kończy się powodem `no-ticket`. Po ponownym starcie tej sam
 seata zapisuje raporty i ocenę sędziego na `main` z wynikiem sprawdzenia cytatów, pytanie kończy się stanem, który
 zwalnia slot). Rano 12.12: R-215 i R-216 zamknięte w nocy; D-262 rozstrzyga punkty
 strukturalne tekstów R-077 i R-078: A-113 (wynik syntezy bez linii rozbieżności nie jest syntezą, R-217) i A-114
-(przebieg badawczy bez `finish`, R-218), reguła syntezy w jednym pliku doklejanym przez kod; etap 8 liczy 32 tickety. Tego dnia R-217 i R-218 zamknięte; arkusz Q-173 (kto zaczyna grupę) w wersji 4 po trzech
-sprawdzeniach. -->
+(przebieg badawczy bez `finish`, R-218), reguła syntezy w jednym pliku doklejanym przez kod; etap 8 liczy 32 tickety. Tego dnia R-217 i R-218 zamknięte; arkusz Q-173 (kto zaczyna grupę) po pięciu
+sprawdzeniach w wersji 6 z rekomendacją (b), wysłany Adrianowi. -->
 
 
 
@@ -6454,18 +6454,19 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-110` (2026-12-12, by day from 03:00; Adrian switched accounts at 95 % of the weekly limit, about
-03:50): `close-previous` closed `limen-rebuild-109`; `log-previous` moved its entry. D-262 settled the structural
-points of R-077's and R-078's text inventories: findings A-113 (a synthesis with no divergence line read as 0 open,
-critical) and A-114 (a research run offered `finish`, whose handoff the runner never reads, high); the synthesis rule
-in one package file that code appends where a synthesis is written (T-35's dated addition); stage 8 counts 32 tickets.
-R-217 `done` (`b498dba8`; the gate's first run passed every test and exited 1 only for D-105's new ignored file, the
-sheet the session copied into `.night/sheets/` during it; the second run exited 0; review PASS in round 1) and R-218
-`done` (gate exit 0, review PASS in round 1). The variants sheet `.night/sheets/Q-173.md` is at version 4 after three
-independent checks of D-250 (4) (b), each of which found false claims the next version fixes (its header lists them):
-one question, Q-173 (who starts a group once the module is on: (a) the owner, (b) the coordinator's judgment, (c) a
-`limen ask --kind decision`, (d) (b) within owner caps in `limits.json`; recommendation (a)), the choices W1–W10 and
-the settlements 1–12 the sources settle, and the texts T1–T8. Context at 43 %: the handover to `limen-rebuild-111`.
+`limen-rebuild-111` (2026-12-12, by day from 04:50): `close-previous` closed `limen-rebuild-110`;
+`log-previous` moved its entry. Q-173's sheet `.night/sheets/Q-173.md`: the fourth independent check of D-250 (4) (b)
+(version 4) found 6 false claims (among them settlement 4: group members do skip the start queue,
+`src/runtime/wrapper.ts:201-202`), 4 overstated ones, 3 pros or cons common to every option, 2 missing options, and a
+recommendation (a) that did not follow; version 5 recommended (e) (the owner's words checked by code); a fifth, focused
+check found (e) did not follow either (T-40 "adds no human gate", V-2, gate 2 §1 against (a), (c) and (e); z. 1 is
+(d)'s mechanism; D-259 (3) favours the cheaper (a) or (b)) and 4 more options. Version 6 recommends (b): every job of a
+group, team or worker, holds a `maxJobs` slot as every job the coordinator starts unasked does
+(`src/job/job-slots.ts`, lines 1-12 at `e7c67b05`), so a group spends the Max window no faster than `maxJobs` allows; options (a)–(g).
+Settlement 7 now completes a lone `final` with `draft` (the precedent of `finalAddedLine`), settlement 4 drops the
+queue sentence from T5 (T-09), settlement 12 also drops D-262 (3)'s "when the first round is `final`". Two checks in a
+row overturned the recommendation, so the loop stops there (z. 1): Q-173 goes to Adrian with version 6 unchecked, said
+so in the message.
 
 Next (for `limen-rebuild-111`, the handover of `limen-rebuild-110`, by day; stage 8: R-192–R-218, R-079, R-080 and
 R-167 `done`; R-077 and R-078 `planned`):
@@ -6474,15 +6475,15 @@ R-167 `done`; R-077 and R-078 `planned`):
    settled point in one line (D-260 (4)), D-261 and D-262 among them, the sheet's W1–W10 and settlements 1–12, and the
    night's points of its Gate 5.8 draft (`state-log.md`, the night run that started at 22:56: R-215 and R-216
    Decision 1, R-215 Deviation 3, R-216's alert subject).
-1. Q-173: a fourth independent check of `.night/sheets/Q-173.md` version 4 (D-250 (4) (b); a fresh read-only subagent
-   in the foreground, its prompt with "D-250 question check", Q-173, the sheet's path and the four sources); fix what
-   it finds or say why not; then send Q-173 to Adrian in the hook's form (`Zależy od Ciebie:`, `Pełna odpowiedź:`),
-   with the settled points of item 0. Do not copy a file into `.night/` while a gate runs (D-105 fails the run).
+1. Q-173 was sent to Adrian at about 06:20 (version 6 of `.night/sheets/Q-173.md`, recommendation (b), options
+   (a)–(g)), with the settled points of item 0; if he asks for a sixth check of version 6, run it as D-250 (4) (b) and
+   send the corrected sheet.
 2. After Adrian's answer: amend D-262 by the sheet's settlement 12 and his answer, with the dated note; write
    `R-077-…/ticket.md` (size M by W2, its code items: settlements 6–10 and W2's renames) and `R-078-…/ticket.md` (the
    synthesis rule's file and its delivery to the judge's task, D-262 (3) and (4), W1's constants), each with the texts
    T1–T8 and the answer in `## Decisions`; R-078 before R-077 (D-262 (6)); both `Run` `night` once written (D-054
-   (3)); `ready` by D-054 (1).
+   (3)); `ready` by D-054 (1). An answer (c) with its variant, (d), (e), (f) or (g) adds the sheet's S ticket of code
+   before R-077 (`delegated`, `night`), a row and a D-NNN.
 3. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
    naming D-261 (2)'s reading of gate 2 §6 and D-262 (3)'s reading of V-6; no stage waits for a seat measurement
    (D-260 (3)).

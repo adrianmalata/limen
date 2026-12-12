@@ -9914,3 +9914,54 @@ R-167 `done`; R-077 and R-078 `planned`):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-110` (2026-12-12, by day from 03:00; Adrian switched accounts at 95 % of the weekly limit, about
+03:50): `close-previous` closed `limen-rebuild-109`; `log-previous` moved its entry. D-262 settled the structural
+points of R-077's and R-078's text inventories: findings A-113 (a synthesis with no divergence line read as 0 open,
+critical) and A-114 (a research run offered `finish`, whose handoff the runner never reads, high); the synthesis rule
+in one package file that code appends where a synthesis is written (T-35's dated addition); stage 8 counts 32 tickets.
+R-217 `done` (`b498dba8`; the gate's first run passed every test and exited 1 only for D-105's new ignored file, the
+sheet the session copied into `.night/sheets/` during it; the second run exited 0; review PASS in round 1) and R-218
+`done` (gate exit 0, review PASS in round 1). The variants sheet `.night/sheets/Q-173.md` is at version 4 after three
+independent checks of D-250 (4) (b), each of which found false claims the next version fixes (its header lists them):
+one question, Q-173 (who starts a group once the module is on: (a) the owner, (b) the coordinator's judgment, (c) a
+`limen ask --kind decision`, (d) (b) within owner caps in `limits.json`; recommendation (a)), the choices W1–W10 and
+the settlements 1–12 the sources settle, and the texts T1–T8. Context at 43 %: the handover to `limen-rebuild-111`.
+
+Next (for `limen-rebuild-111`, the handover of `limen-rebuild-110`, by day; stage 8: R-192–R-218, R-079, R-080 and
+R-167 `done`; R-077 and R-078 `planned`):
+0. First read `## Vision` (D-259 (1)). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API
+   names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is back at 10:00: the message to him lists each
+   settled point in one line (D-260 (4)), D-261 and D-262 among them, the sheet's W1–W10 and settlements 1–12, and the
+   night's points of its Gate 5.8 draft (`state-log.md`, the night run that started at 22:56: R-215 and R-216
+   Decision 1, R-215 Deviation 3, R-216's alert subject).
+1. Q-173: a fourth independent check of `.night/sheets/Q-173.md` version 4 (D-250 (4) (b); a fresh read-only subagent
+   in the foreground, its prompt with "D-250 question check", Q-173, the sheet's path and the four sources); fix what
+   it finds or say why not; then send Q-173 to Adrian in the hook's form (`Zależy od Ciebie:`, `Pełna odpowiedź:`),
+   with the settled points of item 0. Do not copy a file into `.night/` while a gate runs (D-105 fails the run).
+2. After Adrian's answer: amend D-262 by the sheet's settlement 12 and his answer, with the dated note; write
+   `R-077-…/ticket.md` (size M by W2, its code items: settlements 6–10 and W2's renames) and `R-078-…/ticket.md` (the
+   synthesis rule's file and its delivery to the judge's task, D-262 (3) and (4), W1's constants), each with the texts
+   T1–T8 and the answer in `## Decisions`; R-078 before R-077 (D-262 (6)); both `Run` `night` once written (D-054
+   (3)); `ready` by D-054 (1).
+3. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
+   naming D-261 (2)'s reading of gate 2 §6 and D-262 (3)'s reading of V-6; no stage waits for a seat measurement
+   (D-260 (3)).
+4. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-111` is
+   `limen-rebuild-112`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes ` `-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).
