@@ -6546,7 +6546,11 @@ session and its `claude` process); `log-previous` moved its entry. R-077 by the 
 `ticket.md` → `## Decisions` (among them `LAND_IN_GROUP`'s `next` checks the final job's id as the wake does); a fresh
 implementer, gate exit 0 (4174/4174, tools 872/872), `fails-before.mjs` exit 0 (15 tests); round 2 PASS with four
 notes: `GROUP_RECORD` named in `docs/` by the main session (D-053 (2)), two to `outcome.md` → Open points 4 and 5
-(D-092), one unchanged with its reason. R-077 `done`; stage 8 has every ticket `done`.
+(D-092), one unchanged with its reason. R-077 `done`; stage 8 has every ticket `done`. The close of stage 8:
+the course check (a fresh read-only `Explore` subagent) → `evidence/course-5.8.md`; the first `gate-time.mjs` run at
+`675a35f9` → gate exit 1 with every test passing (4174/4174, tools 872/872), because the session wrote the ignored
+file `.night/sheets/Q-176.md` while the gate ran (D-105's guard); its record `evidence/gate-time-a0.8.0.md` is
+committed as it is, and the run is repeated at the next commit with the repository untouched.
 
 Next (for `limen-rebuild-113`, the handover of `limen-rebuild-112`, by day; stage 8: every ticket `done`; stage 9
 gained R-219):
