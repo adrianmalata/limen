@@ -6467,10 +6467,11 @@ Settlement 7 now completes a lone `final` with `draft` (the precedent of `finalA
 queue sentence from T5 (T-09), settlement 12 also drops D-262 (3)'s "when the first round is `final`". Two checks in a
 row overturned the recommendation, so the loop stops there (z. 1): Q-173 goes to Adrian with version 6 unchecked, said
 so in the message. Adrian, about 12:15: "b mi się podoba, ale przydałby się jakiś parametr ułatwiający decyzję": Q-173 (b),
-with a parameter that Q-174 asks (`.night/sheets/Q-174.md`, version 2 after one independent check, which found the
-start threshold of version 1 bounds no spend after the start; options (a) the window's reading in the coordinator's
-cue, (b) a start threshold in a seat file, (c) a round signal in a wake, (d) size limits, (e) a count of groups;
-recommendation (a); D-NNN after his answer).
+with a parameter that Q-174 asks (`.night/sheets/Q-174.md`); after his "chyba nie nad małymi nic nie znaczącymi
+ticketami" the question became which parameter tells a ticket worth two teams from a small one; version 4, after two
+independent checks (the second found the ticket's existing `estimate`, D-204 (1)), recommends (a) `groupMinEstimate` in
+`limits.json`, checked by `limen group start` against the estimate fixed at the ticket's first commit, `limen ticket
+new` requiring `--estimate` while the groups module is on; D-NNN after his answer.
 
 Next (for `limen-rebuild-111`, the handover of `limen-rebuild-110`, by day; stage 8: R-192–R-218, R-079, R-080 and
 R-167 `done`; R-077 and R-078 `planned`):
@@ -6479,7 +6480,7 @@ R-167 `done`; R-077 and R-078 `planned`):
    settled point in one line (D-260 (4)), D-261 and D-262 among them, the sheet's W1–W10 and settlements 1–12, and the
    night's points of its Gate 5.8 draft (`state-log.md`, the night run that started at 22:56: R-215 and R-216
    Decision 1, R-215 Deviation 3, R-216's alert subject).
-1. Q-173 answered (b) with a parameter; Q-174 (the parameter) sent at about 12:40. After its answer: one D-NNN records
+1. Q-173 answered (b) with a parameter; Q-174 (the parameter) at version 4, sent at about 13:30. After its answer: one D-NNN records
    Q-173 (b) and Q-174 with his words, and a ticket before R-077 for each chosen option (the sheet's consequences).
 2. After Adrian's answer: amend D-262 by the sheet's settlement 12 and his answer, with the dated note; write
    `R-077-…/ticket.md` (size M by W2, its code items: settlements 6–10 and W2's renames) and `R-078-…/ticket.md` (the
