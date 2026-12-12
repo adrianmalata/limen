@@ -14,7 +14,9 @@ i powiadomienia nie dodają tury (D-114 (1), D-120); 1.12 T-04 wymienia dwie now
 projektu (D-179 (6)); tego samego dnia T-16: jedynym wyjątkiem skanu `sendUserMessage` jest funkcja uruchamiająca
 własną komendę hooka przekazania koordynatora (D-180); 4.12 T-19: nagłówek modułów nie wymienia `limen init`, które
 niczego nie pyta i zapisuje wszystkie moduły wyłączone (D-214); 5.12 T-22: reguły treści ticketu działają w
-poleceniach, które go commitują albo przenoszą, a nie przy spawnie aktywnego ticketu bez zmian (D-222 (2)). -->
+poleceniach, które go commitują albo przenoszą, a nie przy spawnie aktywnego ticketu bez zmian (D-222 (2)); 12.12 T-35: wynik syntezy ma co najmniej jedną linię
+rozbieżności, a reguła syntezy żyje w jednym pliku pakietu, który kod dokleja do rundy końcowej grupy i do zadania
+sędziego, nie w rejestrze agenta (D-262). -->
 
 # Taste
 
@@ -1455,6 +1457,12 @@ the author's choice. Taste decisions taken after this interview are added here w
   itself (A-043); only true ties reach Adrian, through `limen ask --kind decision` (T-15). The rule lives once, in the
   agent register, not in the judge's and the group lead's prompts (A-085). Both modules stay off by default (G1.2,
   G1.11).
+- 2026-12-12 (`plan.md` D-262 (1) and (3), settled by `limen-rebuild-110` under D-183 and D-186): a result holds at
+  least one line of (3)'s two forms, and one with none is no synthesis (A-113), so a writer whose sources agree writes
+  what it settles as `resolved` lines with their evidence. The rule lives once in one package file, not in the agent
+  register: code appends it where a synthesis is written, to a group's final round instruction and to the research
+  judge's task, since a research run gets no context message; no sentence of it stands in the judge's or a team's
+  prompt (A-085), and (4)'s coordinator part is the wakes' own text.
 - Why: the author has two synthesis styles for one act: a group's final team decides every difference, while the
   research judge must keep divergence visible and pick no winner (AU-119).
 - Check: a parser test of the synthesis result (resolved and open with evidence; resolved without evidence is an

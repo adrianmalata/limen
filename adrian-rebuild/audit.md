@@ -26,7 +26,9 @@ rozwiązywanie nazw przez systemd-resolved obok reguły egress, high, R-172; pro
 medium, R-173; strażnik Bash bierze słowo w cytowanym argumencie za polecenie, low, R-174; koordynator bez nazw proxy
 startuje i pada w każdej turze, medium, R-175; start koordynatora 15–18 s i joba 11 s, low, R-176); 8–9.12 A-108–A-111 po D-247 i D-248 (fix w R-192, R-193,
 R-196 i R-197); 10.12 A-112 (odczyt obciążenia startu, który test nadpisuje, bywa pusty, a wrapper kończy wtedy job
-z kolejki jako `internal`; fix w R-212 po D-256); razem fix 101, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+z kolejki jako `internal`; fix w R-212 po D-256); 12.12 A-113 (wynik syntezy bez żadnej linii rozbieżności czyta się
+jako 0 otwartych rozbieżności, critical, fix w R-217) i A-114 (przebieg badawczy dostaje `finish`, którego handoffu
+runner nie czyta, więc raport tam podany ginie, high, fix w R-218), oba po D-262; razem fix 103, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -2323,6 +2325,67 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added by `limen-rebuild-105` under D-183 and D-186 by D-133's method, as D-211, D-218 and D-225 were (`plan.md`
   D-256).
 - Decision: fix — R-212 (D-256).
+
+### A-113 A synthesis result that holds no divergence line reads as one with 0 open divergences
+- Area: determinism
+- Severity: critical
+- Location: `templates/judge.md:12`
+- Evidence: `parseSynthesis` (`src/job/synthesis.ts`, lines 49-57 at `c9429335`) reads every line that is not in the
+  form `<ID>: resolved: <evidence>` or `<ID>: open: <A> / <B>`, and holds no word between two colons, as free text,
+  and returns a synthesis with `open: 0` for a result with no divergence line; `test/job/synthesis.test.ts` (lines
+  37-43 at `c9429335`) pins it: "a result with no divergence line is a synthesis with no open divergence". The group's
+  wake then says "Group <id> finished: its final result <path> holds 0 open divergences"
+  (`src/project/project-wake.ts`, lines 503-507 at `c9429335`), and the filed judgment says `- Open divergences: 0`
+  and its wake "which holds 0 open divergences" (`src/job/filing.ts`, lines 552-561; `project-wake.ts`, lines 561-569).
+  The judge's text asks for prose ("Name where the reports diverged: the claim, the tradeoff, the source. Agreement is
+  one line. Divergence is the body.", `templates/judge.md` line 7 at `c9429335`), as at `rebuild-base` (line 12 there:
+  "The first line of the final message names the divergence in one clause"), and the group's final round says "name
+  each disagreement and the reason for your choice" with no form (`templates/group-member.md` line 26), so a writer
+  that follows its prompt gets a count of zero whatever its prose holds. R-199 recorded it as a risk for R-078's
+  prompts (`R-199-synthesis-quotes/ticket.md` → Risk): "A judgment with no divergence line counts no open divergence,
+  even if its prose disagrees; the prompts of R-078 ask for the lines". The inventory
+  `evidence/inventories/R-077-texts.md` §2 and `R-078-texts.md` §3.5 (4) found it.
+- Rule: z. 2, z. 14, z. 21
+- Verdict: non-compliant
+- Direction: a result that holds no divergence line is no synthesis, with its own reason, as a reviewer's reply with no
+  verdict line is no verdict (`src/job/verdict.ts`): the writer states what the result settles in at least one line of
+  T-35 (3)'s forms, and the wake and the filed header name a result with none as no synthesis (R-217, D-262 (1)).
+- Scenario: the group module or the research module is on; the final team or the judge writes its disagreements in
+  prose, as its prompt asks; the coordinator reads "holds 0 open divergences" and takes the result as settled.
+- Candidates: none (found in rebuild stage 8, R-077's and R-078's text inventories, 2026-12-12)
+- Status: new
+- History: R-199 Decision 3 makes a drifted line loud; the result with no line was left to the prompts.
+- Note: Added by `limen-rebuild-110` under D-183 and D-186, as A-098 (critical) was (`plan.md` D-216); both modules
+  are off by default (G1.2, G1.11), so the seat runs no synthesis before Adrian switches one on.
+- Decision: fix — R-217 (D-262).
+
+### A-114 A research run is offered `finish`, whose handoff the runner never reads, so a report given there is lost
+- Area: reliability
+- Severity: high
+- Location: `hook/finish.ts:58`
+- Evidence: a research run loads the hooks `finish`, `steering` and `rate-limit` (`src/runtime/hook-set.ts` line 42 at
+  `c9429335`) and the tools `read`, `bash`, `finish` (`READS`, `src/runtime/roles.ts` line 48). The tool tells the
+  model "End this job. Pass the handoff text; the job is recorded done and the session exits." (`hook/finish.ts`
+  line 26 at `c9429335`, line 58 at `rebuild-base`), writes the handoff to the job folder's `result` and shuts the
+  session down (lines 41-50). The runner takes the report from Pi's stream alone, the last non-empty assistant text
+  (`src/research/engine-run.ts` lines 512-516), never from `result` (R-210 Decision 3, B8). So a researcher or a judge
+  that puts its report in `finish`, as the tool asks, ends `failed`, kind `exit`, "the engine ended with no report"
+  (lines 622-624) when it wrote no text before, or `done` with the last sentence it wrote before the call, such as a
+  line that announces a fetch, filed as its report. R-202's inventory (§8, open point 5) and R-210's review (note 6)
+  named the first case; the second follows from the same lines.
+- Rule: z. 14, z. 2
+- Verdict: non-compliant
+- Direction: a research run gets no `finish`, neither the tool nor its hook, so its final message is the one way to
+  give its report, as the runner reads it (R-218, D-262 (2)).
+- Scenario: the research module is on; a researcher calls `finish` with its report; the runner files the sentence it
+  wrote before the call as `report-1.md`, and the judge compares it with the other report.
+- Candidates: none (found in rebuild stage 8, R-078's text inventory, 2026-12-12)
+- Status: new
+- History: R-210 B9 (b) loaded `finish` with `steering` and `rate-limit` as a job's set; R-210 Decision 3 then took the
+  report from the stream, which left the tool without a reader.
+- Note: Added by `limen-rebuild-110` under D-183 and D-186 (`plan.md` D-262); the research module is off by default
+  (G1.11).
+- Decision: fix — R-218 (D-262).
 
 ## Pass 2: hypotheses from the owner's analysis
 

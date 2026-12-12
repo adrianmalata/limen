@@ -687,6 +687,12 @@ adrian-rebuild/tools/taste-digest.mjs --out adrian-rebuild/taste-digest.md`; `ch
   itself (A-043); only true ties reach Adrian, through `limen ask --kind decision` (T-15). The rule lives once, in the
   agent register, not in the judge's and the group lead's prompts (A-085). Both modules stay off by default (G1.2,
   G1.11).
+- 2026-12-12 (`plan.md` D-262 (1) and (3), settled by `limen-rebuild-110` under D-183 and D-186): a result holds at
+  least one line of (3)'s two forms, and one with none is no synthesis (A-113), so a writer whose sources agree writes
+  what it settles as `resolved` lines with their evidence. The rule lives once in one package file, not in the agent
+  register: code appends it where a synthesis is written, to a group's final round instruction and to the research
+  judge's task, since a research run gets no context message; no sentence of it stands in the judge's or a team's
+  prompt (A-085), and (4)'s coordinator part is the wakes' own text.
 - Check: a parser test of the synthesis result (resolved and open with evidence; resolved without evidence is an
   error); a quote-check test on a fixture of a saved source (present: supported; absent: not supported); a test that
   the number of open divergences is a field of the wake header (A-008) and reaches the owner's questions only through
