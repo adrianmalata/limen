@@ -9773,3 +9773,86 @@ R-167 `done`; R-215 and R-216 `ready`; R-077 and R-078 `planned`):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+Night run (2026-12-11/12, until 10:00, started 22:56 by `night.mjs`, the restart after R-215's and R-216's
+`ticket.md`): `log-previous` moved 1 paragraph of the section to `state-log.md` (`limen-rebuild-109`'s entry). HEAD
+`cedf7634` = `origin/adrian-rebuild`.
+- R-215 `done` (commit `R-215:`), started at `cedf7634` (no change of `src`, `test`, `docs`, `bin`, `seat` or
+  `templates` since `e991b6d8`, where its facts were checked). The seat sweep's research step leaves one project wake
+  of kind `research`, keyed by the question's folder, when a question ends `done`, `refused` or `failed` (and for an
+  ended question with none); the coordinator's hook computes its header at delivery from the record's validated
+  fields and the research state's refusal: a fact, then a command, the open count a field. `limen spawn
+  researcher|judge` exits 2 `ROLE_BY_RUNNER` before its task, the module's switch and any route (a researcher's `next`
+  `limen research submit '<words>'`), and `limen continue` of either's old record exits 1. Two review rounds, each
+  `PASS`, one of fixes; **settled by this run under D-186, Adrian's to overturn** (`ticket.md` → Decision 1): round
+  1's notes 2 (test names with one code, T-29 (2)), 4 (`-` in `researchNext`), 7 (a docs word) and 8 (a test split
+  in three); note 6 (two orphaned context-message goldens) to R-078's notes in `## Tickets`; notes 1, 3 and 5 no change
+  with a reason (`review.md`). Seven implementer deviations (`outcome.md`), among them the header wording against
+  4(a) 2's examples (Deviation 3) and `src/registry.ts`. Gate 4145/4145, tools 869/869; `fails-before.mjs` 24 of 383
+  at HEAD. No night default.
+- R-216 `done` (commit `R-216:`), started at `ea6083c8`: its `ticket.md` → Problem gained R-215's facts, checked
+  there (the wake left by `ended` and by the catch-up for every record not `queued`); no change of `seat/`,
+  `src/job/quota.ts`, `src/runtime/resuming.ts` or `src/runtime/sweeping.ts` since `e991b6d8`. A research run that
+  stops on the 5-hour limit keeps its question `queued` with a `quota` wait in the record; the step writes the spool
+  request again 5 minutes after the end's reset (or the usage reading's), at most 3 times, then ends it `failed`,
+  kind `quota-exhausted`; the research side re-hands the stopped run only after its reset and once the runner removed
+  its earlier work folder (Deviation 2), and removes any other request for a queued question as a duplicate; the
+  alerts ring `failed:<kind> <folder>` for a failed question. Two review rounds, each `PASS`, one of fixes; **settled
+  by this run under D-186, Adrian's to overturn** (`ticket.md` → Decision 1): round 1's notes 2 (A-016 (4)'s "notify
+  me once": `failed:quota <folder>` once for a wait whose end holds no reset, as a job's), 3 (the docs sentence on
+  what leaves the seat made true; the alert's subject, the question's folder, stays as a job's id) and 4 (one presence
+  check, T-25); notes 1 and 5 no change with a reason; round 2's docs-only note fixed by this run
+  (`docs/seat/agent-setup.md`, D-053 (2)). Eight implementer deviations (`outcome.md`), among them no new alerts grant
+  (Deviation 1) and a request before the reset removed, not kept (Deviation 3). Gate 4157/4157, tools 869/869;
+  `fails-before.mjs` 10 of 174 at HEAD. No night default.
+- The night wrote no `.night/questions.md` entry: no `BLOCKED`, and every review note passed D-183 and D-186. Stage 8
+  now holds only the `pair` tickets R-077 and R-078 (`planned`, `day-after`); no `night` ticket can start, so this run
+  ends `no-ticket` (`.night/status.json`).
+
+Gate 5.8 summary, draft (stage 8 has R-077 and R-078 left, both `pair`; the close and the gate are by day, with
+Adrian, after them):
+- Verdict so far: 28 of stage 8's 30 tickets are `done`, each with a green gate of the main session and a review
+  `PASS`; the gate holds 4157 tests and the tools' 869 at R-216's commit.
+- Still to do at the close (`## Stages` → Closing a stage), after R-077 and R-078: the gate and `check.mjs`, M-10 and
+  M-01 into `evidence/`, the seat tools on the fake engine (D-160 (2)), the course check into `evidence/course-5.8.md`
+  (D-259 (1)), the commit `Stage 8: close`, the tag `a0.8.0`, and a0.8.0's runbook (`Next` 3).
+- Items for gate 5.8 from this night: the points settled under D-186 (R-215 Decision 1, R-216 Decision 1; R-215
+  `review.md` → Round 1 notes 1, 3 and 5, R-216's notes 1 and 5, each with its reason); R-215's header wording against
+  4(a) 2's examples (Deviation 3: "Fix what the refusal names …", one count with its guessed resolutions); R-215 Open
+  points 3 and 4 (a research wake's key cut to 12 characters in the hook's log and toast; a quota resume of a
+  pre-R-210 researcher's or judge's job fails each sweep with `ROLE_BY_RUNNER`); R-216 Open points 1, 3 and 4 (a wait
+  with no reset has no fallback time, it rings once; `limen status` does not show the wait; a job's request after the
+  reset re-hands a run uncounted); R-216's alert subject, the question's folder, through the public relay
+  (`outcome.md` → Open points 2, `review.md` → Round 1 note 3).
+
+Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-216, R-079, R-080 and
+R-167 `done`; R-077 and R-078 `planned`):
+0. First read `## Vision` (D-259 (1)). The night of 2026-12-11/12 ended `no-ticket` after R-215 and R-216 with no
+   `.night/questions.md` entry; stage 8 holds only the `pair` tickets R-077 and R-078, whose variants sheets go to
+   Adrian at 10:00 (item 1). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API names
+   `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is back at 10:00: the message to him lists each
+   settled point in one line (D-260 (4)), D-261 among them, and the night's points of the Gate 5.8 draft above (R-215
+   and R-216 Decision 1, R-215 Deviation 3, R-216's alert subject).
+1. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)),
+   R-077's from `evidence/inventories/R-077.md` §4(a) items 6 and 7 (the prompt and refusal texts), R-078's after
+   R-202 and R-214–R-216 (D-261 (1)); whichever sheet is answered first writes the synthesis rule's section (D-254 (3)).
+2. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
+   naming D-261 (2)'s reading of gate 2 §6; no stage waits for a seat measurement (D-260 (3)).
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-109` is
+   `limen-rebuild-110`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes `\u00a0`-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).
