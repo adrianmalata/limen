@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210, R-211, R-213, R-214, R-202, R-215. -->
+R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210, R-211, R-213, R-214, R-202, R-215, R-216. -->
 
 # Changes
 
@@ -1680,3 +1680,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-08, owner touchpoints by kind once research runs; the wake's delivery in a live coordinator session and its handling of open divergences are seat step 8.2)
 - Commit: R-215
 - Rollback: git revert $(git log --format=%H --grep='^R-215:' adrian-rebuild --) (with the research module off on every project no question exists; a `research` wake folder left before it is not delivered after, and a spawn of a researcher or a judge starts its job again)
+
+## 2026-12-12 R-216 A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert
+- What: `src/runtime/research-step.ts` (a collected run `failed`, kind `quota`, keeps its question `queued` with the record's optional `quota` wait: the end's run, `endedAt` and reset, the resumes so far and the time of the next; at the reset plus 5 minutes, or the usage reading's reset when the end holds none, the spool request is written again and a resume counted; past `QUOTA_RESUMES` the question ends `failed`, kind `quota-exhausted`; no wake for a wait), `src/research/requests.ts` (the `quota` field and its validator, `requestAgain`, `isQueued`, the one presence check `entryThere`), `src/research/runs.ts` (`removeCollected`, `hasWorkFolder`), `src/research/engine-run.ts` (the shared check), `src/job/quota.ts` (`resumeAt`), `src/runtime/resuming.ts` (`usageReading` exported), `src/project/provider-usage.ts` (a comment), `seat/research-account.ts` (a request for a queued question whose run stopped on the limit removes that collected run and re-hands it, never before its reset and only once the runner removed its earlier work folder; any other is a duplicate, removed with a journal line), `seat/alerts.ts` (`failed:<kind> <folder>` once for a question that ends `failed`, and `failed:quota <folder>` once for a wait whose end holds no reset); `docs/commands.md`, `docs/seat/README.md`, `docs/seat/agent-setup.md`; tests in 3 files of `test/`
+- Why: A-016 (1), (3)–(5), T-25, D-251 (12), D-261 (2); `ticket.md` → Decision 1
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-216.gate` → exit 0 (4157/4157, tools 869/869); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-216.fails` → exit 0 (10 of 174 tests of the 3 changed files fail at HEAD); review PASS in round 2, after one fix round (Decision 1) and the main session's docs fix
+- Measurement: unmeasured (plan.md → Measurement: M-11, the research questions' failure kinds; a re-queue on a real 5-hour limit, `quota-exhausted` on the seat and the alerts account's read of `.limen/research/` under the seat's umask are seat step 8.2)
+- Commit: R-216
+- Rollback: git revert $(git log --format=%H --grep='^R-216:' adrian-rebuild --) (with the research module off on every project no question exists; a record with a `quota` wait reads as BAD_DATA before it, and a run stopped by the limit ends its question `failed` again)

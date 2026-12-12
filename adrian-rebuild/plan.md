@@ -4318,7 +4318,7 @@ Columns:
 | R-213 | A steer reaches a team job held at the end of its run | 8 | D-042, D-258 | R-207 | S | delegated | night | — | pi | 8.1 | done |
 | R-214 | The research scan hands each question its judge after both reports, on routes the published copy gives each run | 8 | G1.11, §6, D-251, D-261 | R-211 | M | delegated | night | — | — | 8.2 | done |
 | R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | done |
-| R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | ready |
+| R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | done |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251 | R-202, R-214, R-215, R-216 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -6411,21 +6411,49 @@ Night run (2026-12-11/12, until 10:00, started 22:56 by `night.mjs`, the restart
   with a reason (`review.md`). Seven implementer deviations (`outcome.md`), among them the header wording against
   4(a) 2's examples (Deviation 3) and `src/registry.ts`. Gate 4145/4145, tools 869/869; `fails-before.mjs` 24 of 383
   at HEAD. No night default.
+- R-216 `done` (commit `R-216:`), started at `ea6083c8`: its `ticket.md` → Problem gained R-215's facts, checked
+  there (the wake left by `ended` and by the catch-up for every record not `queued`); no change of `seat/`,
+  `src/job/quota.ts`, `src/runtime/resuming.ts` or `src/runtime/sweeping.ts` since `e991b6d8`. A research run that
+  stops on the 5-hour limit keeps its question `queued` with a `quota` wait in the record; the step writes the spool
+  request again 5 minutes after the end's reset (or the usage reading's), at most 3 times, then ends it `failed`,
+  kind `quota-exhausted`; the research side re-hands the stopped run only after its reset and once the runner removed
+  its earlier work folder (Deviation 2), and removes any other request for a queued question as a duplicate; the
+  alerts ring `failed:<kind> <folder>` for a failed question. Two review rounds, each `PASS`, one of fixes; **settled
+  by this run under D-186, Adrian's to overturn** (`ticket.md` → Decision 1): round 1's notes 2 (A-016 (4)'s "notify
+  me once": `failed:quota <folder>` once for a wait whose end holds no reset, as a job's), 3 (the docs sentence on
+  what leaves the seat made true; the alert's subject, the question's folder, stays as a job's id) and 4 (one presence
+  check, T-25); notes 1 and 5 no change with a reason; round 2's docs-only note fixed by this run
+  (`docs/seat/agent-setup.md`, D-053 (2)). Eight implementer deviations (`outcome.md`), among them no new alerts grant
+  (Deviation 1) and a request before the reset removed, not kept (Deviation 3). Gate 4157/4157, tools 869/869;
+  `fails-before.mjs` 10 of 174 at HEAD. No night default.
+- The night wrote no `.night/questions.md` entry: no `BLOCKED`, and every review note passed D-183 and D-186. Stage 8
+  now holds only the `pair` tickets R-077 and R-078 (`planned`, `day-after`); no `night` ticket can start, so this run
+  ends `no-ticket` (`.night/status.json`).
 
-Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-214, R-079, R-080 and
-R-167 `done`; R-215 and R-216 `ready`; R-077 and R-078 `planned`):
-0. First read `## Vision` (D-259 (1)). While `night.mjs` holds `.night/lock` the day session only reads (D-102 (1))
-   and drafts in its scratchpad. When the runner ends (D-227): settle its `.night/questions.md` entries under D-183 and
-   D-186; once R-215 and R-216 are `done`, stage 8 holds only the `pair` tickets R-077 and R-078, whose
-   variants sheets go to Adrian at 10:00 (item 1); while a `ready` ticket is left and it is before 10:00: commit,
-   push, repeat D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
-   `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean
-   tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`) and start `night.mjs` again with the
-   same `--until 10:00` while it is before 10:00, as `nohup node adrian-rebuild/tools/night.mjs --until 10:00` with
-   stdout and stderr appended to `adrian-rebuild/.night/launcher.log`, a background task (D-102 (2)). Every new
-   `ticket.md` has its `Vision:` line after the title; a ticket whose API names `pi` or `bridge` quotes the vendored
-   code (D-209 (1)). Adrian is back at 10:00: the message to him lists each settled point in one line (D-260 (4)),
-   D-261 among them.
+Gate 5.8 summary, draft (stage 8 has R-077 and R-078 left, both `pair`; the close and the gate are by day, with
+Adrian, after them):
+- Verdict so far: 28 of stage 8's 30 tickets are `done`, each with a green gate of the main session and a review
+  `PASS`; the gate holds 4157 tests and the tools' 869 at R-216's commit.
+- Still to do at the close (`## Stages` → Closing a stage), after R-077 and R-078: the gate and `check.mjs`, M-10 and
+  M-01 into `evidence/`, the seat tools on the fake engine (D-160 (2)), the course check into `evidence/course-5.8.md`
+  (D-259 (1)), the commit `Stage 8: close`, the tag `a0.8.0`, and a0.8.0's runbook (`Next` 3).
+- Items for gate 5.8 from this night: the points settled under D-186 (R-215 Decision 1, R-216 Decision 1; R-215
+  `review.md` → Round 1 notes 1, 3 and 5, R-216's notes 1 and 5, each with its reason); R-215's header wording against
+  4(a) 2's examples (Deviation 3: "Fix what the refusal names …", one count with its guessed resolutions); R-215 Open
+  points 3 and 4 (a research wake's key cut to 12 characters in the hook's log and toast; a quota resume of a
+  pre-R-210 researcher's or judge's job fails each sweep with `ROLE_BY_RUNNER`); R-216 Open points 1, 3 and 4 (a wait
+  with no reset has no fallback time, it rings once; `limen status` does not show the wait; a job's request after the
+  reset re-hands a run uncounted); R-216's alert subject, the question's folder, through the public relay
+  (`outcome.md` → Open points 2, `review.md` → Round 1 note 3).
+
+Next (for `limen-rebuild-109` or its handover `limen-rebuild-110`, by day; stage 8: R-192–R-216, R-079, R-080 and
+R-167 `done`; R-077 and R-078 `planned`):
+0. First read `## Vision` (D-259 (1)). The night of 2026-12-11/12 ended `no-ticket` after R-215 and R-216 with no
+   `.night/questions.md` entry; stage 8 holds only the `pair` tickets R-077 and R-078, whose variants sheets go to
+   Adrian at 10:00 (item 1). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API names
+   `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is back at 10:00: the message to him lists each
+   settled point in one line (D-260 (4)), D-261 among them, and the night's points of the Gate 5.8 draft above (R-215
+   and R-216 Decision 1, R-215 Deviation 3, R-216's alert subject).
 1. R-077 and R-078 (`pair`, `day-after`): each variants sheet once its delegated parts are `done` (D-054 (3)),
    R-077's from `evidence/inventories/R-077.md` §4(a) items 6 and 7 (the prompt and refusal texts), R-078's after
    R-202 and R-214–R-216 (D-261 (1)); whichever sheet is answered first writes the synthesis rule's section (D-254 (3)).

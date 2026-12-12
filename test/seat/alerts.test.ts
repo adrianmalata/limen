@@ -835,6 +835,65 @@ test("escalation: an open escalation past the grace rings once by its number, an
 	assert.deepEqual(await twoRuns(f, server), ["synchronizer escalation Q-005"]);
 });
 
+/** The folder of the research question these tests plant in the synchronizer project. */
+const QUESTION_FOLDER = "2026-12-11-does-the-page-say-so";
+
+/**
+ * Writes the record of the research question `folder` of the project at `root` in `state` with `fields`, as the seat
+ * sweep's research step leaves it in `.limen/research/` (src/research/requests.ts).
+ */
+async function questionRecord(
+	root: string,
+	folder: string,
+	state: string,
+	fields: Readonly<Record<string, unknown>> = {},
+): Promise<void> {
+	const record = {
+		version: 1,
+		folder,
+		question: "Does the page say so? Read https://example.org/docs/",
+		submitted: fromNow(-300),
+		session: null,
+		state,
+		...fields,
+	};
+	await mkdir(join(root, ".limen", "research"), { recursive: true });
+	await writeFile(join(root, ".limen", "research", `${folder}.json`), `${JSON.stringify(record)}\n`);
+}
+
+// A-016 (5), D-251 (12): a question Limen re-queued 3 times after the 5-hour limit ends failed, which the phone hears
+// of once, as of a job's failure.
+test("a research question that ends failed, kind quota-exhausted, sends failed:quota-exhausted with its folder once", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const failure = { kind: "quota-exhausted", detail: "run 1: the subscription limit stopped it again after 3 resumes" };
+	await questionRecord(f.synchronizer, QUESTION_FOLDER, "failed", { failure });
+	assert.deepEqual(await twoRuns(f, server), [`synchronizer failed:quota-exhausted ${QUESTION_FOLDER}`]);
+});
+
+// A-016 (4), D-251 (12): a wait whose run's end holds no reset lasts until a usage reading names one, so the phone hears
+// of it once, as of a job's `quota` failure with no reset; with a known reset Limen queues the question again itself.
+test("a research question that waits for the subscription limit sends failed:quota with its folder once when its run's end holds no reset, and nothing when it holds one", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const wait = { run: 1, endedAt: fromNow(-60), resumes: 1, requeued: false };
+	const unknown = { ...wait, resetAt: null, due: null };
+	await questionRecord(f.synchronizer, `${QUESTION_FOLDER}-1`, "queued", { quota: unknown });
+	const known = { ...wait, resetAt: fromNow(-4), due: fromNow(1) };
+	await questionRecord(f.synchronizer, `${QUESTION_FOLDER}-2`, "queued", { quota: known });
+	assert.deepEqual(await twoRuns(f, server), [`synchronizer failed:quota ${QUESTION_FOLDER}-1`]);
+});
+
+// A research question's end rings only when it failed.
+test("a research question that is done or is refused sends nothing", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await questionRecord(f.synchronizer, `${QUESTION_FOLDER}-1`, "done", { judgment: { open: 0, line: null } });
+	const refusal = { code: "RESEARCH_NO_SOURCE", message: "the question names no source" };
+	await questionRecord(f.synchronizer, `${QUESTION_FOLDER}-2`, "refused", { refusal });
+	assert.deepEqual(await twoRuns(f, server), []);
+});
+
 /** A bare remote whose `main` holds one commit, and the watch entry of `synchronizer` that names it; both. */
 async function watchedSynchronizer(f: Fixture): Promise<{ readonly remote: string; readonly tip: string }> {
 	const remote = bareRemote(join(f.dir, "remote.git"));
@@ -1385,6 +1444,26 @@ test("install grants the account passage to every folder above the agents' repor
 	const above: string[] = [];
 	for (let folder = dirname(foreignWorkFile(join(f.home, ".limen"))); folder !== "/"; folder = dirname(folder)) {
 		above.push(folder);
+	}
+	assert.deepEqual(
+		above.filter((folder) => !passage.includes(folder)),
+		[],
+	);
+});
+
+// R-216 Change 3: the alerts read a project's research records as they read its coordinator's questions, by their own
+// modes through the passage the install grants to `.limen`, so a folder a later submit makes needs no grant of its own.
+test("install grants the account passage to every folder above each registered project's research records", async (t) => {
+	const f = await fixture(t);
+	const { calls, run: fake } = runner();
+	const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake }));
+	assert.equal(ran.code, 0, ran.stderr);
+	const passage = (calls.find((call) => call.startsWith(`setfacl -m u:${ACCOUNT}:--x `)) ?? "").split(" ").slice(3);
+	const above: string[] = [];
+	for (const project of [f.synchronizer, f.ledger]) {
+		for (let folder = join(project, ".limen"); folder !== "/"; folder = dirname(folder)) {
+			above.push(folder);
+		}
 	}
 	assert.deepEqual(
 		above.filter((folder) => !passage.includes(folder)),

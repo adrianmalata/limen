@@ -1,7 +1,8 @@
 // seat/research-account.ts: root's install of the spool and the scan's and runner's units through a recording runner,
 // the scan of each file of a temporary spool into a temporary state folder, against a project's published copy, its
-// advance of each queued question's runs, two researchers and then the judge (R-201, R-210, R-214), and the results
-// folder it makes at queue time, the queue file it removes and its daily prune (R-202).
+// advance of each queued question's runs, two researchers and then the judge (R-201, R-210, R-214), the results
+// folder it makes at queue time, the queue file it removes and its daily prune (R-202), and the re-queue of a run the
+// 5-hour limit stopped (R-216).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -1043,6 +1044,116 @@ test("a scan that collects a run failed with kind quota keeps the question's que
 	await runnerEnd(run, { state: "failed", failure: { kind: "quota", detail: "the 5-hour limit" }, report: null });
 	assert.equal((await scan(f)).code, 0);
 	assert.deepEqual(await stateNames(f, "queue"), [`${request.project}.${request.folder}.json`]);
+});
+
+/**
+ * A question of `f` whose run 1 the 5-hour limit stopped with the reset `resetAt`, collected by a scan, whose work
+ * folder still holds that end, as before the runner's next run; its request, its name in the spool and its run 1.
+ */
+async function stoppedOnLimit(t: TestContext, f: Fixture, resetAt: string | null) {
+	const { request, run } = await queuedQuestion(t, f);
+	const failure = { kind: "quota", detail: "the subscription limit stopped the engine" } as const;
+	await runnerEnd(run, { state: "failed", failure, resetAt, report: null });
+	assert.equal((await scan(f)).code, 0);
+	return { request, name: `${request.project}.${request.folder}.json`, run };
+}
+
+/** Removes the work folder of `run`, as the runner's next run does once the scan removed the run's hand-off. */
+const runnerSettled = (run: RunKey) => rm(workFolder(handOffName(run)), { recursive: true });
+
+/** An ISO time `minutes` from now: in the past when negative. */
+const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+
+/** The journal line of a request that re-queues run `n` of its question, `name` in the spool. */
+const requeuedLine = (name: string, n: number) =>
+	`re-queued ${name}: run ${n} of its question, which the subscription limit stopped, goes to the runner again`;
+
+// B11 (a), D-251 (12): the agents' research step writes the request again 5 minutes after the reset, and the scan
+// takes it as the re-queue of the stopped run, which no source was fetched for.
+test("a scan that takes a request for a queued question whose run 1 stopped on the 5-hour limit after its reset removes that collected run and hands run 1 again", async (t) => {
+	const f = await fixture(t);
+	const { request, name, run } = await stoppedOnLimit(t, f, minutesFromNow(-6));
+	await runnerSettled(run);
+	await spoolFile(f, name, JSON.stringify(request));
+	const ran = await scan(f);
+	assert.deepEqual(
+		{
+			code: ran.code,
+			stdout: ran.stdout,
+			collected: await readCollected(run),
+			handOff: (await readHandOff(handOffName(run))) !== undefined,
+			spool: await readdir(f.spool),
+			queue: await stateNames(f, "queue"),
+		},
+		{
+			code: 0,
+			stdout: `${requeuedLine(name, 1)}\n${handed(request.project, 1)}\n`,
+			collected: undefined,
+			handOff: true,
+			spool: [],
+			queue: [name],
+		},
+		ran.stderr,
+	);
+});
+
+// B11 (a), AC-4: a job of the agents' account can write the spool early; the scan re-hands nothing before the reset.
+test("a scan removes a request for a queued question whose run 1 waits for the 5-hour limit's reset, before that reset, and keeps the collected run", async (t) => {
+	const f = await fixture(t);
+	const resetAt = minutesFromNow(60);
+	const { request, name, run } = await stoppedOnLimit(t, f, resetAt);
+	await runnerSettled(run);
+	await spoolFile(f, name, JSON.stringify(request));
+	const ran = await scan(f);
+	assert.deepEqual(
+		{
+			code: ran.code,
+			stdout: ran.stdout,
+			kind: (await readCollected(run)) === undefined ? "none" : "kept",
+			handOff: await readHandOff(handOffName(run)),
+			spool: await readdir(f.spool),
+		},
+		{
+			code: 0,
+			stdout: `removed ${name}: run 1 of its question waits for the subscription limit's reset at ${resetAt}\n`,
+			kind: "kept",
+			handOff: undefined,
+			spool: [],
+		},
+		ran.stderr,
+	);
+});
+
+// B11 (a): a question the queue holds is the scan's already, so a second request for it changes nothing there.
+test("a scan removes a request for a question the queue holds whose run did not stop on the 5-hour limit, as a duplicate, and keeps its queue file", async (t) => {
+	const f = await fixture(t);
+	const { request } = await queuedQuestion(t, f);
+	const name = `${request.project}.${request.folder}.json`;
+	const before = await readFile(join(f.state, "queue", name), "utf8");
+	await spoolFile(f, name, JSON.stringify({ ...request, question: `${QUESTION} Again.` }));
+	const ran = await scan(f);
+	assert.deepEqual(
+		[ran.code, ran.stdout, await readdir(f.spool), await readFile(join(f.state, "queue", name), "utf8")],
+		[0, `removed ${name}: a duplicate of a question the queue holds\n`, [], before],
+		ran.stderr,
+	);
+});
+
+// The runner removes a run's work folder only once no hand-off names it, so the scan hands a re-queued run only after
+// that, and never collects the earlier end its work folder still holds as the new run's.
+test("a scan hands a re-queued run only once the runner removed the work folder of its earlier end", async (t) => {
+	const f = await fixture(t);
+	const { request, name, run } = await stoppedOnLimit(t, f, minutesFromNow(-6));
+	await spoolFile(f, name, JSON.stringify(request));
+	const requeued = await scan(f);
+	const waiting = await scan(f);
+	await runnerSettled(run);
+	const handedNow = await scan(f);
+	assert.deepEqual(
+		[requeued.code, requeued.stdout, waiting.stdout, handedNow.stdout, await readCollected(run)],
+		[0, `${requeuedLine(name, 1)}\n`, "", `${handed(request.project, 1)}\n`, undefined],
+		requeued.stderr,
+	);
 });
 
 /** Sets the time of the entry at `path` to `days` days ago. */

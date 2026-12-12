@@ -3,7 +3,8 @@ się limitem 5-godzinnym (`quota`), nie kończy się porażką, tylko czeka: kro
 żądanie w spoolu ponownie 5 minut po czasie resetu z wyniku silnika (albo z odczytu wspólnego pollera, gdy czasu nie
 ma), najwyżej 3 razy, potem kończy je `failed`, rodzaj `quota-exhausted`, z alertem. Skaner po takim żądaniu usuwa
 zebrany przebieg z limitem i podaje go runnerowi ponownie, nie przed resetem. Stan: napisany 11.12 z inwentarza R-202,
-sprawdzony przy `e991b6d8` (po R-202), gotowy na noc. -->
+sprawdzony przy `e991b6d8` (po R-202) i ponownie przy `ea6083c8` (po R-215: wake `research` przy końcu pytania); w
+nocy 11/12.12 Decyzja 1 (trzy uwagi rundy 1 do poprawki w rundzie 2). -->
 
 # R-216 A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert
 Vision: V-3
@@ -44,6 +45,13 @@ Vision: V-3
   `outcome.md` → Deviation 5), while `advance` stops at a collected `failed` run; `seat/alerts.ts` `EVENTS` (line 193:
   `failed:<kind>` from job records, and the owner questions of `.limen/questions/`), no event from
   `.limen/research/`.
+- Since R-215 (`ea6083c8`, checked there; no change of `seat/`, `src/job/quota.ts`, `src/runtime/resuming.ts` or
+  `src/runtime/sweeping.ts` since `e991b6d8`): the research step's `ended` (`src/runtime/research-step.ts:242-248`)
+  leaves a project wake of kind `research` for a question that ends `refused` or `failed`, and each run leaves one for
+  every record whose state is not `queued` that has none (lines 96-99); the wake's header of a `failed` question names
+  its kind, one of `QUESTION_FAILURE_KINDS` (`src/research/requests.ts:89`). So a question that waits for the reset
+  stays `queued` and leaves no wake (B13), and `quota-exhausted` joins `QUESTION_FAILURE_KINDS`, so its end leaves the
+  wake as any failure does (R-215 `review.md` → Round 2, note 1).
 
 ## Change
 
@@ -93,3 +101,22 @@ before; the alerts' grant is added by the alerts' install, which the deployment 
 `git revert $(git log --format=%H --grep='^R-216:' adrian-rebuild)`.
 
 ## Decisions
+
+Settled by the night run of 2026-12-11/12 under D-183 and D-186, each Adrian's to overturn:
+1. **Review round 1's notes to fix** (`review.md` → Round 1, notes 2, 3 and 4; the round-2 fixes, by a fresh
+   `rebuild-implementer`):
+   (1) A-016 (4) ("If the message is unreadable: try hourly via the usage endpoint (shared poller, A-047) and notify me
+   once"), which D-251 (12) takes as written: the alerts ring `<project folder's base name> failed:quota <folder>` once
+   for each wait whose collected end holds no reset (the record's `quota.resetAt` null), keyed by the question's
+   folder and that end (its run and `endedAt`), as a job's `failed:quota` rings at once when no reset was read
+   (`quotaRings`, `src/job/quota.ts`); a wait with a known reset rings nothing, and the question still waits for the
+   usage reading. Tests in `test/seat/alerts.test.ts`, failing at `HEAD`: a wait with no reset rings once, a second
+   alerts run rings nothing more; a wait with a known reset rings nothing.
+   (2) T-25 (1): the check whether an entry of the research state is there (`lstat` with `missingPath`'s error policy)
+   is one function, in the module that owns the research state's paths, which `entryThere` (`src/research/engine-run.ts`),
+   `hasWorkFolder` (`src/research/runs.ts`) and `isQueued` (`src/research/requests.ts`) share; no behaviour changes.
+   (3) D-121: `docs/seat/README.md` → Alerts says the ring of (1) beside the job's, and its sentence "No path, label,
+   job text or command line leaves the seat" is made true: a job's id and a question's folder carry a slug of the first
+   words of its label or question, and nothing else of them leaves; `docs/commands.md` → Research questions says the
+   ring of (1) where it says a wait rings nothing.
+   Notes 1 and 5 need no change (`review.md`).

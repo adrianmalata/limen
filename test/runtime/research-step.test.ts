@@ -1,9 +1,9 @@
 // src/runtime/research-step.ts: the seat sweep's step that settles each open research question of a project from the
 // research state (R-202): its reports and its judgment filed on main, a refusal, a failed run, a lost request, the
-// module switched off, a result with no record, a filing tried again, the job slot each end frees or keeps, and the
-// one project's wake each end leaves (R-215).
+// module switched off, a result with no record, a filing tried again, the job slot each end frees or keeps, the
+// one project's wake each end leaves (R-215), and the wait and the re-queue after the 5-hour limit (R-216).
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -454,6 +454,146 @@ test("a question that ended with no wake, as a run cut before it leaves one, get
 	);
 	const { lines, codes } = await step(f);
 	assert.deepEqual([codes, lines, wakesOf(f)], [[], [], [`research ${FOLDER}`]]);
+});
+
+const MINUTE = 60_000;
+/** An ISO time `minutes` from now: in the past when negative. */
+const fromNow = (minutes: number) => new Date(Date.now() + minutes * MINUTE).toISOString();
+/** The time 5 minutes after the ISO time `reset`, when the resume after that reset is due (A-016 (3)). */
+const fiveAfter = (reset: string) => new Date(Date.parse(reset) + 5 * MINUTE).toISOString();
+
+/** The fields of a run's end that the 5-hour limit stopped at `endedAt`, with the engine's reset `resetAt`. */
+function limitEnd(resetAt: string | null, endedAt: string): Partial<RunEnd> {
+	const failure = { kind: "quota", detail: "the subscription limit stopped the engine" } as const;
+	return { state: "failed", failure, resetAt, report: null, endedAt };
+}
+
+/** The spool's request of the question of `f`, as JSON, or undefined while the spool holds none. */
+async function spoolRequest(f: Fixture): Promise<unknown> {
+	const text = await readFile(join(f.spool, `${f.project}.${FOLDER}.json`), "utf8").catch(() => undefined);
+	return text === undefined ? undefined : JSON.parse(text);
+}
+
+// B11, B13: a run the 5-hour limit stopped keeps its question queued, holding its slot, until 5 minutes after the
+// reset its collected end holds, and a wait wakes nobody, as a job's resume does not.
+test("a question whose run is collected failed on the subscription limit stays queued with that end's reset and no resume, writes no request before the reset plus 5 minutes, and leaves no wake", async (t) => {
+	const f = await fixture(t);
+	await queued(f);
+	const [resetAt, endedAt] = [fromNow(-4), fromNow(-60)];
+	await collected(f, 1, limitEnd(resetAt, endedAt));
+	const { lines, codes } = await step(f);
+	const held = await record(f);
+	assert.deepEqual(
+		{
+			codes,
+			lines,
+			state: held.state,
+			quota: held.quota,
+			slots: queuedQuestions(f.root).map(({ folder }) => folder),
+			spool: await readdir(f.spool),
+			wakes: wakesOf(f),
+		},
+		{
+			codes: [],
+			lines: [
+				`the research question ${FOLDER} waits for the subscription limit's reset: run 1, resume 1 of 3 at ${fiveAfter(resetAt)}`,
+			],
+			state: "queued",
+			quota: { run: 1, endedAt, resetAt, resumes: 0, due: fiveAfter(resetAt), requeued: false },
+			slots: [FOLDER],
+			spool: [],
+			wakes: [],
+		},
+	);
+});
+
+// B11, D-251 (12): at the reset plus 5 minutes the step writes the question's request again, in the submit's form,
+// which the research account's scan takes as the re-queue of the stopped run, and counts the resume once.
+test("a question whose run's reset passed 5 minutes ago gets its request written in the spool again, in the submit's form, with one resume counted, and a run again writes nothing more", async (t) => {
+	const f = await fixture(t);
+	await queued(f);
+	const [resetAt, endedAt] = [fromNow(-6), fromNow(-60)];
+	await collected(f, 1, limitEnd(resetAt, endedAt));
+	const first = await step(f);
+	const again = await step(f);
+	assert.deepEqual(
+		{
+			codes: [first.codes, again.codes],
+			lines: [first.lines, again.lines],
+			request: await spoolRequest(f),
+			quota: (await record(f)).quota,
+		},
+		{
+			codes: [[], []],
+			lines: [[`queued the research question ${FOLDER} again after the subscription limit: run 1, resume 1 of 3`], []],
+			request: { version: 1, project: f.project, root: f.root, folder: FOLDER, question: QUESTION },
+			quota: { run: 1, endedAt, resetAt, resumes: 1, due: fiveAfter(resetAt), requeued: true },
+		},
+	);
+});
+
+/**
+ * Writes the usage reading taken at `readAt` whose 5-hour window is full and resets at `resetsAt` into the seat folder
+ * this process's `LIMEN_HOME` names, which the test makes its own, in the format of src/project/provider-usage.ts.
+ */
+async function usageReading(t: TestContext, readAt: string, resetsAt: string): Promise<void> {
+	const home = await realpath(await mkdtemp(join(tmpdir(), "limen-research-step-home-")));
+	t.after(() => rm(home, { recursive: true, force: true }));
+	withEnvironment(t, { LIMEN_HOME: home });
+	await mkdir(join(home, ".limen"));
+	const windows = { fiveHour: { utilization: 100, resetsAt }, sevenDay: { utilization: 10, resetsAt: null } };
+	const reading = { version: 1, attemptedAt: readAt, failure: null, readAt, windows };
+	await writeFile(join(home, ".limen", "usage.json"), JSON.stringify(reading));
+}
+
+// A-016 (1), (4): an end that holds no reset takes the reset of the shared usage reading taken after it, which reaches
+// the record only as the time of the resume, never as the end's reset.
+test("a question whose run's end holds no reset takes the usage reading's reset: its request is written 5 minutes after it, and its record keeps no reset of its own", async (t) => {
+	const f = await fixture(t);
+	await queued(f);
+	const [reset, endedAt] = [fromNow(-6), fromNow(-30)];
+	await usageReading(t, fromNow(-1), reset);
+	await collected(f, 1, limitEnd(null, endedAt));
+	const { lines, codes } = await step(f);
+	assert.deepEqual(
+		{ codes, lines, request: (await spoolRequest(f)) !== undefined, quota: (await record(f)).quota },
+		{
+			codes: [],
+			lines: [`queued the research question ${FOLDER} again after the subscription limit: run 1, resume 1 of 3`],
+			request: true,
+			quota: { run: 1, endedAt, resetAt: null, resumes: 1, due: fiveAfter(reset), requeued: true },
+		},
+	);
+});
+
+// A-016 (5), D-251 (12): after 3 resumes a fourth stop on the limit ends the question, which frees its slot and leaves
+// its wake as any failure does (R-215).
+test("a question whose run stops on the subscription limit again after 3 resumes ends failed, kind quota-exhausted, holds no slot and leaves its wake", async (t) => {
+	const f = await fixture(t);
+	await queued(f);
+	for (const minutes of [-90, -80, -70]) {
+		await collected(f, 1, limitEnd(fromNow(-10), fromNow(minutes)));
+		assert.deepEqual((await step(f)).codes, []);
+		// As the research account's scan takes the request: it removes the stopped run, then the spool's file.
+		await rm(join(f.state, "results", `${f.project}.${FOLDER}`, "1"), { recursive: true });
+		await unlink(join(f.spool, `${f.project}.${FOLDER}.json`));
+	}
+	await collected(f, 1, limitEnd(fromNow(-10), fromNow(-60)));
+	const { lines, codes } = await step(f);
+	const held = await record(f);
+	assert.deepEqual(
+		{ codes, lines, state: held.state, failure: held.failure, slots: queuedQuestions(f.root), wakes: wakesOf(f) },
+		{
+			codes: [],
+			lines: [
+				`the research question ${FOLDER} failed: quota-exhausted, run 1: the subscription limit stopped it again after 3 resumes`,
+			],
+			state: "failed",
+			failure: { kind: "quota-exhausted", detail: "run 1: the subscription limit stopped it again after 3 resumes" },
+			slots: [],
+			wakes: [`research ${FOLDER}`],
+		},
+	);
 });
 
 // Migration: a record of R-200's form, six fields and state queued, reads, holds its slot and is advanced.

@@ -2,9 +2,10 @@
 // writer, its reader, the age by which a reading holds, and the reset a resume takes from it (A-016 (4)). One user
 // timer of the agents' account writes it every 2 minutes (seat/usage-poll.ts), the usage endpoint's budget of one
 // request per 2 minutes per account (A-047), and Limen's readers only read the file and check its age: the quota
-// resume and the coordinator's Polish status line (hook/statusline.ts), both by `isFresh`, so the two never disagree
-// about whether a reading holds (D-174). A reset read here is used only where the provider's text named none and is
-// never written into a record, since a record's reset is that text alone (A-016 (1)). The alerts read only the last
+// resume, the research step's re-queue (R-216) and the coordinator's Polish status line (hook/statusline.ts), all by
+// `isFresh`, so they never disagree about whether a reading holds (D-174). A reset read here is used only where the
+// provider's text named none and is never written into a record as its reset, since a record's reset is that text
+// alone (A-016 (1)); a research question's record keeps only the time of its re-queue. The alerts read only the last
 // request's failure, to ring a login of the agents' account that is lost (seat/alerts.ts, R-192).
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

@@ -7,7 +7,8 @@
 // (seat/research-account.ts, R-200 Decision 8); the seat sweep's research step ends it `done`, `refused` or `failed`,
 // each of which frees the slot, and writes on it the files it filed on main, `report-1.md`, `report-2.md` and
 // `judgment.md` of `spec/research/<folder>/`, and a filing that waits, with its reason (src/runtime/research-step.ts,
-// R-202); the coordinator's hook reads an ended record and a refusal through this module's validators for the header of
+// R-202), and the wait after the 5-hour limit stopped a run, for which it writes the spool's request again (R-216);
+// the coordinator's hook reads an ended record and a refusal through this module's validators for the header of
 // the question's wake (src/project/project-wake.ts, R-215). The request, `<spool>/<project id>.<folder>.json`, names
 // the project's id first, so two projects' questions of one name never collide. The spool is a folder outside every
 // home, a constant with the test knob LIMEN_RESEARCH_SPOOL (T-03), which root's install makes the research account's.
@@ -16,8 +17,11 @@
 // folder, or its refusal into `refused/` there, where the agents' side reads it (R-202); that folder is a constant with
 // the test knob LIMEN_RESEARCH_STATE. The scan reads a queued request back through `readQueuedRequest` when it hands the
 // question's runs to the runner (src/research/runs.ts, R-210), removes it once the question has no run left, and
-// prunes old refusals once a day (R-202 B10 (a)); every file of the research account that another account or an
-// engine can write is read through the one capped read, `researchFileText`. Every file is written whole through the
+// prunes old refusals once a day (R-202 B10 (a)); a spool request for a question `queue/` holds never replaces it, and
+// either re-queues a run the 5-hour limit stopped or goes as a duplicate (`isQueued`, R-216); every file of the
+// research account that another account or an engine can write is read through the one capped read,
+// `researchFileText`, and whether an entry of the research state is there is the one check `entryThere`, which
+// src/research/runs.ts and src/research/engine-run.ts take too (T-25 (1)). Every file is written whole through the
 // atomic-write module; the submit writes the record first, and a request that fails removes the record again, so no
 // failed submit holds a slot (R-200 Decision 10 (9)).
 import { constants, existsSync, readdirSync, readFileSync, type Stats } from "node:fs";
@@ -28,6 +32,7 @@ import {
 	arrayOf,
 	at,
 	type BadData,
+	boolean,
 	either,
 	isoTime,
 	matching,
@@ -112,7 +117,10 @@ const RECORD_FIELDS = [
 	"judgment",
 	"refusal",
 	"failure",
+	"quota",
 ];
+/** The fields of a question's wait after the 5-hour limit (R-216). */
+const QUOTA_FIELDS = ["run", "endedAt", "resetAt", "resumes", "due", "requeued"];
 const REQUEST_FIELDS = ["version", "project", "root", "folder", "question"];
 /** The fields of a route as the scan writes it, and their paths inside a file's `route`. */
 const ROUTE_FIELDS = ["provider", "model", "thinking", "timeout"];
@@ -145,12 +153,28 @@ export type JudgmentCount =
 	| { readonly open: null; readonly line: number };
 /** Why a question failed: the kind and the detail. */
 export type QuestionFailure = { readonly kind: QuestionFailureKind; readonly detail: string };
+/**
+ * A question's wait after the 5-hour limit stopped one of its runs (R-216): the run, and the end time of its collected
+ * end, which tell that end from a later end of the same run; the reset that end holds, from the engine's result alone
+ * (A-016 (1)), or null; the resumes of the question so far, each a request the research step wrote again; when the
+ * next is due, 5 minutes after that reset, or after the reset of the shared usage reading when the end holds none
+ * (A-016 (4)), null while neither is known; and whether the request for this end is written.
+ */
+export type QuotaWait = {
+	readonly run: number;
+	readonly endedAt: string;
+	readonly resetAt: string | null;
+	readonly resumes: number;
+	readonly due: string | null;
+	readonly requeued: boolean;
+};
 
 /**
  * The record of a question on the agents' side, `.limen/research/<folder>.json` of its project. The fields after
  * `state` are R-202's, each absent until the research step writes it: `filed`, the files on main in their order;
  * `pending`, the file whose filing waits; `judgment`, `refusal` and `failure`, which `done`, `refused` and `failed`
- * hold, each alone.
+ * hold, each alone; and R-216's `quota`, the last wait after the 5-hour limit, which stays with its count of resumes
+ * once the run goes on, so the count holds for the whole question.
  */
 export type QuestionRecord = {
 	readonly version: typeof VERSION;
@@ -166,6 +190,7 @@ export type QuestionRecord = {
 	readonly judgment?: JudgmentCount;
 	readonly refusal?: RequestRefusal;
 	readonly failure?: QuestionFailure;
+	readonly quota?: QuotaWait;
 };
 
 /**
@@ -345,8 +370,8 @@ export function questionRecordIn(file: string, name: string, text: string): Ques
 }
 
 /**
- * The validator of a question's record (src/boundary.ts, T-27 (2)): R-200's six fields, then R-202's, each optional;
- * which ending field a state holds is `questionRecord`'s to check.
+ * The validator of a question's record (src/boundary.ts, T-27 (2)): R-200's six fields, then R-202's and R-216's, each
+ * optional; which ending field a state holds is `questionRecord`'s to check.
  */
 function recordOf(value: unknown, field: string): QuestionRecord {
 	const fields = object(RECORD_FIELDS)(value, field);
@@ -357,6 +382,7 @@ function recordOf(value: unknown, field: string): QuestionRecord {
 	const judgment = read("judgment", either(countOf, brokenOf));
 	const refusal = read("refusal", refusalOf);
 	const failure = read("failure", questionFailureOf);
+	const quota = read("quota", quotaWaitOf);
 	return {
 		version: oneOf([VERSION])(fields.get("version"), at(field, "version")),
 		folder,
@@ -369,6 +395,23 @@ function recordOf(value: unknown, field: string): QuestionRecord {
 		...(judgment === undefined ? {} : { judgment }),
 		...(refusal === undefined ? {} : { refusal }),
 		...(failure === undefined ? {} : { failure }),
+		...(quota === undefined ? {} : { quota }),
+	};
+}
+
+/**
+ * The validator of a question's wait after the 5-hour limit: a run's number, its end's time and reset, the resumes so
+ * far, the time of the next and whether its request is written.
+ */
+function quotaWaitOf(value: unknown, field: string): QuotaWait {
+	const fields = object(QUOTA_FIELDS)(value, field);
+	return {
+		run: numberIn({ integer: true, min: 1 })(fields.get("run"), at(field, "run")),
+		endedAt: isoTime(fields.get("endedAt"), at(field, "endedAt")),
+		resetAt: nullOr(isoTime)(fields.get("resetAt"), at(field, "resetAt")),
+		resumes: numberIn({ integer: true, min: 0 })(fields.get("resumes"), at(field, "resumes")),
+		due: nullOr(isoTime)(fields.get("due"), at(field, "due")),
+		requeued: boolean(fields.get("requeued"), at(field, "requeued")),
 	};
 }
 
@@ -453,6 +496,17 @@ export async function queueQuestion(queued: Queued): Promise<void> {
 	} catch (error) {
 		throw await cleanedUp(error, () => rm(record, { force: true }));
 	}
+}
+
+/**
+ * Writes the request of the question of `record`, of the project `project` at `root`, into the spool again, whole and
+ * in the submit's form, over any file of its name, which a job may have written: the research step's re-queue after
+ * the 5-hour limit (R-216), which the scan takes as the re-hand of the run the limit stopped.
+ */
+export async function requestAgain(root: string, project: string, record: QuestionRecord): Promise<void> {
+	const { folder, question } = record;
+	const request: QuestionRequest = { version: VERSION, project, root, folder, question };
+	await atomicWrite(join(spoolFolder(), requestName(request)), jsonText(request));
 }
 
 /**
@@ -612,6 +666,30 @@ export async function queuedNames(): Promise<string[]> {
 	} catch (error) {
 		if (missingPath(error)) {
 			return [];
+		}
+		throw error;
+	}
+}
+
+/**
+ * Whether `queue/` holds the request of `request`'s question, an entry of any kind not followed through a link: the
+ * question the scan holds, for which a spool request writes nothing there (R-216).
+ */
+export async function isQueued(request: Pick<QuestionRequest, "project" | "folder">): Promise<boolean> {
+	return entryThere(join(researchState(), QUEUE, requestName(request)));
+}
+
+/**
+ * Whether anything is at `path`, an entry of any kind not followed through a link: the one check of an entry of the
+ * research state, a missing path its only `false` (T-25 (1)), which the queue's, the runs' and the runner's checks take.
+ */
+export async function entryThere(path: string): Promise<boolean> {
+	try {
+		await lstat(path);
+		return true;
+	} catch (error) {
+		if (missingPath(error)) {
+			return false;
 		}
 		throw error;
 	}

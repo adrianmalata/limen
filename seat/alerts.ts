@@ -2,10 +2,12 @@
  * The seat's alerts (A-066, A-054, D-084, D-085): one ntfy line for each failed job (one the subscription limit stopped
  * with a known reset only once its resume is overdue or Limen's resumes are used up), each long wait in the start queue
  * (A-036) and each job the seat sweep cannot end (R-032) of every registered project, and one for a project whose
- * finished jobs' wakes wait past its grace with no live coordinator, until a coordinator starts (A-033), and one for
- * each question to the owner still open past that grace, `escalation` with the job id or the question's number (R-068),
- * sent from their own account, which reads the job records and the registrations read-only and keeps the events it
- * reported and the projects it has read in its own state folder (D-090). With each project's records it reads the
+ * finished jobs' wakes wait past its grace with no live coordinator, until a coordinator starts (A-033), one for each
+ * question to the owner still open past that grace, `escalation` with the job id or the question's number (R-068), and
+ * one for each research question that ended `failed`, `failed:<kind>` with its folder, and for each of its waits after
+ * the 5-hour limit whose run's end holds no reset, `failed:quota` with its folder (R-216), sent from their own
+ * account, which reads the job records and the registrations read-only and keeps the events it reported and the
+ * projects it has read in its own state folder (D-090). With each project's records it reads the
  * project's `.limen/checks/`, which the seat sweep's checks step writes, and sends each published commit whose check
  * runs failed once and each run of `UNWATCHED_AFTER` failed reads of them (R-122). After the job records, each run
  * watches `main` of each repository root's entries name, and sends its forced update, its deletion, or a run of
@@ -17,8 +19,10 @@
  * <pid>` (R-060); then the usage poll's reading beside it, and sends each lost login of the agents' Claude Code once,
  * as `seat login <code>`, an expired token only once engine work that started after its expiry has not renewed it in
  * `RENEWAL_GRACE` (R-192). An alert holds only the project folder's base name, or `seat`, the event and the job id,
- * the tip, the held, published or checked commit, the pid or the login's code: it leaves the seat through a public
- * relay, so it carries no path, label, job text or command, and the topic comes only from the systemd credential.
+ * the research question's folder, the tip, the held, published or checked commit, the pid or the login's code: it
+ * leaves the seat through a public relay, so it carries no path, job text or command, and of a job's label or a
+ * question only the slug of its first words that the job's id or the question's folder holds, and the topic comes
+ * only from the systemd credential.
  *
  *   node /opt/limen/seat/alerts.ts run                       the service, every minute, on the alerts account
  *   node /opt/limen/seat/alerts.ts install --account <name>  root, once: the read rights, the units, the timer
@@ -49,6 +53,7 @@ import {
 } from "../src/project/check-records.ts";
 import { readUsage, type UsageReading, usageFile } from "../src/project/provider-usage.ts";
 import { type CopyState, copyFolder, copyStateFiles, readCopyState } from "../src/project/published-copy.ts";
+import { type QuestionRecord, questionRecords } from "../src/research/requests.ts";
 import { lastRegistration } from "../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, readForeignWork } from "../src/runtime/foreign-work.ts";
 import { missingPath } from "../src/system-error.ts";
@@ -173,6 +178,15 @@ type UsageEvent = { readonly from: "usage"; readonly kind: "login"; readonly eve
 type ProjectEvent = { readonly from: "project"; readonly kind: "no-coordinator"; readonly event: string };
 /** An event of a project's questions to the owner (src/owner/questions.ts, R-068): its kind and its word. */
 type QuestionEvent = { readonly from: "question"; readonly kind: "escalation"; readonly event: string };
+/**
+ * An event of a project's research questions (src/research/requests.ts, R-216): its kind, and the words it sends for
+ * a question's record with the occurrence its key names: the question's folder, and for a wait the end it waits after.
+ */
+type ResearchEvent = {
+	readonly from: "research";
+	readonly kind: "research-failed" | "research-no-reset";
+	readonly of: (record: QuestionRecord) => { readonly event: string; readonly at: string } | undefined;
+};
 /** What a project's `.limen/checks/` holds (src/project/check-records.ts): its records and the checks step's state. */
 type Checks = { readonly records: readonly CheckRecord[]; readonly state: ChecksState | undefined };
 /**
@@ -191,7 +205,15 @@ type CheckEvent = {
  * rounds (R-178) is a question of its own kind, which rings as `escalation` too.
  */
 const EVENTS: ReadonlyArray<
-	RecordEvent | WatchEvent | CopyEvent | ReportEvent | UsageEvent | ProjectEvent | CheckEvent | QuestionEvent
+	| RecordEvent
+	| WatchEvent
+	| CopyEvent
+	| ReportEvent
+	| UsageEvent
+	| ProjectEvent
+	| CheckEvent
+	| QuestionEvent
+	| ResearchEvent
 > = [
 	// A `quota` failure rings at once with no reset time, A-016 (4)'s "notify me once"; with a known one Limen resumes the
 	// job itself, so it rings only once that resume is overdue (src/job/quota.ts, D-100), or as `quota-exhausted`.
@@ -273,6 +295,26 @@ const EVENTS: ReadonlyArray<
 	// asked it, or the coordinator's question by its number: one the coordinator answers from the sources first rings
 	// nothing (T-05 (2), (3); R-068 Decision 3).
 	{ from: "question", kind: "escalation", event: "escalation" },
+	// A research question that ends `failed` rings once, as a failed job does, `failed:<kind>` with its folder: one the
+	// 5-hour limit stopped again after Limen's 3 resumes rings `failed:quota-exhausted` (A-016 (5), R-216).
+	{
+		from: "research",
+		kind: "research-failed",
+		of: ({ state, failure, folder }) =>
+			state === "failed" ? { event: `failed:${failure?.kind ?? "unknown"}`, at: folder } : undefined,
+	},
+	// A wait after the 5-hour limit whose run's end holds no reset rings `failed:quota` with the folder at once, once for
+	// that end, as a job's `quota` failure with no reset does (`quotaRings`), A-016 (4)'s "notify me once"; the question
+	// still waits for a usage reading to name the reset. A wait with a known reset rings nothing: the research step
+	// queues the question again itself (R-216).
+	{
+		from: "research",
+		kind: "research-no-reset",
+		of: ({ quota, folder }) =>
+			quota === undefined || quota.resetAt !== null
+				? undefined
+				: { event: "failed:quota", at: `${folder}/${quota.run}/${quota.endedAt}` },
+	},
 	// A published commit whose check runs failed rings once per record the seat sweep's checks step wrote, keyed by the
 	// commit, with its first 12 characters (D-154, R-122); a commit that passed has no record.
 	{
@@ -298,6 +340,7 @@ const EVENTS: ReadonlyArray<
 const RECORD_EVENTS = EVENTS.filter((each): each is RecordEvent => each.from === "record");
 const COPY_EVENTS = EVENTS.filter((each): each is CopyEvent => each.from === "copy");
 const CHECK_EVENTS = EVENTS.filter((each): each is CheckEvent => each.from === "checks");
+const RESEARCH_EVENTS = EVENTS.filter((each): each is ResearchEvent => each.from === "research");
 /**
  * The project an alert of the seat sweep's report or of the usage reading names: the seat, as both are the account's,
  * not a project's.
@@ -889,7 +932,34 @@ async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void>
 	} catch (error) {
 		scan.problems.push(`cannot read the questions to the owner of ${root}: ${reason(error)}`);
 	}
+	try {
+		scan.alerts.push(...researchAlerts(root));
+	} catch (error) {
+		scan.problems.push(`cannot read the research questions of ${root}: ${reason(error)}`);
+	}
 	checkAlerts(root, scan);
+}
+
+/**
+ * The alerts of the project's research questions (A-016 (4), (5), R-216): each event of `RESEARCH_EVENTS` a question's
+ * record holds, keyed by the project, the occurrence the event names, the question's folder and for a wait the run and
+ * the end time of the end it waits after, and the event's kind, so each rings once, with the folder as its subject, as
+ * a job's failure names the job's id. The account reads `.limen/research/` and its records by their own modes through
+ * the passage the install grants to `.limen`, as it reads `.limen/questions/`; a project with no question holds none,
+ * and a record that does not read throws.
+ */
+function researchAlerts(root: string): Alert[] {
+	const alerts: Alert[] = [];
+	for (const record of questionRecords(root)) {
+		for (const { kind, of } of RESEARCH_EVENTS) {
+			const found = of(record);
+			if (found !== undefined) {
+				const key = `${root}/research/${found.at}/${kind}`;
+				alerts.push({ root, kind, key, line: alertLine(root, found.event, record.folder) });
+			}
+		}
+	}
+	return alerts;
 }
 
 /**
@@ -1156,9 +1226,11 @@ type Grants = {
  * registry, above the seat sweep's report of foreign work and the usage poll's reading beside it and above a project's
  * `.limen/jobs`, `r-x` on `.limen/jobs`, `r--` on each registry. The report and the reading are read as a record is, by
  * their own modes through that passage: the sweep and the poll write them anew at every run, so a right on the file
- * would go with the next run (R-060 Decision 6, R-192). Root grants them only along real paths, so that no link an
- * agent planted moves a right onto another file. With no registered project the alerts would read nothing and exit 0
- * every minute (T-01), so the install refuses before any grant.
+ * would go with the next run (R-060 Decision 6, R-192); a project's `.limen/questions/`, `.limen/checks/` and
+ * `.limen/research/`, which a later command may make first, are read so too, through the passage to `.limen` (R-216).
+ * Root grants them only along real paths, so that no link an agent planted moves a right onto another file. With no
+ * registered project the alerts would read nothing and exit 0 every minute (T-01), so the install refuses before any
+ * grant.
  */
 async function grantsOf(passwd: string, path: string): Promise<Grants> {
 	const found = await grantsOfRegistries(passwd);

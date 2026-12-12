@@ -70,9 +70,10 @@ function needsReading(record: JobRecord): boolean {
 
 /**
  * The seat's usage reading, or undefined when there is none; a reading that does not read is a line of the run and
- * undefined, so the step goes on by today's rule (R-059 Change 4).
+ * undefined, so the step goes on by today's rule (R-059 Change 4). The research step reads it so too, for a question
+ * whose run's end holds no reset (src/runtime/research-step.ts, R-216).
  */
-async function usageReading(out: CommandText): Promise<UsageReading | undefined> {
+export async function usageReading(out: CommandText): Promise<UsageReading | undefined> {
 	const reading = await readUsage();
 	if (reading instanceof LimenError) {
 		out.line(`the usage reading was not used: ${reading.message}`);

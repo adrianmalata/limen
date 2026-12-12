@@ -38,12 +38,13 @@ import { type JobRole, jobRole, resolvePreamble } from "../runtime/roles.ts";
 import { createStreamParser, type StreamEvent } from "../runtime/stream.ts";
 import { deadlineSteer, deadlineSteerText } from "../runtime/wrapper.ts";
 import { missingPath } from "../system-error.ts";
-import { entryKind } from "./requests.ts";
+import { entryKind, entryThere } from "./requests.ts";
 import {
 	claudeFolder,
 	endPath,
 	type HandOff,
 	handOffNames,
+	hasWorkFolder,
 	type NoRun,
 	RESEARCHER_RUNS,
 	type RunEnd,
@@ -123,20 +124,7 @@ function words(name: string): string {
 /** Whether the run of the hand-off `name` has a work folder, of any kind, or a collected run. */
 async function taken(name: string): Promise<boolean> {
 	const run = runOfName(name);
-	return (await entryThere(workFolder(name))) || (run !== undefined && (await readCollected(run)) !== undefined);
-}
-
-/** Whether anything is at `path`, not followed through a link. */
-async function entryThere(path: string): Promise<boolean> {
-	try {
-		await lstat(path);
-		return true;
-	} catch (error) {
-		if (missingPath(error)) {
-			return false;
-		}
-		throw error;
-	}
+	return (await hasWorkFolder(name)) || (run !== undefined && (await readCollected(run)) !== undefined);
 }
 
 /**

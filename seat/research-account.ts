@@ -16,7 +16,10 @@
  * fetches the cited sources of a done researcher's run into its results folder (src/research/fetch.ts, R-211), hands
  * it run 2 once run 1 is done and its sources are fetched, and run 3, the judge's, once run 2 is too (§6, R-214); it
  * removes the question from the queue once run 3 is collected or a run failed with a kind other than `quota`, and once
- * a day prunes old results and refusals (R-202 B10 (a)). The runner, a unit of its own in a sandbox, runs one
+ * a day prunes old results and refusals (R-202 B10 (a)). A run the 5-hour limit stopped keeps its question in the
+ * queue: a later spool request for it, which the agents' research step writes 5 minutes after the reset, removes that
+ * collected run, never before its end's reset, so the run is handed again, and any other request for a question the
+ * queue holds goes as a duplicate (R-216). The runner, a unit of its own in a sandbox, runs one
  * hand-off's engine a run (src/research/engine-run.ts). The agents' seat sweep files the collected reports and the
  * judgment on the project's `main` (src/runtime/research-step.ts, R-202).
  *
@@ -46,6 +49,7 @@ import { runResearchRun } from "../src/research/engine-run.ts";
 import { fetchSources } from "../src/research/fetch.ts";
 import {
 	entryKind,
+	isQueued,
 	pruneRefusals,
 	type QuestionRequest,
 	type QueuedRequest,
@@ -64,6 +68,7 @@ import {
 	endPath,
 	handOffName,
 	hasSourcesIndex,
+	hasWorkFolder,
 	JUDGE_RUN,
 	makeResultsFolder,
 	pruneResults,
@@ -73,6 +78,7 @@ import {
 	readCollected,
 	readEnd,
 	readHandOff,
+	removeCollected,
 	removeHandOff,
 	runWords,
 	workFolder,
@@ -550,8 +556,8 @@ async function advance(name: string, said: string[], slot: FetchSlot): Promise<v
 
 /**
  * Whether the collected run `end` of the queued question `name` leaves the question no run, the judge's run or one
- * that failed with a kind other than `quota`, which the 5-hour limit's re-queue takes up (R-216): then the question's
- * file of `queue/` goes, with a journal line that names the project's id alone (B10 (a)).
+ * that failed with a kind other than `quota`, which the 5-hour limit's re-queue takes up (`requeue`, R-216): then the
+ * question's file of `queue/` goes, with a journal line that names the project's id alone (B10 (a)).
  */
 async function lastRun(name: string, end: RunEnd, said: string[]): Promise<boolean> {
 	const why =
@@ -649,12 +655,17 @@ function rejectedEnd(run: RunKey, role: string, why: string): RunEnd {
 
 /**
  * Writes the hand-off of `run` of `queued` with its question and the route the queue holds for its run: role `judge`
- * for run 3 and `researcher` for runs 1 and 2 (R-214 Change 3).
+ * for run 3 and `researcher` for runs 1 and 2 (R-214 Change 3). A run re-queued after the 5-hour limit whose work
+ * folder the runner has not removed yet gets none until a later scan, since the scan would collect the end of its
+ * earlier try there as the new one's, and the runner would never run it (R-216).
  */
 async function handOver(queued: QueuedRequest, run: RunKey, said: string[]): Promise<void> {
 	const route = queued.routes[run.n - 1];
 	if (route === undefined) {
 		throw new Error(`a queued request holds no route of ${runWords(run)}`);
+	}
+	if (await hasWorkFolder(handOffName(run))) {
+		return;
 	}
 	const role = run.n === JUDGE_RUN ? "judge" : "researcher";
 	await writeHandOff({ version: 1, ...run, role, question: queued.question, route });
@@ -694,9 +705,10 @@ async function spoolNames(spool: string): Promise<string[]> {
 
 /**
  * Takes the spool's entry `name` at `path`, never through a link: an entry that is no regular file goes, and so does a
- * file the reader finds no request, each with the journal line that names why; a request is queued or refused
- * (`settle`), then goes. Its journal line names the file and what became of it, never the question's text; undefined
- * for an entry that went before the scan came to it.
+ * file the reader finds no request, each with the journal line that names why; a request for a question the queue
+ * holds re-queues its run the 5-hour limit stopped or is a duplicate (`requeue`), and any other request is queued or
+ * refused (`settle`), then goes. Its journal line names the file and what became of it, never the question's text;
+ * undefined for an entry that went before the scan came to it.
  */
 async function takeEntry(path: string, name: string): Promise<string | undefined> {
 	const info = await entryInfo(path);
@@ -712,9 +724,51 @@ async function takeEntry(path: string, name: string): Promise<string | undefined
 		await unlink(path);
 		return `removed ${name}: ${read.why}`;
 	}
+	if (await isQueued(read)) {
+		const line = await requeue(name, read);
+		await unlink(path);
+		return line;
+	}
 	const refusal = await settle(read);
 	await unlink(path);
 	return refusal === undefined ? `queued ${name}` : `refused ${name}: ${refusal.code}`;
+}
+
+/**
+ * What the request `request`, the spool's `name`, does for a question the queue holds (B11 (a), R-216), its journal
+ * line: when the question's first failed run stopped on the 5-hour limit and that run's end holds no reset or one that
+ * passed, the collected run goes, before the caller removes the spool's file, so a scan cut between the two leaves a
+ * duplicate and no stopped run, and `advance` hands the run again. Before that reset the request goes and the run
+ * stays, since a job of the agents' account can write the spool early and the agents' research step writes it only 5
+ * minutes after the reset; any other request goes as a duplicate. The queue's file stays as it is either way.
+ */
+async function requeue(name: string, request: QuestionRequest): Promise<string> {
+	const stopped = await limitStopped(request);
+	if (stopped === undefined) {
+		return `removed ${name}: a duplicate of a question the queue holds`;
+	}
+	if (stopped.resetAt !== null && Date.now() < Date.parse(stopped.resetAt)) {
+		return `removed ${name}: run ${stopped.n} of its question waits for the subscription limit's reset at ${stopped.resetAt}`;
+	}
+	await removeCollected(stopped);
+	return `re-queued ${name}: run ${stopped.n} of its question, which the subscription limit stopped, goes to the runner again`;
+}
+
+/**
+ * The collected end of the first failed run of `request`'s question when the 5-hour limit stopped it, kind `quota`;
+ * undefined when its first failed run failed otherwise, or no collected run failed, or one does not read.
+ */
+async function limitStopped(request: QuestionRequest): Promise<RunEnd | undefined> {
+	for (const n of QUESTION_RUNS) {
+		const end = await readCollected({ project: request.project, folder: request.folder, n });
+		if (end === undefined || "why" in end) {
+			return undefined;
+		}
+		if (end.state === "failed") {
+			return end.failure?.kind === "quota" ? end : undefined;
+		}
+	}
+	return undefined;
 }
 
 /** What the spool's entry at `path` is, not followed through a link; undefined when it is gone. */

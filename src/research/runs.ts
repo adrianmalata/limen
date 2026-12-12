@@ -10,7 +10,8 @@
 // has ended and no other process of its unit is left (B8). The scan makes a question's results folder,
 // `results/<project id>.<folder>/` of its own state folder, when it queues the question, and collects each run's end,
 // with the route its hand-off gave it, into `<n>/end.json` there, which the agents' side reads (R-202) and no engine of
-// the runner's unit can write (B7); it prunes old results folders once a day. Once a done researcher's run is
+// the runner's unit can write (B7); it removes a collected run the 5-hour limit stopped when the agents' side queues
+// its question again (R-216), and prunes old results folders once a day. Once a done researcher's run is
 // collected, the scan's fetch (src/research/fetch.ts, R-211) makes `sources/` beside its end, once, keeps each cited
 // source there as the SHA-256 hex of its key, the normal form of src/research/sources.ts, and writes the index
 // `sources.json` beside it last, so the index's presence marks the fetch ended; this module alone names that folder,
@@ -46,6 +47,7 @@ import { type JobRoute, RESEARCHERS } from "../project/routes.ts";
 import { JOB_ROLES } from "../runtime/roles.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 import {
+	entryThere,
 	FOLDER,
 	FOLDER_EXPECTED,
 	jsonText,
@@ -292,6 +294,15 @@ export function workFolder(name: string): string {
 	return join(workRoot(), createHash("sha256").update(name).digest("hex"));
 }
 
+/**
+ * Whether the work folder of the run whose hand-off's name is `name` is there, an entry of any kind not followed through
+ * a link: the runner removes it only once no hand-off names it, so a run handed again before that would find the end
+ * of its earlier try there (R-216).
+ */
+export async function hasWorkFolder(name: string): Promise<boolean> {
+	return entryThere(workFolder(name));
+}
+
 /** The names of the entries of the work folders' root, sorted; none while it is not there. */
 export async function workFolderNames(): Promise<string[]> {
 	return namesIn(workRoot());
@@ -380,6 +391,14 @@ export async function collectRun(end: RunEnd): Promise<void> {
 	await atomicWrite(path, jsonText(endFields(end)), { mode: 0o644, exclusive: true });
 }
 
+/**
+ * Removes the collected run `run`, its folder of `results/` whole, so the scan hands the run again (R-216): only a run
+ * the 5-hour limit stopped, for which no source was fetched; one already gone is no failure.
+ */
+export async function removeCollected(run: RunKey): Promise<void> {
+	await rm(collectedFolder(run), { recursive: true, force: true });
+}
+
 /** The results folder of the question `folder` of the project `project`, `results/<project id>.<folder>/`. */
 function resultsFolder(question: Pick<RunKey, "project" | "folder">): string {
 	return join(researchState(), RESULTS, `${question.project}.${question.folder}`);
@@ -451,15 +470,7 @@ export function sourcesIndexPath(run: RunKey): string {
 
 /** Whether the collected run `run` holds its index of fetched sources, the mark that its fetch ended. */
 export async function hasSourcesIndex(run: RunKey): Promise<boolean> {
-	try {
-		await lstat(sourcesIndexPath(run));
-		return true;
-	} catch (error) {
-		if (missingPath(error)) {
-			return false;
-		}
-		throw error;
-	}
+	return entryThere(sourcesIndexPath(run));
 }
 
 /**

@@ -1,7 +1,8 @@
 // One module holds the times and the cap of the resume after the subscription limit (T-25 (1)), because the sweep's
 // step, the end of a job, its wake and the alerts each act on them, and a copy in any of them would drift from the
 // others; the step itself imports the continuation, which the wake's text must not (it would close an import cycle).
-// The alerts (seat/alerts.ts) read when a resume is overdue from here as well (D-100).
+// The alerts (seat/alerts.ts) read when a resume is overdue from here as well (D-100), and the research step
+// (src/runtime/research-step.ts) when it queues a question the limit stopped again and when it stops doing so (R-216).
 import type { FailureKind, JobRecord, OwedWake } from "./record.ts";
 
 /** The most resumes Limen makes of one job after the limit (A-016 (5)); the record's `quotaAttempt` counts them. */
@@ -41,8 +42,16 @@ export function quotaResume(record: JobRecord, usage: string | null = null): Quo
 		return undefined;
 	}
 	const resetAt = failure.resetAt ?? usage;
-	const at = resetAt === null ? null : new Date(Date.parse(resetAt) + AFTER_RESET_MS).toISOString();
-	return { at, attempt, resetAt, fromUsage: failure.resetAt === null && usage !== null };
+	return { at: resumeAt(resetAt), attempt, resetAt, fromUsage: failure.resetAt === null && usage !== null };
+}
+
+/**
+ * The ISO time a resume after the limit's reset `resetAt` is due, `AFTER_RESET_MS` after it, so that the reset surely
+ * passed (A-016 (3)); null while the reset is unknown. A job's resume and a research question's re-queue (R-216) both
+ * take it.
+ */
+export function resumeAt(resetAt: string | null): string | null {
+	return resetAt === null ? null : new Date(Date.parse(resetAt) + AFTER_RESET_MS).toISOString();
 }
 
 /**

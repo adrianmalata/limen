@@ -7,33 +7,39 @@
 // and nothing is filed for it afterwards (B9 (a)); a refusal ends it `refused`; report n is filed as soon as run n is
 // collected `done` with its index of fetched sources, and the judgment once both reports are filed and run 3 is
 // collected `done`, which ends it `done` with its count of open divergences (B16, src/job/filing.ts); a collected run
-// that failed, of any kind, ends it `failed` with the run's kind and detail, the reports filed so far staying (R-216
-// re-queues a `quota` run later); and a record with none of the spool's request, a refusal and its results folder,
-// past a grace of two sweep periods, lost its request and ends `failed` (B8 (a)). A try that fails keeps its file
-// `pending` on the record with its reason, which `limen status` shows, and the next minute's sweep tries again, so no
-// filing ends `not filed` (B6 (i): the sweep's step, not `limen file-review`, is the retry D-251 (9) names, since a
+// that failed ends it `failed` with the run's kind and detail, the reports filed so far staying, but one the 5-hour
+// limit stopped, which keeps it `queued`, holding its slot and with no wake, until 5 minutes after the reset, when the
+// step writes its spool request again, at most `QUOTA_RESUMES` times, after which it ends `failed`, kind
+// `quota-exhausted` (`waitForReset`, R-216); and a record with none of the spool's request, a refusal and its results
+// folder, past a grace of two sweep periods, lost its request and ends `failed` (B8 (a)). A try that fails keeps its
+// file `pending` on the record with its reason, which `limen status` shows, and the next minute's sweep tries again, so
+// no filing ends `not filed` (B6 (i): the sweep's step, not `limen file-review`, is the retry D-251 (9) names, since a
 // question's runs have no job record on the agents' account). A results folder of the project that no record names,
 // a request a job wrote past the submit, gets one line and is never filed. Each end, `done`, `refused` or `failed`,
-// leaves the coordinator the project's wake `research` keyed by the question's folder once, after the record is written
-// (src/project/project-wake.ts, R-215 Change 1); a question that ended with none, as a run cut between the two leaves
-// it, gets it from the next run, and one that is there, delivered or not, stays as it is.
+// leaves the coordinator the project's wake `research` keyed by the question's folder once, after the record is
+// written (src/project/project-wake.ts, R-215 Change 1); a question that ended with none, as a run cut between the two
+// leaves it, gets it from the next run, and one that is there, delivered or not, stays as it is.
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileResearch, filingReason, TICKET_LANES } from "../job/filing.ts";
+import { limitKind, QUOTA_RESUMES, resumeAt } from "../job/quota.ts";
 import { withLock } from "../lock.ts";
 import { cleanedUp } from "../operation.ts";
 import type { CommandText } from "../outcome.ts";
 import { RESEARCH_FILES, type ResearchFile, researchPath } from "../project/coverage-rule.ts";
 import { moduleOn } from "../project/modules.ts";
 import { leaveProjectWake } from "../project/project-wake.ts";
+import { type UsageReading, usageReset } from "../project/provider-usage.ts";
 import {
 	inSpool,
 	type QuestionFailure,
 	type QuestionRecord,
+	type QuotaWait,
 	questionRecords,
 	type RequestRefusal,
 	readQuestion,
 	readRefusal,
+	requestAgain,
 	writeQuestion,
 } from "../research/requests.ts";
 import {
@@ -47,6 +53,7 @@ import {
 } from "../research/runs.ts";
 import { coordinatorId } from "./coordinator-session.ts";
 import type { JobFailure } from "./reap.ts";
+import { usageReading } from "./resuming.ts";
 
 /** The command whose next run tries a failed filing again, the `next` of its failure. */
 const AGAIN = "limen seat sweep";
@@ -62,10 +69,16 @@ const SHORT = 12;
 const QUESTION_RUNS: readonly number[] = [...RESEARCHER_RUNS, JUDGE_RUN];
 
 /**
- * The open question the step settles: the project's real root and id, the question's folder, and its module's
- * switch.
+ * The open question the step settles: the project's real root and id, the question's folder, its module's switch, and
+ * the seat's usage reading, read at most once a run and only for a run's end that holds no reset (R-216).
  */
-type Question = { readonly root: string; readonly project: string; readonly folder: string; readonly on: boolean };
+type Question = {
+	readonly root: string;
+	readonly project: string;
+	readonly folder: string;
+	readonly on: boolean;
+	readonly usage: () => Promise<UsageReading | undefined>;
+};
 /** How a question ends: refused with the scan's refusal, or failed with its failure. */
 type Ending =
 	| { readonly state: "refused"; readonly refusal: RequestRefusal }
@@ -106,8 +119,13 @@ export async function researchStep(root: string, out: CommandText): Promise<read
 		return failed;
 	}
 	const on = moduleOn(real, "research");
+	let reading: Promise<UsageReading | undefined> | undefined;
+	const usage = () => {
+		reading ??= usageReading(out);
+		return reading;
+	};
 	for (const { folder } of open) {
-		const question: Question = { root: real, project, folder, on };
+		const question: Question = { root: real, project, folder, on, usage };
 		try {
 			await withLock({ file: join(real, ".limen", TICKET_LANES) }, () => settleQuestion(question, out));
 		} catch (error) {
@@ -120,9 +138,10 @@ export async function researchStep(root: string, out: CommandText): Promise<read
 /**
  * Settles the question `question`, its record read again under the lock: nothing for one that is no longer `queued`;
  * else, in this order, its end by the module's switch or the scan's refusal, then each run in its order, whose file is
- * filed once it is collected `done`, a researcher's with its index, and which ends the question when it failed; with
- * no collected run 1, the check of a lost request (`lostRequest`). A judgment filed now ends it `done`, which leaves its
- * project's wake `research` (R-215), as each other end does (`ended`).
+ * filed once it is collected `done`, a researcher's with its index, and which ends the question when it failed, but
+ * one the 5-hour limit stopped, for which the question waits (`waitForReset`); with no collected run 1, the check of a
+ * lost request (`lostRequest`). A judgment filed now ends it `done`, which leaves its project's wake `research`
+ * (R-215), as each other end does (`ended`).
  */
 async function settleQuestion(question: Question, out: CommandText): Promise<void> {
 	const { project, folder } = question;
@@ -148,6 +167,10 @@ async function settleQuestion(question: Question, out: CommandText): Promise<voi
 			if (n === 1) {
 				await lostRequest(question, record, out);
 			}
+			return;
+		}
+		if (!("why" in end) && end.failure?.kind === "quota") {
+			await waitForReset(question, record, end, out);
 			return;
 		}
 		if ("why" in end || end.state === "failed") {
@@ -220,6 +243,107 @@ async function lostRequest(question: Question, record: QuestionRecord, out: Comm
 		return;
 	}
 	await ended(question, record, failedWith("request-lost", "its request was lost"), out);
+}
+
+/**
+ * The wait of the question of `record` after the 5-hour limit stopped its run of the collected end `end` (B11, D-251
+ * (12)). A new end, one the record's wait does not name by its run and its end time, after `QUOTA_RESUMES` resumes
+ * ends the question `failed`, kind `quota-exhausted` (`limitKind`), which frees its slot and leaves its wake; any
+ * other keeps the question `queued` with no wake (B13), its wait on the record with the reset its end holds and the
+ * time of its resume (`resumeAt`), or the time the usage reading gives an end that holds none (`readingDue`). Once that
+ * time came, the step counts the resume on the record, then writes the spool's request again (`requestAgain`), so a
+ * step cut between the two writes the request at its next run (`requestKept`); the times and the cap are those of
+ * src/job/quota.ts alone (T-25).
+ */
+async function waitForReset(question: Question, record: QuestionRecord, end: RunEnd, out: CommandText): Promise<void> {
+	const earlier = record.quota;
+	if (earlier !== undefined && earlier.run === end.n && earlier.endedAt === end.endedAt) {
+		if (earlier.requeued) {
+			await requestKept(question, record, earlier, out);
+		} else {
+			await resumeWhenDue(question, record, earlier, out);
+		}
+		return;
+	}
+	if (limitKind("quota", earlier?.resumes) === "quota-exhausted") {
+		const detail = `run ${end.n}: the subscription limit stopped it again after ${QUOTA_RESUMES} resumes`;
+		await ended(question, record, failedWith("quota-exhausted", detail), out);
+		return;
+	}
+	const { n: run, endedAt, resetAt } = end;
+	const resumes = earlier?.resumes ?? 0;
+	const wait: QuotaWait = { run, endedAt, resetAt, resumes, due: resumeAt(resetAt), requeued: false };
+	await resumeWhenDue(question, record, wait, out, true);
+}
+
+/**
+ * Writes the resume of the question of `record` whose wait is `wait` once its time came: the resume counted on the
+ * record first, then the spool's request; before that time the wait itself when it is `fresh`, a new end's, or when
+ * the usage reading gave it its time now, with a line; else nothing.
+ */
+async function resumeWhenDue(
+	question: Question,
+	record: QuestionRecord,
+	wait: QuotaWait,
+	out: CommandText,
+	fresh = false,
+): Promise<void> {
+	const { root, project, folder } = question;
+	const due = wait.due ?? (await readingDue(question, wait));
+	const next = wait.resumes + 1;
+	if (due !== null && Date.now() >= Date.parse(due)) {
+		const written: QuestionRecord = { ...record, quota: { ...wait, due, resumes: next, requeued: true } };
+		await writeQuestion(root, written);
+		await requestAgain(root, project, written);
+		out.line(
+			`queued the research question ${folder} again after the subscription limit: run ${wait.run}, resume ${next} of ${QUOTA_RESUMES}`,
+		);
+		return;
+	}
+	if (!fresh && due === wait.due) {
+		return;
+	}
+	await writeQuestion(root, { ...record, quota: { ...wait, due } });
+	const when = due === null ? "once a usage reading names the reset" : `at ${due}`;
+	out.line(
+		`the research question ${folder} waits for the subscription limit's reset: run ${wait.run}, resume ${next} of ${QUOTA_RESUMES} ${when}`,
+	);
+}
+
+/**
+ * The time of the resume of the wait `wait`, whose end holds no reset, by the seat's usage reading (A-016 (4)): 5
+ * minutes after the reset that a fresh reading taken after the run ended gives (`usageReset`, R-059 Decision 7); null
+ * with no such reading. The record takes only this time, never a reset of the reading's (A-016 (1)).
+ */
+async function readingDue(question: Question, wait: QuotaWait): Promise<string | null> {
+	const reading = await question.usage();
+	return reading === undefined ? null : resumeAt(usageReset(reading, Date.now(), wait.endedAt));
+}
+
+/**
+ * Writes the spool's request of the question of `record`, whose resume `wait` counted, again when the spool lacks it
+ * while the end it waited for is still collected: the scan removes that collected run before the spool's file, so a
+ * request it took leaves no such end, and a missing one was never written, as by a step cut after it counted the
+ * resume. It counts nothing.
+ */
+async function requestKept(
+	question: Question,
+	record: QuestionRecord,
+	wait: QuotaWait,
+	out: CommandText,
+): Promise<void> {
+	const { root, project, folder } = question;
+	if (inSpool(project, folder)) {
+		return;
+	}
+	const still = await readCollected({ project, folder, n: wait.run });
+	if (still === undefined || "why" in still || still.endedAt !== wait.endedAt) {
+		return;
+	}
+	await requestAgain(root, project, record);
+	out.line(
+		`wrote the request of the research question ${folder} again: run ${wait.run}, resume ${wait.resumes} of ${QUOTA_RESUMES}`,
+	);
 }
 
 /** The ending of a question whose collected run `n`, `end`, failed or does not read: its kind, and its detail. */
