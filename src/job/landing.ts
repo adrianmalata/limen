@@ -42,6 +42,7 @@ import {
 	refused,
 } from "../outcome.ts";
 import { type OwnerRequest, ownerRequest } from "../owner/request.ts";
+import { limenCommand } from "../parser.ts";
 import { commandTrailer, heldAmong } from "../project/coverage-rule.ts";
 import {
 	branchTip,
@@ -95,9 +96,18 @@ import { rewriteMapSources } from "../spec/map-check.ts";
 import { type BranchFix, checkBoard, checkMapSources, continuationFix, landTicketCheck } from "../spec/ticket-check.ts";
 import { type LandFacts, landedOutcome } from "../spec/ticket-outcome.ts";
 import { laneFolders } from "../spec/tickets.ts";
+import { finalJob, ofLimenForm, presentRun } from "./group-cabinet.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
 import { type LandEvidence, type LandPlace, landReading, repairCommand, takeOver } from "./land-conditions.ts";
-import { dayOnlyTime, type JobRecord, type LandClosed, type Landed, textFile, writeMarker } from "./record.ts";
+import {
+	dayOnlyTime,
+	GROUP_ID,
+	type JobRecord,
+	type LandClosed,
+	type Landed,
+	textFile,
+	writeMarker,
+} from "./record.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";
 import { ticketNumberOf, ticketRounds } from "./rounds.ts";
 import { hasWork, type JobReader, jobStandings } from "./unlanded.ts";
@@ -237,7 +247,10 @@ function landOperation(
 			// The group variable is a mistake guard, not a boundary (A-029): a member's shell sets it and can drop it.
 			// The state condition that refuses without it is the record's group, the first of the merge's checks.
 			if (transport("LIMEN_GROUP_ID")) {
-				throw refused("LAND_IN_GROUP", "group members cannot land; the owner-facing lead owns landing");
+				throw refused(
+					"LAND_IN_GROUP",
+					"a group's member cannot land: only the coordinator lands a group, by the job that limen group land makes at its final result's tip",
+				);
 			}
 			checkNote(request.note);
 			const { id, jobDir } = await resolveJob(cwd, request.query, "control");
@@ -347,6 +360,33 @@ function checkNoteClose(request: LandRequest, features: readonly string[] | unde
 }
 
 /**
+ * The `next` of a land refused for a job of the group `id` of the project at `root` (LAND_IN_GROUP, Q-173 settlement
+ * 8), the command the group's wake names (src/project/project-wake.ts): its land once it has a final result, a finished
+ * run whose final job ended done, which makes the job that review and land take; its status while it is open without
+ * one; none once it is closed, nor when nothing is at its run file's path, since no group command acts on it then
+ * (T-37). A group in the record that is not of a group id's form names no run file, so it gets none and no run is read,
+ * and land refuses with the code it declares, never the run read's RECORD_GROUP_ID (R-077). A run file that does not
+ * read refuses as its read does (GROUP_RECORD, GROUP_UNREADABLE), never as no run. A final job whose id or team is not
+ * of Limen's form is joined into no path and gives the status, as the wake names no land then (`ofLimenForm`).
+ */
+async function groupNext(view: StateView, root: string, id: string): Promise<string | null> {
+	if (!GROUP_ID.test(id)) {
+		return null;
+	}
+	const run = presentRun(root, id, "record");
+	if (run === undefined || run.closed) {
+		return null;
+	}
+	const status = limenCommand("group status", { positionals: [id] });
+	const final = run.finishedAt === undefined ? undefined : finalJob(run);
+	if (final === undefined || !ofLimenForm(final)) {
+		return status;
+	}
+	const ended = await view.record(join(root, ".limen", "jobs", final.id));
+	return ended?.state === "done" ? limenCommand("group land", { positionals: [id] }) : status;
+}
+
+/**
  * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a job whose
  * record names no group, from any shell, since a member's job never lands on its own (A-029, R-203), a done job with
  * a branch and a base, the checked-out branch as the target, no staged change, commits to land, no uncommitted file,
@@ -376,6 +416,7 @@ async function mergeChecks(
 		throw refused(
 			"LAND_IN_GROUP",
 			`job ${id} belongs to group ${group}; a member's job never lands on its own, only its group's result does`,
+			await groupNext(view, root, group),
 		);
 	}
 	if (record?.state !== "done") {

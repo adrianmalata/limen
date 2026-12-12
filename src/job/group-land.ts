@@ -16,7 +16,7 @@ import { createJob, spawnerLine } from "./creation.ts";
 import { copiedCriteria, type TicketCriteria } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
 import { finalJob, type GroupMember, type GroupRun, groupLock, groupPath, readRun, saveJson } from "./group-cabinet.ts";
-import { leadGroup } from "./group-control.ts";
+import { coordinatorGroup } from "./group-control.ts";
 import { repositoryOf } from "./job.ts";
 import { jobLabel } from "./label.ts";
 import { tipReview } from "./land-conditions.ts";
@@ -31,7 +31,7 @@ const DONE_DETAIL = "no engine runs a group's land job, so it is done at its cre
 /** The digits of a commit that the land's line shows. */
 const SHOWN_DIGITS = 12;
 
-/** What `limen group land` was asked: the group its lead names, and the call's own command line. */
+/** What `limen group land` was asked: the group its coordinator names, and the call's own command line. */
 export type GroupLandRequest = { readonly group: string | undefined; readonly again: string | null };
 
 /** What `limen group land` prints: the land job's id, its line, and the review of its tip, none once nothing follows. */
@@ -65,8 +65,8 @@ type GroupLandPlan =
 	| { readonly kind: "create"; readonly run: GroupRun; readonly land: NewLand };
 
 /**
- * `limen group land`: the land job of the final result of the group the lead names in the project at `cwd`, made, or
- * the one its run records; returns what the command prints.
+ * `limen group land`: the land job of the final result of the group the coordinator names in the project at `cwd`,
+ * made, or the one its run records; returns what the command prints.
  */
 export async function landGroup(request: GroupLandRequest, cwd: string): Promise<GroupLanded> {
 	const checked = await validated({
@@ -88,14 +88,15 @@ export async function landGroup(request: GroupLandRequest, cwd: string): Promise
 }
 
 /**
- * Every check of a group land, before its first write (T-38 (1)): the lead names the group (GROUP_LEAD_ONLY for a
- * member, A-029); a run that records its land job is printed again; a land job its run lacks is recorded; else the run
- * has finished (GROUP_NOT_FINISHED) and is not closed (GROUP_CLOSED), its final job is done with a branch and a base
- * (GROUP_NO_FINAL), and its ticket's criteria come from the published copy as a spawn's do (A-031 (2)). The run, the
- * land job a record names and the final job's tip are held, so a change of one before apply ends it in STATE_CHANGED.
+ * Every check of a group land, before its first write (T-38 (1)): the coordinator names the group
+ * (GROUP_COORDINATOR_ONLY for a member, A-029); a run that records its land job is printed again; a land job its run
+ * lacks is recorded; else the run has finished (GROUP_NOT_FINISHED) and is not closed (GROUP_CLOSED), its final job is
+ * done with a branch and a base (GROUP_NO_FINAL), and its ticket's criteria come from the published copy as a spawn's
+ * do (A-031 (2)). The run, the land job a record names and the final job's tip are held, so a change of one before
+ * apply ends it in STATE_CHANGED.
  */
 async function validateGroupLand(view: StateView, request: GroupLandRequest, cwd: string): Promise<GroupLandPlan> {
-	const named = (await leadGroup(request.group, cwd, "land its final result")).run;
+	const named = (await coordinatorGroup(request.group, cwd, "land the group's final result")).run;
 	const { root } = named;
 	const run = await view.hold(`group ${named.feature} (${named.id})`, () => readRun(root, named.id));
 	// A project an older Limen recorded refuses here, before any write, as a spawn does.
@@ -137,7 +138,7 @@ function refuseUnlandable(run: GroupRun): void {
 	if (run.finishedAt === undefined) {
 		throw refused(
 			"GROUP_NOT_FINISHED",
-			`${of} is in ${round} and has not finished, so it has no final result yet; Limen tells the lead the result once its last round ends, then run this land again`,
+			`${of} is in ${round} and has not finished, so it has no final result yet; Limen tells the coordinator the result once its last round ends, then run this land again`,
 			limenCommand("group status", { positionals: [run.id] }),
 		);
 	}

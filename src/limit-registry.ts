@@ -907,7 +907,7 @@ const ENTRIES = {
 		value: 240,
 		unit: "characters",
 		enforcedAt: [{ path: "src/job/group-rounds.ts", at: "teamEnding" }],
-		reason: "a group's result for its lead keeps this much of the reason a team did not finish",
+		reason: "a group's result for its coordinator keeps this much of the reason a team did not finish",
 		source: "A-075",
 		test: {
 			file: "test/job/group-rounds.test.ts",

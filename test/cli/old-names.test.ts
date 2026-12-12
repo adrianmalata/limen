@@ -266,7 +266,7 @@ test("limen group status --json refuses with one removal line before a group id 
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
-	// Without a group id the lead's first word would be read as the id, so `--json` alone must refuse too.
+	// Without a group id the coordinator's first word would be read as the id, so `--json` alone must refuse too.
 	for (const args of [
 		["group", "status", "--json"],
 		["group", "status", "1a2b3c4d", "--json"],
@@ -849,7 +849,7 @@ test("REMOVED: limen rule and each of its old subcommands exit 2 with the remova
 
 /** The refusal of the cut group wait, written out so that a change of wording fails here. */
 const GROUP_WAIT_LINE =
-	"limen group wait was removed with Limen's delivery of workers' results (R-207); a member's turn stays open while its workers run, and their results reach it as messages";
+	"limen group wait was removed with Limen's delivery of workers' ends (R-207); a member's turn stays open while its workers run, and their ends reach it as messages";
 
 // D-042, R-207 Decision 2: a team's job holds its run open while a worker of its team runs, and each batch of the
 // group's events reaches it as a message, so no command takes the wait's place and next is null (D-046 (1)), whatever

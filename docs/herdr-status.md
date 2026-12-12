@@ -19,7 +19,7 @@ branch still holds unlanded work (it prints a `kept` line for its worktree). Job
 under no heading. Both lists cover the last seven days; `Older: N records` counts the
 rest, and `limen status --all` lists them under the same headings.
 Open groups appear once with their member-branch count and `limen group status <id>`;
-the lead decides what lands. Closed groups leave the inbox.
+the coordinator decides what lands. Closed groups leave the inbox.
 The status command also lists agent tabs whose working directory is the plant or one of its
 repositories, from Herdr's agent list alone, since a job's record names no tab that
 spawned it. If that list fails, `status` says so on one line, and coordinator

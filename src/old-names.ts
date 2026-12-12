@@ -227,7 +227,7 @@ export const OLD_NAMES: readonly OldName[] = [
 		next: {
 			// The old words: `[GROUP-ID] [--team team-N] "finding"`.
 			words: [
-				{ positional: "group", type: "word", optional: true, about: "the group's id, which the lead gives" },
+				{ positional: "group", type: "word", optional: true, about: "the group's id, which the coordinator gives" },
 				{ flag: "team", value: "team", about: "the one team that gets it" },
 				{ positional: "finding", type: "text", about: "the finding" },
 			],
@@ -249,9 +249,9 @@ export const OLD_NAMES: readonly OldName[] = [
 	// words a member's older prompt gives.
 	{
 		name: "group wait",
-		feature: "Limen's delivery of workers' results",
+		feature: "Limen's delivery of workers' ends",
 		ticket: "R-207",
-		instead: "a member's turn stays open while its workers run, and their results reach it as messages",
+		instead: "a member's turn stays open while its workers run, and their ends reach it as messages",
 		next: null,
 	},
 	// R-165, A-045, T-18: a model job fixed the ticket, board and map links after the work; the board is generated, and
@@ -476,7 +476,7 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 		ticket: "R-006",
 		instead: "limen group status shows the run",
 		next: {
-			// The words of `group status` without the removed flag: at most the group id, which the lead gives.
+			// The words of `group status` without the removed flag: at most the group id, which the coordinator gives.
 			words: [{ positional: "group", type: "word", optional: true, about: "the group's id" }],
 			of: (values) => ({ name: "group status", positionals: values?.list("group") ?? [] }),
 		},

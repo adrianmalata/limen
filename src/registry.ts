@@ -162,8 +162,8 @@ const GROUP_RUN = ["BAD_GROUP_ID", "GROUP_NOT_FOUND", "GROUP_RECORD"];
 /** `jobMembership`: the group a job's record names is gone, malformed, or no longer lists the job. */
 const RECORDED_GROUP = ["GROUP_GONE", "GROUP_RECORD", "GROUP_ROSTER", "RECORD_GROUP_ID"];
 /**
- * `selectedGroup` (src/job/group-control.ts): the group a member belongs to, or the one its lead names, which only the
- * project's registered coordinator leads (`groupIdentity`, R-206 Change 3).
+ * `selectedGroup` (src/job/group-control.ts): the group a member belongs to, or the one its coordinator names, which
+ * only the project's registered coordinator is (`groupIdentity`, R-206 Change 3).
  */
 const SELECTED_GROUP = [...GROUP_RUN, ...IN_PROJECT, "GROUP_ROSTER", "NO_GROUP", "NOT_COORDINATOR"];
 /** `memberSlotProblem`: a group launch with no free slot of its team. */
@@ -269,7 +269,7 @@ const GROUP_ID: Positional = {
 	positional: "group",
 	type: "word",
 	optional: true,
-	about: "the group's id; the lead gives it, a member leaves it out",
+	about: "the group's id; the coordinator gives it, a member leaves it out",
 };
 const GITHUB_PROMPT = "the coordinator, as the prompt of a GitHub claim says";
 
@@ -464,7 +464,7 @@ const CONTINUE: Entry = {
 		MODULE_SWITCH,
 		JOB_LIMIT,
 		TICKET_CRITERIA,
-		// A group worker's continue by its group's lead, which only the registered coordinator is (R-206 Change 3).
+		// A group worker's continue by its group's coordinator, which only the registered one is (R-206 Change 3).
 		COORDINATOR_ONLY,
 		[
 			"BAD_PRIORITY",
@@ -582,6 +582,8 @@ const JOBS: readonly Entry[] = [
 		// among them, refuse before the merge while the record holds no `merged` step. A step that fails after the merge
 		// keeps its class and names the land itself, which goes on from the first step not recorded (R-103); a refusal of
 		// the close there is STATE_CHANGED.
+		// A job whose record names a group refuses with the command of the group's state in `next`, which reads its run,
+		// so a run file that does not read refuses as its read does (GROUP_RECORD, Q-173 settlement 8).
 		// A job that names a ticket outside active/ (A-070), a hand-written outcome.md in its folder and a note that the
 		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7). So do a board on the target that
 		// differs from the generated one, an older board written by hand among them, which the closing commit's board
@@ -596,6 +598,7 @@ const JOBS: readonly Entry[] = [
 			"BAD_REPO",
 			"BOARD_DIFFERS",
 			"BRANCH_CHANGES_BOARD",
+			"GROUP_RECORD",
 			"HELD_COMMIT",
 			"JOB_NOT_DONE",
 			"JOB_NO_BASE",
@@ -1461,7 +1464,7 @@ const GROUP: readonly Entry[] = [
 		object: "group",
 		kind: "change",
 		visibility: "public",
-		summary: "start one agent per team of routes.json on one ticket; the lead gets the result once",
+		summary: "start one agent per team of routes.json on one ticket; the coordinator gets the result once",
 		abbreviated: true,
 		schema: [
 			{ positional: "folder", type: "path", about: "the ticket's folder, spec/features/active/FNNN-slug" },
@@ -1482,8 +1485,8 @@ const GROUP: readonly Entry[] = [
 		],
 		ids: [],
 		// It runs spawn's operation for each team's first job, whose codes spawn declares (D-075); its own check of the
-		// job limit for all its teams at once refuses MAX_JOBS too, and only the registered coordinator, the lead, starts
-		// one (R-206 Change 3). A routes file with no team list ends it with ROUTE_MISSING, of class environment (R-208).
+		// job limit for all its teams at once refuses MAX_JOBS too, and only the registered coordinator starts one (R-206
+		// Change 3). A routes file with no team list ends it with ROUTE_MISSING, of class environment (R-208).
 		refuses: refusals(GROUP_RUN, MODULE_SWITCH, JOB_LIMIT, COORDINATOR_ONLY, [
 			"BAD_DURATION",
 			"BAD_EXTENSION",
@@ -1492,7 +1495,7 @@ const GROUP: readonly Entry[] = [
 			"BAD_TEAM_EXTENSION",
 			"BAD_WORKERS",
 			"FINAL_NOT_LAST",
-			"GROUP_LEAD_ONLY",
+			"GROUP_COORDINATOR_ONLY",
 			"GROUP_NO_ROUTE",
 			"GROUP_PACKET_MISSING",
 			"GROUP_PACKET_UNCOMMITTED",
@@ -1537,10 +1540,10 @@ const GROUP: readonly Entry[] = [
 		object: "group",
 		kind: "change",
 		visibility: "public",
-		summary: "stop every member job and start no more; the lead only",
+		summary: "stop every member job and start no more; the coordinator only",
 		schema: [GROUP_ID],
 		ids: [],
-		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["GROUP_LEAD_ONLY"]),
+		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["GROUP_COORDINATOR_ONLY"]),
 		example: "limen group stop 3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f",
 		handler: groupStopCommand,
 	},
@@ -1557,7 +1560,7 @@ const GROUP: readonly Entry[] = [
 		// job prints it again and writes nothing.
 		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, TICKET_CRITERIA, [
 			"GROUP_CLOSED",
-			"GROUP_LEAD_ONLY",
+			"GROUP_COORDINATOR_ONLY",
 			"GROUP_NO_FINAL",
 			"GROUP_NOT_FINISHED",
 			"TICKET_CHECK_FAILED",
@@ -1573,7 +1576,7 @@ const GROUP: readonly Entry[] = [
 		summary: "close a group whose members are over, so prune can remove their worktrees",
 		schema: [GROUP_ID],
 		ids: [],
-		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["GROUP_LEAD_ONLY"]),
+		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["GROUP_COORDINATOR_ONLY"]),
 		example: "limen group close 3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f",
 		handler: groupCloseCommand,
 	},

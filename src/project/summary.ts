@@ -164,7 +164,7 @@ export async function projectStatus(cwd: string, { all, ticket }: StatusFilter):
 	}
 	const ready = [...scan.groups].map(
 		([id, group]) =>
-			`  group ${group.feature}: ${group.branches.size} member branches; the lead decides (limen group status ${id})`,
+			`  group ${group.feature}: ${group.branches.size} member branches; the coordinator decides (limen group status ${id})`,
 	);
 	const decide: string[] = [];
 	sortUnlandedBranches(scan, ready, decide);

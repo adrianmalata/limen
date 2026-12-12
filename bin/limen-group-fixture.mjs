@@ -9,14 +9,14 @@ import { PLANT_ROUTES } from "../src/project/routes.ts";
 import { initProject } from "../src/project/setup.ts";
 import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
 
-// The disposable project of a group's proof on the seat (R-208 Decision 4): a ticket, its acceptance test, and the owner
-// files a group start reads, the group module switched on and a team list of three routes. Its lead is the project's
-// coordinator, which only root's start tool registers and which gets no LIMEN_* name (A-033, D-179 (4)), and every start
-// reads the project's published copy, which the owner channel makes only for a repository of root's entries (D-117
-// (3)), so the fixture prints those seat steps, the start tool's command and the coordinator's group start, and no
-// export and no Pi started by hand. Its `limen init` registers the project where the account's other projects are, as
-// every `limen init` does, so the seat sweep and the start queue read its jobs; a test gives it a test install and a
-// folder of its own through the test mode of its environment (T-03).
+// The disposable project of a group's proof on the seat (R-208 Decision 4): a ticket, its acceptance test, and the
+// owner files a group start reads, the group module switched on and a team list of three routes. Its group's
+// coordinator is the project's, which only root's start tool registers and which gets no LIMEN_* name (A-033, D-179
+// (4)), and every start reads the project's published copy, which the owner channel makes only for a repository of
+// root's entries (D-117 (3)), so the fixture prints those seat steps, the start tool's command and the coordinator's
+// group start, and no export and no Pi started by hand. Its `limen init` registers the project where the account's
+// other projects are, as every `limen init` does, so the seat sweep and the start queue read its jobs; a test gives it
+// a test install and a folder of its own through the test mode of its environment (T-03).
 const root = process.argv[2] && resolve(process.argv[2]);
 if (!root || process.argv.length !== 3) {
 	throw new Error("usage: node bin/limen-group-fixture.mjs /absolute/new/disposable/repository");
@@ -113,12 +113,12 @@ console.log(
 		`  2. Root's owner entries: as root, write /etc/limen/owner/${name}.checkout with ${root} and /etc/limen/owner/${name}.remote with that repository's https://github.com/ address, each root's with mode 0600 (${owner}, install step 3).`,
 		`  3. The owner channel's install: as root, ${COPY_INSTALL}, which grants the owner channel this checkout and writes the published copy (${owner}, install step 4; docs/setup.md#owner-files).`,
 		"",
-		"Then start the lead, the project's coordinator, as the agents' account in a Herdr pane, with the start tool of root's release (docs/setup.md#start-a-coordinator-in-a-herdr-pane):",
+		"Then start the project's coordinator, the group's, as the agents' account in a Herdr pane, with the start tool of root's release (docs/setup.md#start-a-coordinator-in-a-herdr-pane):",
 		`  ${COORDINATOR_START} ${root}`,
 		"",
 		"In that coordinator's session, its bash tool runs (not a separate shell):",
 		`  limen group start ${feature} --detached --timeout 30m --rounds draft,critique,final`,
 		"",
-		"Retain the group ID. The lead hears the group once, by its wake after the final round. Check the round folders, the final branch with npm test, and limen group status ID; then limen group land ID, and limen group close ID. File evidence against docs/groups.md; transport acceptance is not proof.",
+		"Retain the group ID. The coordinator hears the group once, by its wake after the final round. Check the round folders, the final branch with npm test, and limen group status ID; then limen group land ID, and limen group close ID. File evidence against docs/groups.md; transport acceptance is not proof.",
 	].join("\n"),
 );

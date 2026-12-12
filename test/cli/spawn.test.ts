@@ -469,9 +469,9 @@ test("NO_TASK: a team's worker spawn with no task words and no --task-file exits
 	);
 });
 
-// R-206 Change 3: a group's lead is the project's registered coordinator, which its start tool starts, so the refusal
-// names that start in place of a lead hook and its module switch, and no job stands in for the lead.
-test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the project's registered coordinator and its start as the lead, and leaves no job folder", async (t) => {
+// R-206 Change 3, W2: a group's coordinator is the project's registered one, which its start tool starts, so the
+// refusal names that start in place of an older Limen's lead hook and its module switch, and no job stands in for it.
+test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the start of the project's coordinator, its groups' too, and leaves no job folder", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const { run, before, after } = refusedSpawn(p, [], ["coordinator", "work"]);
@@ -482,7 +482,7 @@ test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the project's register
 	);
 	assert.match(
 		outputText(run),
-		/the owner-facing lead is the project's registered coordinator, which \S+ \/opt\/limen\/seat\/coordinator\.ts start <project root> starts — never limen spawn a substitute lead job/,
+		/the coordinator of the project and of its groups is the session that \S+ \/opt\/limen\/seat\/coordinator\.ts start <project root> starts, never a job; a group's team jobs come only from limen group start/,
 	);
 });
 

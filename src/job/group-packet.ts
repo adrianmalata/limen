@@ -1,9 +1,13 @@
+// A group member's packet, which src/job/spawning.ts puts before its task: the group contract,
+// `templates/group-member.md`, the member's place in the group and the packet files, and for a team's first job its
+// round's instruction with the line that ends every round but the final one (D-262 (7)), which the later rounds'
+// continuations end with too (src/job/group-rounds.ts).
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { withoutComments } from "../runtime/context-message.ts";
 import type { GroupMember, GroupRun, TeamRoute } from "./group-cabinet.ts";
-import { teamRoute } from "./group-cabinet.ts";
+import { FINAL_ROUND, teamRoute } from "./group-cabinet.ts";
 import { TEAM_ROLE } from "./record.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
@@ -25,6 +29,17 @@ async function memberTemplate(): Promise<{ contract: string; rounds: Map<string,
 export async function roundNames(): Promise<string[]> {
 	return [...(await memberTemplate()).rounds.keys()];
 }
+/**
+ * The lines that end the instruction of the round `round` of `run`, counted from 0: a blank line and the line that says
+ * Limen saves the team's final message for the next round; none for the final round, whose continuation holds the
+ * synthesis rule, which says what its final message is (D-262 (3) and (7)).
+ */
+export function roundEnd(run: Pick<GroupRun, "rounds">, round: number): string[] {
+	if (run.rounds[round] === FINAL_ROUND) {
+		return [];
+	}
+	return ["", `Your final message is your round ${round + 1} result; Limen saves it for the next round.`];
+}
 /** What a team does in this round, headed by its place in the run. */
 export async function roundInstruction(run: GroupRun, round: number): Promise<string> {
 	const name = run.rounds[round] ?? "";
@@ -35,9 +50,10 @@ export const routeName = (route: TeamRoute): string =>
 	`${route.engine} ${route.provider}/${route.model} ${route.thinking}`;
 
 /**
- * The contract, the member's place in the group and the packet paths; a team's first job also gets its round. A
- * worker's spawn takes the team's route from the run (src/job/spawning.ts), so the packet names the route and no flag
- * that would give one, which spawn refuses (R-152).
+ * The contract, the member's place in the group and the packet paths; a team's first job also gets its round, which
+ * ends with its round line (`roundEnd`), and a worker none, since it works in no round of its own. A worker's spawn
+ * takes the team's route from the run (src/job/spawning.ts), so the packet names the route and no flag that would give
+ * one, which spawn refuses (R-152).
  */
 export async function memberPacket(run: GroupRun, team: string, member: GroupMember): Promise<string> {
 	const { contract } = await memberTemplate();
@@ -61,11 +77,15 @@ export async function memberPacket(run: GroupRun, team: string, member: GroupMem
 	}
 	lines.push(...(await packetFiles(run, team)));
 	if (member.role === TEAM_ROLE) {
-		lines.push("", await roundInstruction(run, member.round ?? 0));
+		const round = member.round ?? 0;
+		lines.push("", await roundInstruction(run, round), ...roundEnd(run, round));
 	}
 	return lines.join("\n");
 }
-/** Ticket always; brief and approach note when the lead wrote them. The approach note goes inline, the rest as paths. */
+/**
+ * Ticket always; brief and approach note when the coordinator wrote them. The approach note goes inline, the rest as
+ * paths.
+ */
 async function packetFiles(run: GroupRun, team: string): Promise<string[]> {
 	const lines: string[] = [];
 	const files = [

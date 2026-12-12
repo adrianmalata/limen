@@ -1,5 +1,6 @@
 // Group extension selections: one plant per test, the fake engine as `pi` (it records the argv it got), real bin/limen.
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -18,12 +19,13 @@ import {
 	registerThisProcess,
 	startedJob,
 	TICKET,
+	until,
 	waitJob,
 } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
-/** The lead's environment: none of its own, since the registered coordinator leads (R-206 Change 3). */
-const lead: Readonly<Record<string, string>> = {};
+/** The coordinator's environment: none of its own, since the coordinator is the registered one (R-206 Change 3). */
+const coordinatorEnv: Readonly<Record<string, string>> = {};
 /**
  * Each of the two teams' routes, the team list of the published routes file (R-208); a team's workers and
  * continuations take it from the group's run, never from a flag (R-152).
@@ -52,7 +54,8 @@ async function fixture() {
 	// The packet is in the ticket's folder, and a team's job needs the folder's last commit on main published (R-065);
 	// the published routes file gives the group its two teams.
 	await publishTeams(p, [team, team]);
-	// The lead is the project's registered coordinator, this process, from which every limen of the test descends (R-206).
+	// The group's coordinator is the project's registered one, this process, from which every limen of the test descends
+	// (R-206).
 	await registerThisProcess(p.root);
 	// A job loads only extensions that root alone can change, which the plant's own account stands in for up to the
 	// plant's folder (LIMEN_ROOT_UID, LIMEN_ROOT_TOP); each mode is given, so no umask makes a fixture group-writable.
@@ -67,7 +70,7 @@ async function fixture() {
 	await writeFile(join(p.parent, "herdr"), herdr, { mode: 0o755 });
 	const mode = "--detached";
 	const run = (args: readonly string[], options: RunOptions = {}) =>
-		limen(p, args, { ...options, env: { ...lead, ...options.env } });
+		limen(p, args, { ...options, env: { ...coordinatorEnv, ...options.env } });
 	const start = (...extra: string[]) => run(["group", "start", feature, ...settings, mode, ...extra]);
 	const member = (run: GroupRun, team: string) => ({
 		LIMEN_JOB: "1",
@@ -176,7 +179,7 @@ test("a group started inside Herdr with no mode flag runs each team job detached
 test("invalid group selections never activate or consume jobs, including later teams", async (context) => {
 	const f = await fixture();
 	context.after(f.cleanup);
-	// No job runs in the plant, and its lead is the registered coordinator, which writes nothing while it leads.
+	// No job runs in the plant, and its registered coordinator, this process, writes nothing in it.
 	const before = snapshot(f.root);
 	// Each is an argument the command cannot take, a usage error (exit 2, T-02): a flag without its value, which the
 	// parser refuses, and every selection the start checks before it writes (T-38 (1)).
@@ -197,26 +200,34 @@ test("invalid group selections never activate or consume jobs, including later t
 test("a repeated start keeps the original selections, even after a path disappears", async (context) => {
 	const f = await fixture();
 	context.after(f.cleanup);
-	// One round, the final one, so no later round adds a job while the test counts them (R-206 Change 6).
-	const started = f.start("--team-extension", `team-2=${f.privatePath}`, "--rounds", "final");
+	// Two rounds, each team's draft and one team's final round, the fewest a start gives a group (D-262 (7)): the test
+	// counts the three jobs once the final one ended, so no later round adds one while it counts them.
+	const started = f.start("--team-extension", `team-2=${f.privatePath}`, "--rounds", "draft,final");
 	assert.equal(started.status, 0, started.stderr);
 	const run = await onlyGroup(f.root);
 	assert.deepEqual(run.teamExtensions?.["team-1"], []);
 	for (const member of run.members) {
 		await f.checkJob(member.id, run.teamExtensions?.[member.team] ?? []);
 	}
+	const runFile = join(f.root, ".limen/groups", run.id, "run.json");
+	const members = (): GroupRun["members"] => JSON.parse(readFileSync(runFile, "utf8")).members;
+	// The final round's member is claimed in the run before its job's folder is made, which the wait for its end watches.
+	const third = () => members()[2]?.id ?? "";
+	await until(join(f.root, ".limen"), () => third() !== "" && existsSync(jobDir(f, third())), context.signal);
+	const [, , final] = members();
+	await f.checkJob(final?.id ?? "", run.teamExtensions?.[final?.team ?? ""] ?? []);
 	await rm(f.common);
 	await rm(f.privatePath);
 	const repeated = f.start("--extension", "missing-again.ts");
 	assert.equal(repeated.status, 0, repeated.stderr);
 	assert.equal((await onlyGroup(f.root)).id, run.id);
 	assert.deepEqual((await readRun(f.root, run.id)).teamExtensions, run.teamExtensions);
-	assert.equal((await readdir(join(f.root, ".limen/jobs"))).length, 2);
+	assert.equal((await readdir(join(f.root, ".limen/jobs"))).length, 3);
 	// The path comes from the run's record, not from the command line, so the launch is refused, not misused (T-02).
 	const gone = f.launch(run, "team-2");
 	assert.deepEqual([gone.status, readOutcome(gone).code], [1, "EXTENSION_GONE"], gone.stderr);
 	assert.match(gone.stderr, /cannot use extension/);
-	assert.equal((await readRun(f.root, run.id)).members.length, 2);
+	assert.equal((await readRun(f.root, run.id)).members.length, 3);
 });
 
 // A-025 (R-128): a selection in a folder that others can write is code the agents' account could swap, so the start

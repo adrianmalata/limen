@@ -1,7 +1,7 @@
-// S8 · Groups: one lead, one cabinet, fixed slots. One plant whose registered coordinator, this process, is the lead,
-// and a session of it that runs the real hook/wake.ts, which hears each group once, by its project wake (R-206); real
-// bin/limen. A team's job with a worker allowance gets its workers' ends without a wait, its run held open at its end
-// by the real hook/group-peer.ts on the fake engine (R-207).
+// S8 · Groups: one coordinator, one cabinet, fixed slots. One plant whose registered coordinator, this process, is
+// its groups' coordinator, and a session of it that runs the real hook/wake.ts, which hears each group once, by its
+// project wake (R-206); real bin/limen. A team's job with a worker allowance gets its workers' ends without a wait, its
+// run held open at its end by the real hook/group-peer.ts on the fake engine (R-207).
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -13,6 +13,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { readRun } from "../src/job/group-cabinet.ts";
 import { acceptBatch, observeBatch } from "../src/job/group-events.ts";
+import { synthesisRule } from "../src/runtime/context-message.ts";
 import { outputText, readOutcome } from "./final-line.ts";
 import {
 	engineEvents,
@@ -39,9 +40,9 @@ import { snapshot } from "./snapshot.ts";
 
 const WAKE_HOOK = fileURLToPath(new URL("../hook/wake.ts", import.meta.url));
 const FEATURE = dirname(TICKET);
-/** The Pi session of the lead, the registered coordinator; no command of the lead needs it (R-206 Change 3). */
-const SESSION = "s8-lead";
-const LEAD = {};
+/** The Pi session of the registered coordinator; no command of the coordinator needs it (R-206 Change 3). */
+const SESSION = "s8-coordinator";
+const COORDINATOR = {};
 /** The flag of a team's launch; it runs on its team's route, which its run holds, never one a flag gives (R-152). */
 const ROUTE = ["--detached"];
 /** A team's route, which the team list of the published routes file gives each team of a group (R-208). */
@@ -49,7 +50,7 @@ const TEAM = { provider: "fake", model: "fake-1", thinking: "high" } as const;
 const SETTINGS = ["--workers", "1", "--timeout", "30m", "--detached"];
 const ROUNDS = join(dirname(FEATURE), "F002-rounds");
 let p: Plant;
-let lead: string;
+let coordinator: string;
 let session: ChildProcess;
 let group = "";
 const roster = { team1: "", team2: "", worker1: "", worker2: "" };
@@ -75,14 +76,20 @@ before(async () => {
 	git(p.root, "commit", "-q", "-m", "group packet");
 	// The first group's two teams, both on `TEAM`, from the published routes file's team list (R-208).
 	await publishTeams(p, [TEAM, TEAM]);
-	// The owner-facing lead: a session of the registered coordinator with the wake hook, held open on a FIFO until the
-	// story ends.
-	lead = join(p.parent, "lead");
-	await mkdir(lead);
-	await writeFile(join(lead, "task.md"), "block\n");
-	const args = ["--extension", WAKE_HOOK, "--session-dir", join(lead, "session"), `@${join(lead, "task.md")}`];
+	// The coordinator: a session of the registered coordinator with the wake hook, held open on a FIFO until the story
+	// ends.
+	coordinator = join(p.parent, "coordinator");
+	await mkdir(coordinator);
+	await writeFile(join(coordinator, "task.md"), "block\n");
+	const args = [
+		"--extension",
+		WAKE_HOOK,
+		"--session-dir",
+		join(coordinator, "session"),
+		`@${join(coordinator, "task.md")}`,
+	];
 	session = spawn(p.pi, args, { cwd: p.root, env: { ...p.env, PI_SESSION_ID: SESSION }, stdio: "ignore" });
-	await until(lead, () => existsSync(join(lead, "fake-blocked-1")), setup.signal);
+	await until(coordinator, () => existsSync(join(coordinator, "fake-blocked-1")), setup.signal);
 });
 after(() => {
 	setup.abort();
@@ -106,13 +113,14 @@ const as = (id: string, team: string) => ({
 	LIMEN_GROUP_ID: group,
 	LIMEN_TEAM_ID: team,
 });
-/** Each message of the lead's session with a group's delivery, which a lead never gets (A-080, R-206). */
-const delivered = () => engineEvents(lead).filter((entry) => entry.text?.startsWith("[limen-group-delivery:"));
-/** Each message of the lead's session that names the group `id` first: its wake (R-206 Change 1). */
-const groupWakes = (id: string) => engineEvents(lead).filter((entry) => entry.text?.startsWith(`Group ${id} `));
+/** Each message of the coordinator's session with a group's delivery, which a coordinator never gets (A-080, R-206). */
+const delivered = () => engineEvents(coordinator).filter((entry) => entry.text?.startsWith("[limen-group-delivery:"));
+/** Each message of the coordinator's session that names the group `id` first: its wake (R-206 Change 1). */
+const groupWakes = (id: string) => engineEvents(coordinator).filter((entry) => entry.text?.startsWith(`Group ${id} `));
 /**
- * Resolves once the lead's session confirmed the wake of the group `id`: no session injects a wake again after it moved
- * its claim to `notify/delivered/<session>`, so every wake the group causes is recorded then (test/s3-finish-wake.test.ts).
+ * Resolves once the coordinator's session confirmed the wake of the group `id`: no session injects a wake again after
+ * it moved its claim to `notify/delivered/<session>`, so every wake the group causes is recorded then
+ * (test/s3-finish-wake.test.ts).
  */
 const groupWakeDelivered = (id: string, signal: AbortSignal) =>
 	until(
@@ -124,12 +132,12 @@ const groupWakeDelivered = (id: string, signal: AbortSignal) =>
 const finalResult = (id: string, rounds: number) =>
 	join(p.root, ".limen/groups", id, "rounds", `${rounds}-final`, "team-1.md");
 
-// A-080, R-206: the lead hears a group once, by the project's wake, after the group's own final round, which a start
-// whose --rounds lacks it gets last (Change 6).
-test("two concurrent activations by the lead start one roster in one cabinet, with a final round, and the lead hears the group once, by its wake", async (t) => {
+// A-080, R-206: the coordinator hears a group once, by the project's wake, after the group's own final round, which a
+// start whose --rounds lacks it gets last (Change 6).
+test("two concurrent activations by the coordinator start one roster in one cabinet, with a final round, and the coordinator hears the group once, by its wake", async (t) => {
 	const started = await Promise.all([
-		run(["group", "start", FEATURE, ...SETTINGS], LEAD),
-		run(["group", "start", FEATURE, ...SETTINGS], LEAD),
+		run(["group", "start", FEATURE, ...SETTINGS], COORDINATOR),
+		run(["group", "start", FEATURE, ...SETTINGS], COORDINATOR),
 	]);
 	// T-38 (2): a start that found no run, while the other wrote one first, writes nothing and exits 3; a start that
 	// found the run goes on with it. Either way one start succeeded, and the groups folder holds one group.
@@ -239,7 +247,7 @@ test("a member's finish completes while another process holds the cabinet; its l
 	// so read until the event is there; one more read must still show exactly one. Each event is one JSON file in the
 	// cabinet.
 	const doneEvents = () => {
-		const status = limen(p, ["group", "status", group], { env: LEAD });
+		const status = limen(p, ["group", "status", group], { env: COORDINATOR });
 		assert.equal(status.status, 0, status.stderr);
 		const dir = join(cabinet(), "events");
 		const names = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")) : [];
@@ -272,9 +280,9 @@ async function batchesOf(id: string): Promise<string> {
 	return read;
 }
 
-// A-080, R-206 Change 4: the lead gets no turn per finding: a share queues no receipt for the lead, whose session loads
-// no group hook, and the group's result lists the findings instead (src/job/group-rounds.ts).
-test("each recipient reads a finding once, and a share queues no receipt for the lead", async () => {
+// A-080, R-206 Change 4: the coordinator gets no turn per finding: a share queues no receipt for the coordinator, whose
+// session loads no group hook, and the group's result lists the findings instead (src/job/group-rounds.ts).
+test("each recipient reads a finding once, and a share queues no receipt for the coordinator", async () => {
 	const author = as(roster.team2, "team-2");
 	assert.equal(limen(p, ["group", "share", "s8 first finding"], { env: author }).status, 0);
 	assert.match(await batchesOf(roster.team1), /s8 first finding/);
@@ -284,7 +292,7 @@ test("each recipient reads a finding once, and a share queues no receipt for the
 	assert.match(later, /s8 later finding/);
 	assert.doesNotMatch(later, /s8 first finding/);
 	assert.deepEqual(
-		readdirSync(join(cabinet(), "receipts")).filter((recipient) => recipient.startsWith("lead")),
+		readdirSync(join(cabinet(), "receipts")).filter((recipient) => recipient.startsWith("coordinator")),
 		[],
 	);
 });
@@ -320,10 +328,10 @@ test("REMOVED: group publish exits 2, says it was renamed, writes nothing and na
 	);
 });
 
-// A-080, T-35 (1), R-206: over a whole run of three rounds the lead gets no message but the group's one wake.
-test("a second group runs two routes through draft, critique and final, and the lead hears it once, by its wake, and no other message of it", async (t) => {
+// A-080, T-35 (1), R-206: over a whole run of three rounds the coordinator gets no message but the group's one wake.
+test("a second group runs two routes through draft, critique and final, and the coordinator hears it once, by its wake, and no other message of it", async (t) => {
 	await publishTeams(p, [TEAM, { provider: "fake", model: "fake-2", thinking: "low" }]);
-	const started = await run(["group", "start", ROUNDS, "--rounds", "draft,critique,final"], LEAD);
+	const started = await run(["group", "start", ROUNDS, "--rounds", "draft,critique,final"], COORDINATOR);
 	assert.equal(started.status, 0, started.stderr);
 	const [second = ""] = groupsOn(ROUNDS);
 	await groupWakeDelivered(second, t.signal);
@@ -349,18 +357,54 @@ test("a second group runs two routes through draft, critique and final, and the 
 	assert.ok(advances.length > 0 && advances.every((words) => ownScope.test(words)), advances.join("\n"));
 });
 
+/** The task of the team job of the second group's round `round`, counted from 0, which team-1 works in every round. */
+function secondGroupTask(round: number): string {
+	const [second = ""] = groupsOn(ROUNDS);
+	const run: { members: Array<{ id: string; team: string; round?: number }> } = JSON.parse(
+		readFileSync(join(p.root, ".limen/groups", second, "run.json"), "utf8"),
+	);
+	const job = run.members.find((member) => member.team === "team-1" && member.round === round);
+	return readFileSync(join(jobDir(p, job?.id ?? ""), "task.md"), "utf8").trimEnd();
+}
+
+// D-262 (7), Q-173 settlement 6: a round that is not the final one ends with the line that says what Limen does with
+// the team's final message.
+test("a team's continuation into the critique round ends with the line of its round 2 result", () => {
+	assert.equal(
+		secondGroupTask(1).split("\n").at(-1),
+		"Your final message is your round 2 result; Limen saves it for the next round.",
+	);
+});
+
+// D-262 (3) and (7), T-35: the synthesis rule follows the final round's instruction in its continuation and only there,
+// and says what the final message is, so the final round has no round line.
+test("the final round's continuation holds its instruction, the synthesis rule, then the team results, and no round line", () => {
+	const task = secondGroupTask(2);
+	const [instruction = "", rule, results = ""] = task.split("\n\n");
+	assert.deepEqual(
+		[
+			instruction.startsWith("Round 3 of 3: final. "),
+			rule,
+			results.split("\n")[0],
+			task.includes("Your final message is your round"),
+		],
+		[true, synthesisRule(), "Team results (read them; check claims against the code):", false],
+		task,
+	);
+});
+
 test("close refuses a member with uncommitted work until it is clean", async (t) => {
-	assert.equal(limen(p, ["group", "stop", group], { env: LEAD }).status, 0);
+	assert.equal(limen(p, ["group", "stop", group], { env: COORDINATOR }).status, 0);
 	const dirty = join(jobRecord(p, roster.team2)?.worktree ?? "", "recovery.txt");
 	await writeFile(dirty, "keep me\n");
-	assert.equal(limen(p, ["group", "close", group], { env: LEAD }).status, 1);
+	assert.equal(limen(p, ["group", "close", group], { env: COORDINATOR }).status, 1);
 	assert.equal(JSON.parse(readFileSync(join(cabinet(), "run.json"), "utf8")).closed, false);
 	await rm(dirty);
 	await rm(join(jobRecord(p, roster.worker2)?.worktree ?? "", ".git")); // a folder a prune race left: no Git work in it
-	limen(p, ["group", "close", group], { env: LEAD });
+	limen(p, ["group", "close", group], { env: COORDINATOR });
 	assert.equal(JSON.parse(readFileSync(join(cabinet(), "run.json"), "utf8")).closed, true);
-	// The story ends here: the lead's last turn ends its session, which the gate held open since the start.
-	await release(lead, t.signal);
+	// The story ends here: the coordinator's last turn ends its session, which the gate held open since the start.
+	await release(coordinator, t.signal);
 	await once(session, "exit");
 });
 
@@ -389,8 +433,8 @@ test("a team's job with a worker allowance gets each worker's end once, the last
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "hold packet");
 	await publishTeams(p, [TEAM]);
-	const settings = ["--workers", "2", "--rounds", "final", "--timeout", "30m", ...ROUTE];
-	const started = await run(["group", "start", HOLD, ...settings], LEAD);
+	const settings = ["--workers", "2", "--rounds", "draft,final", "--timeout", "30m", ...ROUTE];
+	const started = await run(["group", "start", HOLD, ...settings], COORDINATOR);
 	assert.equal(started.status, 0, started.stderr);
 	const [held = ""] = groupsOn(HOLD);
 	const rosterOf = (): Array<{ id: string }> =>
@@ -403,6 +447,14 @@ test("a team's job with a worker allowance gets each worker's end once, the last
 	await until(jobDir(p, team), () => settles() > 0, t.signal);
 	await release(jobDir(p, second), t.signal);
 	assert.deepEqual([waitJob(p, team), waitJob(p, first), waitJob(p, second)], ["done", "done", "done"]);
+	// The draft's end starts team-1's final round (D-262 (7)), whose job's own lifecycle reaches the draft's job as
+	// events it never reads, since it ended: the test waits for that job to end, and reads the draft job's receipts
+	// without them.
+	// Its member is claimed in the run before its job's folder is made, which the wait for its end watches.
+	const finalJob = () => rosterOf()[3]?.id ?? "";
+	await until(join(p.root, ".limen"), () => finalJob() !== "" && existsSync(jobDir(p, finalJob())), t.signal);
+	const final = finalJob();
+	assert.equal(waitJob(p, final), "done");
 	// A call that rebuilds the bridge's session holds the earlier records again, so a delivery counts by its token.
 	const records = engineViews(jobDir(p, team)).flatMap((view) => view.messages);
 	/** The tokens of the deliveries of the end of the worker `id` that the model saw, and the roles of their records. */
@@ -416,10 +468,12 @@ test("a team's job with a worker allowance gets each worker's end once, the last
 		return { tokens: new Set(seen.map(({ token }) => token)).size, roles: new Set(seen.map(({ role }) => role)) };
 	};
 	const receipts = join(p.root, ".limen/groups", held, "receipts", team);
-	const answered = readdirSync(receipts).map((name) => {
-		const receipt: { state: string; attempts: number } = JSON.parse(readFileSync(join(receipts, name), "utf8"));
-		return `${receipt.state} ${receipt.attempts}`;
-	});
+	const answered = readdirSync(receipts)
+		.filter((name) => !name.startsWith(`lifecycle-${final}-`))
+		.map((name) => {
+			const receipt: { state: string; attempts: number } = JSON.parse(readFileSync(join(receipts, name), "utf8"));
+			return `${receipt.state} ${receipt.attempts}`;
+		});
 	assert.deepEqual(
 		[ends(first).tokens, ends(second), settles() > 1, new Set(answered)],
 		[1, { tokens: 1, roles: new Set(["user"]) }, true, new Set(["processed 1"])],

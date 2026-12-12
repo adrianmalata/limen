@@ -574,7 +574,10 @@ async function launchContinuation(
 	const versions = recordVersions(continuation.jobDir);
 	await startDetachedContinuation({ ...continuation, versions }, run, out);
 }
-/** A group worker continues only from its team's own job or the lead; a team's own job only through the round driver. */
+/**
+ * A group worker continues only from its team's own job or the group's coordinator; a team's own job only through the
+ * round driver.
+ */
 async function checkGroupContinuation(
 	membership: GroupIdentity,
 	cwd: string,
@@ -588,7 +591,7 @@ async function checkGroupContinuation(
 	}
 	if (round === undefined) {
 		// The caller is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029). The state
-		// condition that refuses without them is the project's registered coordinator, the lead, whose check refuses a
+		// condition that refuses without them is the project's registered coordinator, the group's, whose check refuses a
 		// process in a job's scope (A-033, R-206 Change 3).
 		const caller = await groupIdentity(cwd, membership.run.id);
 		if (
@@ -597,7 +600,7 @@ async function checkGroupContinuation(
 		) {
 			throw refused(
 				"GROUP_NOT_ALLOWED",
-				"only this team's own job or the group's lead, the project's registered coordinator, may continue its worker",
+				"only this team's own job or the group's coordinator, the project's registered one, may continue its worker",
 			);
 		}
 	}

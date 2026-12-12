@@ -1,7 +1,7 @@
 // The group registry (T-18), `.limen/groups/<id>/`: a run's file and its readers, a member's place in its group, the
-// run's lock, its launch slots and the round folders. The group's lead is the project's registered
-// coordinator (A-033, R-206 Change 3), which no file of the run names: a lead's command that names its group refuses
-// NOT_COORDINATOR from any other process (`groupIdentity`).
+// run's lock, its launch slots and the round folders. The group's coordinator is the project's registered one (A-033,
+// R-206 Change 3), which no file of the run names: a coordinator's command that names its group refuses NOT_COORDINATOR
+// from any other process (`groupIdentity`).
 import { readdir } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
@@ -34,8 +34,9 @@ export type GroupRun = {
 	root: string;
 	feature: string;
 	/**
-	 * The lead's Pi session and Herdr pane, which a run written before R-206 names; nothing reads them, since the lead is
-	 * the project's registered coordinator (R-206 Decision 1), and `limen migrate` names such a run while it is open.
+	 * The Pi session and Herdr pane of the group's coordinator, which a run written before R-206 names; nothing reads
+	 * them, since the group's coordinator is the project's registered one (R-206 Decision 1), and `limen migrate` names
+	 * such a run while it is open.
 	 */
 	lead?: string;
 	leadPane?: string;
@@ -47,7 +48,7 @@ export type GroupRun = {
 	rounds: string[];
 	/** Index of the round now running. */
 	round: number;
-	/** Set once the last round ended; the lead hears the result once. */
+	/** Set once the last round ended; the coordinator hears the result once. */
 	finishedAt?: number;
 	deadline: number;
 	reserveMs: number;
@@ -107,12 +108,25 @@ export function teamRoute(run: GroupRun, team: string): TeamRoute {
 export const roundJobs = (run: GroupRun, round: number): GroupMember[] =>
 	run.members.filter((member) => member.role === TEAM_ROLE && (member.round ?? 0) === round);
 /**
+ * The round that writes the group's one result (T-35 (1)), which a start ends every group with
+ * (src/job/group-control.ts). It is defined here, where `finalJob` reads it, so the packet, the rounds and the start
+ * import it with no import cycle.
+ */
+export const FINAL_ROUND = "final";
+/**
  * The job of the group's one final result (T-35 (2)): the first team job of the round the run ended in, when that round
  * is `final`; none when the run ended in another round, so each team's result is the run's.
  */
 export function finalJob(run: GroupRun): GroupMember | undefined {
-	return run.rounds[run.round] === "final" ? roundJobs(run, run.round)[0] : undefined;
+	return run.rounds[run.round] === FINAL_ROUND ? roundJobs(run, run.round)[0] : undefined;
 }
+/**
+ * Whether `member` names its job and its team in the forms Limen gives them. A job can write the run's file, so a
+ * reader checks both before it joins either into a path (T-27 (2), R-077): the group's wake
+ * (src/project/project-wake.ts) and the next of a land refused for a job of the group (src/job/landing.ts).
+ */
+export const ofLimenForm = (member: Pick<GroupMember, "id" | "team">): boolean =>
+	SESSION_ID.test(member.id) && TEAM_NAME.test(member.team);
 /** Where a run's id comes from, as `readRun` says what its refusal is. */
 type RunSource = "argument" | "record";
 
@@ -132,8 +146,22 @@ export async function readRun(root: string, id: string, source: RunSource = "arg
  * team's role gives it (`recordedRole`, R-208 Change 4), and the defaults of an older Limen's run (`runOf`).
  */
 export function readRunSync(root: string, id: string, source: RunSource = "argument"): GroupRun {
+	const run = presentRun(root, id, source);
+	if (run === undefined) {
+		throw noRun(id, source);
+	}
+	return run;
+}
+
+/**
+ * The run `id` of the project at `root`, as `readRunSync` reads it, or undefined when nothing is at its file's path, an
+ * absence its caller names itself, as a land of a job whose record names a group that is gone does
+ * (src/job/landing.ts).
+ */
+export function presentRun(root: string, id: string, source: RunSource): GroupRun | undefined {
 	const file = runFile(root, id, source);
-	return runOf(file, id, runText(file, id, source));
+	const text = runText(file, id);
+	return text === undefined ? undefined : runOf(file, id, text);
 }
 
 /** The largest run file a read takes, as large as a job's record may be; a larger one is damaged data (T-10). */
@@ -142,11 +170,12 @@ const RUN_BYTES = 1024 * 1024;
 /**
  * The text of the run file `file` of the group `id` under the record module's read rule (`jobFolderFileStart`, R-052
  * Decision 8), since a job can put any file at its path: it follows no link and waits on no pipe, and takes only a
- * regular file with one name within `RUN_BYTES`. Nothing at the path is no run (`noRun`); a file of another kind or
- * size is GROUP_RECORD; any other failure of the file system to read it is GROUP_UNREADABLE (exit code 4), each naming
- * the file, so no reader of a run meets a raw error of the file system (R-206 review round 3, R-208 Change 6).
+ * regular file with one name within `RUN_BYTES`. Nothing at the path gives undefined, which `readRunSync` makes no run
+ * (`noRun`); a file of another kind or size is GROUP_RECORD; any other failure of the file system to read it is
+ * GROUP_UNREADABLE (exit code 4), each naming the file, so no reader of a run meets a raw error of the file system
+ * (R-206 review round 3, R-208 Change 6).
  */
-function runText(file: string, id: string, source: RunSource): string {
+function runText(file: string, id: string): string | undefined {
 	let read: FileStart | undefined;
 	try {
 		read = jobFolderFileStart(file, RUN_BYTES);
@@ -154,7 +183,7 @@ function runText(file: string, id: string, source: RunSource): string {
 		throw unreadRun(error, file, id);
 	}
 	if (read === undefined) {
-		throw noRun(id, source);
+		return undefined;
 	}
 	if (read.size > RUN_BYTES) {
 		throw refused("GROUP_RECORD", `the run file ${file} of group ${id} is larger than ${RUN_BYTES} bytes`);
@@ -314,12 +343,15 @@ export async function runs(root: string): Promise<GroupRun[]> {
 	}
 	return result.sort((left, right) => left.startedAt - right.startedAt);
 }
-/** The recipient a lead's own command acts as, the author of a finding the lead shares with the teams. */
-const LEAD_RECIPIENT = "lead";
+/**
+ * The recipient the coordinator's own command acts as, the author and the team of a finding the coordinator shares with
+ * the teams (src/job/group-events.ts).
+ */
+export const COORDINATOR_RECIPIENT = "coordinator";
 /**
  * The caller's place in a group: a member by the group variables of its environment, checked against the run's roster,
- * or, with no group variable, the lead of the run `explicitId` names when the caller is the project's registered
- * coordinator (`registeredCoordinator`, A-033, R-206 Change 3; NOT_COORDINATOR otherwise), a state condition that no
+ * or, with no group variable, the coordinator of the run `explicitId` names when the caller is the project's
+ * registered one (`registeredCoordinator`, A-033, R-206 Change 3; NOT_COORDINATOR otherwise), a state condition that no
  * variable decides. A member's shell sets its variables and can drop them, so a check keyed on a member's identity is a
  * mistake guard, not a boundary (A-029): of those only a spawn's has a state condition that holds without them, the job
  * slots of `maxJobs` (src/job/job-slots.ts), and a member that drops them is a job, whose scope the coordinator's check
@@ -354,11 +386,12 @@ export async function groupIdentity(cwd: string, explicitId?: string): Promise<G
 	const root = limenRoot(cwd);
 	const run = await readRun(root, explicitId);
 	await requireCoordinator(root);
-	return { run, recipient: LEAD_RECIPIENT };
+	return { run, recipient: COORDINATOR_RECIPIENT };
 }
 /**
- * Refuses, with NOT_COORDINATOR, a caller that is not the registered coordinator of the project at `root`, the lead of
- * every group of the project (A-033, R-206 Change 3): `group start` and every command of a lead that names its group.
+ * Refuses, with NOT_COORDINATOR, a caller that is not the registered coordinator of the project at `root`, the
+ * coordinator of every group of the project (A-033, R-206 Change 3): `group start` and every coordinator's command that
+ * names its group.
  */
 export async function requireCoordinator(root: string): Promise<void> {
 	const coordinator = await registeredCoordinator(root);
@@ -407,7 +440,7 @@ export function memberSlotProblem(
 	if (used >= (role === TEAM_ROLE ? 1 : run.workersPerTeam)) {
 		return refused(
 			"GROUP_ALLOWANCE",
-			`${team} has used its ${role === TEAM_ROLE ? `round ${round + 1} job` : "worker"} allowance; run limen group status ${run.id} before asking the lead`,
+			`${team} has used its ${role === TEAM_ROLE ? `round ${round + 1} job` : "worker"} allowance; run limen group status ${run.id} before asking the coordinator`,
 			status,
 		);
 	}

@@ -121,13 +121,19 @@ function ownerFilesOutcome(run: Run): unknown {
 	return { class: outcome.class, code: outcome.code, asks: outcome.next?.startsWith("limen ask --kind request ") };
 }
 
-// A-012: a member of a group lands nothing; the lead owns the land (before R-103 an untyped refusal).
-test("LAND_IN_GROUP: land from a group member exits 1 before it resolves the job and leaves the snapshot identical", async (t) => {
+// A-012, W2: a member of a group lands nothing; the coordinator lands the group by the job of group land (before
+// R-103 an untyped refusal).
+test("LAND_IN_GROUP: land from a group member exits 1 before it resolves the job, says who lands a group and how, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	const { run, before, after } = refusedLand(p, ["2026-11-25-none-1a2b3c4d"], { env: { LIMEN_GROUP_ID: "g1" } });
 	assert.deepEqual(
-		[run.status, readOutcome(run), after],
-		[1, { class: "refused", code: "LAND_IN_GROUP", next: null }, before],
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "LAND_IN_GROUP", next: null },
+			"a group's member cannot land: only the coordinator lands a group, by the job that limen group land makes at its final result's tip\n",
+			before,
+		],
 		run.stderr,
 	);
 });
@@ -145,6 +151,153 @@ test("LAND_IN_GROUP: land from a shell with no group variable of a done job whos
 			1,
 			{ class: "refused", code: "LAND_IN_GROUP", next: null },
 			`job ${HAND} belongs to group g1; a member's job never lands on its own, only its group's result does\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// T-02, R-077: a group in the record that is not of a group id's form names no run file, so land reads none and
+// refuses as it did before its next read the run, with no next and no code that land does not declare.
+test("LAND_IN_GROUP: land of a done job whose record names a group not of a group id's form exits 1 with next null and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	await branchJob(p, HAND, (worktree) => writeFiles(worktree, { "team-work.txt": "a team's work\n" }));
+	await editRecord(jobDir(p, HAND), () => ({ group: "../g1", team: "team-1" }));
+	const { run, before, after } = refusedLand(p, [HAND]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "LAND_IN_GROUP", next: null },
+			`job ${HAND} belongs to group ../g1; a member's job never lands on its own, only its group's result does\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+/** The group of `HAND` in the record-based LAND_IN_GROUP tests below, which its run file and the job's record name. */
+const GROUP = "g1";
+
+/** The file of the run `GROUP` in the plant `p`. */
+const groupRunFile = (p: Plant) => join(p.root, ".limen", "groups", GROUP, "run.json");
+
+/**
+ * `HAND`, done on a branch of its own, as the job of the final round of the run `GROUP`, two rounds of one team, whose
+ * run file holds `fields` over a run whose final round runs: the land of that job, refused by its record.
+ */
+async function groupLand(p: Plant, fields: Readonly<Record<string, unknown>>) {
+	await groupJob(p);
+	await writeGroupRun(p, fields);
+	return refusedLand(p, [HAND]);
+}
+
+/**
+ * Writes the run file of `GROUP`, two rounds of one team whose final round runs, with `fields` over it and `member`
+ * over its one member, `HAND` as team-1's job of the final round.
+ */
+async function writeGroupRun(
+	p: Plant,
+	fields: Readonly<Record<string, unknown>>,
+	member: Readonly<Record<string, unknown>> = {},
+): Promise<void> {
+	const now = Date.now();
+	const run = {
+		id: GROUP,
+		root: p.root,
+		feature: dirname(TICKET),
+		startedAt: now,
+		teams: ["team-1"],
+		routes: { "team-1": { engine: "pi", provider: "p", model: "m", thinking: "high" } },
+		workersPerTeam: 0,
+		rounds: ["draft", "final"],
+		round: 1,
+		deadline: now + 3_600_000,
+		reserveMs: 60_000,
+		stopped: false,
+		closed: false,
+		members: [{ id: HAND, team: "team-1", role: "team", deadline: now + 3_600_000, round: 1, ...member }],
+		...fields,
+	};
+	await mkdir(dirname(groupRunFile(p)), { recursive: true });
+	await writeFile(groupRunFile(p), `${JSON.stringify(run)}\n`);
+}
+
+/** `HAND`, done on a branch of its own, whose record names the group `GROUP` and its team. */
+async function groupJob(p: Plant): Promise<void> {
+	await branchJob(p, HAND, (worktree) => writeFiles(worktree, { "team-work.txt": "a team's work\n" }));
+	await editRecord(jobDir(p, HAND), () => ({ group: GROUP, team: "team-1" }));
+}
+
+// Q-173 settlement 8: the group's wake names its land once the group has a final result, so land of the final job
+// names that command, which makes the job that review and land take.
+test("LAND_IN_GROUP: land of the done final job of an open group that finished names limen group land in next and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const { run, before, after } = await groupLand(p, { finishedAt: Date.now() });
+	assert.deepEqual(
+		[run.status, readOutcome(run), after],
+		[1, { class: "refused", code: "LAND_IN_GROUP", next: `limen group land ${GROUP}` }, before],
+		run.stderr,
+	);
+});
+
+// Q-173 settlement 8: an open group with no final result yet has no land, so next is its status, as its wake says.
+test("LAND_IN_GROUP: land of a job of an open group that has no final result yet names limen group status in next and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const { run, before, after } = await groupLand(p, {});
+	assert.deepEqual(
+		[run.status, readOutcome(run), after],
+		[1, { class: "refused", code: "LAND_IN_GROUP", next: `limen group status ${GROUP}` }, before],
+		run.stderr,
+	);
+});
+
+// T-27 (2), R-077: a job can write the run file, so a final job whose id or team is not of the form Limen gives it is
+// joined into no path, and the next is the group's status, as the group's wake then names no land either.
+test("LAND_IN_GROUP: land of a job of a finished group whose run names its final job by an id or a team not of Limen's form names limen group status in next and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	await groupJob(p);
+	for (const member of [{ id: `../jobs/${HAND}` }, { team: "../team-1" }]) {
+		await writeGroupRun(p, { finishedAt: Date.now() }, member);
+		const { run, before, after } = refusedLand(p, [HAND]);
+		assert.deepEqual(
+			[run.status, readOutcome(run), after],
+			[1, { class: "refused", code: "LAND_IN_GROUP", next: `limen group status ${GROUP}` }, before],
+			`${JSON.stringify(member)}: ${run.stderr}`,
+		);
+	}
+});
+
+// Q-173 settlement 8, T-37: a closed group lands nothing more, so no command follows.
+test("LAND_IN_GROUP: land of the final job of a closed group exits 1 with next null and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const { run, before, after } = await groupLand(p, { finishedAt: Date.now(), stopped: true, closed: true });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "LAND_IN_GROUP", next: null },
+			`job ${HAND} belongs to group ${GROUP}; a member's job never lands on its own, only its group's result does\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// T-01, Q-173 settlement 8: the record's refusal reads the group's run for its next, so a run file that does not read
+// refuses as its read does, naming the file, never as a group that is gone.
+test("GROUP_RECORD: land of a job whose record names a group whose run file is no JSON exits 1, names the file and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	await groupJob(p);
+	await mkdir(dirname(groupRunFile(p)), { recursive: true });
+	await writeFile(groupRunFile(p), "not json\n");
+	const { run, before, after } = refusedLand(p, [HAND]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "GROUP_RECORD", next: null },
+			`the run file ${groupRunFile(p)} of group ${GROUP} is no JSON\n`,
 			before,
 		],
 		run.stderr,

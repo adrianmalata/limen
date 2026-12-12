@@ -20,7 +20,7 @@
 // landings, the findings file's path only in the form the quality role writes, else the commit that added it, since a
 // job chose the file's name (R-079 Decision 9), and the limit in force, from main's history and the copy's limits file alone
 // (src/project/quality-window.ts), never a commit message. The kind `group` (R-206 Change 1) is the end of a group's
-// last round's (src/job/group-rounds.ts), keyed by the run's id: the one message its lead, the registered coordinator,
+// last round's (src/job/group-rounds.ts), keyed by the run's id: the one message its coordinator, the registered one,
 // hears of the group (A-080), whose header holds the group's id, the path of its final result, which Limen builds from
 // the project's root and the run's validated fields, and the count of the final result's open divergences, read only
 // for a final job whose record ends done and only up to a bound (R-206 Decisions 6 and 7), and never of Limen's
@@ -39,13 +39,12 @@ import { atomicRename, atomicWrite, TEMPORARY_NAME, temporaryPath } from "../ato
 import {
 	finalJob,
 	type GroupRun,
+	ofLimenForm,
 	RUN_ID,
 	readRunSync,
 	roundFolder,
 	roundResultText,
-	TEAM_NAME,
 } from "../job/group-cabinet.ts";
-import { SESSION_ID } from "../job/job.ts";
 import { noContinuation, takeOver } from "../job/land-conditions.ts";
 import { COMMIT, folderThere, type JobRecord, QUESTION_ID, readRecordSync, startOrder } from "../job/record.ts";
 import { roundLimit, ticketRecordsSync, ticketRoundsSync } from "../job/rounds.ts";
@@ -431,7 +430,7 @@ function groupHeader(root: string, id: string): string | undefined {
 		const ended = ` in round ${run.round + 1} of ${run.rounds.length}, before a final round, so it has no final result`;
 		return noFinalResult(id, ended);
 	}
-	if (!(SESSION_ID.test(final.id) && TEAM_NAME.test(final.team))) {
+	if (!ofLimenForm(final)) {
 		return undefined;
 	}
 	const end = finalJobEnd(root, final.id);

@@ -1,7 +1,8 @@
-// `limen group start` and `limen group stop` refuse before they write (T-38 (1)), and every lead's
+// `limen group start` and `limen group stop` refuse before they write (T-38 (1)), and every coordinator's
 // command refuses a process that is not the project's registered coordinator (A-033, R-206); a start's teams are the
 // team list of the published routes file, which it refuses without (R-208); a start appends a final
-// round when --rounds lacks one, its team jobs are recorded steps that the same start run again continues, and a start
+// round when --rounds lacks one and a draft before a final round alone, its team jobs are recorded steps that the same
+// start run again continues, and a start
 // refuses when the running jobs and its teams together are more than maxJobs (A-014); a stop's failure after its first
 // write is no refusal.
 // With the group module off a group command refuses, and its help still prints (G1.10).
@@ -18,6 +19,7 @@ import type { CriteriaRun, JobRecord } from "../../src/job/record.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
+import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
 	editRecord,
@@ -58,7 +60,7 @@ const TEAMS = [
 test("limen group start: the teams are the entries of the published routes file's team list, team-1 first, and the run records each team's route", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	await publishTeams(p, TEAMS);
 	const started = limen(p, ["group", "start", dirname(TICKET)], { env });
 	assert.equal(started.status, 0, started.stderr);
@@ -86,7 +88,7 @@ test("limen group start: the teams are the entries of the published routes file'
 test("ROUTE_MISSING: group start with no team list in the published routes file exits 4, names the file and the field, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	await publishTeams(p, null);
 	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
@@ -125,14 +127,15 @@ const NEVER_RAN = [
 	{ from: null, to: "starting", at },
 	{ from: "starting", to: "failed", at },
 ] as const;
-/** The session a run written before R-206 names as its lead, which nothing reads now (R-206 Decision 1). */
+/** The session a run written before R-206 names in its field `lead`, which nothing reads now (R-206 Decision 1). */
 const LEAD_SESSION = "r092-lead";
 
 /**
- * Registers this process as the coordinator of `p`'s project, the group's lead, as the start tool does (A-033, R-206
- * Change 3): every `limen` the test runs descends from it. The lead's environment, which needs nothing of its own.
+ * Registers this process as the coordinator of `p`'s project, its groups' too, as the start tool does (A-033, R-206
+ * Change 3): every `limen` the test runs descends from it. The coordinator's environment, which needs nothing of its
+ * own.
  */
-async function registeredLead(p: Plant): Promise<Record<string, string>> {
+async function asCoordinator(p: Plant): Promise<Record<string, string>> {
 	await registerThisProcess(p.root);
 	return {};
 }
@@ -176,7 +179,7 @@ async function runOf(p: Plant, id: string) {
 test("GROUP_TIMEOUT_SHORT: group start with a --timeout of 1m exits 2, names the 60-second wrap-up reserve and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET), "--timeout", "1m"], { env });
 	assert.deepEqual(
@@ -195,7 +198,7 @@ test("GROUP_TIMEOUT_SHORT: group start with a --timeout of 1m exits 2, names the
 test("a group start with no --timeout gives its group a deadline 90 minutes after its start", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const run = limen(p, ["group", "start", dirname(TICKET)], { env });
 	assert.equal(run.status, 0, run.stderr);
 	const [id = ""] = await readdir(join(p.root, ".limen/groups"));
@@ -208,7 +211,7 @@ test("a group start with no --timeout gives its group a deadline 90 minutes afte
 test("MODULE_OFF: group start with the group module off exits 1, names the file and the field, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET)], { env });
@@ -228,7 +231,7 @@ test("MODULE_OFF: group start with the group module off exits 1, names the file 
 test("LIMITS_UNREADABLE: group start in a project whose limits file is a folder exits 4, names the file and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	await rm(join(p.root, ".agents/limen/limits.json"));
 	await mkdir(join(p.root, ".agents/limen/limits.json"), { recursive: true });
 	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
@@ -267,8 +270,9 @@ test("limen group --help and limen group start --help exit 0 with the group modu
 	);
 });
 
-// A-033, D-254 (3), R-206 Change 3: the lead is the project's registered coordinator, a state condition in place of the
-// lead hook's registration. A-029: the job and group variables GROUP_LEAD_ONLY reads are a mistake guard, so a shell
+// A-033, D-254 (3), R-206 Change 3: a group's coordinator is the project's registered one, a state condition in place
+// of an older Limen's lead hook's registration. A-029: the job and group variables GROUP_COORDINATOR_ONLY reads are a
+// mistake guard, so a shell
 // that dropped them and declares a session of its own still is no registered coordinator, and the start refuses.
 test("NOT_COORDINATOR: group start from a process that is not the project's registered coordinator exits 1, names the coordinator's start, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
@@ -283,8 +287,8 @@ test("NOT_COORDINATOR: group start from a process that is not the project's regi
 	);
 });
 
-// R-206 Change 3: a lead's command names its group, and only the registered coordinator leads, so the session a run
-// written before R-206 names as its lead passes for none.
+// R-206 Change 3: a coordinator's command names its group, and only the registered coordinator is a group's
+// coordinator, so the session a run written before R-206 names in its field `lead` passes for none.
 test("NOT_COORDINATOR: group status of a run from a process that is not the registered coordinator, with the run's old lead session, exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
@@ -298,12 +302,62 @@ test("NOT_COORDINATOR: group status of a run from a process that is not the regi
 	);
 });
 
+// A-029, W2: the job variable is a mistake guard checked before the registered coordinator, so a job's start refuses
+// first with the coordinator's own word and names the session that starts a group.
+test("GROUP_COORDINATOR_ONLY: group start from a limen job exits 1, names the coordinator's session and its start, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const env = { ...(await asCoordinator(p)), LIMEN_JOB: "1" };
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "start", dirname(TICKET)], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
+		[
+			1,
+			{ class: "refused", code: "GROUP_COORDINATOR_ONLY", next: null },
+			`only the project's registered coordinator starts a group: run limen group start in its session, which ${COORDINATOR_START} <project root> starts; a job starts no group\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// Q-173 settlement 10: the main guard refuses a Limen session's own git commit, so the refusal names the one Limen
+// command that commits the ticket's folder, its group/ files included, and the start passes after it.
+test("GROUP_PACKET_UNCOMMITTED: group start with an uncommitted brief exits 1, names limen ticket commit in next and leaves the snapshot identical, and starts once that command committed it", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const env = await asCoordinator(p);
+	const brief = join(dirname(TICKET), "group", "brief.md");
+	await mkdir(join(p.root, dirname(brief)), { recursive: true });
+	await writeFile(join(p.root, brief), "# Brief\n\nCompare the two parsers.\n");
+	const before = snapshot(p.root);
+	const refusal = limen(p, ["group", "start", dirname(TICKET)], { env });
+	assert.deepEqual(
+		[refusal.status, readOutcome(refusal), outputText(refusal), snapshot(p.root)],
+		[
+			1,
+			{ class: "refused", code: "GROUP_PACKET_UNCOMMITTED", next: "limen ticket commit F001" },
+			`group packet ${brief} is not committed; run limen ticket commit F001 before starting\n`,
+			before,
+		],
+		refusal.stderr,
+	);
+	const committed = limen(p, ["ticket", "commit", "F001"], { env });
+	assert.equal(committed.status, 0, committed.stderr);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const started = limen(p, ["group", "start", dirname(TICKET)], { env });
+	assert.equal(started.status, 0, started.stderr);
+	const [id = ""] = (await readdir(join(p.root, ".limen/groups"))).filter((name) => !name.startsWith("."));
+	waitJob(p, (await runOf(p, id)).members[0]?.id ?? "");
+});
+
 // D-254 (2), T-35 (1), R-206 Change 6: a group gives one final result, which one parser reads, so a start whose
 // --rounds lacks final gets it as its last round.
 test("limen group start: --rounds without final gets final as its last round, and the start says so", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const args = ["group", "start", dirname(TICKET), "--rounds", "draft,critique"];
 	const started = limen(p, args, { env });
 	assert.equal(started.status, 0, started.stderr);
@@ -319,12 +373,40 @@ test("limen group start: --rounds without final gets final as its last round, an
 	waitJob(p, run.members[0]?.id ?? "");
 });
 
+// D-262 (7), Q-173 settlement 7, T-35 (1): the final round synthesizes the results of earlier rounds, so a start whose
+// --rounds holds final alone gets draft before it, says so as it says an added final, and runs the draft first.
+test("limen group start: --rounds final alone gets draft before it, the start says so, and the first round is the draft", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const env = await asCoordinator(p);
+	const started = limen(p, ["group", "start", dirname(TICKET), "--rounds", "final"], { env });
+	assert.equal(started.status, 0, started.stderr);
+	const [id = ""] = (await readdir(join(p.root, ".limen/groups"))).filter((name) => !name.startsWith("."));
+	const run = await runOf(p, id);
+	const first: { readonly id: string; readonly round: number } | undefined = run.members[0];
+	assert.deepEqual(
+		[
+			run.rounds,
+			outputText(started).split("\n")[0],
+			first?.round,
+			jobRecord(p, first?.id ?? "")?.label?.endsWith(" · draft"),
+		],
+		[
+			["draft", "final"],
+			"--rounds holds final alone, which synthesizes the results of earlier rounds, so Limen added draft before it: draft → final",
+			0,
+			true,
+		],
+	);
+	waitJob(p, first?.id ?? "");
+});
+
 // T-02, R-208 Change 6 (review round 2, note 2): a run whose read fails in the file system, here its folder a file
 // (ENOTDIR), is a failure of the environment with a code of its own, which names the run's file, not a raw error.
 test("GROUP_UNREADABLE: group status of a run whose folder is a file exits 4, names the run's file, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const id = "unreadable-group";
 	await mkdir(join(p.root, ".limen/groups"), { recursive: true });
 	await writeFile(join(p.root, ".limen/groups", id), "a file where the run's folder was\n");
@@ -370,7 +452,7 @@ test("MEMBER_GROUP_ID: group status from a member that gives a group id exits 2,
 test("NOT_MIGRATED: group start whose team spawn finds a job folder of an older Limen exits 4 and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	await mkdir(join(p.root, ".limen/jobs/2026-01-01-old-1a2b3c4d"));
 	await writeFile(join(p.root, ".limen/jobs/2026-01-01-old-1a2b3c4d/state"), "done\n");
 	const before = snapshot(p.root);
@@ -383,7 +465,7 @@ test("NOT_MIGRATED: group start whose team spawn finds a job folder of an older 
 test("MAX_JOBS: group start of two teams with maxJobs 1 exits 1, names both numbers and the file, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	await writeLimits(p.root, { maxJobs: 1, modules: { group: true } });
 	await writeRoutes(p.root, {}, TEAMS);
 	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
@@ -408,7 +490,7 @@ test("JOB_AGENT_FOLDER: group start with a missing job agent folder exits 4, nam
 	t.after(() => p.cleanup());
 	const root = await engineInstallRoot(p.parent, "engine-without-agent-folder", ["agent"]);
 	const missing = engineInstallAt(root).agentFolder;
-	const env = { ...(await registeredLead(p)), LIMEN_ENGINE_DIR: root };
+	const env = { ...(await asCoordinator(p)), LIMEN_ENGINE_DIR: root };
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET)], { env });
 	assert.deepEqual(
@@ -428,7 +510,7 @@ test("JOB_AGENT_FOLDER: group start with a missing job agent folder exits 4, nam
 test("limen group start: run again on a run that has a team with no job, it starts that team and leaves the started one alone", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const run = await partialRun(p);
 	await writeRecord(join(p.root, ".limen/jobs", MEMBER), { state: "done", transitions: RAN });
 	const again = limen(p, ["group", "start", dirname(TICKET)], { env });
@@ -450,7 +532,7 @@ test("limen group start: run again on a run that has a team with no job, it star
 test("group start run again on a run whose team's job never ran starts a new job for that team in its place", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const failed = "2026-11-21-f001-team-2-9c8d7e6f";
 	const now = Date.now();
 	const run = await partialRun(p, {
@@ -476,7 +558,7 @@ test("group start run again on a run whose team's job never ran starts a new job
 test("limen group status: a run written before R-092 shows the lines it showed before, with no Start line", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const old = await partialRun(p);
 	const lines = limen(p, ["group", "status", old.id], { env }).stdout.split("\n");
 	assert.deepEqual(
@@ -488,7 +570,7 @@ test("limen group status: a run written before R-092 shows the lines it showed b
 test("group status of a run whose start failed for a team names that team and the rerun on a Start line", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const run = await partialRun(p, { startFailure: { team: "team-2", message: "the base moved", at: Date.now() } });
 	const lines = limen(p, ["group", "status", run.id], { env }).stdout.split("\n");
 	assert.equal(
@@ -502,7 +584,7 @@ test("group status of a run whose start failed for a team names that team and th
  * finds its base changed after it (T-38 (3)); returns the start's run and its group id.
  */
 async function partialStart(p: Plant) {
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const hooks = join(p.parent, "hooks");
 	const moved = join(p.parent, "moved");
 	await mkdir(hooks);
@@ -550,7 +632,7 @@ test("GROUP_PARTIAL_START: a team whose spawn fails after run.json ends the star
 test("group start run again after GROUP_PARTIAL_START starts the team it recorded and clears startFailure", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const run = await partialRun(p, { startFailure: { team: "team-2", message: "the base moved", at: Date.now() } });
 	await writeRecord(join(p.root, ".limen/jobs", MEMBER), { state: "done", transitions: RAN });
 	const again = limen(p, ["group", "start", dirname(TICKET)], { env });
@@ -568,7 +650,7 @@ test("group start run again after GROUP_PARTIAL_START starts the team it recorde
 test("group start run again after GROUP_PARTIAL_START, with no team list in the published routes file, starts the team left on its recorded route", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const routes = { "team-1": { engine: "pi", ...TEAMS[0] }, "team-2": { engine: "pi", ...TEAMS[1] } };
 	const startFailure = { team: "team-2", message: "the base moved", at: Date.now() };
 	const run = await partialRun(p, { routes, startFailure });
@@ -588,7 +670,8 @@ test("group start run again after GROUP_PARTIAL_START, with no team list in the 
 	waitJob(p, team2?.id ?? "");
 });
 
-test("GROUP_LEAD_ONLY: group stop by a team member exits 1 and leaves the snapshot identical", async (t) => {
+// A-029, W2: a member's group variables are a mistake guard; stopping a group is its coordinator's.
+test("GROUP_COORDINATOR_ONLY: group stop by a team member exits 1, names group status in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const run = await partialRun(p);
@@ -602,15 +685,20 @@ test("GROUP_LEAD_ONLY: group stop by a team member exits 1 and leaves the snapsh
 	const before = snapshot(p.root);
 	const stop = limen(p, ["group", "stop"], { env: member });
 	assert.deepEqual(
-		[stop.status, readOutcome(stop).code, snapshot(p.root)],
-		[1, "GROUP_LEAD_ONLY", before],
+		[stop.status, readOutcome(stop), outputText(stop), snapshot(p.root)],
+		[
+			1,
+			{ class: "refused", code: "GROUP_COORDINATOR_ONLY", next: "limen group status" },
+			"only the project's registered coordinator may stop the group; run limen group status to inspect your group's members\n",
+			before,
+		],
 		stop.stderr,
 	);
 });
 
 /** A run whose one member job runs with no pid in its record, so its own stop refuses and the group's stop cannot confirm it. */
 async function unstoppable(p: Plant) {
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const run = await partialRun(p);
 	await writeRecord(join(p.root, ".limen/jobs", MEMBER), {
 		state: "running",
@@ -684,7 +772,7 @@ async function lingering(p: Plant) {
 test("GROUP_STOP_INCOMPLETE: group stop of a member still live after the stop's wait exits 3 and names the same stop in next", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const env = await registeredLead(p);
+	const env = await asCoordinator(p);
 	const run = await lingering(p);
 	const stop = limen(p, ["group", "stop", run.id], { env });
 	assert.deepEqual(
@@ -698,8 +786,8 @@ test("GROUP_STOP_INCOMPLETE: group stop of a member still live after the stop's 
 const FINAL_JOB = "2026-12-10-f001-team-1-final-5a6b7c8d";
 /** The branch of `FINAL_JOB`, as a team job's spawn names it. */
 const FINAL_BRANCH = `limen/${FINAL_JOB}`;
-/** The lead's environment: none of its own, since the registered coordinator leads (`groupPlant`, R-206 Change 3). */
-const LEAD: Readonly<Record<string, string>> = {};
+/** The coordinator's environment: none of its own, since it is the registered one (`groupPlant`, R-206 Change 3). */
+const COORDINATOR: Readonly<Record<string, string>> = {};
 
 /** A finished run with the tip and the base of its final job. */
 type FinishedRun = { readonly run: { readonly id: string }; readonly tip: string; readonly base: string };
@@ -767,27 +855,27 @@ async function finishedRun(
 }
 
 /**
- * A finished run's `limen group land` by its lead, which exits 0: the run, its final job's tip and base, the land job;
- * `files` are written in the final job's commit (`finishedRun`).
+ * A finished run's `limen group land` by its coordinator, which exits 0: the run, its final job's tip and base, the
+ * land job; `files` are written in the final job's commit (`finishedRun`).
  */
 async function landedGroup(
 	p: Plant,
 	files: Readonly<Record<string, string>> = {},
 ): Promise<FinishedRun & { readonly id: string }> {
 	const finished = await finishedRun(p, {}, {}, files);
-	const landed = limen(p, ["group", "land", finished.run.id], { env: LEAD });
+	const landed = limen(p, ["group", "land", finished.run.id], { env: COORDINATOR });
 	assert.equal(landed.status, 0, landed.stderr);
 	return { ...finished, id: startedJob(landed) };
 }
 
 /**
- * A plant with `modules` on, the group module by default, whose registered coordinator, the group's lead, is this
- * process (`registeredLead`), removed after `t`.
+ * A plant with `modules` on, the group module by default, whose registered coordinator, its groups' too, is this
+ * process (`asCoordinator`), removed after `t`.
  */
 async function groupPlant(t: TestContext, modules: readonly "group"[] = ["group"]): Promise<Plant> {
 	const p = await plant({ modules });
 	t.after(() => p.cleanup());
-	await registeredLead(p);
+	await asCoordinator(p);
 	return p;
 }
 
@@ -797,7 +885,7 @@ async function groupPlant(t: TestContext, modules: readonly "group"[] = ["group"
 test("limen group land: a finished run gives a done group-land job on limen/<id> at its final job's tip, with landsGroup, no group and a criteria run there, and next reviews that tip", async (t) => {
 	const p = await groupPlant(t);
 	const { run, tip, base } = await finishedRun(p);
-	const landed = limen(p, ["group", "land", run.id], { env: LEAD });
+	const landed = limen(p, ["group", "land", run.id], { env: COORDINATOR });
 	assert.equal(landed.status, 0, landed.stderr);
 	const id = startedJob(landed);
 	const record = jobRecord(p, id);
@@ -1247,14 +1335,14 @@ test("TICKET_CHECK_FAILED: land of a group's land job whose branch adds a failin
 	waitJob(p, worker);
 });
 
-// R-205 Decision 2: a lead that lost the output gets the same job and review again, and nothing is written.
+// R-205 Decision 2: a coordinator that lost the output gets the same job and review again, and nothing is written.
 test("limen group land run again on a run that records its land job exits 0 with the same job and review and leaves the snapshot identical", async (t) => {
 	const p = await groupPlant(t);
 	const { run, id, tip } = await landedGroup(p);
 	assert.equal(waitJob(p, id), "done");
 	await lockReleased(p, id, t.signal);
 	const before = snapshot(p.root);
-	const again = limen(p, ["group", "land", run.id], { env: LEAD });
+	const again = limen(p, ["group", "land", run.id], { env: COORDINATOR });
 	assert.deepEqual(
 		[again.status, readOutcome(again), snapshot(p.root)],
 		[0, { class: "ok", code: null, next: `limen spawn reviewer F001 --head ${tip}`, ids: { job: id } }, before],
@@ -1272,7 +1360,7 @@ test("group land run again after its last step failed records the land job it ma
 	const { landJob: _made, ...unrecorded } = JSON.parse(await readFile(path, "utf8"));
 	await writeFile(path, `${JSON.stringify(unrecorded)}\n`);
 	const jobs = await readdir(join(p.root, ".limen/jobs"));
-	const again = limen(p, ["group", "land", run.id], { env: LEAD });
+	const again = limen(p, ["group", "land", run.id], { env: COORDINATOR });
 	assert.deepEqual(
 		[
 			again.status,
@@ -1286,7 +1374,7 @@ test("group land run again after its last step failed records the land job it ma
 });
 
 /** The refusal of `limen group land` of the run `id` by `env`, with the snapshots before and after it. */
-function refusedLand(p: Plant, id: string, env: Readonly<Record<string, string>> = LEAD) {
+function refusedLand(p: Plant, id: string, env: Readonly<Record<string, string>> = COORDINATOR) {
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "land", ...(id === "" ? [] : [id])], { env });
 	return { run, before, after: snapshot(p.root) };
@@ -1339,8 +1427,8 @@ test("GROUP_NO_FINAL: group land of a run whose final job ended failed exits 1, 
 	);
 });
 
-// A-029: a member's group variables are a mistake guard; landing a group's result is the lead's.
-test("GROUP_LEAD_ONLY: group land by a team member exits 1 and leaves the snapshot identical", async (t) => {
+// A-029, W2: a member's group variables are a mistake guard; landing a group's result is its coordinator's.
+test("GROUP_COORDINATOR_ONLY: group land by a team member exits 1, names group status in next, and leaves the snapshot identical", async (t) => {
 	const p = await groupPlant(t);
 	const { run } = await finishedRun(p);
 	const member = {
@@ -1351,7 +1439,16 @@ test("GROUP_LEAD_ONLY: group land by a team member exits 1 and leaves the snapsh
 		LIMEN_TEAM_ID: "team-1",
 	};
 	const { run: refusal, before, after } = refusedLand(p, "", member);
-	assert.deepEqual([refusal.status, readOutcome(refusal).code, after], [1, "GROUP_LEAD_ONLY", before], refusal.stderr);
+	assert.deepEqual(
+		[refusal.status, readOutcome(refusal), outputText(refusal), after],
+		[
+			1,
+			{ class: "refused", code: "GROUP_COORDINATOR_ONLY", next: "limen group status" },
+			"only the project's registered coordinator may land the group's final result; run limen group status to inspect your group's members\n",
+			before,
+		],
+		refusal.stderr,
+	);
 });
 
 // G1.10: group land is a command of the group module.
@@ -1385,11 +1482,12 @@ test("a run.json and a job record written before R-205 read with no landJob and 
 	);
 });
 
-// R-206 Decision 1, D-079: a run the code before R-206 wrote names its lead's session and pane, which nothing reads now.
-test("a run.json written before R-206, with its lead's session and pane, reads, and group land lands its final result", async (t) => {
+// R-206 Decision 1, D-079: a run the code before R-206 wrote names its coordinator's session and pane in the fields
+// `lead` and `leadPane`, which nothing reads now.
+test("a run.json written before R-206, with the fields lead and leadPane, reads, and group land lands its final result", async (t) => {
 	const p = await groupPlant(t);
 	const { run, tip } = await finishedRun(p, { lead: LEAD_SESSION, leadPane: "w1:p1" });
-	const landed = limen(p, ["group", "land", run.id], { env: LEAD });
+	const landed = limen(p, ["group", "land", run.id], { env: COORDINATOR });
 	assert.deepEqual(
 		[landed.status, readOutcome(landed).next, (await readRun(p.root, run.id)).leadPane],
 		[0, `limen spawn reviewer F001 --head ${tip}`, "w1:p1"],
@@ -1398,12 +1496,12 @@ test("a run.json written before R-206, with its lead's session and pane, reads, 
 	waitJob(p, startedJob(landed));
 });
 
-// R-206 Change 7, 4(b)2: the lead reads the final result and the findings it did not hear in the group's result, whose
-// path group status shows once the group finished.
+// R-206 Change 7, 4(b)2: the coordinator reads the final result and the findings it did not hear in the group's
+// result, whose path group status shows once the group finished.
 test("limen group status of a finished run shows the path of its result", async (t) => {
 	const p = await groupPlant(t);
 	const { run } = await finishedRun(p);
-	const status = limen(p, ["group", "status", run.id], { env: LEAD });
+	const status = limen(p, ["group", "status", run.id], { env: COORDINATOR });
 	assert.deepEqual(
 		[status.status, outputText(status).split("\n")[1]],
 		[0, `Finished after round 1 of 1 (final) · result: ${p.root}/.limen/groups/${run.id}/result.md`],
@@ -1449,7 +1547,7 @@ test("limen group close: a run that records its land job closes and names that j
 	const p = await groupPlant(t);
 	const { run, id } = await landedGroup(p);
 	assert.equal(waitJob(p, id), "done");
-	const closed = limen(p, ["group", "close", run.id], { env: LEAD });
+	const closed = limen(p, ["group", "close", run.id], { env: COORDINATOR });
 	assert.deepEqual(
 		[closed.status, outputText(closed).split("\n").includes(`land job ${id} of the final result: done`)],
 		[0, true],
@@ -1465,7 +1563,7 @@ test("limen group close: a run whose land job's record is damaged closes, exits 
 	assert.equal(waitJob(p, id), "done");
 	await lockReleased(p, id, t.signal);
 	await writeFile(join(jobDir(p, id), "record.json"), "{ damaged\n");
-	const closed = limen(p, ["group", "close", run.id], { env: LEAD });
+	const closed = limen(p, ["group", "close", run.id], { env: COORDINATOR });
 	const line = `land job ${id} of the final result: its record in .limen/jobs/ cannot be read (BAD_DATA)`;
 	assert.deepEqual(
 		[closed.status, closed.stdout.split("\n").includes(line), (await readRun(p.root, run.id)).closed],

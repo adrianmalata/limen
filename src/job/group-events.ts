@@ -1,12 +1,13 @@
-// The events of a group and their delivery to its members (A-069, A-075): a finding a member or the lead shares, and
-// each member's lifecycle, each with one receipt per member it reaches. The lead is no recipient: it hears the group
-// once, by the project's wake its end leaves (A-080, R-206 Change 4), and reads the findings in the group's result.
+// The events of a group and their delivery to its members (A-069, A-075): a finding a member or the coordinator shares,
+// and each member's lifecycle, each with one receipt per member it reaches. The coordinator is no recipient: it hears
+// the group once, by the project's wake its end leaves (A-080, R-206 Change 4), and reads the findings in the group's
+// result.
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { limitValue } from "../limit-registry.ts";
 import { platform } from "../platform/platform.ts";
 import type { GroupIdentity, GroupRun } from "./group-cabinet.ts";
-import { groupLock, groupPath, readRun, saveJson } from "./group-cabinet.ts";
+import { COORDINATOR_RECIPIENT, groupLock, groupPath, readRun, saveJson } from "./group-cabinet.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 
 const SHARE_CHARACTERS = limitValue("share-characters");
@@ -26,7 +27,7 @@ export type GroupEvent = {
 	at: number;
 	author: string;
 	team: string;
-	/** `result` is the group's result to its lead, which a run before R-206 kept as an event; none is made now. */
+	/** `result` is the group's result to its coordinator, which a run before R-206 kept as an event; none is made now. */
 	kind: "finding" | "lifecycle" | "result";
 	text: string;
 	target?: string;
@@ -68,7 +69,7 @@ export async function shareEvent(
 			id: `${String(count + 1).padStart(8, "0")}-${randomUUID()}`,
 			at: Date.now(),
 			author: identity.recipient,
-			team: identity.member?.team ?? "lead",
+			team: identity.member?.team ?? COORDINATOR_RECIPIENT,
 			kind,
 			text,
 			...(target ? { target } : {}),
@@ -177,8 +178,9 @@ async function receipt(run: GroupRun, recipient: string, event: string): Promise
 	) as GroupReceipt;
 }
 /**
- * Queues `event` for each member of `run` it reaches: every member but its author, or the team it targets. The lead is
- * no recipient (A-080, R-206 Change 4): it gets no turn per finding, and reads them in the group's result.
+ * Queues `event` for each member of `run` it reaches: every member but its author, or the team it targets. The
+ * coordinator is no recipient (A-080, R-206 Change 4): it gets no turn per finding, and reads them in the group's
+ * result.
  */
 async function queueEvent(run: GroupRun, event: GroupEvent): Promise<void> {
 	for (const recipient of run.members) {
@@ -271,7 +273,7 @@ export async function acceptBatch(
 			omitted = 0;
 		await mkdir(`${groupPath(identity.run)}/receipts/${identity.recipient}`, { recursive: true });
 		for (const { event, recorded } of eligible) {
-			// The first event always goes, so a group result longer than the bound still reaches the lead whole.
+			// The first event always goes, so a group result longer than the bound still reaches the coordinator whole.
 			const full = selected.length > 0 && characters + event.text.length > DELIVERY_CHARACTERS;
 			if (selected.length >= DELIVERY_EVENTS || full) {
 				omitted++;

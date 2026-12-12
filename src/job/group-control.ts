@@ -1,11 +1,11 @@
 // The operations of a group (T-26 (2)): its start with one job per team of the team list of the published routes file
-// (R-208), its status, a finding shared with the other teams, and the lead's stop and close. Start, status and stop are
-// operations of T-38 (src/operation.ts): their validate makes every check before the first write. A start's team jobs
-// come after its run.json, each a recorded step (its member in run.json), so the same start run again starts the teams
-// that have none (T-38 (3)); a stop's steps after its stopped flag are idempotent, so a stop run again finishes them.
-// Their text goes to `out`, which the shared wrapper prints at the end. The lead is the project's registered
-// coordinator (A-033, R-206 Change 3), which a start and every lead's command require (`requireCoordinator`,
-// `groupIdentity`).
+// (R-208), its status, a finding shared with the other teams, and the coordinator's stop and close. Start, status and
+// stop are operations of T-38 (src/operation.ts): their validate makes every check before the first write. A start's
+// team jobs come after its run.json, each a recorded step (its member in run.json), so the same start run again starts
+// the teams that have none (T-38 (3)); a stop's steps after its stopped flag are idempotent, so a stop run again
+// finishes them. Their text goes to `out`, which the shared wrapper prints at the end. The group's coordinator is the
+// project's registered one (A-033, R-206 Change 3), which a start and every coordinator's command require
+// (`requireCoordinator`, `groupIdentity`).
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -24,6 +24,7 @@ import { engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import type { GroupIdentity, GroupMember, GroupRun, TeamRoute } from "./group-cabinet.ts";
 import {
+	FINAL_ROUND,
 	groupIdentity,
 	groupLock,
 	groupPath,
@@ -41,6 +42,7 @@ import { teamJobLabel } from "./group-rounds.ts";
 import { parseDuration } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { type JobRecord, readRecord, TEAM_ROLE, transition } from "./record.ts";
+import { ticketNumberOf } from "./rounds.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "./spawning.ts";
 import { stopJob } from "./stopping.ts";
 
@@ -48,10 +50,12 @@ import { stopJob } from "./stopping.ts";
 const WRAP_UP_RESERVE_MS = limitMilliseconds("group-reserve-seconds");
 /** A group's time limit when its start gives no --timeout, in the --timeout form (A-075). */
 const DEFAULT_TIMEOUT = `${limitValue("group-minutes")}m`;
+/** The round of each team alone, which a start adds before a final round that --rounds holds alone (D-262 (7)). */
+const DRAFT_ROUND = "draft";
 /** A group's rounds when its start gives no --rounds, before the final round a start adds (`groupSettings`). */
-const DEFAULT_ROUNDS = "draft";
-/** The round that writes the group's one result (T-35 (1)), which a start adds last when --rounds lacks it. */
-const FINAL_ROUND = "final";
+const DEFAULT_ROUNDS = DRAFT_ROUND;
+/** A round a start adds to --rounds and says so: final last when --rounds lacks it, draft before a lone final. */
+type AddedRound = typeof FINAL_ROUND | typeof DRAFT_ROUND;
 
 type GroupStartOptions = {
 	readonly rounds: readonly string[];
@@ -97,8 +101,8 @@ function teamExtensionPaths(values: readonly string[]): Record<string, string[]>
 /** What a start's flags give a new run; a rerun checks them too, and its run keeps its own (`validateGroupStart`). */
 type GroupFlags = {
 	readonly rounds: string[];
-	/** Whether the start added the final round, which --rounds lacked (R-206 Change 6). */
-	readonly finalAdded: boolean;
+	/** The round the start added to --rounds (R-206 Change 6, D-262 (7)), or undefined when it added none. */
+	readonly added: AddedRound | undefined;
 	readonly workersPerTeam: number;
 	readonly timeout: number;
 };
@@ -114,20 +118,21 @@ type GroupActivation = {
 };
 /**
  * What group start's validate decided: a new run, or the feature's open run when the start runs again, with the checked
- * spawn of each team that has no job of the first round yet, and the line that says the start added the final round.
+ * spawn of each team that has no job of the first round yet, and the line that says which round the start added.
  */
 type GroupStartPlan = {
 	readonly root: string;
 	readonly run: GroupRun;
 	readonly created: boolean;
 	readonly spawns: ReadonlyMap<string, Checked<SpawnPlan, SpawnedRecord>>;
-	readonly finalLine: string | undefined;
+	readonly addedLine: string | undefined;
 };
 /**
  * Starts the group, or goes on with the feature's open one; returns its run. Every check runs in validate, the team
  * spawns' own checks too, before run.json is written; the team jobs follow it as recorded steps (`startTeams`). A new
- * run whose --rounds lacked the final round says first that the start added it (R-206 Change 6). The team jobs' text
- * goes to `out`; `again` is the same command line, which a partial start names in `next`.
+ * run whose --rounds lacked the final round, or held it alone, says first which round the start added (R-206 Change 6,
+ * D-262 (7)). The team jobs' text goes to `out`; `again` is the same command line, which a partial start names in
+ * `next`.
  */
 export async function startGroup(
 	request: GroupStartRequest,
@@ -152,8 +157,8 @@ export async function startGroup(
 		},
 		again,
 	});
-	if (plan.finalLine !== undefined) {
-		out.line(plan.finalLine);
+	if (plan.addedLine !== undefined) {
+		out.line(plan.addedLine);
 	}
 	await startTeams(plan, again).catch((error: unknown) => {
 		throw stepFailure(error);
@@ -172,8 +177,8 @@ async function validateGroupStart(
 	// whose check refuses a process in a job's scope (A-033, R-206 Change 3).
 	if (transport("LIMEN_GROUP_ID") || transport("LIMEN_JOB") === "1") {
 		throw refused(
-			"GROUP_LEAD_ONLY",
-			`only the owner-facing lead may start a group: run limen group start from the project's registered coordinator, which ${COORDINATOR_START} <project root> starts; a limen job (LIMEN_JOB=1) starts no group`,
+			"GROUP_COORDINATOR_ONLY",
+			`only the project's registered coordinator starts a group: run limen group start in its session, which ${COORDINATOR_START} <project root> starts; a job starts no group`,
 		);
 	}
 	const options = groupStartOptions(request);
@@ -182,7 +187,7 @@ async function validateGroupStart(
 	const feature = groupFeature(root, cwd, request.folder);
 	await requireCoordinator(root);
 	const flags = await groupSettings(options);
-	// A finished group still holds its result for the lead; only stop or close makes room for a new paid run.
+	// A finished group still holds its result for the coordinator; only stop or close makes room for a new paid run.
 	const open = await view.hold(`the open group run of ${feature}`, async () => {
 		const latest = (await runs(root)).filter((run) => run.feature === feature).at(-1);
 		return latest && !latest.stopped && !latest.closed ? latest.id : undefined;
@@ -194,7 +199,7 @@ async function validateGroupStart(
 		checkGroupPacket(root, feature, run.teams);
 		const teams = await teamsToStart(run);
 		await holdTeamSlots(view, root, teams.size);
-		return { root, run, created: false, spawns: await teamSpawns(run, teams, out), finalLine: undefined };
+		return { root, run, created: false, spawns: await teamSpawns(run, teams, out), addedLine: undefined };
 	}
 	const settings = { ...flags, ...groupTeams(teamRoutes(root)) };
 	checkGroupPacket(root, feature, settings.teams);
@@ -214,12 +219,22 @@ async function validateGroupStart(
 	const run = newGroupRun(root, { feature, settings, options }, teamExtensions);
 	await holdTeamSlots(view, root, run.teams.length);
 	const spawns = await teamSpawns(run, new Map(run.teams.map((team) => [team, []])), out);
-	return { root, run, created: true, spawns, finalLine: settings.finalAdded ? finalAddedLine(run.rounds) : undefined };
+	return { root, run, created: true, spawns, addedLine: addedLine(settings.added, run.rounds) };
 }
 
-/** The start's line of the final round it added to `rounds`, which --rounds lacked (R-206 Change 6). */
-function finalAddedLine(rounds: readonly string[]): string {
-	return `--rounds lacks ${FINAL_ROUND}, the round that writes the group's one result, so Limen added it last: ${rounds.join(" → ")}`;
+/**
+ * The start's line of the round `added` that it added to `rounds`: final, which --rounds lacked (R-206 Change 6), or
+ * draft before a final that --rounds held alone (D-262 (7)); undefined when it added none.
+ */
+function addedLine(added: AddedRound | undefined, rounds: readonly string[]): string | undefined {
+	const order = rounds.join(" → ");
+	if (added === FINAL_ROUND) {
+		return `--rounds lacks ${FINAL_ROUND}, the round that writes the group's one result, so Limen added it last: ${order}`;
+	}
+	if (added === DRAFT_ROUND) {
+		return `--rounds holds ${FINAL_ROUND} alone, which synthesizes the results of earlier rounds, so Limen added ${DRAFT_ROUND} before it: ${order}`;
+	}
+	return undefined;
 }
 /**
  * A start launches its `teams` team jobs one after another, so it refuses before it writes its run when the jobs that
@@ -307,7 +322,9 @@ function groupTeams(routes: readonly RoleRoute[]): Pick<GroupSettings, "teams" |
 /**
  * The rounds, allowance and deadline of a start's flags, checked before anything is written; a rerun checks them too,
  * though its run keeps the ones it recorded. The rounds end in the final round, which a start adds when --rounds lacks
- * it, so the group gives one final result (D-254 (2), T-35 (1)).
+ * it, so the group gives one final result (D-254 (2), T-35 (1)), and the final round is never the first, since it
+ * synthesizes the results of earlier rounds: a start adds the draft before a final that --rounds holds alone (D-262
+ * (7)).
  */
 async function groupSettings({ rounds, workers, timeout }: GroupStartOptions): Promise<GroupFlags> {
 	const known = await roundNames();
@@ -319,7 +336,7 @@ async function groupSettings({ rounds, workers, timeout }: GroupStartOptions): P
 			throw usageError("FINAL_NOT_LAST", "the final round writes the group's one result, so it must be the last round");
 		}
 	}
-	const finalAdded = rounds.at(-1) !== FINAL_ROUND;
+	const added = addedRound(rounds);
 	if (!/^\d+$/.test(workers) || !Number.isSafeInteger(Number(workers))) {
 		throw usageError("BAD_WORKERS", `--workers must be a whole number of workers per team; ${GROUP_START}`);
 	}
@@ -331,13 +348,39 @@ async function groupSettings({ rounds, workers, timeout }: GroupStartOptions): P
 		);
 	}
 	return {
-		rounds: finalAdded ? [...rounds, FINAL_ROUND] : [...rounds],
-		finalAdded,
+		rounds: withAdded(rounds, added),
+		added,
 		workersPerTeam: Number(workers),
 		timeout: timeoutMs,
 	};
 }
-/** The ticket must exist; a brief and approach notes are optional. Each packet file that exists is committed at HEAD. */
+/**
+ * The round a start adds to the checked `rounds`: final when they lack it, since the final round writes the group's
+ * one result and a start ends every group with it (T-35 (1)); draft when they are final alone, since the final round
+ * synthesizes the results of earlier rounds and a lone final has none (Q-173 settlement 7, D-262 (7)).
+ */
+function addedRound(rounds: readonly string[]): AddedRound | undefined {
+	if (rounds.at(-1) !== FINAL_ROUND) {
+		return FINAL_ROUND;
+	}
+	return rounds.length === 1 ? DRAFT_ROUND : undefined;
+}
+/**
+ * `rounds` with the round `added` in its place: final last, since the group's one result is the final round's, so no
+ * round may follow it (T-35 (1)); draft first, since the lone final needs an earlier round's results to synthesize, and
+ * the draft is the round each team works alone (Q-173 settlement 7, D-262 (7)).
+ */
+function withAdded(rounds: readonly string[], added: AddedRound | undefined): string[] {
+	if (added === FINAL_ROUND) {
+		return [...rounds, FINAL_ROUND];
+	}
+	return added === DRAFT_ROUND ? [DRAFT_ROUND, ...rounds] : [...rounds];
+}
+/**
+ * The ticket must exist; a brief and approach notes are optional. Each packet file that exists is committed at HEAD,
+ * which `limen ticket commit` does for the ticket's whole folder, `group/` included, since the main guard refuses a
+ * Limen session's own `git commit` (src/project/main-guard.ts, Q-173 settlement 10).
+ */
 function checkGroupPacket(root: string, feature: string, teams: readonly string[]): void {
 	const ticket = `${feature}/ticket.md`;
 	if (!existsSync(`${root}/${ticket}`)) {
@@ -355,12 +398,25 @@ function checkGroupPacket(root: string, feature: string, teams: readonly string[
 			continue;
 		}
 		if (!commitHasFile(root, headCommit(root), path)) {
-			throw refused(
-				"GROUP_PACKET_UNCOMMITTED",
-				`group packet ${path} is not committed; run git add ${path} and commit before starting`,
-			);
+			throw uncommittedPacket(path, ticket);
 		}
 	}
+}
+/**
+ * GROUP_PACKET_UNCOMMITTED for the packet file `path` of the ticket `ticket`, with the commit of the ticket's folder by
+ * its number in `next`; a folder whose name holds no ticket number has no Limen command that commits it.
+ */
+function uncommittedPacket(path: string, ticket: string): LimenError {
+	const code = ticketNumberOf(ticket);
+	if (code === undefined) {
+		return refused("GROUP_PACKET_UNCOMMITTED", `group packet ${path} is not committed; commit it before starting`);
+	}
+	const commit = limenCommand("ticket commit", { positionals: [code] });
+	return refused(
+		"GROUP_PACKET_UNCOMMITTED",
+		`group packet ${path} is not committed; run ${commit} before starting`,
+		commit,
+	);
 }
 async function assertPriorRunsEnded(root: string, previous: readonly GroupRun[]): Promise<void> {
 	for (const prior of previous) {
@@ -391,8 +447,8 @@ async function teamExtensionPathsByTeam(
 	return teamExtensions;
 }
 /**
- * A new run of `feature`, with no lead and no lead's pane: its lead is the project's registered coordinator, which the
- * run need not name (R-206 Decision 1).
+ * A new run of `feature`, which names no coordinator's session or pane: the group's coordinator is the project's
+ * registered one, which the run need not name (R-206 Decision 1).
  */
 function newGroupRun(
 	root: string,
@@ -468,8 +524,8 @@ async function recordStartFailure(run: GroupRun, failure: GroupRun["startFailure
 	});
 }
 /**
- * The group a command acts on: a member's own, from its recorded membership, or the one the lead names in `given`. A
- * member's group word is no id, so it is returned for the command to refuse or to read as its text.
+ * The group a command acts on: a member's own, from its recorded membership, or the one the coordinator names in
+ * `given`. A member's group word is no id, so it is returned for the command to refuse or to read as its text.
  */
 export async function selectedGroup(
 	given: string | undefined,
@@ -492,7 +548,7 @@ export async function showGroupStatus(given: string | undefined, cwd: string, ou
 	await runOperation({
 		validate: async () => {
 			const { identity, word } = await selectedGroup(given, cwd);
-			// `group status` takes at most the group id, which the lead gives and a member omits.
+			// `group status` takes at most the group id, which the coordinator gives and a member omits.
 			if (word !== undefined) {
 				const status = limenCommand("group status", {});
 				const message = `a member's group comes from its own environment, so group status takes no group id from a member; run ${status}`;
@@ -553,31 +609,35 @@ export async function shareFinding(
 	const finding = [...(word === undefined ? [] : [word]), ...words].join(" ");
 	return (await shareEvent(identity, finding, "finding", team)).id;
 }
-/** The group the lead names for `command`; a member is refused with GROUP_LEAD_ONLY. */
-export async function leadGroup(given: string | undefined, cwd: string, command: string): Promise<GroupIdentity> {
+/** The group the coordinator names for `command`; a member is refused with GROUP_COORDINATOR_ONLY. */
+export async function coordinatorGroup(
+	given: string | undefined,
+	cwd: string,
+	command: string,
+): Promise<GroupIdentity> {
 	const { identity } = await selectedGroup(given, cwd);
 	// A member is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029). The state
 	// condition that refuses without them is the project's registered coordinator: a caller that names the group passes
-	// as its lead only as that coordinator, whose check refuses a process in a job's scope (A-033, R-206 Change 3).
+	// as its coordinator only as that one, whose check refuses a process in a job's scope (A-033, R-206 Change 3).
 	if (identity.member) {
 		throw refused(
-			"GROUP_LEAD_ONLY",
-			`only the group lead may ${command}; run limen group status to inspect your group's members`,
+			"GROUP_COORDINATOR_ONLY",
+			`only the project's registered coordinator may ${command}; run limen group status to inspect your group's members`,
 			"limen group status",
 		);
 	}
 	return identity;
 }
 /**
- * `limen group stop`, an operation of T-38: its validate refuses a caller that is not the lead, and its apply sets the
- * run's stopped flag under the cabinet lock, which blocks new launches. Then its idempotent steps: the launch lock
- * drains, each reserved slot ends, each live member stops, and `stop-report.json` names what did not. A member it
+ * `limen group stop`, an operation of T-38: its validate refuses a caller that is not the coordinator, and its apply
+ * sets the run's stopped flag under the cabinet lock, which blocks new launches. Then its idempotent steps: the launch
+ * lock drains, each reserved slot ends, each live member stops, and `stop-report.json` names what did not. A member it
  * could not confirm stopped is no refusal: the stop fails with the class of that member's cause (`incompleteStop`).
  * Each member's stop line goes to `out`.
  */
 export async function stopGroup(given: string | undefined, cwd: string, out: CommandText): Promise<void> {
 	const stopped = await runOperation({
-		validate: async () => (await leadGroup(given, cwd, "stop")).run,
+		validate: async () => (await coordinatorGroup(given, cwd, "stop the group")).run,
 		lock: (run: GroupRun) => ({ folder: groupPath(run) }),
 		apply: async (planned: GroupRun) => {
 			const run = await readRun(planned.root, planned.id);
@@ -683,7 +743,7 @@ export async function stopMemberJob(
 	}
 	const name = `${member.team} ${member.role} (${member.id})`;
 	try {
-		out.line(await stop(member.id, "group stopped by lead", run.root));
+		out.line(await stop(member.id, "group stopped by the coordinator", run.root));
 		const until = Date.now() + 6_000;
 		let live = await memberLive(run.root, member);
 		while (live && Date.now() < until) {
@@ -716,7 +776,7 @@ function stopCause(error: unknown): Pick<MemberFailure, "class" | "remedy"> {
  * comes from it (T-38, R-205 Decision 7).
  */
 export async function closeGroup(given: string | undefined, cwd: string, out: CommandText): Promise<void> {
-	const identity = await leadGroup(given, cwd, "close");
+	const identity = await coordinatorGroup(given, cwd, "close the group");
 	const { lost, landLine } = await groupLock(
 		`${groupPath(identity.run)}/launch`,
 		async () => {

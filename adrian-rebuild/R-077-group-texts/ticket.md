@@ -2,7 +2,8 @@
 D-263 (1)): nowe teksty grup (instrukcja modułu grup koordynatora, kontrakt członka z czterema rundami, preambuła
 zespołu `# Team`), plik reguły syntezy R-078 doklejony do rundy `final`, linie rund w kodzie, dopełnienie samotnej
 rundy `final` rundą `draft`, odmowy grup z nowymi tekstami i `next`, oraz słowo „coordinator” zamiast „lead” w tekstach
-i identyfikatorach (W2). Stan: napisany 12.12 przy `67d2df22`, przed implementacją; zależy od R-078. -->
+i identyfikatorach (W2). Stan: napisany 12.12 przy `67d2df22`; zamknięty 12.12 (`done`): runda 1 recenzji FAIL, poprawki
+R1-1–R1-7 w `## Decisions`, runda 2 PASS. -->
 
 # R-077 The group prompts say what the code does
 Vision: V-1
@@ -236,3 +237,29 @@ Settled on 2026-12-12 by `limen-rebuild-112` while writing this ticket, under D-
 3. Change 1's source comment names D-263, whose (1) gives its first sentence.
 4. `GROUP_PACKET_UNCOMMITTED` names `limen ticket commit <code>`, the one Limen command that commits a ticket's folder.
 5. The size is M and the sources gain D-263 in the row of `## Tickets`.
+
+Review round 1 (2026-12-12, `review.md`), the fixes of round 2, settled by `limen-rebuild-113` under D-183 and
+protocol step 6, each Adrian's to overturn:
+- R1-1 (blocking): `docs/setup.md` line 66 ("the coordinator, a group's lead") and line 257 ("A team group's lead is
+  the project's registered coordinator") say `coordinator` for the group's coordinator, as Change 8 asks (AC-8). Lines
+  that keep "lead" in another sense stay: the `--note` lead, the label example of `docs/jobs.md` line 142 and the text
+  `limen migrate` prints for `.limen/group-leads/` (`docs/setup.md` line 240, Change 8's untouched list).
+- R1-2: a record whose `group` is not of the group-id form (`GROUP_ID`, `src/job/record.ts`) refuses land with
+  `LAND_IN_GROUP`, its text as before and `next` null, as before this change: `groupNext` (`src/job/landing.ts`) gives
+  null for such an id before it reads a run, so land declares no new code. A test in `test/cli/land-refusals.test.ts`
+  pins it.
+- R1-3: `groupNext` checks the final job's id with `SESSION_ID` (and its team with `TEAM_NAME`) before it joins the id
+  into a path, as the group's wake does (`src/project/project-wake.ts`, its check before `finalJobEnd`); an id that
+  fails the check gives `limen group status <id>`, since the wake then names no land either. A test pins it.
+- R1-4: no change of code for "a team's first task ends with the round line": Change 4 puts the first round's line in
+  the team's packet (`src/job/group-packet.ts`), which the code does, and the start's own line `Work the ticket as
+  team-N of the group. Ticket: …` stays after it (outcome Deviation 5). `docs/groups.md` says that the first round's
+  instruction, in the team's packet, ends with its round line, and no more.
+- R1-5: `FINAL_ROUND` is the one constant for `final`: `finalJob` (`src/job/group-cabinet.ts`) uses it. It is defined
+  where every reader can import it without an import cycle (`group-packet.ts` imports `group-cabinet.ts`, so
+  `group-cabinet.ts` is the place, and the others import it from there).
+- R1-6: "a repeated start keeps the original selections" (`test/group-extensions.test.ts`) gives `--rounds
+  draft,final` and asserts what it is about, the selections; the lone `final`'s completion stays pinned only by
+  `test/cli/group.test.ts` (T-29: one mechanism per test).
+- R1-7: the doc comments of `addedRound` and `withAdded` (`src/job/group-control.ts`) say why (T-30): the start ends
+  every group with `final` (T-35 (1)), and a lone `final` has no earlier round to synthesize (Q-173 settlement 7).

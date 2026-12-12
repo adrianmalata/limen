@@ -14,7 +14,7 @@
 // changed since (A-037). A project file's part comes from the project's published copy, never from the checkout that
 // every job can write, so an edit reaches it once it is published; the module switches stay the checkout's until
 // R-137 (A-011 (a), R-133). The package's reader also gives the synthesis rule, which no message holds, to the research
-// judge's task (D-262 (3)).
+// judge's task and to a group's final round (D-262 (3)).
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
@@ -246,8 +246,10 @@ function packageText(path: string): string {
 export const SYNTHESIS_RULE = "templates/synthesis.md";
 
 /**
- * The synthesis rule as a model gets it, without its comments and trimmed, for the research judge's task after its
- * preamble (src/research/engine-run.ts, D-262 (3)); a missing file is a broken install, so the read throws (T-01).
+ * The synthesis rule as a model gets it, without its comments and trimmed, for its two readers (D-262 (3)): the
+ * research judge's task after its preamble (src/research/engine-run.ts) and a group's final round, in its continuation
+ * after the round's instruction (src/job/group-rounds.ts). A missing file is a broken install, so the read throws
+ * (T-01).
  */
 export function synthesisRule(): string {
 	return packageText(SYNTHESIS_RULE).trim();

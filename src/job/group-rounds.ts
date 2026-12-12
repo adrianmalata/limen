@@ -1,7 +1,9 @@
 // The rounds of a group (T-26 (2)): each round continues every team's job with the others' results, and the end of the
-// last one writes the group's result and leaves the lead, the project's registered coordinator, the project's wake
-// `group` (src/project/project-wake.ts), the one message the lead hears of the group (A-080, R-206 Change 2). `limen
-// group advance` runs it on the runner of T-38, and group start names the first round's jobs.
+// last one writes the group's result and leaves the group's coordinator, the project's registered one, the project's
+// wake `group` (src/project/project-wake.ts), the one message the coordinator hears of the group (A-080, R-206 Change
+// 2). The final round's continuation holds the synthesis rule after its instruction, and every other round's ends with
+// its round line (D-262 (3) and (7)). `limen group advance` runs it on the runner of T-38, and group start names the
+// first round's jobs.
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,10 +13,12 @@ import { runOperation } from "../operation.ts";
 import type { CommandText } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { leaveProjectWake } from "../project/project-wake.ts";
+import { synthesisRule } from "../runtime/context-message.ts";
 import { ownerState } from "../runtime/liveness.ts";
 import { TICKET_FORM } from "../spec/ticket-number.ts";
 import { startContinue } from "./continuation.ts";
 import {
+	FINAL_ROUND,
 	finalJob,
 	type GroupMember,
 	type GroupRun,
@@ -28,7 +32,7 @@ import {
 	teamRoute,
 } from "./group-cabinet.ts";
 import { escapedJson, groupEvents } from "./group-events.ts";
-import { roundInstruction, routeName } from "./group-packet.ts";
+import { roundEnd, roundInstruction, routeName } from "./group-packet.ts";
 import { isTerminal } from "./job.ts";
 import { type JobRecord, readRecord, TEAM_ROLE, textFile } from "./record.ts";
 
@@ -66,7 +70,7 @@ async function roundTeams(run: GroupRun, round: number): Promise<string[]> {
 			done.push(team);
 		}
 	}
-	return run.rounds[round] === "final" ? done.slice(0, 1) : done;
+	return run.rounds[round] === FINAL_ROUND ? done.slice(0, 1) : done;
 }
 
 /**
@@ -194,10 +198,16 @@ async function startRound(run: GroupRun, team: string, round: number, out: Comma
 		);
 	}
 }
-/** The round's instruction and where every team's results are; the final round reads every round. */
+/**
+ * The round's instruction and where every team's results are; the final round reads every round. The final round's
+ * instruction is followed by the synthesis rule, the one place a group's synthesis is written, and every other round
+ * ends with its round line (`roundEnd`, D-262 (3) and (7)).
+ */
 async function roundPrompt(run: GroupRun, team: string, round: number): Promise<string> {
-	const lines = [await roundInstruction(run, round), "", "Team results (read them; check claims against the code):"];
-	for (let earlier = run.rounds[round] === "final" ? 0 : round - 1; earlier < round; earlier += 1) {
+	const final = run.rounds[round] === FINAL_ROUND;
+	const lines = [await roundInstruction(run, round), "", ...(final ? [synthesisRule(), ""] : [])];
+	lines.push("Team results (read them; check claims against the code):");
+	for (let earlier = final ? 0 : round - 1; earlier < round; earlier += 1) {
 		lines.push(`Round ${earlier + 1} (${run.rounds[earlier]}):`);
 		for (const peer of run.teams) {
 			const path = `${roundFolder(run, earlier)}/${peer}.md`;
@@ -210,16 +220,16 @@ async function roundPrompt(run: GroupRun, team: string, round: number): Promise<
 			lines.push(`- ${peer} (${owner}): ${path}; branch ${record?.branch ?? ""}; worktree ${record?.worktree ?? ""}`);
 		}
 	}
-	lines.push("", `Your final message is your round ${round + 1} result; Limen saves it for the next round.`);
+	lines.push(...roundEnd(run, round));
 	return lines.join("\n");
 }
 
 /**
- * Finishes the group in three steps (T-38 (3)): its result in `result.md`, then the run marked finished, then the lead's
- * wake, the project's wake `group` keyed by the run's id, whose header the coordinator's hook computes at delivery from
- * the run's file, its final job's record and the final result alone (R-206 Change 1, Decision 6), so it carries no text
- * a team wrote (A-008). The lead hears the group by that wake alone (A-080); an advance run again after the second step
- * leaves the wake (`advanceOnce`).
+ * Finishes the group in three steps (T-38 (3)): its result in `result.md`, then the run marked finished, then the
+ * coordinator's wake, the project's wake `group` keyed by the run's id, whose header the coordinator's hook computes at
+ * delivery from the run's file, its final job's record and the final result alone (R-206 Change 1, Decision 6), so it
+ * carries no text a team wrote (A-008). The coordinator hears the group by that wake alone (A-080); an advance run
+ * again after the second step leaves the wake (`advanceOnce`).
  */
 async function finishGroup(run: GroupRun): Promise<void> {
 	await atomicWrite(`${groupPath(run)}/result.md`, `${await groupResult(run)}\n`);
@@ -231,16 +241,16 @@ async function finishGroup(run: GroupRun): Promise<void> {
 	await leaveProjectWake(run.root, "group", run.id);
 }
 /**
- * The group's result, which the lead reads with a read command once the wake names its group (R-206 Change 2): the
- * rounds, the final result whole, each team's end, the findings the teams shared, which the lead did not hear while the
- * group ran (A-080), the folder of every round's results, and the next step.
+ * The group's result, which the coordinator reads with a read command once the wake names its group (R-206 Change 2):
+ * the rounds, the final result whole, each team's end, the findings the teams shared, which the coordinator did not
+ * hear while the group ran (A-080), the folder of every round's results, and the next step.
  */
 async function groupResult(run: GroupRun): Promise<string> {
 	const last = run.round;
 	const lines = [
 		`Group ${run.feature} (${run.id}) finished round ${last + 1} of ${run.rounds.length} (${run.rounds.join(" → ")}).`,
 	];
-	// The lead decides from the teams' own words: each final message of the last round goes whole, never cut.
+	// The coordinator decides from the teams' own words: each final message of the last round goes whole, never cut.
 	const final = finalJob(run);
 	if (!final) {
 		lines.push(`Results of round ${last + 1} (${run.rounds[last]}), one file per team: ${roundFolder(run, last)}/`);
@@ -258,7 +268,7 @@ async function groupResult(run: GroupRun): Promise<string> {
 		const record = job ? await memberRecord(run, job) : undefined;
 		const state = job ? (record?.state ?? "") : "not started";
 		const branch = record?.branch ?? "";
-		// A team that did not finish reaches the lead once, here, with its reason.
+		// A team that did not finish reaches the coordinator once, here, with its reason.
 		const reason = job && state !== "done" ? ((await endReason(run, job)).split("\n")[0] ?? "") : "";
 		const ended = teamEnding(state, (job?.round ?? 0) + 1, reason);
 		lines.push(`- ${team} · ${routeName(teamRoute(run, team))} · ${ended}${branch ? ` · ${branch}` : ""}`);
@@ -267,9 +277,10 @@ async function groupResult(run: GroupRun): Promise<string> {
 	return lines.join("\n");
 }
 /**
- * The lines of the findings the teams shared, which the lead did not hear while the group ran (A-080, R-206 Change 2):
- * one line each, its team, its job and its text each as one JSON string, since a job can write an event file, so that
- * no field a job wrote starts a line of the result (A-069, R-206 Decision 9); one line when no team shared one.
+ * The lines of the findings the teams shared, which the coordinator did not hear while the group ran (A-080, R-206
+ * Change 2): one line each, its team, its job and its text each as one JSON string, since a job can write an event
+ * file, so that no field a job wrote starts a line of the result (A-069, R-206 Decision 9); one line when no team
+ * shared one.
  */
 async function findingLines(run: GroupRun): Promise<string[]> {
 	const findings = (await groupEvents(run)).filter((event) => event.kind === "finding");
@@ -297,7 +308,7 @@ function nextLine(run: GroupRun, final: GroupMember | undefined): string {
 }
 /**
  * How a team's last job ended in the group's result: its `state` after the round `round`, counted from 1, and the
- * start of the `reason` it did not finish, so the lead's one line per team stays bounded (A-075, T-10).
+ * start of the `reason` it did not finish, so the coordinator's one line per team stays bounded (A-075, T-10).
  */
 export function teamEnding(state: string, round: number, reason: string): string {
 	return `${state} after round ${round}${reason ? ` (${reason.slice(0, limitValue("team-reason-characters"))})` : ""}`;

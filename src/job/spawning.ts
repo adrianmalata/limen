@@ -983,12 +983,12 @@ async function launchChecked(checked: Checked<SpawnPlan, SpawnedRecord>): Promis
 	return id;
 }
 /**
- * Outside a group no job may claim the owner-facing lead; a group launch keeps its recorded branches and roles, and
+ * Outside a group no job may claim the coordinator's role; a group launch keeps its recorded branches and roles, and
  * runs on its team's recorded route (`spawnRoute`), which no flag gives.
  */
 async function checkLaunchAuthority(parsed: SpawnOptions, group: SpawnGroup | undefined): Promise<void> {
 	if (!group) {
-		const roleClaim = claimsOwnerFacingLead(parsed.role);
+		const roleClaim = claimsCoordinator(parsed.role);
 		if (roleClaim) {
 			throw refused("SPAWN_LEAD_ROLE", roleClaim);
 		}
@@ -1382,13 +1382,13 @@ function executeWorktree(root: string, plan: WorktreePlan): string {
 	return plan.path;
 }
 /**
- * Why a spawn outside a group of `role` claims the owner-facing lead, the project's coordinator, which is no job: its
- * name or `lead`; undefined for any other role. A group's team job is the role `team`, which only a group start
- * launches (R-208 Change 4).
+ * Why a spawn outside a group of `role` claims the coordinator's role, the project's coordinator, which is no job: its
+ * name or `lead`, the word an older Limen gave a group's coordinator; undefined for any other role. A group's team job
+ * is the role `team`, which only a group start launches (R-208 Change 4).
  */
-function claimsOwnerFacingLead(role: string | undefined): string | undefined {
+function claimsCoordinator(role: string | undefined): string | undefined {
 	if (role === "coordinator" || role === "lead") {
-		return `refusing spawn coordinator/lead: a group's team jobs come only from limen group start; the owner-facing lead is the project's registered coordinator, which ${COORDINATOR_START} <project root> starts — never limen spawn a substitute lead job`;
+		return `refusing spawn coordinator/lead: the coordinator of the project and of its groups is the session that ${COORDINATOR_START} <project root> starts, never a job; a group's team jobs come only from limen group start`;
 	}
 }
 

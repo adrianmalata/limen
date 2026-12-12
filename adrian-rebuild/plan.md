@@ -4441,7 +4441,7 @@ Columns:
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | done |
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | done |
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | done |
-| R-077 | The group prompts say what the code does | 8 | G1.2, T-35, D-122, D-251, D-254, D-262, D-263 | R-078, R-203, R-204, R-205, R-206, R-207, R-208 | M | pair | night | — | — | 8.1 | ready |
+| R-077 | The group prompts say what the code does | 8 | G1.2, T-35, D-122, D-251, D-254, D-262, D-263 | R-078, R-203, R-204, R-205, R-206, R-207, R-208 | M | pair | night | — | — | 8.1 | done |
 | R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
 | R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | done |
 | R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | done |
@@ -6539,34 +6539,22 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-112` (2026-12-12, by day from about 13:00): `close-previous` closed `limen-rebuild-111` (its tmux
-session and its `claude` process); `log-previous` moved its entry. D-262 got its dated amendment (7) by Q-173's sheet
-(version 6, settlement 12): the merges, the start sentence of D-263 (1), one constant per form, no case of a first
-round `final`, W9's split of facts with its reading of V-6 for gate 5.8, settlements 4 and 6–10. Written:
-`R-078-research-texts-synthesis-rule/ticket.md` (texts T1–T4, the rule's file `templates/synthesis.md` read by
-`synthesisRule()` and put in the judge's task after its preamble, the four research goldens removed, the research
-tasks' budget test, the context-size tool's `NOT_ROLES`) and `R-077-group-texts/ticket.md` (texts T5–T8 with D-263
-(1)'s sentence, the round lines, a lone `final` completed with `draft`, the refusals with their `next`, W2's renames
-bounded); the texts of both checked by `diff` against the sheet, word for word. Rows: R-078 `night`, Seat 8.2, `active`;
-R-077 size M, sources with D-263, `night`, `ready`; stage 8 counts 14 / 18 / 0; step 8.2 names R-078. `check.mjs`
-exit 0. Adrian overturned no point of D-263 in this session. R-078: the implementer's `BLOCKED` on a test name with two
-identifiers settled by T-29 (2) (Decision 7), `docs/jobs.md` line 25 added (Decision 8); `compare --git` voided its run
-only for Change 8's one-span `git rm`, accepted by D-264; gate exit 0, `fails-before.mjs` exit 0, review PASS in round
-1 (three notes, none blocking); `done`. Adrian asked whether the coordinator should see its own estimate errors (the
-session advised against it: two correctors on one number, D-204; D-263 unchanged) and decided D-265: a0.8.0 deployed
-today, groups and research off in synchronizer and ledger, steps 8.1 and 8.2 in a basic scope outside them. The
-tools change of D-264 (`evidence/change-spans-outside-fences/`: `withoutFences` in `tools/review-guard.mjs`, read by
-`changePaths` and `changeFormErrors`; three tests that failed before; review PASS in rounds 1 and 2, one open point)
-is its commit `Tools: …`. Context at about 45 %: the handover to `limen-rebuild-113`.
+`limen-rebuild-113` (2026-12-12, by day from about 14:45): `close-previous` closed `limen-rebuild-112` (its tmux
+session and its `claude` process); `log-previous` moved its entry. R-077 by the protocol: `rebuild-implementer`
+`DONE`, `compare --git` within limits, gate exit 0 (4172/4172, tools 872/872), `fails-before.mjs` exit 0; review round
+1 FAIL (AC-8: two lines of `docs/setup.md` still said "lead"), the fixes R1-1–R1-7 settled under D-183 in its
+`ticket.md` → `## Decisions` (among them `LAND_IN_GROUP`'s `next` checks the final job's id as the wake does); a fresh
+implementer, gate exit 0 (4174/4174, tools 872/872), `fails-before.mjs` exit 0 (15 tests); round 2 PASS with four
+notes: `GROUP_RECORD` named in `docs/` by the main session (D-053 (2)), two to `outcome.md` → Open points 4 and 5
+(D-092), one unchanged with its reason. R-077 `done`; stage 8 has every ticket `done`.
 
-Next (for `limen-rebuild-113`, the handover of `limen-rebuild-112`, by day; stage 8: every ticket `done` but R-077
-(`ready`); stage 9 gained R-219):
+Next (for `limen-rebuild-113`, the handover of `limen-rebuild-112`, by day; stage 8: every ticket `done`; stage 9
+gained R-219):
 0. First read `## Vision` (D-259 (1)). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API
    names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is present by day and wants a0.8.0 deployed
    today, 2026-12-12 (D-265).
 1. (Done: the tools change of D-264.)
-2. R-077 by the protocol (`rebuild-implementer`, D-054 (3)); a new `snapshot --git` first, since its `ticket.md`
-   changed after R-078 (Change 4: `synthesisRule()`'s comment). R-219's `ticket.md` waits for stage 9.
+2. (Done: R-077.) R-219's `ticket.md` waits for stage 9.
 3. Then gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
    naming D-261 (2)'s reading of gate 2 §6 and D-262 (3)'s reading of V-6; no stage waits for a seat measurement
    (D-260 (3)).
