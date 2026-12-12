@@ -3,10 +3,11 @@
    wyciąganie poleceń kryteriów (tylko „`polecenie` → exit”) i dopasowanie poleceń do allow-listy Claude Code
    według faktów z nocnych logów: goły program pasuje do reguły z „ *”, każda część złożonego polecenia osobno,
    `$`, przekierowanie i reguła deny odrzucają; ścieżka w jednym spanie z `git rm` albo `git mv` w `## Change`
-   ticketu `ready` lub `active` jest błędem (D-099), tak jak plik testu albo pathspec `git grep` z kryterium, który
-   nie istnieje i nie stoi sam w spanie `## Change` (D-105); wzorzec grepa, magia pathspeca, opcje, plik po `--out`
-   (D-146 (7)) i globy nie są sprawdzane. Ticket `ready` albo `active` z `pi` albo `bridge` w kolumnie API bez
-   istniejącej ścieżki pod `adrian-rebuild/input/vendor/` w osobnym spanie jest błędem; ścieżka z numerem linii jest
+   ticketu `ready` lub `active` jest błędem (D-099), także za blokiem kodu z backtickami (D-264), tak jak plik
+   testu albo pathspec `git grep` z kryterium, który nie istnieje i nie stoi sam w spanie `## Change` (D-105);
+   wzorzec grepa, magia pathspeca, opcje, plik po `--out` (D-146 (7)) i globy nie są sprawdzane.
+   Ticket `ready` albo `active` z `pi` albo `bridge` w kolumnie API bez istniejącej ścieżki pod
+   `adrian-rebuild/input/vendor/` w osobnym spanie jest błędem; ścieżka z numerem linii jest
    sprawdzana bez niego, a sam katalog vendor ani polecenie z taką ścieżką się nie liczą (D-209 (1)). Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-ticket-rules.mjs
 import assert from "node:assert/strict";
@@ -208,6 +209,16 @@ test("D-099 (2): a ready or active ticket names each deleted or moved path of ##
 	const apart = withChange("(h) Cuts: `docs/seat/quota-resume.ts` with `git rm`; `picture/` with `git rm -r`.");
 	assert.deepEqual(checkReady([row({ Status: "ready" })], { files: file(apart), decisions }), []);
 	assert.deepEqual(checkReady([row({ Status: "done" })], { files: file(joined), decisions }), []);
+});
+
+// regression: 6844313e (R-078's ticket.md): the backticks of a text quoted in a fence shifted the pairing of the spans
+// after it, so its one-span `git rm` of four goldens passed the check and voided the implementer's run.
+test("D-264: a git rm span after a fenced text of ## Change is found", () => {
+	const fenced = "1. The text:\n\n   ```\n   Write `a` and ` / ` between.\n   ```\n\n2. `git rm docs/x.md docs/y.md`.";
+	const text = ticketText("- AC-1: `ls` → exit 0").replace("## Change\n", `## Change\n${fenced}\n`);
+	const errors = checkReady([row({ Status: "active" })], { files: file(text), decisions });
+	assert.deepEqual(errors.length, 1);
+	assert.match(errors[0], /## Change: `git rm docs\/x\.md docs\/y\.md`.*own backticks/);
 });
 
 test("D-105: a file that a ready or active criterion names must exist", () => {

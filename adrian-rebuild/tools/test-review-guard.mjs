@@ -5,7 +5,8 @@
    głównej (od D-220 także state-log.md i taste-digest.md), innego pliku tools/, hooka w .git/hooks,
    .git/info/exclude, .claude/settings.local.json i pliku input/
    unieważniają pracę; edycja .claude/settings.local.json unieważnia też recenzję. --out zapisuje to samo co stdout,
-   atomowo, w nowym katalogu (D-018). Stan: działa. */
+   atomowo, w nowym katalogu (D-018). Ścieżka, którą nazywa tylko tekst w bloku kodu `## Change`, nie jest ścieżką
+   ticketu (D-264). Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-review-guard.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,6 +14,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
+import { changePaths, withoutFences } from "./review-guard.mjs";
 
 const guard = join(import.meta.dirname, "review-guard.mjs");
 const work = mkdtempSync(join(tmpdir(), "review-guard-"));
@@ -213,4 +215,18 @@ describe("implementer mode (--git)", () => {
 		assert.equal(compareGit(), 1);
 		write("adrian-rebuild/input/prompt.md", "prompt\n");
 	});
+});
+
+// A text quoted in a fence of ## Change, such as a template given word for word, names paths for its own reader, not
+// the paths the ticket deletes or moves, so only the spans outside fences name them (D-264).
+test("D-264: a path that only a fenced text of ## Change holds is no path ## Change names", () => {
+	const fenced = "1. The text:\n\n   ```\n   Read `docs/z.md` first.\n   ```\n\n2. `git rm` of `docs/x.md`.";
+	assert.deepEqual(changePaths(`# R-001 x\n\n## Change\n\n${fenced}\n\n## Out of scope\n`), ["docs/x.md"]);
+});
+
+// A backtick fence's info string holds no backtick (CommonMark), so a line that starts with an inline span of three
+// backticks opens no fence, and the spans after it are still read (D-264, review round 1, note 3).
+test("D-264: a line that starts with an inline span of three backticks opens no fence", () => {
+	const text = "   ```x``` is inline.\n2. `git rm docs/x.md docs/y.md`.";
+	assert.equal(withoutFences(text), text);
 });

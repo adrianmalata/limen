@@ -2,13 +2,14 @@
    dało się je testować na napisach (D-054). Status `ready` wymaga ticket.md albo, gdy zależności nie są `done`,
    wpisu decyzji wskazanego w statusie; ticket pair może mieć `Run` = `night` dopiero z datowanym wpisem w swoim
    `## Decisions`; polecenia kryteriów ticketów `ready` i `active` są dopasowywane do allow-listy Claude Code, a ich
-   `## Change` nie może trzymać ścieżki w jednym spanie z `git rm` albo `git mv` (D-099); każdy plik, który uruchamia
+   `## Change` nie może trzymać ścieżki w jednym spanie z `git rm` albo `git mv` (D-099), także za blokiem kodu, który
+   skan pomija (D-264); każdy plik, który uruchamia
    test ich kryterium albo nazywa pathspec `git grep`, istnieje albo stoi sam w spanie `## Change` (D-105); plik po
    `--out` narzędzia jest zapisywany, nie czytany, więc nie musi istnieć (D-146 (7)). Ticket, którego kolumna API
    wymienia `pi` albo `bridge`, nazywa sam w spanie istniejącą ścieżkę pod `adrian-rebuild/input/vendor/`, z której
    cytuje kod silnika (D-209 (1)). Stan: działa; test w tools/test-ticket-rules.mjs. */
 
-import { changePaths, covered } from "./review-guard.mjs";
+import { changePaths, covered, withoutFences } from "./review-guard.mjs";
 
 const PLAN = "adrian-rebuild/plan.md";
 
@@ -285,11 +286,12 @@ function criterionErrors({ path, text }, permissions) {
 
 /**
  * D-089, D-099 (2): `review-guard.mjs` reads a deleted or moved path of `## Change` only from a backtick span without
- * spaces, so a span that holds `git rm` or `git mv` with a path would void the implementer's run.
+ * spaces, so a span that holds `git rm` or `git mv` with a path would void the implementer's run. The scan reads the
+ * section without its fenced blocks, whose quoted backticks would shift its pairing (D-264).
  */
 function changeFormErrors({ path, text }) {
 	const errors = [];
-	for (const [span, body] of section(text, "Change").matchAll(/`([^`]+)`/g)) {
+	for (const [span, body] of withoutFences(section(text, "Change")).matchAll(/`([^`]+)`/g)) {
 		const [git, verb, ...rest] = body.trim().split(/\s+/);
 		if (git === "git" && (verb === "rm" || verb === "mv") && rest.some((word) => /\/|\.\w+$/.test(word))) {
 			errors.push(`${path}: ## Change: ${span} holds a path; write each path in its own backticks (D-089, D-099)`);

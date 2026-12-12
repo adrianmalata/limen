@@ -6,7 +6,9 @@
    ticketu; żadna zmieniona ścieżka z listy zakazanej (pliki sesji głównej, od D-220 także `state-log.md` i
    `taste-digest.md`, `.claude/agents/`, `tools/` poza ścieżkami
    z `## Change`). `diff` wypisuje diff ticketu dla recenzenta. Wyniki zapisuje atomowo przez `--out <plik>` (D-018).
-   Swój odczyt ścieżek `## Change` (`changePaths`, `covered`) udostępnia ticket-rules.mjs (D-105). Stan: działa;
+   Ścieżki `## Change` czyta poza blokami kodu (`withoutFences`, D-264), bo cytowany tekst nazywa ścieżki dla swojego
+   czytelnika i przesuwa parowanie backticków; swój odczyt (`changePaths`, `covered`, `withoutFences`) udostępnia
+   ticket-rules.mjs (D-105). Stan: działa;
    test w tools/test-review-guard.mjs. */
 // Usage (from the repository root; keep the files in the ignored node_modules/.rebuild-review/):
 //   node adrian-rebuild/tools/review-guard.mjs snapshot --out <file>             before the review
@@ -152,10 +154,39 @@ function difference(file, now) {
 	];
 }
 
-/** The paths that the ticket's `## Change` names in backticks; a directory ends with `/`. */
+/**
+ * The paths that the ticket's `## Change` names in backticks outside its fenced blocks; a directory ends with `/`. A
+ * text quoted in a fence names paths for its own reader, not the ones the ticket deletes or moves (D-264).
+ */
 export function changePaths(ticket) {
 	const section = ticket.split(/^## /m).find((block) => block.startsWith("Change\n")) ?? "";
-	return [...section.matchAll(/`([^`\s]+)`/g)].map(([, path]) => path).filter((path) => /\/|\.\w+$/.test(path));
+	return [...withoutFences(section).matchAll(/`([^`\s]+)`/g)]
+		.map(([, path]) => path)
+		.filter((path) => /\/|\.\w+$/.test(path));
+}
+
+/**
+ * `text` without its fenced code blocks, a list item's indented ones included: a fence opens on a line that starts with
+ * three or more backticks and holds no other backtick, since a fence's info string holds none (CommonMark), or with
+ * three or more tildes, and closes on a line that holds only the same mark, at least as long. The backticks of a text
+ * quoted in a fence shift the pairing of the spans after it, so a scan of spans reads `text` without them (D-264).
+ */
+export function withoutFences(text) {
+	const kept = [];
+	let open = null;
+	for (const line of text.split("\n")) {
+		const found = /^\s*(?:(`{3,})[^`]*$|(~{3,}))/.exec(line);
+		const mark = found?.[1] ?? found?.[2];
+		if (open === null && mark !== undefined) {
+			open = mark;
+		} else if (open !== null) {
+			const closes = mark !== undefined && mark[0] === open[0] && mark.length >= open.length && line.trim() === mark;
+			open = closes ? null : open;
+		} else {
+			kept.push(line);
+		}
+	}
+	return kept.join("\n");
 }
 
 /** Whether `## Change` names `path`, itself or through a directory that holds it. */
