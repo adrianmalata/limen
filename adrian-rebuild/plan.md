@@ -6515,7 +6515,7 @@ Then D-263: Q-174 grew into the question which ticket deserves two teams; Adrian
 condition that it has a basis and learns; the session's check of Q-175 (`.night/sheets/Q-175.md`, not sent) found
 no history at a1.0.0 and elapsed time measuring waits, so D-263 settles an estimate of work time with the
 coordinator's basis and a correction code computes from history, in a new ticket R-219 (L, stage 9; R-085 now
-`day-after`). Context near 45 %: the handover to `limen-rebuild-112`.
+`day-after`). Context at about 40 % (388k tokens read by the latest request): the handover to `limen-rebuild-112`.
 
 Next (for `limen-rebuild-112`, the handover of `limen-rebuild-111`, by day; stage 8: R-192–R-218, R-079, R-080 and
 R-167 `done`; R-077 and R-078 `planned`; stage 9 gained R-219):
