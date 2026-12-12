@@ -10079,3 +10079,72 @@ Next (for `limen-rebuild-113`, the handover of `limen-rebuild-112`, by day; stag
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-113` (2026-12-12, by day from about 14:45): `close-previous` closed `limen-rebuild-112` (its tmux
+session and its `claude` process); `log-previous` moved its entry. R-077 by the protocol: `rebuild-implementer`
+`DONE`, `compare --git` within limits, gate exit 0 (4172/4172, tools 872/872), `fails-before.mjs` exit 0; review round
+1 FAIL (AC-8: two lines of `docs/setup.md` still said "lead"), the fixes R1-1–R1-7 settled under D-183 in its
+`ticket.md` → `## Decisions` (among them `LAND_IN_GROUP`'s `next` checks the final job's id as the wake does); a fresh
+implementer, gate exit 0 (4174/4174, tools 872/872), `fails-before.mjs` exit 0 (15 tests); round 2 PASS with four
+notes: `GROUP_RECORD` named in `docs/` by the main session (D-053 (2)), two to `outcome.md` → Open points 4 and 5
+(D-092), one unchanged with its reason. R-077 `done`; stage 8 has every ticket `done`. The close of stage 8:
+the course check (a fresh read-only `Explore` subagent) → `evidence/course-5.8.md`; the first `gate-time.mjs` run at
+`675a35f9` → gate exit 1 with every test passing (4174/4174, tools 872/872), because the session wrote the ignored
+file `.night/sheets/Q-176.md` while the gate ran (D-105's guard); its record `evidence/gate-time-a0.8.0.md` is
+committed as it is, and the run is repeated at the next commit with the repository untouched. The repeated run at
+`90bfd4a2`: gate exit 0, 4174/4174, tools 872/872, M-10 1437.5 s (a0.7.0 1418.0 s); M-01 into
+`evidence/context-size-a0.8.0.md`. The gate's inventory (`evidence/gate-5.8-inventory.md`, a read-only agent with four
+extractors): 140 settled points in 27 tickets, 16 night defaults in 4, 132 open points ((a) 32, (b) 16, (c) 84), 38
+`unmeasured` items (28 with no M-NN), 15 new error codes and 9 gone. The sheet `.night/sheets/Q-176.md` had two
+independent checks of D-250 (4) (b); both found false claims (V-6's proposed wording, the team batch's form) and
+missed options, so version 3 is the next session's, with the second check's findings at the sheet's top; the session's
+own settlement of A-069 (a ticket R-220) was withdrawn, since the check showed it is Adrian's. D-266 records the course
+check's dispositions, M-15 and the record fixes (steps 8.1 and 8.2, the Seat of R-205 and R-208, the cost table, D-262
+(8)). The seat runbook's draft by a subagent: `.night/seat-a0.8.0-runbook.md`. `Stage 8: close`, the local tag
+`a0.8.0`; then the handover to `limen-rebuild-114`.
+
+Next (for `limen-rebuild-114`, the handover of `limen-rebuild-113` at about 40 % of context, by day; stage 8 closed,
+tag `a0.8.0` on `Stage 8: close`; gate 5.8's summary not yet sent):
+0. First read `## Vision` (D-259 (1)) and `evidence/course-5.8.md`. Adrian is present by day and wants a0.8.0 deployed
+   today, 2026-12-12 (D-265 (1)).
+1. Gate 5.8's sheet, version 3: `.night/sheets/Q-176.md` opens with the second D-250 (4) (b) check's findings on its
+   version 2 (an HTML comment); write version 3 from them (the stage-9 wait with the PATCH con of `seat/deploy.ts`'s
+   ancestor rule and D-223 (3)'s precedent; R-219's scope with D-263 (2)'s condition; V-6 with a true wording and the
+   compaction con; A-069 as a question; the bulk-confirmation notice with its carve-outs), search the four sources
+   (D-083), have it checked again by a fresh read-only subagent in the foreground with the words of D-250 (4) (b), then
+   send gate 5.8's summary (`## Stages` → Closing a stage, step 5) with the questions and a push (D-228). Its facts:
+   32 tickets `done`; `fix` findings 102 of 104 closed (A-050, A-084 open, R-081), A-108–A-114 found and fixed in the
+   stage; 31 of 32 changes `unmeasured` (`evidence/gate-5.8-inventory.md` §5: 38 items, 28 with no M-NN; M-15 new);
+   140 settled points in 27 tickets and 16 night defaults in 4 (§1, §2); M-10 1437.5 s at `90bfd4a2` (a0.7.0 1418.0
+   s; the first run at `675a35f9` was voided by the session's own sheet file, D-105's guard, every test passing); M-01
+   (`evidence/context-size-a0.8.0.md` against `a0.7.0`): every role's context message unchanged but the team's,
+   6,180 B ≈1,545 (`group team`) → 6,100 B ≈1,525, and the judge's role part 1,145 → 1,261 B, its total unchanged; the
+   coordinator with every module on 7,790 → 7,659 ≈tokens (R-077 outcome); the tag's full SHA from `git rev-parse
+   a0.8.0`.
+2. The deployment with Adrian by `.night/seat-a0.8.0-runbook.md` (untracked, a subagent's draft of 23 steps, not yet
+   read whole by a session): replace `SHA_A080` with the tag's full SHA; `KONTO_BADAN` is Adrian's to name (8.2, which
+   may run another day); read each step before sending it, one at a time (D-234). The draft's own findings: a0.7.0's
+   `seat/deploy.ts` runs, so no `research:` line and its old `/reload` `next`; block `engine` waits for step 20's
+   `engine-setup.ts install --research` (R-209's tree); the group fixture has no `gateCommand`, so its land job's
+   review would refuse `CRITERIA_NOT_RUN` (the draft adds `npm test` by hand: a finding for D-265 (3)'s "passing by
+   `docs/groups.md` → Reproducible proof setup", to judge as a fix); with `maxJobs` 3 and three teams no worker starts,
+   so R-207's hold and R-213's held steer stay unmeasured; at a rollback the research units go first; R-216's Migration
+   says the deployment reinstalls the alerts, while it runs only `alerts.ts units`.
+3. Then the gate's answers into `## Decisions`; stage 9 by them. By gate 5.6's procedure: the 16 (b) open points of
+   the inventory's §4 into the notes of the tickets that rewrite each part, and an M-NN for the `unmeasured` items that
+   name none. `/tmp/r214-round2-fails-before.txt` is a stray file for Adrian to remove (`! rm
+   /tmp/r214-round2-fails-before.txt`).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-114` is
+   `limen-rebuild-115`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes ` `-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).
