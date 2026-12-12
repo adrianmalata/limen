@@ -146,11 +146,13 @@ export type FiledFile = { readonly path: string; readonly commit: string };
 export type PendingFile = { readonly file: ResearchFile; readonly reason: string };
 /**
  * What the filed judgment of a question counts (T-35 Check, B13): its open divergences, those it holds open and those
- * it resolved with a citation code does not prove; or, for a judgment that is no synthesis, the line that breaks it.
+ * it resolved with a citation code does not prove; or, for a judgment that is no synthesis, the line that breaks it, or
+ * no line when it holds no divergence line (A-113), a form only R-217's Limen writes.
  */
 export type JudgmentCount =
 	| { readonly open: number; readonly line: null }
-	| { readonly open: null; readonly line: number };
+	| { readonly open: null; readonly line: number }
+	| { readonly open: null; readonly line: null };
 /** Why a question failed: the kind and the detail. */
 export type QuestionFailure = { readonly kind: QuestionFailureKind; readonly detail: string };
 /**
@@ -379,7 +381,7 @@ function recordOf(value: unknown, field: string): QuestionRecord {
 	const read = <T>(name: string, validator: Validator<T>) => optional(validator)(fields.get(name), at(field, name));
 	const filed = read("filed", arrayOf(filedOf(folder)));
 	const pending = read("pending", pendingOf);
-	const judgment = read("judgment", either(countOf, brokenOf));
+	const judgment = read("judgment", either(countOf, either(noLineOf, brokenOf)));
 	const refusal = read("refusal", refusalOf);
 	const failure = read("failure", questionFailureOf);
 	const quota = read("quota", quotaWaitOf);
@@ -451,6 +453,15 @@ function brokenOf(value: unknown, field: string): JudgmentCount {
 	return {
 		open: oneOf([null])(fields.get("open"), at(field, "open")),
 		line: numberIn({ integer: true, min: 1 })(fields.get("line"), at(field, "line")),
+	};
+}
+
+/** The validator of the count of a judgment that is no synthesis since it holds no divergence line: no count, no line. */
+function noLineOf(value: unknown, field: string): JudgmentCount {
+	const fields = object(["open", "line"])(value, field);
+	return {
+		open: oneOf([null])(fields.get("open"), at(field, "open")),
+		line: oneOf([null])(fields.get("line"), at(field, "line")),
 	};
 }
 

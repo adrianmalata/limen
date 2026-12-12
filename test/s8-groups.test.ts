@@ -150,7 +150,7 @@ test("two concurrent activations by the lead start one roster in one cabinet, wi
 	const final = members()[2]?.id ?? "";
 	assert.equal(waitJob(p, final), "done");
 	// The draft's team-1 result, which the final round's team-1 read, and the final result, the fake's reply to that
-	// round, which holds no divergence line.
+	// round, which holds no divergence line, so the wake names it no synthesis (A-113).
 	assert.equal(readFileSync(join(cabinet(), "rounds/1-draft/team-1.md"), "utf8"), `${FINAL.text}\n`);
 	assert.deepEqual(
 		[
@@ -164,7 +164,7 @@ test("two concurrent activations by the lead start one roster in one cabinet, wi
 			["team-1 team", "team-2 team", "team-1 team"],
 			[
 				[
-					`Group ${group} finished: its final result ${finalResult(group, 2)} holds 0 open divergences.`,
+					`Group ${group} finished: its final result ${finalResult(group, 2)} is no synthesis, since it holds no divergence line.`,
 					`Run limen group land ${group} to make a job at its final result's tip, which review and limen land take as any job.`,
 				].join("\n"),
 			],

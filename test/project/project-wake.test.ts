@@ -595,6 +595,21 @@ test("the group wake's header of a final result that is no synthesis gives the l
 	);
 });
 
+// A-113, D-262 (1): a final result that holds no divergence line counts nothing, so the wake never says it holds 0 open
+// divergences; the result has no line to give, as one that breaks the form has.
+test("A-113: the group wake's header of a final result with no divergence line says it is no synthesis and still names the group's land", async (t) => {
+	const root = await project(t);
+	const text = ["Both teams agree on the parser.", "", "Nothing is left to settle."];
+	const { wake, path } = await finishedGroup(root, `${text.join("\n")}\n`);
+	assert.equal(
+		projectWakeHeader(root, wake),
+		[
+			`Group ${GROUP} finished: its final result ${path} is no synthesis, since it holds no divergence line.`,
+			GROUP_LAND,
+		].join("\n"),
+	);
+});
+
 // R-206 Change 6 appends a final round, yet a run can end before it: at its deadline, or when no team's job ended done.
 // The run's file names its rounds, which a job can write, so the header counts them and names none (A-008).
 test("the group wake's header of a run that ended before its final round says it has no final result and names group status", async (t) => {
@@ -608,8 +623,9 @@ test("the group wake's header of a run that ended before its final round says it
 	);
 });
 
-// R-206 Decision 6: a final job that did not end done leaves Limen's placeholder in its round's file, which reads as a
-// synthesis with no open divergence, so only a done final job holds a result, as group land's GROUP_NO_FINAL takes it.
+// R-206 Decision 6: a final job that did not end done leaves Limen's placeholder in its round's file, which the reader
+// of a synthesis would take for a team's result, so only a done final job holds a result, as group land's GROUP_NO_FINAL
+// takes it.
 test("the group wake's header of a run whose final job ended failed says the group has no final result and names group status", async (t) => {
 	const root = await project(t);
 	const placeholder = "(no final message; the job ended failed: pi exited 1)\n";
@@ -638,7 +654,8 @@ test("the group wake's header of a run whose final job has no record says the gr
 });
 
 // R-206 Decision 10: a final job that ended done with no final message leaves Limen's placeholder in its round's file,
-// which reads as a synthesis with no open divergence; group land takes a done final job, so the header names its land.
+// which the reader of a synthesis would take for a team's result; group land takes a done final job, so the header names
+// its land.
 test("the group wake's header of a done final job that left no final message counts no divergence and still names the group's land", async (t) => {
 	const root = await project(t);
 	const { wake, path } = await finishedGroup(root, "(no final message; the job ended done)\n");
@@ -907,6 +924,20 @@ test("the research wake's header of a done question whose judgment is no synthes
 		projectWakeHeader(root, wake),
 		[
 			`Research ${QUESTION}: Limen filed spec/research/${QUESTION}/judgment.md, which is no synthesis, since its line 3 breaks the form.`,
+			SETTLE,
+		].join("\n"),
+	);
+});
+
+// A-113, D-262 (1): the record's count of a judgment that holds no divergence line, which the research step filed as no
+// synthesis.
+test("A-113: the research wake's header of a done question whose judgment holds no divergence line says it is no synthesis", async (t) => {
+	const root = await project(t);
+	const wake = await endedQuestion(t, root, { state: "done", judgment: { open: null, line: null } });
+	assert.equal(
+		projectWakeHeader(root, wake),
+		[
+			`Research ${QUESTION}: Limen filed spec/research/${QUESTION}/judgment.md, which is no synthesis, since it holds no divergence line.`,
 			SETTLE,
 		].join("\n"),
 	);

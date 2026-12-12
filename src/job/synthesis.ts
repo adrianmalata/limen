@@ -4,8 +4,11 @@
 // text. A result that breaks a rule is no synthesis, so a drift from the form is loud and never a count of zero open
 // divergences (R-199 Decision 3): the first line, in the text's order, that breaks one gives the reason, in Limen's own
 // words with the ID and the line number, never the text, and that line's number apart, which a group's wake gives
-// alone, since the ID is the writer's (R-206 Change 1, A-008, z. 15). Pure: it reads and writes nothing; groups
-// (src/project/project-wake.ts) and research (R-202, with src/research/sources.ts) read their results through it.
+// alone, since the ID is the writer's (R-206 Change 1, A-008, z. 15). A result that breaks no rule and holds no line in
+// the form is no synthesis either, with a reason of its own and no line, as a reviewer's reply with no verdict line is
+// no verdict (src/job/verdict.ts), since prose settles nothing a reader can count (A-113, D-262 (1)). Pure: it reads and
+// writes nothing; groups (src/project/project-wake.ts) and research (R-202, with src/research/sources.ts) read their
+// results through it.
 
 /** The two words of a divergence line (T-35 (3)). */
 const DIVERGENCE_WORDS = ["resolved", "open"] as const;
@@ -21,11 +24,11 @@ type Parts = { readonly divergences: readonly Divergence[] };
 /**
  * A synthesis result as its readers take it: with no reason, a synthesis and its number of open divergences, which the
  * wakes of R-206 and R-202 carry; with a reason, no synthesis, which its readers treat as no result, and the number of
- * the line that gives the reason.
+ * the line that gives the reason, or null when the reason is that no line is in the form (A-113).
  */
 export type Synthesis =
 	| (Parts & { readonly reason: null; readonly open: number })
-	| (Parts & { readonly reason: string; readonly line: number; readonly open: null });
+	| (Parts & { readonly reason: string; readonly line: number | null; readonly open: null });
 
 /** A divergence line's form: an ID as an answer line takes it, a word, and the rest after one blank, or nothing. */
 const LINE = new RegExp(`^([^\\s:]+): (${DIVERGENCE_WORDS.join("|")}):( .*)?$`);
@@ -38,6 +41,8 @@ const NEAR = new RegExp(`:\\s*(?:${DIVERGENCE_WORDS.join("|")})\\s*:`, "i");
 const SEPARATOR = " / ";
 /** Both forms, as a reason names them. */
 const FORMS = '"<ID>: resolved: <evidence>" or "<ID>: open: <A> / <B>"';
+/** The reason of a result that breaks no rule and holds no line in the form (A-113, D-262 (1)). */
+const NO_LINE = `the result holds no line ${FORMS}`;
 
 /** A line read as a divergence, or as the reason it breaks a rule, with the line's number. */
 type Read = { readonly divergence: Divergence } | { readonly broken: string; readonly line: number };
@@ -45,13 +50,19 @@ type Read = { readonly divergence: Divergence } | { readonly broken: string; rea
 /** The reason that the first read, in the text's order, that breaks a rule gives, and its line's number. */
 type Break = { readonly reason: string; readonly line: number };
 
-/** The synthesis result `text` read by the rules of T-35 (3) and R-199 Change 2. */
+/**
+ * The synthesis result `text` read by the rules of T-35 (3) and R-199 Change 2: a line that breaks a rule gives the
+ * reason first, and a text with no line in the form, which breaks none, is no synthesis by `NO_LINE` (A-113).
+ */
 export function parseSynthesis(text: string): Synthesis {
 	const reads = text.split("\n").flatMap((line, index) => synthesisLineRead(line.replace(/[ \t\r]+$/, ""), index + 1));
 	const divergences = reads.flatMap((read) => ("divergence" in read ? [read.divergence] : []));
 	const broken = firstBreak(reads);
 	if (broken !== undefined) {
 		return { divergences, reason: broken.reason, line: broken.line, open: null };
+	}
+	if (divergences.length === 0) {
+		return { divergences, reason: NO_LINE, line: null, open: null };
 	}
 	return { divergences, reason: null, open: divergences.filter(({ word }) => word === "open").length };
 }

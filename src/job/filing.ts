@@ -27,9 +27,10 @@
 // trailer `Limen-Command: file-research <folder>` covers that file alone, so the commit keeps HEAD's board. A report's
 // header names each citation's certainty, which `checkCitation` gives against the question's sources and its run's
 // fetched ones (T-35 (2)); the judgment's against runs 1 and 2's fetched sources together (B4 (a)), with its count of
-// open divergences, or the line that breaks its form when it is no synthesis (B13). A guessed citation's reason names
-// the cited source, which the model wrote, so the header cuts it at the registry's limit (B14). A try after one that
-// committed and recorded nothing finds the file on `main` by its title.
+// open divergences, or the line that breaks its form when it is no synthesis (B13), or that it holds no divergence line,
+// which is no synthesis either (A-113, D-262 (1)). A guessed citation's reason names the cited source, which the model
+// wrote, so the header cuts it at the registry's limit (B14). A try after one that committed and recorded nothing finds
+// the file on `main` by its title.
 import { lstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { endedJobEnvironment, type MainMover } from "../config.ts";
@@ -524,7 +525,8 @@ export function researchWords(folder: string, file: ResearchFile): string {
  * <n> of <folder>` or `# Judgment of <folder>`, the run's header (`runFields`), for the judgment its count, and each
  * citation's certainty (`citationFields`), then the run's final message verbatim. A report's citations are checked
  * against its run's fetched sources, the judgment's against runs 1 and 2's together (B4 (a)), whose count is its
- * open divergences and its resolved ones that rest on no proven citation (`unsettled`, R-199 Decision 8).
+ * open divergences and its resolved ones that rest on no proven citation (`unsettled`, R-199 Decision 8), or, when it
+ * is no synthesis, the line that breaks its form or no line (`countField`).
  */
 async function researchText(
 	root: string,
@@ -554,12 +556,22 @@ async function researchText(
 		synthesis.reason === null
 			? { open: synthesis.open + unsettled(synthesis, named, fetched).length, line: null }
 			: { open: null, line: synthesis.line };
-	const count: readonly [string, string] =
-		judgment.open === null
-			? ["Synthesis", `none, line ${judgment.line} breaks its form`]
-			: ["Open divergences", String(judgment.open)];
-	const fields = [...runFields(end), count, ...citationFields(report, named, fetched)];
+	const fields = [...runFields(end), countField(judgment), ...citationFields(report, named, fetched)];
 	return { text: filedText(`# Judgment of ${record.folder}`, fields, report), judgment };
+}
+
+/**
+ * The header field of the judgment's count `judgment`: its open divergences, or that it is no synthesis, with the line
+ * that breaks its form, or with no divergence line (A-113).
+ */
+function countField(judgment: JudgmentCount): readonly [string, string] {
+	if (judgment.open !== null) {
+		return ["Open divergences", String(judgment.open)];
+	}
+	return [
+		"Synthesis",
+		judgment.line === null ? "none, no divergence line" : `none, line ${judgment.line} breaks its form`,
+	];
 }
 
 /** The header of the collected run `end`: the question's folder, the run, its role, its route and how it ended. */

@@ -567,6 +567,21 @@ test("a judgment that is no synthesis is filed with the number of the line that 
 	);
 });
 
+// A-113, D-262 (1): a judgment of prose alone counts nothing, so it is filed as no synthesis, never with a count of zero.
+test("A-113: a judgment with no divergence line is filed as no synthesis with no divergence line, and no count", async (t) => {
+	const { fileResearch } = await import("../../src/job/filing.ts");
+	const { root, project } = await researchProject(t);
+	await collectedRun(project, 1, "report 1");
+	await collectedRun(project, 2, "report 2");
+	await collectedRun(project, 3, "Both reports agree on every point.\n\nNothing is left to settle.");
+	const placed = await fileResearch(root, QUESTION_RECORD, "judgment.md", null);
+	const lines = git(root, "show", `main:spec/research/${RESEARCH}/judgment.md`).split("\n");
+	assert.deepEqual(
+		[placed.judgment, lines.slice(2, 9)],
+		[{ open: null, line: null }, [...runHeader(3), "- Synthesis: none, no divergence line", ""]],
+	);
+});
+
 // T-38 (3): a try that committed and then failed before the record was written is finished by the next try, which
 // finds the file on main by its title and makes no second commit.
 test("a try of a research file whose path main holds with the file's title records that file and its commit, and commits nothing", async (t) => {

@@ -4375,7 +4375,7 @@ Columns:
 | R-214 | The research scan hands each question its judge after both reports, on routes the published copy gives each run | 8 | G1.11, §6, D-251, D-261 | R-211 | M | delegated | night | — | — | 8.2 | done |
 | R-215 | The coordinator hears a question once, by a wake that counts its open divergences or names its refusal, and a spawn of a researcher or a judge refuses | 8 | G1.11, T-35, T-37, D-251, D-261 | R-202 | M | delegated | night | yes | — | 8.2 | done |
 | R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | done |
-| R-217 | A synthesis result with no divergence line is no synthesis | 8 | A-113, T-35, D-262 | — | S | delegated | night | — | — | 8.1, 8.2 | active |
+| R-217 | A synthesis result with no divergence line is no synthesis | 8 | A-113, T-35, D-262 | — | S | delegated | night | — | — | 8.1, 8.2 | done |
 | R-218 | A research run has no `finish`, so its final message is its report | 8 | A-114, D-262 | — | S | delegated | night | — | — | 8.2 | ready |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | day-after | — | — | — | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
@@ -6460,16 +6460,18 @@ handoff the runner never reads (finding A-114, high, fix R-218); (3) the synthes
 code appends to a group's final round and to the judge's task, not in the agent register (T-35's dated addition); (4)
 R-078 removes the research roles' four context-message goldens and moves their budget to the fixed part of the task;
 (5) the group texts' structure for R-077's sheet. Stage 8 counts 32 tickets; R-078 depends on R-217 and R-218, R-077 on
-R-078. R-217 is `active` (`R-217-synthesis-needs-a-line/ticket.md`), R-218 `ready`.
+R-078. R-217 `done` (gate green in its second run, review PASS in round 1); R-218 `ready`. The variants sheet
+`.night/sheets/Q-173.md` is at version 3 after two independent checks; its one question, Q-173 (who starts a group),
+waits for a third check.
 
 Next (for `limen-rebuild-110` itself, or its handover `limen-rebuild-111`, by day; stage 8: R-192–R-216, R-079, R-080
-and R-167 `done`; R-217 `active`, R-218 `ready`; R-077 and R-078 `planned`):
+and R-167 `done`; R-217 `done`, R-218 `ready`; R-077 and R-078 `planned`):
 0. First read `## Vision` (D-259 (1)). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API
    names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is back at 10:00: the message to him lists each
    settled point in one line (D-260 (4)), D-261 and D-262 among them, and the night's points of its Gate 5.8 draft
    (`state-log.md`, the night run that started at 22:56: R-215 and R-216 Decision 1, R-215 Deviation 3, R-216's alert
    subject).
-1. R-217, then R-218 (`delegated`, protocol steps 3–7). A cut run resumes by `## Agents` → "Resume after a cut run".
+1. R-218 (`delegated`, protocol steps 3–7). A cut run resumes by `## Agents` → "Resume after a cut run".
 2. R-077 and R-078: one variants sheet `.night/sheets/Q-173.md` (D-054 (3), D-250 (4) (b): its independent check before
    it is sent), from `evidence/inventories/R-077-texts.md` and `R-078-texts.md` and D-262: the texts of
    `templates/group-member.md`, `templates/team.md`, `templates/modules/group/manual.md`, `templates/researcher.md`,

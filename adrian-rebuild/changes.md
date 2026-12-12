@@ -1688,3 +1688,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the research questions' failure kinds; a re-queue on a real 5-hour limit, `quota-exhausted` on the seat and the alerts account's read of `.limen/research/` under the seat's umask are seat step 8.2)
 - Commit: R-216
 - Rollback: git revert $(git log --format=%H --grep='^R-216:' adrian-rebuild --) (with the research module off on every project no question exists; a record with a `quota` wait reads as BAD_DATA before it, and a run stopped by the limit ends its question `failed` again)
+
+## 2026-12-12 R-217 A synthesis result with no divergence line is no synthesis
+- What: `src/job/synthesis.ts` (a result that breaks no rule and holds no line `<ID>: resolved: <evidence>` or `<ID>: open: <A> / <B>` is no synthesis, its reason naming both forms, with `line: null`), `src/research/requests.ts` (the judgment count's third form `{ open: null, line: null }` and its validator; the two older forms read as before), `src/job/filing.ts` (the filed header `- Synthesis: none, no divergence line`), `src/project/project-wake.ts` (the group's and the research wake's "is no synthesis, since it holds no divergence line"); `docs/groups.md`, `docs/commands.md`; tests in 5 files of `test/`
+- Why: A-113, T-35, D-262 (1)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-217.gate` → exit 0 (4162/4162, tools 869/869; a first run passed every test and exited 1 only for the sheet the main session copied into `.night/` during it); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-217.fails` → exit 0 (6 of 110 tests of the 5 changed files fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-217
+- Rollback: git revert $(git log --format=%H --grep='^R-217:' adrian-rebuild --) (with the research module off on every project no judgment record exists; a record holding the new count form reads as BAD_DATA before it)

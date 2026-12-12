@@ -230,6 +230,30 @@ test("records of the states after queued read with their fields: done with its f
 	assert.deepEqual(questionRecords(root), [done, refused, failed]);
 });
 
+// A-113, R-217 Migration: a judgment that holds no divergence line counts nothing and names no line; the count and the
+// line that breaks a judgment's form, which records written before it hold, read as before.
+test("A-113: a done record's judgment reads as a count, as the line that breaks its form, or as no divergence line", async (t) => {
+	const { questionRecords } = await import("../../src/research/requests.ts");
+	const judgments = [
+		{ open: 0, line: null },
+		{ open: null, line: 3 },
+		{ open: null, line: null },
+	];
+	const records = judgments.map((judgment, index) => {
+		const folder = `2026-12-12-${"abc"[index]}`;
+		const filed = ["report-1.md", "report-2.md", "judgment.md"].map((file) => ({
+			path: `spec/research/${folder}/${file}`,
+			commit: COMMIT,
+		}));
+		return { ...R200_RECORD, folder, state: "done", filed, judgment };
+	});
+	const root = await withRecords(t, records);
+	assert.deepEqual(
+		questionRecords(root).map(({ judgment }) => judgment),
+		judgments,
+	);
+});
+
 // T-27 (2): a record whose state and fields disagree is damaged, so no reader guesses which one holds.
 test("a record whose state and fields disagree, or whose filed file is no file of its folder, is BAD_DATA naming the field", async (t) => {
 	const { questionRecords } = await import("../../src/research/requests.ts");

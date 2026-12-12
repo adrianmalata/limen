@@ -1,5 +1,5 @@
 // src/job/synthesis.ts: the one reader of a synthesis result, a group's or a judge's (T-35 (3)), one test per rule of
-// its form and of each reason it gives no synthesis for (R-199 Change 2).
+// its form and of each reason it gives no synthesis for (R-199 Change 2, R-217).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseSynthesis, type Synthesis } from "../../src/job/synthesis.ts";
@@ -34,12 +34,20 @@ test("the open count is the number of open lines of a result", () => {
 	assert.deepEqual(outcome(result), [null, 3]);
 });
 
-test("a result with no divergence line is a synthesis with no open divergence", () => {
+// A-113, D-262 (1): a result that holds no line in the form settles nothing a reader can count, so it is no synthesis
+// with a reason of its own, as a reviewer's reply with no verdict line is no verdict, never a count of zero.
+test("A-113: a result of free text alone is no synthesis, its reason naming both forms, with no line", () => {
 	assert.deepEqual(parsed(["The reports agree on every point.", "", "Nothing is left to settle."]), {
 		divergences: [],
-		reason: null,
-		open: 0,
+		reason: 'the result holds no line "<ID>: resolved: <evidence>" or "<ID>: open: <A> / <B>"',
+		line: null,
+		open: null,
 	});
+});
+
+test("a result of one resolved line among free text is a synthesis with no open divergence", () => {
+	const result = parsed(["The reports agree on every point.", "D-1: resolved: npm test passes", "Nothing is left."]);
+	assert.deepEqual(outcome(result), [null, 0]);
 });
 
 test("trailing blanks and a carriage return are cut from every line before it is read, as from a reviewer's reply", () => {
@@ -142,15 +150,18 @@ test("a line with a divergence word between two colons, a blank missing or a bla
 	);
 });
 
+// The result's one resolved line keeps it a synthesis (A-113), so the count shows the lines below are neither
+// divergences nor breaks.
 test("the divergence words without a colon on each side are free text", () => {
 	const result = parsed([
+		"y: resolved: npm test passes",
 		"The point is resolved: both agree.",
 		"Open: nothing.",
 		"Next: open the page.",
 		"Status: resolved.",
 		"x: settled: a",
 	]);
-	assert.deepEqual([result.divergences, outcome(result)], [[], [null, 0]]);
+	assert.deepEqual([result.divergences.map(({ id }) => id), outcome(result)], [["y"], [null, 0]]);
 });
 
 test("the first line that breaks a rule gives the reason, and the divergences in their form are kept", () => {

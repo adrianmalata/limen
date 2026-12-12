@@ -24,13 +24,14 @@
 // hears of the group (A-080), whose header holds the group's id, the path of its final result, which Limen builds from
 // the project's root and the run's validated fields, and the count of the final result's open divergences, read only
 // for a final job whose record ends done and only up to a bound (R-206 Decisions 6 and 7), and never of Limen's
-// placeholder for a job that left no final message (Decision 10), never a text a team wrote (A-008, T-35); a run file
-// whose fields are not of Limen's form gives no header (Decisions 11 and 12). The kind `research` (R-215 Change 1) is
-// the seat sweep's research step's (src/runtime/research-step.ts), keyed by the question's folder and left once when
-// the question ends `done`, `refused` or `failed`: its header holds the record's count of open divergences or the line
-// that breaks a judgment, the research state's refusal, which the research account alone writes, or the failure's kind
-// and the names of the files filed, never a reason's or a report's text (B14, A-008). No step removes a delivered
-// wake's folder.
+// placeholder for a job that left no final message (Decision 10), or that the final result is no synthesis, by the line
+// that breaks the form or since it holds no divergence line (A-113), never a text a team wrote (A-008, T-35); a run
+// file whose fields are not of Limen's form gives no header (Decisions 11 and 12). The kind `research` (R-215 Change 1)
+// is the seat sweep's research step's (src/runtime/research-step.ts), keyed by the question's folder and left once when
+// the question ends `done`, `refused` or `failed`: its header holds the record's count of open divergences, the line
+// that breaks a judgment or that it holds no divergence line (A-113), the research state's refusal, which the research
+// account alone writes, or the failure's kind and the names of the files filed, never a reason's or a report's text
+// (B14, A-008). No step removes a delivered wake's folder.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -409,16 +410,16 @@ function repairStep(job: JobRecord, ticket: string): string {
  * wake's (D-254 (2), Q-161 (a)). The fact names the group's id and the path of its final result, which Limen builds from
  * the project's root `root`, the id and the run's validated round and team, and the final result's count of open
  * divergences by the one reader of a synthesis (`parseSynthesis`, T-35), or that it is no synthesis with the number of
- * the line of its reason, never the reason, which names an ID a team wrote (4(b)7, R-199), or that it is larger than
- * the read's bound (Decision 7), or holds no final message (Decision 10), or does not read as a regular file (R-052
- * Decision 8); the command is the group's land (R-205). A run that ended before its final round, or whose final job did
- * not end done, has no final result, as group land's GROUP_NO_FINAL takes it, so its command is the group's status, and
- * the placeholder Limen saves for a job with no final message is never counted (Decisions 6 and 10), whether that job
- * ended done or not. Undefined while the run's file does not read, the run has not finished, or it is closed (R-206
- * Decision 2), for a run file whose rounds, round, members, finish or closing are not of Limen's form, which its
- * reader refuses (GROUP_RECORD, Decisions 11 and 12), so every number the header prints is Limen's and no damaged
- * file ends the hook's delivery, and for a final job whose id or team is not of Limen's form. It holds no text a team
- * wrote (A-008).
+ * the line of its reason, never the reason, which names an ID a team wrote (4(b)7, R-199), or since it holds no
+ * divergence line (A-113), or that it is larger than the read's bound (Decision 7), or holds no final message
+ * (Decision 10), or does not read as a regular file (R-052 Decision 8); the command is the group's land (R-205). A run
+ * that ended before its final round, or whose final job did not end done, has no final result, as group land's
+ * GROUP_NO_FINAL takes it, so its command is the group's status, and the placeholder Limen saves for a job with no
+ * final message is never counted (Decisions 6 and 10), whether that job ended done or not. Undefined while the run's
+ * file does not read, the run has not finished, or it is closed (R-206 Decision 2), for a run file whose rounds, round,
+ * members, finish or closing are not of Limen's form, which its reader refuses (GROUP_RECORD, Decisions 11 and 12), so
+ * every number the header prints is Limen's and no damaged file ends the hook's delivery, and for a final job whose id
+ * or team is not of Limen's form. It holds no text a team wrote (A-008).
  */
 function groupHeader(root: string, id: string): string | undefined {
 	const run = unlessRunUnread(() => readRunSync(root, id));
@@ -485,10 +486,10 @@ function finalResult(path: string): FinalResult | undefined {
 
 /**
  * What a group's wake says of the final result of a final job that ended done, `read`, undefined when it does not read:
- * its count of open divergences, that it is no synthesis, with the line of its reason alone (R-199, 4(b)7), that it is
- * too large to count, or that it holds no final message, when it is the placeholder the end of a round saves for a done
- * job that left none, told by the builder that saves it (`roundResultText`, R-206 Decision 10), so the placeholder is
- * never counted as a synthesis.
+ * its count of open divergences, that it is no synthesis, with the line of its reason alone (R-199, 4(b)7) or with none
+ * when it holds no divergence line (A-113, `noSynthesis`), that it is too large to count, or that it holds no final
+ * message, when it is the placeholder the end of a round saves for a done job that left none, told by the builder that
+ * saves it (`roundResultText`, R-206 Decision 10), so the placeholder is never counted as a synthesis.
  */
 function finalResultState(read: FinalResult | undefined): string {
 	if (read === undefined) {
@@ -502,9 +503,20 @@ function finalResultState(read: FinalResult | undefined): string {
 	}
 	const synthesis = parseSynthesis(read.text);
 	if (synthesis.reason !== null) {
-		return `is no synthesis, since its line ${synthesis.line} breaks the form`;
+		return noSynthesis(synthesis.line);
 	}
 	return `holds ${synthesis.open} open ${synthesis.open === 1 ? "divergence" : "divergences"}`;
+}
+
+/**
+ * What a wake says of a result that is no synthesis, a group's final result or a filed judgment: the number `line` of
+ * the line that breaks the form, never its words, which the writer chose (R-199, A-008), or, for null, that it holds no
+ * divergence line (A-113, D-262 (1)).
+ */
+function noSynthesis(line: number | null): string {
+	return line === null
+		? "is no synthesis, since it holds no divergence line"
+		: `is no synthesis, since its line ${line} breaks the form`;
 }
 
 /**
@@ -531,12 +543,13 @@ const SETTLE =
 /**
  * The header of the wake of the research question `folder` (R-215 Change 1, B13): one line of the fact, then the
  * command, as the group wake's (4(a) 2, Q-161 (a)), from the question's record, read with no wait as a regular file
- * within its bound through its one validator (`questionRecordIn`), since a job can write it. Done: the judgment's
- * path, which Limen builds from the folder, and the record's count of open divergences, which the research step
- * counted when it filed the judgment, or the line that breaks a judgment that is no synthesis (T-35 Check,
- * `doneHeader`); refused: the research state's refusal, which the research account alone writes (`refusedHeader`);
- * failed: the failure's kind and the files filed before it (`failedHeader`). Undefined while the record does not read
- * so, is damaged, or holds a question still queued, and for a refused question while its refusal does not read.
+ * within its bound through its one validator (`questionRecordIn`), since a job can write it. Done: the judgment's path,
+ * which Limen builds from the folder, and the record's count of open divergences, which the research step counted when
+ * it filed the judgment, or the line that breaks a judgment that is no synthesis, or that it holds no divergence line
+ * (T-35 Check, A-113, `doneHeader`); refused: the research state's refusal, which the research account alone writes
+ * (`refusedHeader`); failed: the failure's kind and the files filed before it (`failedHeader`). Undefined while the
+ * record does not read so, is damaged, or holds a question still queued, and for a refused question while its refusal
+ * does not read.
  */
 function researchHeader(root: string, folder: string): string | undefined {
 	const real = realpathSync(root);
@@ -558,12 +571,12 @@ function researchHeader(root: string, folder: string): string | undefined {
  * The header of the question `folder` that ended done with the judgment's count `count`: its open divergences, those
  * it holds open and those it resolved with a guessed citation (`unsettled`, R-199 Decision 8), an integer the record's
  * validator took, or the number of the line that breaks a judgment that is no synthesis, never the words there, which
- * the judge wrote (R-199, A-008).
+ * the judge wrote (R-199, A-008), or that it holds no divergence line (A-113).
  */
 function doneHeader(folder: string, count: JudgmentCount): string {
 	const holds =
 		count.open === null
-			? `is no synthesis, since its line ${count.line} breaks the form`
+			? noSynthesis(count.line)
 			: `holds ${count.open} open ${count.open === 1 ? "divergence" : "divergences"}, counting each one resolved with a guessed citation`;
 	return [`Research ${folder}: Limen filed ${researchPath(folder, "judgment.md")}, which ${holds}.`, SETTLE].join("\n");
 }
