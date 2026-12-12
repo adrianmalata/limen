@@ -3775,8 +3775,31 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (A-085); the coordinator starts a group when the owner asks for one, as today's text says and as Adrian put it
   ("kiedyś puszczę", D-260 (2)), while research starts without asking (gate 2 §6). (6) **Order.** R-217 and R-218
   first (D-259 (3)); R-078 after them, since its texts teach both; R-077 after R-078, which writes the rule file. Stage 8
-  counts 32 tickets, 15 / 17 / 0. Check: `audit.md` → A-113, A-114; `## Tickets` rows R-077, R-078, R-217 and R-218;
-  `taste.md` → T-35.
+  counts 32 tickets, 15 / 17 / 0. (7) **Amended 2026-12-12** (`limen-rebuild-112`, by Q-173's sheet
+  `.night/sheets/Q-173.md`, version 6, settlement 12, under D-183; each Adrian's to overturn): in (5), a team merges
+  its own workers' branches into its worktree (`templates/team.md`), and the final team also takes the commits it keeps
+  from other teams (`## Round: final` of `templates/group-member.md`, which only a team gets), instead of "the one merge
+  a team makes" and "`templates/team.md` names the one merge"; (5)'s start sentence is D-263 (1)'s. In (3), the code
+  exports one constant per form, as `src/job/verdict.ts` does (`ANSWER_FORM`, `FINDING_FORM`), and `FORMS` is built
+  from them (the sheet's W1); the case "in its team's first task when the first round is `final`" goes, since a group
+  started with `--rounds final` alone gets `draft` before it (settlement 7 below), so the rule file follows the final
+  round's continuation only. In (5), facts by reader (W9): what holds for every member, teams and their workers, goes
+  to the contract, which stands in every member's task (`src/job/spawning.ts`); what holds for a team alone goes where
+  only a team reads it, the round lines in code (`roundPrompt`, `src/job/group-rounds.ts`) and `## Round: final`; and
+  `templates/team.md` fits the team's budget of today (1 546 bytes). This bends V-6 further than (3) does, since
+  team-only facts leave the context message for turn messages; gate 5.8's course check (D-260 (4)) names this reading
+  beside (3)'s. The sheet's settlements 4 and 6–10 join R-077: (4) the group module text drops "Group launches … skip
+  the seat's start queue", which is true (`src/runtime/wrapper.ts`, lines 201-202 at `e7c67b05`) but asks nothing of the
+  coordinator (T-09); (6) every round but `final`, the first included, ends with the line "Your final message is your
+  round N result; Limen saves it for the next round.", and `final` gets none, since the rule file follows its
+  instruction; (7) a `--rounds` with `final` alone gets `draft` before it, said by a start line, as `finalAddedLine`
+  (`src/job/group-control.ts`) says a missing `final` is added (rejected: a refusal to start, and `final` alone in one
+  team, a group with no input to its synthesis); (8) the record's `LAND_IN_GROUP` refusal names `limen group land <group
+  id>` as `next` for an open group with a final result, `limen group status <group id>` for an open group without one,
+  and null for a closed group (T-37); (9) the `group wait` entry of `src/old-names.ts` says "workers' ends", not
+  "workers' results"; (10) `GROUP_PACKET_UNCOMMITTED` names the Limen command that commits the packet's files instead of
+  "run git add <path> and commit", which the main guard refuses a Limen session (`src/project/main-guard.ts`).
+  Check: `audit.md` → A-113, A-114; `## Tickets` rows R-077, R-078, R-217 and R-218; `taste.md` → T-35.
 - 2026-12-12 D-263 (Adrian, about 12:15–14:00, to Q-173 (sheet `.night/sheets/Q-173.md`, version 6) and Q-174
   (`Q-174.md`, version 4), and to the design the session checked as Q-175 (`Q-175.md`, not sent); his words: "b mi się
   podoba, ale przydałby się jakiś parametr ułatwiający decyzję"; "no pytanie kiedy warto uruchomić dwa zespoły nad tym
@@ -4065,7 +4088,7 @@ questions; their number cannot be known in advance.
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
-| 8 | a0.8.0 | 32: 15 / 17 / 0 | 3: R-195 (day), R-077 and R-078 (day-after, or night once each sheet is dated, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
+| 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (day), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
 | 9 | a1.0.0 | 8: 1 / 4 / 3 | 2: R-081 and R-085 (day-after) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
@@ -4394,7 +4417,7 @@ Columns:
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | done |
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | done |
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | done |
-| R-077 | The group prompts say what the code does | 8 | G1.2, T-35, D-122, D-251, D-254, D-262 | R-078, R-203, R-204, R-205, R-206, R-207, R-208 | S | pair | day-after | — | — | 8.1 | planned |
+| R-077 | The group prompts say what the code does | 8 | G1.2, T-35, D-122, D-251, D-254, D-262, D-263 | R-078, R-203, R-204, R-205, R-206, R-207, R-208 | M | pair | night | — | — | 8.1 | ready |
 | R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
 | R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | done |
 | R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | done |
@@ -4416,7 +4439,7 @@ Columns:
 | R-217 | A synthesis result with no divergence line is no synthesis | 8 | A-113, T-35, D-262 | — | S | delegated | night | — | — | 8.1, 8.2 | done |
 | R-218 | A research run has no `finish`, so its final message is its report | 8 | A-114, D-262 | — | S | delegated | night | — | — | 8.2 | done |
 | R-219 | An estimate of work time with a basis, which Limen tunes from its history; the group start's threshold | 9 | D-263, D-204, G1.2 | R-077, R-145, R-076 | L | delegated | night | — | — | — | planned |
-| R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | day-after | — | — | — | planned |
+| R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | active |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
@@ -6238,7 +6261,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   (R-077, R-204, R-206, R-207, R-213, R-217).
 - **8.2** Research, only when G1.11 is switched on: create the research account with its own Claude login and an open
   network, install the queue scanner, submit one question (item 1; B2c; R-201, R-202, R-209,
-  R-210, R-211, R-214, R-215, R-216, R-217, R-218).
+  R-210, R-211, R-214, R-215, R-216, R-217, R-218, R-078).
 
 ### After stage 9 (a1.0.0)
 
@@ -6492,46 +6515,25 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-111` (2026-12-12, by day from 04:50): `close-previous` closed `limen-rebuild-110`;
-`log-previous` moved its entry. Q-173's sheet `.night/sheets/Q-173.md`: the fourth independent check of D-250 (4) (b)
-(version 4) found 6 false claims (among them settlement 4: group members do skip the start queue,
-`src/runtime/wrapper.ts:201-202`), 4 overstated ones, 3 pros or cons common to every option, 2 missing options, and a
-recommendation (a) that did not follow; version 5 recommended (e) (the owner's words checked by code); a fifth, focused
-check found (e) did not follow either (T-40 "adds no human gate", V-2, gate 2 §1 against (a), (c) and (e); z. 1 is
-(d)'s mechanism; D-259 (3) favours the cheaper (a) or (b)) and 4 more options. Version 6 recommends (b): every job of a
-group, team or worker, holds a `maxJobs` slot as every job the coordinator starts unasked does
-(`src/job/job-slots.ts`, lines 1-12 at `e7c67b05`), so a group spends the Max window no faster than `maxJobs` allows; options (a)–(g).
-Settlement 7 now completes a lone `final` with `draft` (the precedent of `finalAddedLine`), settlement 4 drops the
-queue sentence from T5 (T-09), settlement 12 also drops D-262 (3)'s "when the first round is `final`". Two checks in a
-row overturned the recommendation, so the loop stops there (z. 1): Q-173 goes to Adrian with version 6 unchecked, said
-so in the message. Adrian, about 12:15: "b mi się podoba, ale przydałby się jakiś parametr ułatwiający decyzję": Q-173 (b),
-with a parameter that Q-174 asks (`.night/sheets/Q-174.md`); after his "chyba nie nad małymi nic nie znaczącymi
-ticketami" the question became which parameter tells a ticket worth two teams from a small one; version 4, after two
-independent checks (the second found the ticket's existing `estimate`, D-204 (1)), recommends (a) `groupMinEstimate` in
-`limits.json`, checked by `limen group start` against the estimate fixed at the ticket's first commit, `limen ticket
-new` requiring `--estimate` while the groups module is on; D-NNN after his answer.
+`limen-rebuild-112` (2026-12-12, by day from about 13:00): `close-previous` closed `limen-rebuild-111` (its tmux
+session and its `claude` process); `log-previous` moved its entry. D-262 got its dated amendment (7) by Q-173's sheet
+(version 6, settlement 12): the merges, the start sentence of D-263 (1), one constant per form, no case of a first
+round `final`, W9's split of facts with its reading of V-6 for gate 5.8, settlements 4 and 6–10. Written:
+`R-078-research-texts-synthesis-rule/ticket.md` (texts T1–T4, the rule's file `templates/synthesis.md` read by
+`synthesisRule()` and put in the judge's task after its preamble, the four research goldens removed, the research
+tasks' budget test, the context-size tool's `NOT_ROLES`) and `R-077-group-texts/ticket.md` (texts T5–T8 with D-263
+(1)'s sentence, the round lines, a lone `final` completed with `draft`, the refusals with their `next`, W2's renames
+bounded); the texts of both checked by `diff` against the sheet, word for word. Rows: R-078 `night`, Seat 8.2, `active`;
+R-077 size M, sources with D-263, `night`, `ready`; stage 8 counts 14 / 18 / 0; step 8.2 names R-078. `check.mjs`
+exit 0. Adrian overturned no point of D-263 in this session. R-078 goes to `rebuild-implementer` by day (D-054 (3)).
 
-Then D-263: Q-174 grew into the question which ticket deserves two teams; Adrian took the ticket's `estimate` on the
-condition that it has a basis and learns; the session's check of Q-175 (`.night/sheets/Q-175.md`, not sent) found
-no history at a1.0.0 and elapsed time measuring waits, so D-263 settles an estimate of work time with the
-coordinator's basis and a correction code computes from history, in a new ticket R-219 (L, stage 9; R-085 now
-`day-after`). Context at about 40 % (388k tokens read by the latest request): the handover to `limen-rebuild-112`.
-
-Next (for `limen-rebuild-112`, the handover of `limen-rebuild-111`, by day; stage 8: R-192–R-218, R-079, R-080 and
-R-167 `done`; R-077 and R-078 `planned`; stage 9 gained R-219):
+Next (for this session or its handover `limen-rebuild-113`, by day; stage 8: every ticket `done` but R-078 (`active`)
+and R-077 (`ready`, after R-078); stage 9 gained R-219):
 0. First read `## Vision` (D-259 (1)). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API
-   names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is present by day; the session's message of
-   about 14:15 listed D-263's settled points; if he overturns one, amend D-263 with a dated note before item 2.
-1. Amend D-262 by Q-173's sheet (version 6) → settlement 12, with the dated note: (5) the merges (a team merges its
-   workers' branches, `templates/team.md`; the final team also the commits it keeps from other teams, `## Round:
-   final`), the start sentence by D-263 (1), (3) one constant per form (W1) and no case "when the first round is
-   `final`" (settlement 7 completes a lone `final` with `draft`), (5) W9's split of facts, settlements 4 and 6–10, and
-   W9's reading of V-6 for gate 5.8's course check.
-2. Write `R-078-…/ticket.md` (the synthesis rule's file and its delivery to the judge's task, D-262 (3) and (4), W1's
-   constants, texts T1–T4) and then `R-077-…/ticket.md` (size M by W2; its code items: settlements 6–10 and W2's
-   renames; texts T5–T8 with D-263 (1)'s start sentence; no estimate threshold, which is R-219's), each with the sheet's
-   settlements in `## Decisions`; update R-077's row (size M, sources with D-263); R-078 before R-077 (D-262 (6));
-   both `Run` `night` once written (D-054 (3)); `ready` by D-054 (1). R-219's `ticket.md` waits for stage 9.
+   names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is present by day.
+1. R-078 by the protocol (`rebuild-implementer`, `pair` with `Run` `night`, D-054 (3)); a cut run resumes by the
+   protocol's "Resume after a cut run" (`node_modules/.rebuild-review/R-078.git`).
+2. Then R-077 the same way. R-219's `ticket.md` waits for stage 9. With both `done`, gate 5.8 (items 3 and 4).
 3. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
    naming D-261 (2)'s reading of gate 2 §6 and D-262 (3)'s reading of V-6; no stage waits for a seat measurement
    (D-260 (3)).

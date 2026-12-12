@@ -9965,3 +9965,65 @@ R-167 `done`; R-077 and R-078 `planned`):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-111` (2026-12-12, by day from 04:50): `close-previous` closed `limen-rebuild-110`;
+`log-previous` moved its entry. Q-173's sheet `.night/sheets/Q-173.md`: the fourth independent check of D-250 (4) (b)
+(version 4) found 6 false claims (among them settlement 4: group members do skip the start queue,
+`src/runtime/wrapper.ts:201-202`), 4 overstated ones, 3 pros or cons common to every option, 2 missing options, and a
+recommendation (a) that did not follow; version 5 recommended (e) (the owner's words checked by code); a fifth, focused
+check found (e) did not follow either (T-40 "adds no human gate", V-2, gate 2 §1 against (a), (c) and (e); z. 1 is
+(d)'s mechanism; D-259 (3) favours the cheaper (a) or (b)) and 4 more options. Version 6 recommends (b): every job of a
+group, team or worker, holds a `maxJobs` slot as every job the coordinator starts unasked does
+(`src/job/job-slots.ts`, lines 1-12 at `e7c67b05`), so a group spends the Max window no faster than `maxJobs` allows; options (a)–(g).
+Settlement 7 now completes a lone `final` with `draft` (the precedent of `finalAddedLine`), settlement 4 drops the
+queue sentence from T5 (T-09), settlement 12 also drops D-262 (3)'s "when the first round is `final`". Two checks in a
+row overturned the recommendation, so the loop stops there (z. 1): Q-173 goes to Adrian with version 6 unchecked, said
+so in the message. Adrian, about 12:15: "b mi się podoba, ale przydałby się jakiś parametr ułatwiający decyzję": Q-173 (b),
+with a parameter that Q-174 asks (`.night/sheets/Q-174.md`); after his "chyba nie nad małymi nic nie znaczącymi
+ticketami" the question became which parameter tells a ticket worth two teams from a small one; version 4, after two
+independent checks (the second found the ticket's existing `estimate`, D-204 (1)), recommends (a) `groupMinEstimate` in
+`limits.json`, checked by `limen group start` against the estimate fixed at the ticket's first commit, `limen ticket
+new` requiring `--estimate` while the groups module is on; D-NNN after his answer.
+
+Then D-263: Q-174 grew into the question which ticket deserves two teams; Adrian took the ticket's `estimate` on the
+condition that it has a basis and learns; the session's check of Q-175 (`.night/sheets/Q-175.md`, not sent) found
+no history at a1.0.0 and elapsed time measuring waits, so D-263 settles an estimate of work time with the
+coordinator's basis and a correction code computes from history, in a new ticket R-219 (L, stage 9; R-085 now
+`day-after`). Context at about 40 % (388k tokens read by the latest request): the handover to `limen-rebuild-112`.
+
+Next (for `limen-rebuild-112`, the handover of `limen-rebuild-111`, by day; stage 8: R-192–R-218, R-079, R-080 and
+R-167 `done`; R-077 and R-078 `planned`; stage 9 gained R-219):
+0. First read `## Vision` (D-259 (1)). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API
+   names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is present by day; the session's message of
+   about 14:15 listed D-263's settled points; if he overturns one, amend D-263 with a dated note before item 2.
+1. Amend D-262 by Q-173's sheet (version 6) → settlement 12, with the dated note: (5) the merges (a team merges its
+   workers' branches, `templates/team.md`; the final team also the commits it keeps from other teams, `## Round:
+   final`), the start sentence by D-263 (1), (3) one constant per form (W1) and no case "when the first round is
+   `final`" (settlement 7 completes a lone `final` with `draft`), (5) W9's split of facts, settlements 4 and 6–10, and
+   W9's reading of V-6 for gate 5.8's course check.
+2. Write `R-078-…/ticket.md` (the synthesis rule's file and its delivery to the judge's task, D-262 (3) and (4), W1's
+   constants, texts T1–T4) and then `R-077-…/ticket.md` (size M by W2; its code items: settlements 6–10 and W2's
+   renames; texts T5–T8 with D-263 (1)'s start sentence; no estimate threshold, which is R-219's), each with the sheet's
+   settlements in `## Decisions`; update R-077's row (size M, sources with D-263); R-078 before R-077 (D-262 (6));
+   both `Run` `night` once written (D-054 (3)); `ready` by D-054 (1). R-219's `ticket.md` waits for stage 9.
+3. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
+   naming D-261 (2)'s reading of gate 2 §6 and D-262 (3)'s reading of V-6; no stage waits for a seat measurement
+   (D-260 (3)).
+4. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-112` is
+   `limen-rebuild-113`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes ` `-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).
