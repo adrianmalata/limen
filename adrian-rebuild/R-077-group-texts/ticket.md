@@ -98,6 +98,8 @@ Vision: V-1
    `src/job/group-packet.ts`), and the later rounds as today (`roundPrompt`, `src/job/group-rounds.ts`, line 213). The
    `final` round's continuation holds its instruction, a blank line, the synthesis rule (`synthesisRule()` of R-078,
    `src/runtime/context-message.ts`), a blank line, then the team results as today, and no round line.
+   `synthesisRule()`'s doc comment names the final round as its second reader beside the judge's task (R-078
+   `outcome.md` → Open points 1).
 5. A lone `final` (settlement 7): when `--rounds` holds `final` alone, Limen adds `draft` before it and the start prints,
    as `finalAddedLine` (`src/job/group-control.ts`, lines 221-223) does for a missing `final`: `--rounds holds final
    alone, which synthesizes the results of earlier rounds, so Limen added draft before it: draft → final`. A start

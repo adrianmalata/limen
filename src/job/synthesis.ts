@@ -8,10 +8,18 @@
 // the form is no synthesis either, with a reason of its own and no line, as a reviewer's reply with no verdict line is
 // no verdict (src/job/verdict.ts), since prose settles nothing a reader can count (A-113, D-262 (1)). Pure: it reads and
 // writes nothing; groups (src/project/project-wake.ts) and research (R-202, with src/research/sources.ts) read their
-// results through it.
+// results through it. Each form is a constant built from the parser's own words, which a test finds in the synthesis
+// rule, templates/synthesis.md, so a change of a form fails until the rule shows it (D-262 (7), as src/job/verdict.ts
+// does for a reviewer's lines).
 
 /** The two words of a divergence line (T-35 (3)). */
 const DIVERGENCE_WORDS = ["resolved", "open"] as const;
+/** The separator of an open divergence's two sides. */
+const SEPARATOR = " / ";
+/** A settled divergence's line as the synthesis rule (templates/synthesis.md) shows it. */
+export const RESOLVED_FORM = `<ID>: ${DIVERGENCE_WORDS[0]}: <evidence>`;
+/** An open divergence's line as the synthesis rule shows it, its two sides around the separator. */
+export const OPEN_FORM = `<ID>: ${DIVERGENCE_WORDS[1]}: <A>${SEPARATOR}<B>`;
 
 /** A divergence of the result, with its line number from 1: settled by its evidence, or open between two sides. */
 export type Divergence = { readonly id: string; readonly line: number } & (
@@ -37,10 +45,8 @@ const LINE = new RegExp(`^([^\\s:]+): (${DIVERGENCE_WORDS.join("|")}):( .*)?$`);
  * letter case and with any blanks around it, so a missing or an added blank is loud too (R-199 Decision 10).
  */
 const NEAR = new RegExp(`:\\s*(?:${DIVERGENCE_WORDS.join("|")})\\s*:`, "i");
-/** The separator of an open divergence's two sides. */
-const SEPARATOR = " / ";
 /** Both forms, as a reason names them. */
-const FORMS = '"<ID>: resolved: <evidence>" or "<ID>: open: <A> / <B>"';
+const FORMS = `"${RESOLVED_FORM}" or "${OPEN_FORM}"`;
 /** The reason of a result that breaks no rule and holds no line in the form (A-113, D-262 (1)). */
 const NO_LINE = `the result holds no line ${FORMS}`;
 

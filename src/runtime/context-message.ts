@@ -13,7 +13,8 @@
 // declaration (R-044). The message is frozen for its session, so the same parts, built again, name the files that
 // changed since (A-037). A project file's part comes from the project's published copy, never from the checkout that
 // every job can write, so an edit reaches it once it is published; the module switches stay the checkout's until
-// R-137 (A-011 (a), R-133).
+// R-137 (A-011 (a), R-133). The package's reader also gives the synthesis rule, which no message holds, to the research
+// judge's task (D-262 (3)).
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
@@ -236,6 +237,20 @@ export function packageSource(path: string): string {
 /** The text of the package file at `path` as a model gets it, without its comments (`withoutComments`). */
 function packageText(path: string): string {
 	return withoutComments(packageSource(path));
+}
+
+/**
+ * The synthesis rule (T-35): the one package file that code appends where a synthesis is written, never a part of a
+ * context message, since a research run gets none and the agent register gets no section of it (D-262 (3)).
+ */
+export const SYNTHESIS_RULE = "templates/synthesis.md";
+
+/**
+ * The synthesis rule as a model gets it, without its comments and trimmed, for the research judge's task after its
+ * preamble (src/research/engine-run.ts, D-262 (3)); a missing file is a broken install, so the read throws (T-01).
+ */
+export function synthesisRule(): string {
+	return packageText(SYNTHESIS_RULE).trim();
 }
 
 /**

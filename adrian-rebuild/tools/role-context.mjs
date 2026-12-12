@@ -3,7 +3,8 @@
    od R-127, gdy init wymaga instalacji silnika roota, fiksturę robi `plant` z `test/plant.ts` refa: instalacja na jej
    miejscu, init z atrapami testów i od R-133 kopia opublikowana, z której czytają prompty;
    opcjonalnie z plikami prawdziwego projektu, kopiowanymi tylko do odczytu) i bierze listę ról z szablonów refa (bez
-   podręcznika, także `templates/manual.md` od R-040, i bez rejestrów z `templates/registers/`). Dla refa
+   podręcznika, także `templates/manual.md` od R-040, bez reguły syntezy `templates/synthesis.md` od R-078, którą kod
+   dokleja do zadania sędziego, i bez rejestrów z `templates/registers/`). Dla refa
    z `src/runtime/context-message.ts` (od R-039) mierzy wiadomość kontekstową każdej roli z tego modułu, z preambułą
    z `resolvePreamble` refa (od R-110 w `src/runtime/roles.ts`, wcześniej w `src/job/spawning.ts`) i z izolacją
    bridge'a, jaką `runsBridgeIsolated` refa daje trasie jobów seata (`pi-claude`; od R-048 włączoną, więc z `--project`
@@ -24,9 +25,19 @@ import { pathToFileURL } from "node:url";
 // `templates/coordinator.md` is the preamble of a group team, titled "# Group team".
 export const GROUP_ROLES = ["coordinator"];
 // The templates of a ref that are no role's preamble: the manual (`agents.md`, from R-040 on `manual.md`), the frame,
-// the register or, from R-040 on, the cue sections, the project copies' sources, a group member's packet, and the
-// Linear mirror of `rebuild-base`. The registers of R-040 lie in `templates/registers/`, which `rolesOf` never lists.
-const NOT_ROLES = new Set(["agents", "manual", "capability", "communication", "styleguide", "group-member", "linear"]);
+// the register or, from R-040 on, the cue sections, the project copies' sources, a group member's packet, from R-078 on
+// the synthesis rule that code appends to the judge's task, and the Linear mirror of `rebuild-base`. The registers of
+// R-040 lie in `templates/registers/`, which `rolesOf` never lists.
+const NOT_ROLES = new Set([
+	"agents",
+	"manual",
+	"capability",
+	"communication",
+	"styleguide",
+	"group-member",
+	"synthesis",
+	"linear",
+]);
 // The module that builds a role's context message, from R-039 on; an older ref has none.
 const CONTEXT_MODULE = "src/runtime/context-message.ts";
 // The modules that export `resolvePreamble`, the newest first: from R-110 on the role table's, before it spawn's.

@@ -1,5 +1,6 @@
 // src/research/engine-run.ts: the research runner on the fake engine (test/fake-engine.mjs), in temporary state
-// folders, an engine install of the test's own and a fake cgroup that only test mode reads (R-210, T-28 (5)).
+// folders, an engine install of the test's own and a fake cgroup that only test mode reads (R-210, T-28 (5)), and the
+// token budget of each research task's fixed part (T-09).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -21,7 +22,7 @@ import {
 	workFolder,
 	writeHandOff,
 } from "../../src/research/runs.ts";
-import { withoutComments } from "../../src/runtime/context-message.ts";
+import { synthesisRule, withoutComments } from "../../src/runtime/context-message.ts";
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
@@ -441,6 +442,16 @@ async function judgeTask(name: string): Promise<string> {
 	return readFile(join(jobs, id, "fake-task.txt"), "utf8");
 }
 
+/** A role's preamble as the runner puts it in a task: without its comments, trimmed. */
+async function preambleOf(role: "researcher" | "judge"): Promise<string> {
+	return withoutComments(await readFile(resolvePreamble("", role), "utf8")).trim();
+}
+
+/** The judge's task before its question: its preamble, then the synthesis rule (D-262 (3)), a blank line apart. */
+async function judgeFixedPart(): Promise<string> {
+	return `${await preambleOf("judge")}\n\n${synthesisRule()}`;
+}
+
 /**
  * The part of the judge's task of run `n` in the state folder `state`: its heading, the absolute paths of its sources
  * folder and index, then `report` between two lines of `fence`.
@@ -452,16 +463,17 @@ function judgePart(state: string, n: number, report: string, fence: string): str
 }
 
 // R-214 Change 4, B2 (a), D-251 (7): the judge reads the results and the fetched sources and needs no repository; the
-// task names each by the layout module's absolute paths in the scan's state, and carries no other text (AC-6).
-test("the judge's task holds the judge's preamble, the question, then for each researcher's run a heading, the absolute paths of its sources folder and index, and its collected report in a fence", async (t) => {
+// task names each by the layout module's absolute paths in the scan's state, and carries no other text (AC-6). The
+// synthesis rule comes after the preamble, since a research run gets no context message (D-262 (3)).
+test("the judge's task holds the judge's preamble, the synthesis rule, the question, then for each researcher's run a heading, the absolute paths of its sources folder and index, and its collected report in a fence", async (t) => {
 	const f = await fixture(t);
 	await collectResearcher(1, {});
 	await collectResearcher(2, {});
 	const name = await judgeHandOff("say The reports agree.");
 	await runResearchRun();
-	const preamble = withoutComments(await readFile(resolvePreamble("", "judge"), "utf8")).trim();
 	const part = (n: number) => judgePart(f.state, n, `Report ${n} says the answer is ${n}.`, "```");
-	assert.equal(await judgeTask(name), `${preamble}\n\nsay The reports agree.\n\n${part(1)}\n\n${part(2)}\n`);
+	const fixed = await judgeFixedPart();
+	assert.equal(await judgeTask(name), `${fixed}\n\nsay The reports agree.\n\n${part(1)}\n\n${part(2)}\n`);
 });
 
 // R-214 Decision 1 (1): a report is the text of a researcher's engine, which had web access, so the task's structure
@@ -474,10 +486,28 @@ test("A-008: a report that holds a fence, a ## Report 2 line and a Sources folde
 	await collectResearcher(2, {});
 	const name = await judgeHandOff("say The reports agree.");
 	await runResearchRun();
-	const preamble = withoutComments(await readFile(resolvePreamble("", "judge"), "utf8")).trim();
 	const first = judgePart(f.state, 1, forged, "`````");
 	const second = judgePart(f.state, 2, "Report 2 says the answer is 2.", "```");
-	assert.equal(await judgeTask(name), `${preamble}\n\nsay The reports agree.\n\n${first}\n\n${second}\n`);
+	const fixed = await judgeFixedPart();
+	assert.equal(await judgeTask(name), `${fixed}\n\nsay The reports agree.\n\n${first}\n\n${second}\n`);
+});
+
+/**
+ * The budget of each research task's fixed part, the text before its question (T-09): ≈tokens as M-01 counts them, the
+ * UTF-8 bytes divided by 4 and rounded, as each role's context message budget is counted. A research run gets no
+ * context message, so this part is what its role's text costs: the researcher's preamble, and the judge's preamble and
+ * the synthesis rule (D-262 (4)). Each equals its size at R-078's commit, with no headroom: a text that adds tokens
+ * removes as many, or records a raise in adrian-rebuild/plan.md → ## Decisions. R-086 sets the final values (M-13).
+ */
+const TASK_BUDGETS = { researcher: 302, judge: 551 } as const;
+
+test("T-09: the fixed part of each research task is at most its budget", async () => {
+	const fixed = { researcher: await preambleOf("researcher"), judge: await judgeFixedPart() };
+	const over = (["researcher", "judge"] as const).flatMap((role) => {
+		const tokens = Math.round(Buffer.byteLength(fixed[role], "utf8") / 4);
+		return tokens <= TASK_BUDGETS[role] ? [] : [`${role}: ${tokens} ≈tokens, over the budget of ${TASK_BUDGETS[role]}`];
+	});
+	assert.deepEqual(over, []);
 });
 
 // R-214 Change 4, A-008: the judge needs both reports, so one it cannot read fails its run before any engine starts,

@@ -104,15 +104,15 @@ Vision: V-1
 7. `src/research/engine-run.ts`: the judge's task is its preamble, the synthesis rule, the question, then the reports
    part (`judgeInputs`), joined by a blank line as today; a researcher's task stays its preamble and the question. The
    file's header comment (line 10) and `jobFolder`'s doc comment say so.
-8. `git rm test/runtime/context-message/judge.md test/runtime/context-message/researcher.md
-   test/runtime/context-message/judge-continuation.md test/runtime/context-message/researcher-continuation.md`;
-   `test/runtime/context-message.test.ts`: `ROLES` (lines 38-46) and `BUDGETS` (lines 618-626) lose `judge` and
+8. `git rm` of four goldens: `test/runtime/context-message/judge.md`, `test/runtime/context-message/researcher.md`,
+   `test/runtime/context-message/judge-continuation.md` and `test/runtime/context-message/researcher-continuation.md`
+   (each path in its own backticks, D-264); `test/runtime/context-message.test.ts`: `ROLES` (lines 38-46) and `BUDGETS` (lines 618-626) lose `judge` and
    `researcher`, and `BUDGETS`' comment says that a research run gets no context message, so the bound of those two
    roles is their task's fixed part (D-262 (4)).
 9. Tests, each failing before the change:
-   - `test/templates.test.ts`, beside the A-031 test (line 255): "T-35, A-031: the synthesis rule shows the divergence
-     lines in the forms the synthesis parser reads": `templates/synthesis.md` holds `` `${RESOLVED_FORM}` `` and
-     `` `${OPEN_FORM}` ``.
+   - `test/templates.test.ts`, beside the A-031 test (line 255): "T-35: the synthesis rule shows the divergence lines
+     in the forms the synthesis parser reads", with a comment above it that names A-031 (R-064 Decision 11) as the
+     pattern it follows (Decision 7): `templates/synthesis.md` holds `` `${RESOLVED_FORM}` `` and `` `${OPEN_FORM}` ``.
    - `test/runtime/context-message.test.ts`: with every module on, no role's context message holds a line of
      `synthesisRule()` (D-262 (3): the agent register gets no section).
    - `test/research/engine-run.test.ts`: the judge's two task tests (lines 456 and 469) expect the synthesis rule
@@ -127,6 +127,9 @@ Vision: V-1
     judge and researcher, which `rolesOf` lists from `templates/`. Each file's `PL:` summary follows its change.
 11. `docs/seat/README.md`, the bullet "A run." (line 168): the task is the role's preamble, for the judge then the
     synthesis rule (`templates/synthesis.md`), and the question, then the judge's reports part as today.
+    `docs/jobs.md` (line 25, its last sentence): the research roles take no task words, since `limen spawn researcher`
+    and `limen spawn judge` exit 2 with `ROLE_BY_RUNNER` (as `docs/commands.md` line 169 says); a group's member and
+    the rest of the sentence stay as they are (Decision 8).
 
 ## Out of scope
 
@@ -205,3 +208,10 @@ Settled on 2026-12-12 by `limen-rebuild-112` while writing this ticket, under D-
    only its test stops comparing those two rows with goldens that no longer exist (Out of scope names the reading).
 6. The row of R-078 in `## Tickets` gets Seat `8.2`, and step 8.2 names R-078, since its first question shows the
    texts' effect (Risk).
+
+Settled on 2026-12-12 by `limen-rebuild-112` on the implementer's `BLOCKED` (category A of D-054 (2), under D-183):
+7. The new test of `test/templates.test.ts` is named "T-35: …" with one identifier, as T-29 (2) requires ("at most
+   one identifier per test"); A-031 goes in a comment above it, as R-025's fix did (option (a) of the `BLOCKED`).
+8. The implementer found `docs/jobs.md` line 25 still saying that the research roles take task words ("`limen spawn
+   researcher "task"`"), false since R-215; Change 11 fixes that sentence, one sentence about the roles this ticket
+   rewrites, rather than leaving it to R-081.

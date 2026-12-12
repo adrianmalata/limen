@@ -7,16 +7,17 @@
 // or its route's timeout and the stop's grace pass the unit's bound (Decision 5), and a judge's when a researcher's run
 // is not collected `done` with a report (R-214). Otherwise its work folder is a job-shaped folder (B9 (b)): the
 // engine's working folder and its hooks' project root, with a job folder whose record `createRecord` makes and
-// `transition` moves to `running` and to its end, and whose task holds the role's preamble and the question, then for
-// the judge, for each researcher, the paths of its fetched sources, which the judge reads (B2 (a), D-251 (7)), and its
-// collected report in a fence no line of it closes (A-008), and nothing else. Pi runs with the role's tools, the
-// research hooks and the route, in an environment built from the research allow-list (src/config.ts, B10); the
-// deadline steer comes at the registry's share of the route's timeout, the engine is ended at the timeout, kind
-// `timeout`, and at the registry's tool cap, kind `tool-cap` (Decision 6). The end comes from Pi's stdout stream alone
-// and the record's rate-limit event, never from a file the engine wrote (Decision 3, A-016 (1)), and the runner writes
-// it only once its own cgroup holds no other process; else it writes nothing and its unit's end kills what is left, so
-// the next run records the run `reaped` (B8). The end file comes before the record's move to its end, since the engine
-// can write the record (Decision 12 (3)).
+// `transition` moves to `running` and to its end, and whose task holds the role's preamble, for the judge then the
+// synthesis rule, since a research run gets no context message (D-262 (3)), and the question, then for the judge, for
+// each researcher, the paths of its fetched sources, which the judge reads (B2 (a), D-251 (7)), and its collected report
+// in a fence no line of it closes (A-008), and nothing else. Pi runs with the role's tools, the research hooks and the
+// route, in an environment built from the research allow-list (src/config.ts, B10); the deadline steer comes at the
+// registry's share of the route's timeout, the engine is ended at the timeout, kind `timeout`, and at the registry's
+// tool cap, kind `tool-cap` (Decision 6). The end comes from Pi's stdout stream alone and the record's rate-limit
+// event, never from a file the engine wrote (Decision 3, A-016 (1)), and the runner writes it only once its own cgroup
+// holds no other process; else it writes nothing and its unit's end kills what is left, so the next run records the
+// run `reaped` (B8). The end file comes before the record's move to its end, since the engine can write the record
+// (Decision 12 (3)).
 import { type ChildProcess, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { appendFile, lstat, mkdir, rm } from "node:fs/promises";
@@ -30,7 +31,7 @@ import { enqueueSteer } from "../job/steer-inbox.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { ENGINE_SETUP, engineInstall } from "../platform/engine-install.ts";
 import { platform } from "../platform/platform.ts";
-import { withoutComments } from "../runtime/context-message.ts";
+import { synthesisRule, withoutComments } from "../runtime/context-message.ts";
 import { argvFor, ENGINES } from "../runtime/engine.ts";
 import { hookEntry, hookSet } from "../runtime/hook-set.ts";
 import { stopGraceMs } from "../runtime/reap.ts";
@@ -87,8 +88,14 @@ type EngineEnd = Ended | { readonly kind: "not alone"; readonly why: string };
 /** The run of one hand-off: its name, the hand-off, its work folder and when it started. */
 type Run = { readonly name: string; readonly handOff: HandOff; readonly work: string; readonly startedAt: string };
 
-/** What a run launches with: its role's entry of the role table and the part of its task after the question. */
-type Launch = { readonly role: JobRole; readonly inputs: string };
+/** What a run launches with: its role's entry of the role table, and the parts of its task (`TaskParts`). */
+type Launch = { readonly role: JobRole } & TaskParts;
+
+/**
+ * The parts of a run's task around its question: `rule`, the synthesis rule, after the preamble, and `inputs`, the
+ * part after the question, each the judge's alone (D-262 (3), `judgeInputs`) and empty for a researcher.
+ */
+type TaskParts = { readonly rule: string; readonly inputs: string };
 
 /**
  * One run of the runner: the work folders settled, then at most one engine, of the first hand-off in name order with
@@ -210,7 +217,7 @@ async function runHandOff(name: string, handOff: HandOff, report: RunnerReport):
 		await endRun(run, { state: "failed", failure, resetAt: null, report: null }, report);
 		return;
 	}
-	const { id, jobDir } = await jobFolder(run, launch.inputs);
+	const { id, jobDir } = await jobFolder(run, launch);
 	const ended = await runEngine(run, launch.role, id, jobDir, report);
 	if (ended.kind === "not alone") {
 		report.problems.push(`${runWords(handOff)} ${ended.why}, so it wrote no end file; the next run records it reaped`);
@@ -296,10 +303,10 @@ async function launchOf(handOff: HandOff): Promise<Launch | { readonly why: stri
 		return { why: `the role ${handOff.role} has no entry in the role table, so the engine did not start` };
 	}
 	if (handOff.role !== "judge") {
-		return { role, inputs: "" };
+		return { role, rule: "", inputs: "" };
 	}
 	const inputs = await judgeInputs(handOff);
-	return typeof inputs === "string" ? { role, inputs } : inputs;
+	return typeof inputs === "string" ? { role, rule: synthesisRule(), inputs } : inputs;
 }
 
 /**
@@ -359,10 +366,14 @@ function collectedReport(run: RunKey, end: RunEnd | NoRun | undefined): string |
 /**
  * The job-shaped folder of `run` in its work folder (B9 (b)): `.limen/jobs/<id>/`, an id of the job id's module,
  * with the record of the hand-off's role and route, moved to `running`, and the task file, the role's preamble without
- * its comments, the question and `inputs`, the judge's part after it (`judgeInputs`), nothing else, so the request's
- * folder text reaches no task (Decision 2).
+ * its comments, for the judge `rule`, the synthesis rule, since a research run gets no context message (D-262 (3)),
+ * the question and `inputs`, the judge's part after it (`judgeInputs`), each a blank line apart, nothing else, so the
+ * request's folder text reaches no task (Decision 2).
  */
-async function jobFolder(run: Run, inputs: string): Promise<{ readonly id: string; readonly jobDir: string }> {
+async function jobFolder(
+	run: Run,
+	{ rule, inputs }: TaskParts,
+): Promise<{ readonly id: string; readonly jobDir: string }> {
 	const { work, handOff } = run;
 	const jobs = join(work, ".limen", "jobs");
 	const id = await withNewJobId(work, handOff.role, async (made) => {
@@ -393,7 +404,8 @@ async function jobFolder(run: Run, inputs: string): Promise<{ readonly id: strin
 	const jobDir = join(jobs, id);
 	await transition(jobDir, { from: ["starting"], to: "running" });
 	const preamble = withoutComments(readFileSync(resolvePreamble(work, handOff.role, "record"), "utf8")).trim();
-	const task = [preamble, handOff.question.trim(), ...(inputs === "" ? [] : [inputs])].join("\n\n");
+	const parts = [preamble, ...(rule === "" ? [] : [rule]), handOff.question.trim(), ...(inputs === "" ? [] : [inputs])];
+	const task = parts.join("\n\n");
 	await atomicWrite(join(jobDir, TASK), `${task}\n`, { mode: 0o600 });
 	return { id, jobDir };
 }

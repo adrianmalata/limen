@@ -1704,3 +1704,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the research questions' failure kinds; whether a real model with no end tool ends its turn with its report is seat step 8.2)
 - Commit: R-218
 - Rollback: git revert $(git log --format=%H --grep='^R-218:' adrian-rebuild --) (no file on disk changes form; a run started after it gets `finish` again)
+
+## 2026-12-12 R-078 The research prompts and the synthesis rule say what the code does
+- What: `templates/synthesis.md` (new: the synthesis rule, both divergence forms), `templates/judge.md`, `templates/researcher.md`, `templates/modules/research/manual.md` (the texts of Q-173's sheet T1–T4, word for word), `src/job/synthesis.ts` (`RESOLVED_FORM`, `OPEN_FORM`, `FORMS` built from them), `src/runtime/context-message.ts` (`synthesisRule()`), `src/research/engine-run.ts` (the judge's task holds the rule after its preamble); the four context-message goldens of the judge and the researcher removed; `adrian-rebuild/tools/role-context.mjs`, `test-context-size.mjs`; `docs/seat/README.md`, `docs/jobs.md`; tests in 3 files of `test/`
+- Why: G1.11, A-046, T-35, T-14, D-251, D-262 (3), (4) and (7), D-264
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-078.gate` → exit 0 (4161/4161, tools 869/869); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-078.fails` → exit 0 (the 3 changed test files fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-11, the research questions' failure kinds; whether a real judge writes the rule's forms is seat step 8.2; the research tasks' budgets are M-13's, set by R-086)
+- Commit: R-078
+- Rollback: git revert $(git log --format=%H --grep='^R-078:' adrian-rebuild --) (the revert brings the four goldens back; no file on disk changes form)

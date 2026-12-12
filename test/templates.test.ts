@@ -1,12 +1,14 @@
-// templates/: the package texts that the context message, the turn cue, the reminders and a group's packet read, by
-// their words (T-14, T-08, T-18, T-21, T-24), their source comments (T-09, T-30 (2)) and their sentences (A-085), the
-// coordinator manual's sentence on waiting (T-34 (1)), the reviewer's lines that the verdict parser reads (R-064), and
-// the marks of every number of a bound in templates/ (T-10).
+// templates/: the package texts that the context message, the turn cue, the reminders, a group's packet and a research
+// task read, by their words (T-14, T-08, T-18, T-21, T-24), their source comments (T-09, T-30 (2)) and their sentences
+// (A-085), the coordinator manual's sentence on waiting (T-34 (1)), the reviewer's lines that the verdict parser reads
+// (R-064), the synthesis rule's lines that the synthesis parser reads (T-35), and the marks of every number of a bound
+// in templates/ (T-10).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { OPEN_FORM, RESOLVED_FORM } from "../src/job/synthesis.ts";
 import { ANSWER_FORM, FINDING_FORM } from "../src/job/verdict.ts";
 import { LIMITS } from "../src/limit-registry.ts";
 import { WAKE_SENTENCE } from "../src/runtime/mistake-guard.ts";
@@ -257,6 +259,16 @@ test("A-031: the reviewer's prompt shows the verdict, answer and finding lines i
 	const reviewer = packageFile("templates/reviewer.md");
 	assert.deepEqual(
 		forms.filter((form) => !reviewer.includes(form)),
+		[],
+	);
+});
+
+// A-031's pattern (R-064 Decision 11): Limen parses a synthesis by T-35 (3), so the rule that code appends where a
+// synthesis is written shows each divergence line in the parser's own form, and a change of that form fails here.
+test("T-35: the synthesis rule shows the divergence lines in the forms the synthesis parser reads", () => {
+	const rule = packageFile("templates/synthesis.md");
+	assert.deepEqual(
+		[`\`${RESOLVED_FORM}\``, `\`${OPEN_FORM}\``].filter((form) => !rule.includes(form)),
 		[],
 	);
 });

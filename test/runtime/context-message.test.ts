@@ -14,7 +14,12 @@ import test, { after, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LimenError } from "../../src/outcome.ts";
 import { MODULES } from "../../src/project/modules.ts";
-import { type ContextAudience, changedSince, contextMessage } from "../../src/runtime/context-message.ts";
+import {
+	type ContextAudience,
+	changedSince,
+	contextMessage,
+	synthesisRule,
+} from "../../src/runtime/context-message.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
 import { republish } from "../plant.ts";
@@ -33,14 +38,13 @@ const INIT_COPIES = [
 ] as const;
 /**
  * Each role with the name its marker gives it and its reference file: the owner's coordinator, which is no job, then
- * each job role by the role its record names, a group's team's (`team`, `templates/team.md`, R-208) last.
+ * each job role by the role its record names, a group's team's (`team`, `templates/team.md`, R-208) last. The judge
+ * and the researcher are none of them, since a research run gets no context message (B9 (b), D-262 (4)).
  */
 const ROLES = [
 	{ name: "coordinator", reference: "owner-facing-coordinator.md", role: undefined },
 	{ name: "worker", reference: "worker.md", role: "worker" },
 	{ name: "reviewer", reference: "reviewer.md", role: "reviewer" },
-	{ name: "judge", reference: "judge.md", role: "judge" },
-	{ name: "researcher", reference: "researcher.md", role: "researcher" },
 	{ name: "quality", reference: "quality.md", role: "quality" },
 	{ name: "team", reference: "group-team.md", role: "team" },
 ] as const;
@@ -242,6 +246,20 @@ test("T-09: with every module on no role's message holds an HTML comment of the 
 	const commented = (await readFile(join(PACKAGE, "templates/capability.md"), "utf8")).includes("<!-- source: ");
 	const found = everyMessage(root).flatMap((message, index) => (message.includes("<!--") ? [ROLES[index]?.name] : []));
 	assert.deepEqual({ commented, found }, { commented: true, found: [] });
+});
+
+// D-262 (3): the synthesis rule lives once, in the package file that code appends where a synthesis is written, so the
+// agent register gets no section of it and no role's message holds it, whatever module is on.
+test("D-262: with every module on no role's context message holds a line of the synthesis rule", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	const lines = synthesisRule()
+		.split("\n")
+		.filter((line) => line.trim() !== "");
+	const found = everyMessage(root).flatMap((message, index) =>
+		lines.filter((line) => message.includes(line)).map((line) => `${ROLES[index]?.name}: ${line}`),
+	);
+	assert.deepEqual({ lines: lines.length > 0, found }, { lines: true, found: [] });
 });
 
 /** The heading of the part every job role shares (D-142 V-8 (a)). */
@@ -613,14 +631,14 @@ test("T-10: each kind of package part over 1,000 lines comes whole, with no noti
  * divided by 4 and rounded, with every module on in a project as limen init leaves it. Each equals that role's size at
  * R-114's commit, the coordinator's at R-182's, which took the manual's section on job shapes and handoffs out, as
  * R-067's took its section on tabs and labels, with no headroom: a text that adds tokens removes as many, or records a
- * raise in adrian-rebuild/plan.md → ## Decisions. R-086 sets the final values (M-13).
+ * raise in adrian-rebuild/plan.md → ## Decisions. R-086 sets the final values (M-13). A research run gets no context
+ * message, so the judge and the researcher have no entry here: the bound of each is its task's fixed part, which
+ * test/research/engine-run.test.ts holds to its budget (D-262 (4)).
  */
 const BUDGETS: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
 	coordinator: 8_156,
 	worker: 2_804,
 	reviewer: 2_202,
-	judge: 1_451,
-	researcher: 1_468,
 	quality: 1_551,
 	team: 1_546,
 };

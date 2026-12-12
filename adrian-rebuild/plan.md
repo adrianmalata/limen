@@ -3835,6 +3835,30 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (Q-175 (a): no history at a1.0.0, and elapsed time measures waits); a read-only estimating job per ticket (a session
   per ticket); a window-usage parameter (Q-174 versions 1–2: Adrian's parameter is about which ticket deserves a group);
   a list of cases in prose (Q-174 (b)). Check: `## Tickets` rows R-077 and R-219; `## Stages`; R-219 `ticket.md`.
+- 2026-12-12 D-264 (settled by `limen-rebuild-112` under D-186; the precedents are D-089, D-099 (1), D-158 and D-188):
+  `review-guard.mjs compare --git` voided R-078's implementer run only because `## Change` 8 wrote its four deletions
+  as one span `git rm <path> <path> …`, with spaces and across a line break, which `changePaths` does not read; the
+  guard named nothing else: HEAD, the refs, git's config, hooks and the reserved paths were unchanged, and the index
+  holds exactly those four deletions. The run is accepted: Change 8 names each path in its own backticks, the main
+  session takes a new `snapshot --git` and runs `compare --git` again, which must exit 0. `check.mjs` had passed the
+  span, which D-099 (2) made it refuse, because the fenced texts of Change 1–4 shift its pairing of backticks
+  (`changeFormErrors`, `tools/ticket-rules.mjs`, observed: the same scan with the fences removed finds the span); a
+  commit `Tools: …` after R-078's makes it and `changePaths` read the spans outside fenced blocks, with a test that
+  fails before. Revisit when: Adrian says a void must reach him. Check: `node adrian-rebuild/tools/review-guard.mjs
+  compare --git node_modules/.rebuild-review/R-078.git adrian-rebuild/R-078-research-texts-synthesis-rule/ticket.md`;
+  `node --test adrian-rebuild/tools/test-ticket-rules.mjs`.
+- 2026-12-12 D-265 (Adrian, about 14:05–14:15, on gate 5.8's question whether to switch on groups and research: "spoko,
+  może zrobimy wdrożenie jeszcze dzisiaj, a grupy i badania na ten moment zostawiamy wyłączone"; "To, że zostawiamy
+  wyłączone grupy i badania to nie znaczy, że nie możemy protestować ich działania, przynajmniej w podstawowym
+  zakresie"; (3)'s places and scope settled by `limen-rebuild-112` under D-183 from these words, his to overturn):
+  (1) a0.8.0 is deployed on 2026-12-12, after gate 5.8. (2) Groups and research stay off in synchronizer and ledger.
+  (3) Seat steps 8.1 and 8.2 run in a basic scope outside those projects: 8.1 on a disposable repository that
+  `bin/limen-group-fixture.mjs` makes (its module switch and team list are the fixture's), a trial group of `draft` and
+  `final` that lands through `limen group land` and its review, passing by `docs/groups.md` → Reproducible proof setup;
+  8.2 in the scratch project with research switched on, after the research account's one-time setup, one question
+  whose reports and judgment Limen files with each citation's check and whose one wake counts the open divergences.
+  8.2 may run on another day without a new deployment, since it needs only the account and the switch. Check: gate 5.8's
+  runbook (`.night/seat-a0.8.0-runbook.md`), steps 8.1 and 8.2.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4439,7 +4463,7 @@ Columns:
 | R-217 | A synthesis result with no divergence line is no synthesis | 8 | A-113, T-35, D-262 | — | S | delegated | night | — | — | 8.1, 8.2 | done |
 | R-218 | A research run has no `finish`, so its final message is its report | 8 | A-114, D-262 | — | S | delegated | night | — | — | 8.2 | done |
 | R-219 | An estimate of work time with a basis, which Limen tunes from its history; the group start's threshold | 9 | D-263, D-204, G1.2 | R-077, R-145, R-076 | L | delegated | night | — | — | — | planned |
-| R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | active |
+| R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
@@ -6525,22 +6549,33 @@ tasks' budget test, the context-size tool's `NOT_ROLES`) and `R-077-group-texts/
 (1)'s sentence, the round lines, a lone `final` completed with `draft`, the refusals with their `next`, W2's renames
 bounded); the texts of both checked by `diff` against the sheet, word for word. Rows: R-078 `night`, Seat 8.2, `active`;
 R-077 size M, sources with D-263, `night`, `ready`; stage 8 counts 14 / 18 / 0; step 8.2 names R-078. `check.mjs`
-exit 0. Adrian overturned no point of D-263 in this session. R-078 goes to `rebuild-implementer` by day (D-054 (3)).
+exit 0. Adrian overturned no point of D-263 in this session. R-078: the implementer's `BLOCKED` on a test name with two
+identifiers settled by T-29 (2) (Decision 7), `docs/jobs.md` line 25 added (Decision 8); `compare --git` voided its run
+only for Change 8's one-span `git rm`, accepted by D-264; gate exit 0, `fails-before.mjs` exit 0, review PASS in round
+1 (three notes, none blocking); `done`. Adrian asked whether the coordinator should see its own estimate errors (the
+session advised against it: two correctors on one number, D-204; D-263 unchanged) and decided D-265: a0.8.0 deployed
+today, groups and research off in synchronizer and ledger, steps 8.1 and 8.2 in a basic scope outside them.
 
-Next (for this session or its handover `limen-rebuild-113`, by day; stage 8: every ticket `done` but R-078 (`active`)
-and R-077 (`ready`, after R-078); stage 9 gained R-219):
+Next (for this session or its handover `limen-rebuild-113`, by day; stage 8: every ticket `done` but R-077 (`ready`);
+stage 9 gained R-219):
 0. First read `## Vision` (D-259 (1)). Every new `ticket.md` has its `Vision:` line after the title; a ticket whose API
-   names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is present by day.
-1. R-078 by the protocol (`rebuild-implementer`, `pair` with `Run` `night`, D-054 (3)); a cut run resumes by the
-   protocol's "Resume after a cut run" (`node_modules/.rebuild-review/R-078.git`).
-2. Then R-077 the same way. R-219's `ticket.md` waits for stage 9. With both `done`, gate 5.8 (items 3 and 4).
-3. Gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
+   names `pi` or `bridge` quotes the vendored code (D-209 (1)). Adrian is present by day and wants a0.8.0 deployed
+   today (D-265).
+1. A commit `Tools: …` by D-264: `changeFormErrors` (`tools/ticket-rules.mjs`) and `changePaths`
+   (`tools/review-guard.mjs`) read the backtick spans of `## Change` outside fenced blocks, with a test in
+   `tools/test-ticket-rules.mjs` (and `test-review-guard.mjs`) that fails before (the case: R-078's `ticket.md` at
+   `6844313e`, a `git rm` span after fenced texts); reviewed by `rebuild-reviewer` (D-054 (1)).
+2. R-077 by the protocol (`rebuild-implementer`, D-054 (3)); a new `snapshot --git` first, since its `ticket.md`
+   changed after R-078 (Change 4: `synthesisRule()`'s comment). R-219's `ticket.md` waits for stage 9.
+3. Then gate 5.8 runs the course check as Closing a stage → step 2's sub-item (D-259 (1)), into `evidence/course-5.8.md`,
    naming D-261 (2)'s reading of gate 2 §6 and D-262 (3)'s reading of V-6; no stage waits for a seat measurement
    (D-260 (3)).
 4. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
    (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
    each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
-   47710988965). D-113 holds: the projects stay paused until a1.0.0. The next cost measurement runs at gate 5.8.
+   47710988965), and D-265's 8.1 (the group fixture's disposable repository) and 8.2 (the scratch project with
+   research on, after the research account's setup). D-113 holds: the projects stay paused until a1.0.0. The next
+   cost measurement runs at gate 5.8.
 5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.

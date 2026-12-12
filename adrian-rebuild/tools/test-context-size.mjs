@@ -1,12 +1,13 @@
 /* PL: Test narzędzia context-size.mjs (M-01, R-039, R-042) w obu formach. Forma nowa: kod drzewa roboczego
-   zatwierdzony w repozytorium tymczasowym, gdzie raport daje dla każdej roli z szablonów (od R-165 bez keepera)
-   wiadomość kontekstową o rozmiarze jej pliku wzorcowego z test/runtime/context-message/ oraz niepuste cue (także
-   cue budzenia koordynatora) z pierwszego handlera hooka (od R-110 są trzy), a bez `src/job/task-note.ts` (od R-042)
-   żadnej linii o notatce zadania; rola zespołu grupy to od R-208 `team`. Forma stara: ref a0.3.0, gdzie zostają kolumny
-   promptu systemowego, rozmiary notatki i zespół grupy jako `coordinator.md`. Oba
-   przebiegi idą bez `pi` na PATH, bo fikstura daje atrapę (od R-127 fiksturę robi plant testów refu z instalacją
-   silnika i kopią opublikowaną, więc repozytorium tymczasowe ma też `test/`), a raport trafia do katalogu
-   tymczasowego systemu. Stan: działa. */
+   zatwierdzony w repozytorium tymczasowym, gdzie raport daje wiersz dla każdej roli z szablonów (od R-165 bez
+   keepera), wiadomość kontekstową o rozmiarze jej pliku wzorcowego z test/runtime/context-message/ dla ról, które mają
+   taki plik (od R-078 bez sędziego i badacza, bo przebieg badań nie dostaje wiadomości kontekstowej), oraz niepuste
+   cue (także cue budzenia koordynatora) z pierwszego handlera hooka (od R-110 są trzy), a bez `src/job/task-note.ts`
+   (od R-042) żadnej linii o notatce zadania; rola zespołu grupy to od R-208 `team`. Forma stara: ref a0.3.0, gdzie
+   zostają kolumny promptu systemowego, rozmiary notatki i zespół grupy jako `coordinator.md`. Oba przebiegi idą bez
+   `pi` na PATH, bo fikstura daje atrapę (od R-127 fiksturę robi plant testów refu z instalacją silnika i kopią
+   opublikowaną, więc repozytorium tymczasowe ma też `test/`), a raport trafia do katalogu tymczasowego systemu.
+   Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-context-size.mjs   (from the repo root)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -24,16 +25,22 @@ const CODE = ["bin", "src", "hook", "templates", "test", "package.json"];
 /** The older ref: the tag of stage 3, whose hooks appended Limen's text to Pi's system prompt. */
 const OLDER = "a0.3.0";
 const IDENTITY = ["-c", "user.name=context-size", "-c", "user.email=context-size@example.invalid"];
-/** Each row's name with the reference file of its context message (test/runtime/context-message/). */
+/**
+ * Each row's name with the reference file of its context message (test/runtime/context-message/), or null for the
+ * judge and the researcher: a research run gets no context message, so no reference holds theirs, though the report
+ * still measures the message the code builds for their templates (R-078, D-262 (4)).
+ */
 const ROWS = [
 	["coordinator (owner-facing)", "owner-facing-coordinator.md"],
-	["judge", "judge.md"],
+	["judge", null],
 	["quality", "quality.md"],
-	["researcher", "researcher.md"],
+	["researcher", null],
 	["reviewer", "reviewer.md"],
 	["team", "group-team.md"],
 	["worker", "worker.md"],
 ];
+/** The rows whose context message has a reference file. */
+const REFERENCED = ROWS.filter(([, reference]) => reference !== null);
 /** The rows of the older ref, whose group team had the preamble `coordinator.md` and a role of that name (R-208). */
 const OLDER_ROWS = [...ROWS.filter(([name]) => name !== "team").map(([name]) => name), "group team (`coordinator.md`)"];
 
@@ -89,13 +96,13 @@ function row(report, name) {
 
 test("for a ref with the context message module, the report gives each role's context message, the size of its reference, and the cue", (t) => {
 	const report = measure(t, scratch(t), "HEAD");
-	const sized = ROWS.map(([name, reference]) => {
+	const sized = REFERENCED.map(([name, reference]) => {
 		const bytes = readFileSync(join(REPO, "test/runtime/context-message", reference)).length;
 		return [name, row(report, name)?.split(" | ")[1]?.startsWith(`${bytes} B ≈`)];
 	});
 	assert.deepEqual(
 		{ header: report.includes("\n| Role | Context message | Cue |\n"), sized },
-		{ header: true, sized: ROWS.map(([name]) => [name, true]) },
+		{ header: true, sized: REFERENCED.map(([name]) => [name, true]) },
 	);
 });
 
