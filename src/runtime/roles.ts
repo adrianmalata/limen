@@ -18,9 +18,9 @@ import { engineRoute, runsBridgeIsolated } from "./engine.ts";
 
 /**
  * What a session's engine is given (A-081, E-5, E-6): Pi's `--tools` allowlist, which also filters the tools a hook
- * registers, so a job's list names `finish`, and is never empty, since a session with no Pi tool gets Claude Code's own
- * back; the package-relative paths of the `SKILL.md` files it loads beside `--no-skills`; and whether its job may leave
- * its worktree and its own branch only as it found them (src/job/read-only.ts).
+ * registers, so the list of a role a job's engine runs names `finish`, and is never empty, since a session with no Pi
+ * tool gets Claude Code's own back; the package-relative paths of the `SKILL.md` files it loads beside `--no-skills`;
+ * and whether its job may leave its worktree and its own branch only as it found them (src/job/read-only.ts).
  */
 export type SessionTools = {
 	readonly tools: readonly string[];
@@ -41,11 +41,17 @@ export type JobRole = SessionTools & {
 };
 
 /**
- * A role that only reads: Pi's defaults less `edit` and `write`, so `bash` stays for a reviewer's checks, a
- * researcher's fetches and the sources a judge follows (R-045 Decision 3). The list is a noise guard, since bash can
- * still write; the check of the job's end is the guarantee (A-081, z. 14).
+ * A role that only reads: Pi's defaults less `edit` and `write`, so `bash` stays for a reviewer's checks (R-045
+ * Decision 3). The list is a noise guard, since bash can still write; the check of the job's end is the guarantee
+ * (A-081, z. 14).
  */
 const READS: SessionTools = { tools: ["read", "bash", "finish"], skills: [], readOnly: true };
+/**
+ * A role the research runner starts: read-only as `READS`, with `bash` for a researcher's fetches and the sources a
+ * judge follows (R-045 Decision 3), and no `finish`, since the runner takes the report from the run's final message
+ * alone and never reads `finish`'s handoff, so a report given there would be lost (A-114, D-262 (2)).
+ */
+const RESEARCH_READS: SessionTools = { tools: ["read", "bash"], skills: [], readOnly: true };
 /** A role that writes its work: Pi's defaults and Limen's `finish`, named, so no settings file changes them (T-03). */
 const WRITES: SessionTools = { tools: ["read", "bash", "edit", "write", "finish"], skills: [], readOnly: false };
 /**
@@ -65,8 +71,8 @@ const NO_ENGINE = { tools: [], skills: [], readOnly: false, engine: false } as c
 export const JOB_ROLES: readonly JobRole[] = [
 	{ name: "worker", ...WRITES },
 	{ name: "reviewer", ...READS },
-	{ name: "judge", module: "research", startedBy: "runner", ...READS },
-	{ name: "researcher", module: "research", startedBy: "runner", ...READS },
+	{ name: "judge", module: "research", startedBy: "runner", ...RESEARCH_READS },
+	{ name: "researcher", module: "research", startedBy: "runner", ...RESEARCH_READS },
 	{ name: "quality", module: "quality", ...WRITES },
 	{ name: "team", module: "group", ...WRITES },
 	{ name: "group-member", module: "group", ...WRITES },

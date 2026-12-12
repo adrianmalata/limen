@@ -33,11 +33,12 @@ test("a job gets finish, steering, communication and rate-limit, and group-peer 
 	);
 });
 
-// R-210 B9 (b): a research run works in a job-shaped folder of its own, in no project, so it loads only the end, its
-// deadline steer and the limit's reset time; no context message, group or coordinator hook.
-test("a research run gets finish, steering and rate-limit, each in a job's set too, and nothing else", () => {
+// R-210 B9 (b): a research run works in a job-shaped folder of its own, in no project, so it loads only its deadline
+// steer and the limit's reset time; no context message, group or coordinator hook. A-114, D-262 (2): no `finish` either,
+// since the runner never reads its handoff, so the run's final message is the one way to give its report.
+test("a research run gets steering and rate-limit, each in a job's set too, and nothing else", () => {
 	const research = hookSet({ session: "research" });
-	assert.deepEqual(research, ["finish", "steering", "rate-limit"]);
+	assert.deepEqual(research, ["steering", "rate-limit"]);
 	assert.deepEqual(
 		research.filter((hook) => !hookSet({ session: "job", member: false }).includes(hook)),
 		[],

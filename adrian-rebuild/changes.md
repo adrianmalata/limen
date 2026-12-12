@@ -1696,3 +1696,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-217
 - Rollback: git revert $(git log --format=%H --grep='^R-217:' adrian-rebuild --) (with the research module off on every project no judgment record exists; a record holding the new count form reads as BAD_DATA before it)
+
+## 2026-12-12 R-218 A research run has no `finish`, so its final message is its report
+- What: `src/runtime/roles.ts` (the judge and the researcher take `RESEARCH_READS`, the tools `read` and `bash`; `READS` keeps `finish` for the reviewer), `src/runtime/hook-set.ts` (a research run's hooks are `steering` and `rate-limit`); `docs/seat/README.md`; tests in 3 files of `test/`
+- Why: A-114, D-262 (2)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-218.gate` → exit 0 (4162/4162, tools 869/869); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-218.fails` → exit 0 (3 of 39 tests of the 3 changed files fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-11, the research questions' failure kinds; whether a real model with no end tool ends its turn with its report is seat step 8.2)
+- Commit: R-218
+- Rollback: git revert $(git log --format=%H --grep='^R-218:' adrian-rebuild --) (no file on disk changes form; a run started after it gets `finish` again)

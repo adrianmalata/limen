@@ -7,10 +7,11 @@
 // hook: it leads a group as the project's registered coordinator and hears it once, by the project's wake of the wake
 // hook (A-080, A-082, R-206 Change 4), so no module switch changes its set; a job gets the group hook only as a group's
 // member; steering acts only in a job; the owner's Polish status line and the handoff load only in a coordinator
-// (A-047, R-052). A research run, which works in a job-shaped folder of its own and in no project, loads only `finish`,
+// (A-047, R-052). A research run, which works in a job-shaped folder of its own and in no project, loads only
 // `steering`, for its deadline steer, and `rate-limit`, for the reset time of a limit (B9 (b)); each is in a job's set
-// too, so its factory, which reads `LIMEN_JOB`, registers in a run. Which hooks load in a session is fixed when its
-// factories run: at its start, at `/reload` and at `/new` (E-11).
+// too, so its factory, which reads `LIMEN_JOB`, registers in a run. It loads no `finish`, since the runner takes its
+// report from its final message alone and never reads the handoff `finish` writes (A-114, D-262 (2)). Which hooks load
+// in a session is fixed when its factories run: at its start, at `/reload` and at `/new` (E-11).
 import { fileURLToPath } from "node:url";
 import { transport } from "../config.ts";
 
@@ -39,7 +40,7 @@ export function hookSet(session: HookSession): readonly Hook[] {
 		return ["wake", "communication", "statusline", "handoff"];
 	}
 	if (session.session === "research") {
-		return ["finish", "steering", "rate-limit"];
+		return ["steering", "rate-limit"];
 	}
 	return ["finish", "steering", "communication", "rate-limit", ...(session.member ? (["group-peer"] as const) : [])];
 }

@@ -10,7 +10,13 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LimenError } from "../../src/outcome.ts";
 import { coordinatorArgv } from "../../src/runtime/coordinator-session.ts";
-import { COORDINATOR_SESSION, ENGINE_ROLES, JOB_ROLES, resolvePreamble } from "../../src/runtime/roles.ts";
+import {
+	COORDINATOR_SESSION,
+	ENGINE_ROLES,
+	JOB_ROLES,
+	type JobRole,
+	resolvePreamble,
+} from "../../src/runtime/roles.ts";
 import { repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -26,11 +32,19 @@ test("every role of the table that an engine runs has its template templates/<ro
 });
 
 // E-5: a session with no Pi tool gets Claude Code's own tools back, and Pi filters a registered tool the list does not
-// name, so every list of a role an engine runs holds Limen's `finish`.
-test("E-5: no tool list of a role an engine runs is empty, and every one holds finish", () => {
+// name, so the list of every role a job's engine runs holds Limen's `finish`. A-114, D-262 (2): the research runner
+// never reads `finish`'s handoff, so the roles it starts lack the tool and their final message is their report.
+test("E-5: no tool list of a role an engine runs is empty, every role a job's engine runs holds finish, and no role the research runner starts holds it", () => {
+	const names = (roles: readonly JobRole[]) => roles.map((role) => role.name);
+	const runner = ENGINE_ROLES.filter((role) => role.startedBy === "runner");
+	const job = ENGINE_ROLES.filter((role) => role.startedBy !== "runner");
 	assert.deepEqual(
-		ENGINE_ROLES.filter((role) => role.tools.length === 0 || !role.tools.includes("finish")).map((role) => role.name),
-		[],
+		{
+			empty: names(ENGINE_ROLES.filter((role) => role.tools.length === 0)),
+			jobWithoutFinish: names(job.filter((role) => !role.tools.includes("finish"))),
+			runnerWithFinish: names(runner.filter((role) => role.tools.includes("finish"))),
+		},
+		{ empty: [], jobWithoutFinish: [], runnerWithFinish: [] },
 	);
 });
 

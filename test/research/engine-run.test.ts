@@ -130,6 +130,8 @@ test("a run's task holds the researcher's preamble without its comments and the 
 	assert.ok(!(await readFile(join(jobDir, "fake-task.txt"), "utf8")).includes(FOLDER));
 });
 
+// A-114, D-262 (2): a run has no `finish`, neither the tool nor its hook, since the runner takes the report from the
+// run's final message alone (R-210 Decision 3).
 test("a run's engine gets the researcher's tools, no skill, the research hooks, the route and the record's id as its label, in its work folder", async (t) => {
 	await fixture(t);
 	await handOff("say done");
@@ -140,7 +142,7 @@ test("a run's engine gets the researcher's tools, no skill, the research hooks, 
 	const extensions = argv.flatMap((word, index) => (word === "--extension" ? [argv[index + 1]] : []));
 	assert.deepEqual(
 		[after("--tools"), argv.includes("--no-skills"), argv.includes("--skill"), extensions],
-		["read,bash,finish", true, false, hookSet({ session: "research" }).map((hook) => hookEntry(hook))],
+		["read,bash", true, false, hookSet({ session: "research" }).map((hook) => hookEntry(hook))],
 	);
 	assert.deepEqual(
 		[after("--provider"), after("--model"), after("--thinking"), after("--name"), after("--session-dir")],
