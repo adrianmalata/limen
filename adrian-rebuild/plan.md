@@ -470,7 +470,7 @@ seata zapisuje raporty i ocenę sędziego na `main` z wynikiem sprawdzenia cytat
 zwalnia slot). Rano 12.12: R-215 i R-216 zamknięte w nocy; D-262 rozstrzyga punkty
 strukturalne tekstów R-077 i R-078: A-113 (wynik syntezy bez linii rozbieżności nie jest syntezą, R-217) i A-114
 (przebieg badawczy bez `finish`, R-218), reguła syntezy w jednym pliku doklejanym przez kod; etap 8 liczy 32 tickety. Tego dnia R-217 i R-218 zamknięte; arkusz Q-173 (kto zaczyna grupę) po pięciu
-sprawdzeniach w wersji 6 z rekomendacją (b), wysłany Adrianowi. -->
+sprawdzeniach w wersji 6; Adrian wybrał (b) z parametrem, o który pyta Q-174. -->
 
 
 
@@ -6466,7 +6466,11 @@ group, team or worker, holds a `maxJobs` slot as every job the coordinator start
 Settlement 7 now completes a lone `final` with `draft` (the precedent of `finalAddedLine`), settlement 4 drops the
 queue sentence from T5 (T-09), settlement 12 also drops D-262 (3)'s "when the first round is `final`". Two checks in a
 row overturned the recommendation, so the loop stops there (z. 1): Q-173 goes to Adrian with version 6 unchecked, said
-so in the message.
+so in the message. Adrian, about 12:15: "b mi się podoba, ale przydałby się jakiś parametr ułatwiający decyzję": Q-173 (b),
+with a parameter that Q-174 asks (`.night/sheets/Q-174.md`, version 2 after one independent check, which found the
+start threshold of version 1 bounds no spend after the start; options (a) the window's reading in the coordinator's
+cue, (b) a start threshold in a seat file, (c) a round signal in a wake, (d) size limits, (e) a count of groups;
+recommendation (a); D-NNN after his answer).
 
 Next (for `limen-rebuild-111`, the handover of `limen-rebuild-110`, by day; stage 8: R-192–R-218, R-079, R-080 and
 R-167 `done`; R-077 and R-078 `planned`):
@@ -6475,9 +6479,8 @@ R-167 `done`; R-077 and R-078 `planned`):
    settled point in one line (D-260 (4)), D-261 and D-262 among them, the sheet's W1–W10 and settlements 1–12, and the
    night's points of its Gate 5.8 draft (`state-log.md`, the night run that started at 22:56: R-215 and R-216
    Decision 1, R-215 Deviation 3, R-216's alert subject).
-1. Q-173 was sent to Adrian at about 06:20 (version 6 of `.night/sheets/Q-173.md`, recommendation (b), options
-   (a)–(g)), with the settled points of item 0; if he asks for a sixth check of version 6, run it as D-250 (4) (b) and
-   send the corrected sheet.
+1. Q-173 answered (b) with a parameter; Q-174 (the parameter) sent at about 12:40. After its answer: one D-NNN records
+   Q-173 (b) and Q-174 with his words, and a ticket before R-077 for each chosen option (the sheet's consequences).
 2. After Adrian's answer: amend D-262 by the sheet's settlement 12 and his answer, with the dated note; write
    `R-077-…/ticket.md` (size M by W2, its code items: settlements 6–10 and W2's renames) and `R-078-…/ticket.md` (the
    synthesis rule's file and its delivery to the judge's task, D-262 (3) and (4), W1's constants), each with the texts
