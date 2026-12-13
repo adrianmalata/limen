@@ -28,7 +28,11 @@ startuje i pada w każdej turze, medium, R-175; start koordynatora 15–18 s i j
 R-196 i R-197); 10.12 A-112 (odczyt obciążenia startu, który test nadpisuje, bywa pusty, a wrapper kończy wtedy job
 z kolejki jako `internal`; fix w R-212 po D-256); 12.12 A-113 (wynik syntezy bez żadnej linii rozbieżności czyta się
 jako 0 otwartych rozbieżności, critical, fix w R-217) i A-114 (przebieg badawczy dostaje `finish`, którego handoffu
-runner nie czyta, więc raport tam podany ginie, high, fix w R-218), oba po D-262; razem fix 103, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+runner nie czyta, więc raport tam podany ginie, high, fix w R-218), oba po D-262; 14.12 z wdrożenia a0.8.0 A-115
+(fikstura dowodu grupy pisze ticket bez `## Acceptance`, bez `gateCommand` i z trasą bez loginu na seacie, low, R-222),
+A-116 (trasa do dostawcy bez loginu kończy się gołym kodem wyjścia, medium, R-223) i A-117 (`limen show` wylądowanego
+joba pokazuje `fatal` gita po usunięciu gałęzi, low, R-224), wszystkie po D-268; razem fix 106, accepted-risk 1,
+rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -2386,6 +2390,76 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added by `limen-rebuild-110` under D-183 and D-186 (`plan.md` D-262); the research module is off by default
   (G1.11).
 - Decision: fix — R-218 (D-262).
+
+### A-115 The group proof fixture writes a ticket, owner files and routes that do not run on the seat as its docs say
+- Area: cross-cutting
+- Severity: low
+- Location: `bin/limen-group-fixture.mjs:46`
+- Evidence: a0.8.0's seat step 8.1 (2026-12-13/14, `state-log.md` → the entry of `limen-rebuild-114`): the fixture
+  writes `spec/features/active/F001-clamp/ticket.md` as a heading and a paragraph, with no front matter and no
+  `## Acceptance` (`bin/limen-group-fixture.mjs` lines 77-78 at `b892fe32`), so `limen group start` refused
+  `TICKET_CHECK_FAILED` until the coordinator ran `limen ticket commit F001`; it sets the group module and `maxJobs` in
+  `limits.json` but no `gateCommand` (lines 54-58), so the land job's review recorded `CRITERIA_NOT_RUN` until
+  `npm test` was set by hand; and its team list routes `team-1`, the final round's writer, to `openai-codex` (lines
+  42-46), which a seat with the Max login alone cannot run, so team-1 failed in 3 s. `docs/groups.md` → Reproducible
+  proof setup says the generator commits "a small ticket and its acceptance test" and that a pass needs the final
+  result on the first team's branch with `npm test` green, which this fixture cannot reach on the seat without three
+  hand fixes.
+- Rule: z. 41
+- Verdict: non-compliant
+- Direction: the fixture writes a ticket that `limen ticket check` passes, with a typed `## Acceptance` that runs
+  `npm test`, sets `gateCommand`, and gives every team the route that `limen init` wrote for the worker, so the seat's
+  own login runs it; a test runs the fixture in a temporary folder and runs the ticket check on its ticket (R-222).
+- Scenario: Adrian repeats the group proof on a fresh fixture; the start refuses, the review runs no criterion and the
+  final team fails in seconds, so the proof needs a coordinator's repairs before it proves anything.
+- Candidates: none (found at a0.8.0's seat window, 2026-12-13)
+- Status: new
+- History: Related: R-208 (the fixture's routes from `routes.json`), D-265 (3) (8.1's scope).
+- Note: Added by `limen-rebuild-115` under D-183 and D-186 (`plan.md` D-268), as A-108–A-110 were (D-247).
+- Decision: fix — R-222 (D-268).
+
+### A-116 A route whose provider has no login fails as a bare exit code, its cause only in the log
+- Area: autonomy
+- Severity: medium
+- Location: `src/runtime/wrapper.ts:385`
+- Evidence: a0.8.0's seat step 8.1: team-1's job, routed to `openai-codex` on a seat whose engine has only the Claude
+  Max login, ended in 3 s, recorded only as "worker exited with code 1", kind `exit`; "No API key found for
+  openai-codex" stood in the job's log alone. The wrapper writes that detail for any non-zero exit
+  (`src/runtime/wrapper.ts` line 487 at `b892fe32`), and Pi's model registry returns the message when the route's
+  provider has no key or login (`dist/core/model-registry.js` line 40 of the vendored Pi 1.5.1). The coordinator and
+  `limen status` see the exit code, not the missing login, and every later spawn on that route fails the same way.
+- Rule: z. 12
+- Verdict: partial
+- Direction: a job whose route names a provider with no login ends with a failure that names the provider and the
+  route, or the start refuses before the job takes a slot; a check of the routes' providers at the start is the
+  candidate (R-223).
+- Scenario: The owner adds a route to a provider the seat has no login for; each job on it fails in seconds as "worker
+  exited with code 1", and the coordinator reads logs to find why.
+- Candidates: none (found at a0.8.0's seat window, 2026-12-13)
+- Status: new
+- History: Related: V-3 ("every failure has a recorded kind"), A-016 (one detector per failure kind).
+- Note: Added by `limen-rebuild-115` under D-183 and D-186 (`plan.md` D-268).
+- Decision: fix — R-223 (D-268).
+
+### A-117 `limen show` of a landed job prints git's `fatal` as its diff once the branch is deleted
+- Area: cross-cutting
+- Severity: low
+- Location: `src/project/git.ts:323`
+- Evidence: a0.8.0's seat window (2026-12-13): `limen show` of scratch's landed F012 job printed `(unavailable: fatal:
+  ambiguous argument 'HEAD...limen/…')` as its diff, since the land's `cleaned` step had deleted the job's branch.
+  `branchDiffstat` (`src/job/listing.ts` lines 211-213 at `b892fe32`) runs `git diff --stat HEAD...<branch>` through
+  `liveDiffstat` (`src/project/git.ts` lines 1120-1123) for every job `limen show` details, landed or not, though the
+  record of a landed job holds its `landed` commit (`Landed`, `src/job/record.ts` line 526).
+- Rule: z. 12
+- Verdict: partial
+- Direction: a landed job whose branch is gone shows the change it landed, from its record, or one line that says the
+  branch was deleted after its land and names the landed commit, never git's error (R-224).
+- Scenario: The coordinator reads a landed job to see what it changed and gets a git error that reads as a fault.
+- Candidates: none (found at a0.8.0's seat window, 2026-12-13)
+- Status: new
+- History: Related: R-031 (landed jobs archived), R-037 (the land's closing steps).
+- Note: Added by `limen-rebuild-115` under D-183 and D-186 (`plan.md` D-268).
+- Decision: fix — R-224 (D-268).
 
 ## Pass 2: hypotheses from the owner's analysis
 

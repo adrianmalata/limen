@@ -10148,3 +10148,110 @@ tag `a0.8.0` on `Stage 8: close`; gate 5.8's summary not yet sent):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-114` (2026-12-12, by day and evening): `close-previous` closed `limen-rebuild-113` (its tmux session
+and its `claude` process); `log-previous` moved its entry. Gate 5.8's sheet `.night/sheets/Q-176.md`: version 3 from
+the second check's findings, then three independent checks of D-250 (4) (b), of versions 3, 4 and 5, each of which found
+false claims and missed options (the PATCH count, 3 of 7; the non-waits of a0.2.0 and D-147 beside D-197's a0.5.1;
+step 20's engine install for the whole seat; D-263 (2)'s condition as Adrian's own; the reviewer's answer form, which
+its context message holds; the compaction gap: only the `communication` hook sends again after a compaction, and a research run does not load it;
+the frame's one-window sentence, true by D-251 (8)); version 6 asked five questions, Q-176–Q-180, Q-180 new (the
+research frame and register), with one principle for the recommendations of Q-177–Q-180. The gate summary with the
+questions and a push; Adrian, about 21:40: "zgodnie z rekomendacjami" → D-267: stage 9's first commit after runbook
+step 20; R-219 narrowed to the estimate with its basis (M), the threshold and the learning `rejected` until groups go
+on; new R-220 (fixed text sent again after a compaction; V-6's new wording for Adrian's acceptance) and R-221 (a team
+reads other members' findings only in a tool result); research keeps no frame or register; the bulk confirmation;
+R-086's packet and continuation budgets. Stage 9 counts 10 tickets, 2 / 6 / 2. Commit `D-267: …`. The deployment
+of a0.8.0 on 2026-12-13 (from about 22:45 CET), steps 1–12 of the runbook, each passing: nothing ran and no group was
+open, but synchronizer and ledger held the lead hook's `.limen/group-leads/` (files of 6–7 bytes of 2026-11-10/11),
+which a0.8.0's `limen migrate --dry-run` named for removal and Adrian removed after the snapshot
+`20261213T214909Z.tgz`; `deploy.ts` (a0.7.0's) exit 0, tag `deployed-2026-12-13-214941`, blocks `deploy` 12/0/1 and
+`before` 7/0/1; `limen migrate` wrote nothing in the three projects (78, 86 and 7 records; 10–15 report lines against
+about 340 at a0.7.0, R-195's measurement; seven `planned/` tickets with an untyped `## Acceptance`, which refuse only
+their own spawn); synchronizer's gate on root's Node in a clone of `main` `48bc8c7f`: `verify` PASS, 11 checks in
+515.8 s of its 600 s; the seat had started on 2026-12-06, before 7.6, so step 6 rebooted it: the resolver unit ends at
+8.02 s, before `systemd-user-sessions` at 9.08 s, ACL `user:adrian:---`, and the usage poll's real `TOKEN_EXPIRED`
+with its `next` line (8.3's second half); three coordinators started fresh on a0.8.0 and answered, D-001 gone from
+`Owner decisions` (7.10); scratch's F012 went worker → review `PASS` → land exit 0 in about 3 minutes with no question
+to Adrian (0.6), after two refusals the coordinator settled itself (`## Out of scope` 2–4 bullets; `NO_SEAM` for a path
+not yet made); tab names `notes/a0.8.0.md… · review r1 · F012 · running` and `limen-scratch · 1 running` (7.4); block
+`coordinator` 54/9/17, every FAIL of a known kind (probes not set up, no job running, 5.14's old job; 5.12 passes now);
+M-14: 2.6–5.9 s from a coordinator's start to its context message (a0.7.0 16.4–18.5 s), each hook step 0.0–0.4 s but
+`process → wake` 1.2–1.3 s, which holds Pi's own start; the reviewer's 38.2 s from spawn to process are the start
+queue's `queue-settle-seconds` (60 s after the seat's last start, A-036); block `reboot` 11/3/1, the three 5.0 FAILs
+waiting for the first daily prune (repeat the block on 2026-12-14); 8.3: `seat login TOKEN_REFUSED` and `seat login
+TOKEN_EXPIRED` reached Adrian's phone by ntfy, each sent once, and the timer's real reading came back `failure: null`;
+8.5: `gh api` 2.46.0's `--jq @tsv` and the failed job's log, exit 0, through the proxy. Finding for stage 9: `limen
+show` of a landed job prints git's `fatal: ambiguous argument 'HEAD...limen/…'` as its diff, since `cleaned` deleted
+the branch. Steps 13–18 (8.1) the same night, each passing in the end: the fixture `/home/adrian/limen-group-proof`
+(packet `7615e35`, `gateCommand` `npm test` set by hand in `bdca72d`); the first push went by a base64 copy of the
+bundle (Adrian's Windows has no root key for `scp`); root's owner entries, the owner channel and the alerts installed
+(4 jobs folders), the copy published at `bdca72d`; the group start refused `TICKET_CHECK_FAILED`, since the fixture
+writes F001 with no front matter and no `## Acceptance` (`bin/limen-group-fixture.mjs`), and the coordinator fixed
+it by `limen ticket commit F001` (`8260090`); group `f23dcd3b-f796-42fa-b704-f02a44ae889f` with `draft,final`:
+team-1 (`openai-codex`) failed in 3 s with "No API key found for openai-codex", recorded only as "worker exited with code
+1", while team-2 and team-3 finished their drafts; the coordinator's `group share` and its `limen steer` to team-2's
+final job (then `starting`) both reached that job (R-204's `[limen-group-delivery:` in its session; R-213's steer in its
+log and its result); one group wake ("holds 0 open divergences"; the count of 2 is the wake and the coordinator's
+verbatim quote of it, R-206); the final result holds four `resolved` lines with evidence and no `open` line (M-15's
+first reading: 1 of 1 a synthesis); `limen group land` → land job at `9316b0c`, criteria 2 of 2, wake `NO_REVIEW`,
+review `PASS`, `limen land` exit 0 (`ee98fa3`, closed in `f7f84ca`), `limen group close` exit 0, and the owner channel
+published `f7f84ca`. `limen group status` outside the coordinator refuses `NOT_COORDINATOR`. Unmeasured, as the draft
+said: R-207's hold while a worker runs and R-213's steer to a held job (no workers at `maxJobs` 3). Findings for stage
+9: the fixture's ticket form, its missing `gateCommand` and its `openai-codex` team on a seat with only the Max login;
+a route whose provider has no login fails with no failure kind of its own (V-3). Steps 19–23 (8.2) the same night,
+each passing: Adrian named the research account (Q-181 (a), sheet `.night/sheets/Q-181.md` after one independent check;
+the name stays out of tracked files, gate 2 §0.5); its git and Node fetch reach the open network; `research-account.ts
+install` exit 0 (spool mode 1770 with the default ACL), the units verify, the runner's sandbox has every directive of
+`seat/units.ts` (systemd's exposure 3.1 "OK"); `engine-setup.ts install --research` exit 0, Claude Code 2.1.335 →
+2.1.346, block `engine` 15/0/1; the research account's Claude login lies in its `CLAUDE_CONFIG_DIR` (R-210); scratch's
+owner change `0c974d1` (module on, `researcher` and `judge` routes) through `land-owner`, published; the bridge contract
+passes on 2.1.346 for every newest coordinator session and the newest job's (D-017), so stage 9's commits may start
+(D-267 (1)); one question: runs 1 and 2 (2 sources fetched each, 0 failed) and the judge `done`, `ran run n … done` for
+each (R-210's lone runner); in the runner's mount space `/home`, `/root`, the spool and the published copies all deny
+the research account; Limen filed `report 1`, `report 2` and `judgment` on scratch's `main` (`a4b713a`, published);
+every citation `proven` (15, 18 and 19 lines, none `guessed`); the judgment holds 5 `resolved` lines and 1 `open`
+(M-15: 2 of 2 a synthesis), its one wake counted it (R-215), and the coordinator settled it itself, outside the
+question (T-35 (4)), noting that Limen has no place to record a research settlement; the record modes 775/664 under the
+agents' umask 002 read by the alerts as other; the three Opus runs took about 1 point of the 5-hour window and under 1
+of the week's (96 %). D-266 (4)'s signal did not appear (the filing was at once). a0.8.0's deployment is complete.
+
+Next (for `limen-rebuild-115`, the handover of `limen-rebuild-114` after a0.8.0's deployment, at night; stage 9 starts
+in this new session, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed):
+0. First read `## Vision` (D-259 (1)) and D-267; Adrian is likely asleep, so start by day's rules when he is back
+   (a night only if he asks for one in the evening).
+1. The deployment's problems, none blocking Limen on the seat (no PATCH, D-267 (1)), become findings `A-115` on and fix
+   tickets of stage 9, added before its first ticket (D-246 (1), D-247 (1)'s precedent, settled under D-183): (a)
+   `bin/limen-group-fixture.mjs` writes F001 with no front matter and no `## Acceptance` (`TICKET_CHECK_FAILED`), sets
+   no `gateCommand` (`CRITERIA_NOT_RUN` at the land job's review) and routes `team-1` to `openai-codex`, which a seat
+   with the Max login alone cannot run, against D-265 (3)'s "passing by `docs/groups.md` → Reproducible proof setup";
+   (b) a route whose provider has no login fails in seconds as a bare "worker exited with code 1" ("No API key found for
+   openai-codex" only in the log), with no failure kind of its own (V-3; a check of the routes' providers at the start
+   is the candidate); (c) `limen show` of a landed job prints git's `fatal: ambiguous argument 'HEAD...limen/…'` as its
+   diff after `cleaned` deleted the branch; (d) the coordinator found no place to record how it settled a research
+   question's open divergence (T-35 (4)): judge whether that is a finding or the design. Each with a test that fails
+   before it. Then stage 9 by D-267: `ticket.md` of S and M tickets by the main session itself, an L ticket (R-082,
+   R-081) from a read-only inventory (D-161 (b)); V-6's new wording with R-220, checked by a fresh reader, then to
+   Adrian for acceptance; R-221 excludes both traps of the sheet's Q-179.
+2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
+   the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
+   the seat: R-207's hold while a worker runs and R-213's steer to a held job (no workers at `maxJobs` 3), R-216's
+   re-queue after a real 5-hour limit. The coordinators were asked to `/quit` (D-247 (2)); the group proof repository
+   `limen-group-proof` and the research account stay installed.
+3. By gate 5.6's procedure: the 16 (b) open points of `evidence/gate-5.8-inventory.md` §4 into the notes of the tickets
+   that rewrite each part, and an M-NN for the `unmeasured` items that name none. `/tmp/r214-round2-fails-before.txt`
+   is a stray file for Adrian to remove (`! rm /tmp/r214-round2-fails-before.txt`).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-115` is
+   `limen-rebuild-116`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes ` `-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).
