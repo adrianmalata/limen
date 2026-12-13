@@ -6623,7 +6623,29 @@ questions and a push; Adrian, about 21:40: "zgodnie z rekomendacjami" → D-267:
 step 20; R-219 narrowed to the estimate with its basis (M), the threshold and the learning `rejected` until groups go
 on; new R-220 (fixed text sent again after a compaction; V-6's new wording for Adrian's acceptance) and R-221 (a team
 reads other members' findings only in a tool result); research keeps no frame or register; the bulk confirmation;
-R-086's packet and continuation budgets. Stage 9 counts 10 tickets, 2 / 6 / 2. Commit `D-267: …`.
+R-086's packet and continuation budgets. Stage 9 counts 10 tickets, 2 / 6 / 2. Commit `D-267: …`. The deployment
+of a0.8.0 on 2026-12-13 (from about 22:45 CET), steps 1–12 of the runbook, each passing: nothing ran and no group was
+open, but synchronizer and ledger held the lead hook's `.limen/group-leads/` (files of 6–7 bytes of 2026-11-10/11),
+which a0.8.0's `limen migrate --dry-run` named for removal and Adrian removed after the snapshot
+`20261213T214909Z.tgz`; `deploy.ts` (a0.7.0's) exit 0, tag `deployed-2026-12-13-214941`, blocks `deploy` 12/0/1 and
+`before` 7/0/1; `limen migrate` wrote nothing in the three projects (78, 86 and 7 records; 10–15 report lines against
+about 340 at a0.7.0, R-195's measurement; seven `planned/` tickets with an untyped `## Acceptance`, which refuse only
+their own spawn); synchronizer's gate on root's Node in a clone of `main` `48bc8c7f`: `verify` PASS, 11 checks in
+515.8 s of its 600 s; the seat had started on 2026-12-06, before 7.6, so step 6 rebooted it: the resolver unit ends at
+8.02 s, before `systemd-user-sessions` at 9.08 s, ACL `user:adrian:---`, and the usage poll's real `TOKEN_EXPIRED`
+with its `next` line (8.3's second half); three coordinators started fresh on a0.8.0 and answered, D-001 gone from
+`Owner decisions` (7.10); scratch's F012 went worker → review `PASS` → land exit 0 in about 3 minutes with no question
+to Adrian (0.6), after two refusals the coordinator settled itself (`## Out of scope` 2–4 bullets; `NO_SEAM` for a path
+not yet made); tab names `notes/a0.8.0.md… · review r1 · F012 · running` and `limen-scratch · 1 running` (7.4); block
+`coordinator` 54/9/17, every FAIL of a known kind (probes not set up, no job running, 5.14's old job; 5.12 passes now);
+M-14: 2.6–5.9 s from a coordinator's start to its context message (a0.7.0 16.4–18.5 s), each hook step 0.0–0.4 s but
+`process → wake` 1.2–1.3 s, which holds Pi's own start; the reviewer's 38.2 s from spawn to process are the start
+queue's `queue-settle-seconds` (60 s after the seat's last start, A-036); block `reboot` 11/3/1, the three 5.0 FAILs
+waiting for the first daily prune (repeat the block on 2026-12-14); 8.3: `seat login TOKEN_REFUSED` and `seat login
+TOKEN_EXPIRED` reached Adrian's phone by ntfy, each sent once, and the timer's real reading came back `failure: null`;
+8.5: `gh api` 2.46.0's `--jq @tsv` and the failed job's log, exit 0, through the proxy. Finding for stage 9: `limen
+show` of a landed job prints git's `fatal: ambiguous argument 'HEAD...limen/…'` as its diff, since `cleaned` deleted
+the branch.
 
 Next (for this session's deployment window, or `limen-rebuild-115` after a handover; stage 8 closed, tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; gate 5.8 decided by D-267):
