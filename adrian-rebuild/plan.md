@@ -6645,7 +6645,23 @@ waiting for the first daily prune (repeat the block on 2026-12-14); 8.3: `seat l
 TOKEN_EXPIRED` reached Adrian's phone by ntfy, each sent once, and the timer's real reading came back `failure: null`;
 8.5: `gh api` 2.46.0's `--jq @tsv` and the failed job's log, exit 0, through the proxy. Finding for stage 9: `limen
 show` of a landed job prints git's `fatal: ambiguous argument 'HEAD...limen/…'` as its diff, since `cleaned` deleted
-the branch.
+the branch. Steps 13–18 (8.1) the same night, each passing in the end: the fixture `/home/adrian/limen-group-proof`
+(packet `7615e35`, `gateCommand` `npm test` set by hand in `bdca72d`); the first push went by a base64 copy of the
+bundle (Adrian's Windows has no root key for `scp`); root's owner entries, the owner channel and the alerts installed
+(4 jobs folders), the copy published at `bdca72d`; the group start refused `TICKET_CHECK_FAILED`, since the fixture
+writes F001 with no front matter and no `## Acceptance` (`bin/limen-group-fixture.mjs`), and the coordinator fixed
+it by `limen ticket commit F001` (`8260090`); group `f23dcd3b-f796-42fa-b704-f02a44ae889f` with `draft,final`:
+team-1 (`openai-codex`) failed in 3 s with "No API key found for openai-codex", recorded only as "worker exited with code
+1", while team-2 and team-3 finished their drafts; the coordinator's `group share` and its `limen steer` to team-2's
+final job (then `starting`) both reached that job (R-204's `[limen-group-delivery:` in its session; R-213's steer in its
+log and its result); one group wake ("holds 0 open divergences"; the count of 2 is the wake and the coordinator's
+verbatim quote of it, R-206); the final result holds four `resolved` lines with evidence and no `open` line (M-15's
+first reading: 1 of 1 a synthesis); `limen group land` → land job at `9316b0c`, criteria 2 of 2, wake `NO_REVIEW`,
+review `PASS`, `limen land` exit 0 (`ee98fa3`, closed in `f7f84ca`), `limen group close` exit 0, and the owner channel
+published `f7f84ca`. `limen group status` outside the coordinator refuses `NOT_COORDINATOR`. Unmeasured, as the draft
+said: R-207's hold while a worker runs and R-213's steer to a held job (no workers at `maxJobs` 3). Findings for stage
+9: the fixture's ticket form, its missing `gateCommand` and its `openai-codex` team on a seat with only the Max login;
+a route whose provider has no login fails with no failure kind of its own (V-3).
 
 Next (for this session's deployment window, or `limen-rebuild-115` after a handover; stage 8 closed, tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; gate 5.8 decided by D-267):
