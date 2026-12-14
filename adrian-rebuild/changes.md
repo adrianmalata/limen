@@ -1720,3 +1720,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the groups' failure kinds and rounds; whether real teams follow the texts is seat step 8.1; the team's and the coordinator's budgets are M-13's, set by R-086)
 - Commit: R-077
 - Rollback: git revert $(git log --format=%H --grep='^R-077:' adrian-rebuild --) (no file on disk changes form; the refusal code `GROUP_LEAD_ONLY` comes back)
+
+## 2026-12-14 R-222 The group proof fixture runs on the seat as its docs say
+- What: `bin/limen-group-fixture.mjs` (a ticket that passes the strict ticket check, with `- AC-1 Check: \`npm test\``; the board generated from its ticket folders in the same commit; `gateCommand` `npm test`; `maxJobs` one more than its teams; three teams on the worker's route that `limen init` wrote; the printed start with `--workers 1`); `docs/groups.md` → Reproducible proof setup; `test/bin/limen-group-fixture.test.ts`
+- Why: A-115, D-268 (1), D-265 (3)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-222.gate` → exit 0 (4178/4178, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-222.fails` → exit 0 (5 of 7 tests of the changed file fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-11, the groups' failure kinds and rounds; whether a group with the fixture's settings starts, runs a team's worker and lands with no hand fix on the seat's login is seat steps 9.2 and 9.3)
+- Commit: R-222
+- Rollback: git revert $(git log --format=%H --grep='^R-222:' adrian-rebuild --) (the fixture makes a new repository each run; no file on disk changes form)

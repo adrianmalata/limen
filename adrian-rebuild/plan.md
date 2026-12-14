@@ -4554,7 +4554,7 @@ Columns:
 | R-219 | An estimate of work time with a basis | 9 | D-263, D-267, D-204 | R-077, R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-220 | After a compaction Limen sends again the fixed text a session holds outside its context message | 9 | D-267, A-086 | R-077, R-078 | M | delegated | night | — | pi | 9.2 | planned |
 | R-221 | A team job reads the findings of other members only in a tool result | 9 | D-267, A-069, D-042 | R-207, R-213 | S | delegated | night | — | pi | 9.2 | planned |
-| R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | active |
+| R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | done |
 | R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | planned |
 | R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
@@ -5753,6 +5753,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     the s8 story and the lock test). R-213 changed that test file since (`a863e9c6`) and the hold's comment, not its
     code. R-221, which changes what the hold delivers at the end of a team job's turn (D-267 (5)), makes that test
     write `done` only after the hold has looked once and seen the worker running, so it fails without the loop.
+- R-083 (R-222 `review.md` → Round 1, note 2; D-092): the opening comment of `test/bin/limen-group-fixture.test.ts`
+  runs to three lines since R-222; T-29 (5) asks for one line on what the file tests.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6756,9 +6758,10 @@ rows, D1–D9 settled under D-183): "Notes of gate 5.8" for six tickets (R-081 2
 timer, R-082 1 with `rootExecutable`, R-083 5, R-084 4, R-086 1, R-221 1), sentences in steps 9.0 (stop the research
 runner's timer around `deploy.ts`) and 9.2 (`--workers 1`, `maxJobs` 4, so a team's worker runs), R-080 OP 7 and
 R-198 OP 1 unchanged; of the 28 `unmeasured` items with no M-NN, a0.8.0's deployment measured 14 whole and 6 in part,
-no new metric. `ticket.md` of R-222, R-223 and R-224 written; R-222 `active`: its implementer's `BLOCKED` (the
+no new metric. `ticket.md` of R-222, R-223 and R-224 written; R-222 done: its implementer's `BLOCKED` (the
 fixture's board is stale, so land refuses `BOARD_DIFFERS`) settled as its Decision 2, and from the placement its
-Decision 1 (`maxJobs` 4 and `--workers 1`); gate 4178/4178 and tools 872/872, `fails-before` 5 tests.
+Decision 1 (`maxJobs` 4 and `--workers 1`); gate 4178/4178 and tools 872/872, `fails-before` 5 tests, review PASS in
+round 1 (note 2 to R-083's notes).
 
 Next (for `limen-rebuild-115`, the handover of `limen-rebuild-114` after a0.8.0's deployment, at night; stage 9 starts
 in this new session, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed):

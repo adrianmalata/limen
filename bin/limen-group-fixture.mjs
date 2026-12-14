@@ -8,15 +8,19 @@ import { COPY_INSTALL, projectName } from "../src/project/published-copy.ts";
 import { PLANT_ROUTES } from "../src/project/routes.ts";
 import { initProject } from "../src/project/setup.ts";
 import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
+import { BOARD, generateBoard } from "../src/spec/board.ts";
+import { localDay } from "../src/spec/lanes.ts";
 
-// The disposable project of a group's proof on the seat (R-208 Decision 4): a ticket, its acceptance test, and the
-// owner files a group start reads, the group module switched on and a team list of three routes. Its group's
-// coordinator is the project's, which only root's start tool registers and which gets no LIMEN_* name (A-033, D-179
-// (4)), and every start reads the project's published copy, which the owner channel makes only for a repository of
-// root's entries (D-117 (3)), so the fixture prints those seat steps, the start tool's command and the coordinator's
-// group start, and no export and no Pi started by hand. Its `limen init` registers the project where the account's
-// other projects are, as every `limen init` does, so the seat sweep and the start queue read its jobs; a test gives it
-// a test install and a folder of its own through the test mode of its environment (T-03).
+// The disposable project of a group's proof on the seat (R-208 Decision 4, R-222): a ticket that the strict ticket
+// check passes, its acceptance test, the board its ticket folders generate, and the owner files a group start reads,
+// with the group module switched on, the gate command, one job slot more than the teams and a team list of the
+// worker's route, so the proof needs none of the hand fixes of seat step 8.1 (A-115). Its group's coordinator is the
+// project's, which only root's start tool registers and which gets no LIMEN_* name (A-033, D-179 (4)), and every start
+// reads the project's published copy, which the owner channel makes only for a repository of root's entries (D-117
+// (3)), so the fixture prints those seat steps, the start tool's command and the coordinator's group start, and no
+// export and no Pi started by hand. Its `limen init` registers the project where the account's other projects are, as
+// every `limen init` does, so the seat sweep and the start queue read its jobs; a test gives it a test install and a
+// folder of its own through the test mode of its environment (T-03).
 const root = process.argv[2] && resolve(process.argv[2]);
 if (!root || process.argv.length !== 3) {
 	throw new Error("usage: node bin/limen-group-fixture.mjs /absolute/new/disposable/repository");
@@ -38,27 +42,34 @@ git("config", "user.name", "Limen Group Proof");
 git("config", "user.email", "group-proof@example.test");
 // The fixture prints init's lines as they come; it is a setup script, not a command with a final line.
 await initProject(root, false, { line: (text) => console.log(text), diagnostic: (text) => console.error(text) });
-/** The three teams of the proof, team-1 first, the final round's writer: a Sol and two Opus (D-254 (2)). */
-const TEAMS = [
-	{ provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high" },
-	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" },
-	{ provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" },
-];
+/** The number of the proof's teams, team-1 first, the final round's writer. */
+const TEAMS = 3;
+/** The command that runs the fixture's tests: the ticket's one Check and the project's gate command. */
+const TESTS = "npm test";
 /** The owner file at `path` that `limen init` wrote, with `change` applied, written back as init writes it. */
 async function ownerFile(path, change) {
 	const file = `${root}/${path}`;
 	await writeFile(file, `${JSON.stringify(change(JSON.parse(await readFile(file, "utf8"))), null, 2)}\n`);
 }
+// A group's teams are the entries of the team list of the published routes file, in order (R-208 Change 2). Each is
+// the route `limen init` wrote for the worker, which the seat's own login runs, so the fixture names no provider
+// (D-268 (1)); a team's entry has no time limit, since its jobs run on the group's (R-208 Decision 1).
+await ownerFile(PLANT_ROUTES, (routes) => {
+	const { provider, model, thinking } = routes.worker;
+	return { ...routes, team: Array.from({ length: TEAMS }, () => ({ provider, model, thinking })) };
+});
 // A group start refuses MODULE_OFF while the published limits file has the module off, and MAX_JOBS while its teams'
-// jobs are more than maxJobs (A-014), so the three teams' first jobs need three slots.
+// jobs are more than maxJobs (A-014), so the teams' first jobs need a slot each, and one more lets a team launch the
+// worker that the printed start's `--workers 1` allows (R-222 Decision 1). With no gate command, a land job's review
+// records CRITERIA_NOT_RUN for it (R-159).
 await ownerFile(PLANT_LIMITS, (limits) => ({
 	...limits,
-	maxJobs: TEAMS.length,
+	maxJobs: TEAMS + 1,
+	gateCommand: TESTS,
 	modules: { ...limits.modules, group: true },
 }));
-// A group's teams are the entries of the team list of the published routes file, in order (R-208 Change 2).
-await ownerFile(PLANT_ROUTES, (routes) => ({ ...routes, team: TEAMS }));
 const feature = "spec/features/active/F001-clamp";
+const day = localDay();
 const files = {
 	"package.json": JSON.stringify(
 		{
@@ -74,8 +85,40 @@ const files = {
 	".gitignore": "/.limen/\n",
 	"README.md":
 		"# Disposable group proof\n\nNo autonomous landing. The teams implement the committed ticket; src/clamp.ts intentionally does not exist yet.\n",
-	[`${feature}/ticket.md`]:
-		"# F001 · clamp keeps a number inside a range\n\nWrite `clamp(value, min, max)` in `src/clamp.ts`, with no dependencies. It returns `value` when `min <= value <= max`, else the nearer bound. It throws a `RangeError` when any argument is not a finite number or when `min > max`. Run `npm test` and commit `src/clamp.ts` with a passing test run. Keep it short.\n",
+	// The form of a ticket that `limen ticket commit` passes (T-22), with the dates a start writes and one typed Check
+	// (A-031 (1)), so a group start reads its criteria with no ticket commit by hand (R-222 Change 1).
+	[`${feature}/ticket.md`]: [
+		"---",
+		`opened: ${day}`,
+		`started: ${day}`,
+		"---",
+		"",
+		"# F001 · clamp keeps a number inside a range",
+		"",
+		"## Outcome",
+		"",
+		"`clamp(value, min, max)` keeps a number inside a range, with no dependencies. It returns `value` when `min <= value <= max`, else the nearer bound, and it throws a `RangeError` when any argument is not a finite number or when `min > max`.",
+		"",
+		"## Scope",
+		"",
+		"- Write `clamp` in `src/clamp.ts`, which does not exist yet.",
+		`- \`test/clamp.test.ts\` holds the behaviour, and \`${TESTS}\` runs it.`,
+		"- Commit `src/clamp.ts` with a passing test run.",
+		"- Keep it short.",
+		"",
+		"## Out of scope",
+		"",
+		"- A change of `test/clamp.test.ts`.",
+		"- A dependency or a build step.",
+		"",
+		"## Acceptance",
+		"",
+		`- AC-1 Check: \`${TESTS}\``,
+		"",
+		"## Notes",
+		"",
+		"This is the disposable repository of a group's proof: its result lands only through `limen group land`.",
+	].join("\n"),
 	"test/clamp.test.ts": `import assert from "node:assert/strict";
 import test from "node:test";
 import { clamp } from "../src/clamp.ts";
@@ -98,6 +141,9 @@ for (const [name, content] of Object.entries(files)) {
 	await mkdir(dirname(path), { recursive: true });
 	await writeFile(path, `${content.trimEnd()}\n`, { flag: name === ".gitignore" ? "w" : "wx" });
 }
+// `limen init` wrote the board before the ticket existed, and land and `limen ticket check` refuse BOARD_DIFFERS while
+// the committed board differs from the one the ticket folders generate (R-222 Decision 2).
+await writeFile(`${root}/${BOARD}`, await generateBoard(root));
 git("add", ".");
 git("commit", "-m", "Prepare the group proof ticket");
 const name = projectName(root);
@@ -106,7 +152,7 @@ console.log(
 	[
 		`Fixture: ${root}`,
 		`Packet commit: ${git("rev-parse", "HEAD")}`,
-		`No agents launched. No remote configured. ${PLANT_LIMITS} switches the group module on, with maxJobs ${TEAMS.length}; ${PLANT_ROUTES} gives the group ${TEAMS.length} teams in its team list.`,
+		`No agents launched. No remote configured. ${PLANT_LIMITS} switches the group module on, with maxJobs ${TEAMS + 1} and the gate command ${TESTS}; ${PLANT_ROUTES} gives the group ${TEAMS} teams in its team list, each on the worker's route.`,
 		"",
 		"Every start reads the project's published copy, which the owner channel makes only for a repository of root's entries, so on the seat take these steps first:",
 		`  1. A remote: push this repository's main by hand to a new GitHub repository of its own; the owner channel's state starts there (${owner}, install step 1).`,
@@ -117,7 +163,7 @@ console.log(
 		`  ${COORDINATOR_START} ${root}`,
 		"",
 		"In that coordinator's session, its bash tool runs (not a separate shell):",
-		`  limen group start ${feature} --detached --timeout 30m --rounds draft,critique,final`,
+		`  limen group start ${feature} --detached --timeout 30m --rounds draft,critique,final --workers 1`,
 		"",
 		"Retain the group ID. The coordinator hears the group once, by its wake after the final round. Check the round folders, the final branch with npm test, and limen group status ID; then limen group land ID, and limen group close ID. File evidence against docs/groups.md; transport acceptance is not proof.",
 	].join("\n"),
