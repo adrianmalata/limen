@@ -478,7 +478,8 @@ Adriana) i R-221 (ustalenia innych członków grupy tylko w wyniku narzędzia); 
 a0.8.0 zakończone 13–14.12 (23 kroki: wydanie, grupa próbna, badania); przekazanie do `limen-rebuild-115`. 14.12
 D-268: problemy wdrożenia a0.8.0 to znaleziska A-115–A-117 i pierwsze tickety etapu 9, R-222 (fikstura grupy),
 R-223 (dostawca bez loginu nazwany w przyczynie) i R-224 (`limen show` wylądowanego joba); brak miejsca na
-rozstrzygnięcie badania to projekt, nie znalezisko; etap 9 liczy 13 ticketów. -->
+rozstrzygnięcie badania to projekt, nie znalezisko; etap 9 liczy 13 ticketów. Otwarte punkty bramki 5.8 rozmieszczone
+(notatki dla sześciu ticketów etapu 9, zdania kroków 9.0 i 9.2) po sprawdzeniu przez drugiego agenta. -->
 
 
 
@@ -4553,7 +4554,7 @@ Columns:
 | R-219 | An estimate of work time with a basis | 9 | D-263, D-267, D-204 | R-077, R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-220 | After a compaction Limen sends again the fixed text a session holds outside its context message | 9 | D-267, A-086 | R-077, R-078 | M | delegated | night | — | pi | 9.2 | planned |
 | R-221 | A team job reads the findings of other members only in a tool result | 9 | D-267, A-069, D-042 | R-207, R-213 | S | delegated | night | — | pi | 9.2 | planned |
-| R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | planned |
+| R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | active |
 | R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | planned |
 | R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
@@ -5669,6 +5670,89 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-081 (D-268 (2)): the docs of the research module say that the coordinator settles a judgment's open divergences
   itself, asks the owner only a true tie with `limen ask --kind decision`, and writes its settlement in the ticket that
   applies it; Limen keeps no record of research settlements apart from tickets.
+- Notes of gate 5.8 (`evidence/gate-5.8-placement.md` → Notes for planned tickets and Doubtful; D-092's destinations of
+  stage 8's (b) open points):
+  - R-081 (R-197 `outcome.md` → Open point 1; R-080 `outcome.md` → Open point 1; D-092): at `b892fe32`
+    `docs/remote.md` says "Node 24" in its two lists of what the seat holds (lines 56 and 171), and line 56 has
+    `limen` "linked from a clone of this repo", and it stages Herdr 0.9.1 for Alice as root, with its checksum (lines
+    100-101), while root's Node is phase 4's release tree of Node 26.15.0 and
+    phase 4 installs Herdr 0.9.3 (`docs/seat/agent-setup.md` line 110, `:131`); its line 171 also gives `limen` by `npm
+    link` from `~/limen`, against phase 4's "Never `npm link` a worker clone" (`docs/seat/agent-setup.md` line 109), as
+    R-081's note of R-193 says of `docs/seat/README.md` (R-193 Open point 2 sent the first two to R-197, which left
+    them as no doorbell sentence of its fact 6). `docs/jobs.md` line 41 says "An active ticket without `touches` warns
+    (`ticket.no-touches`)" with no condition, while since R-080 only the map's check gives that warning
+    (`checkTickets`, `src/picture/picture-model.ts` line 230, which `limen ticket check` runs only with a map,
+    `src/spec/ticket-check.ts` line 271; R-080 Decision 5); and the note of Limen's ticket template
+    (`templates/spec/features/_template/ticket.md` line 7), which `limen init` copies into a project
+    (`src/project/setup.ts` line 145), tells a reader who copies the file to replace `YYYY-MM-DD` with today, a date written
+    by hand, while `limen ticket new` fills the front matter (R-080 Decision 7 (7), review round 2 note 1). R-081,
+    which writes the docs from the final code, gives the seat's Node and Herdr as phase 4 installs them, makes the
+    warning Picture's, and decides whether the template's hand-copy sentence stays. `docs/seat/agent-setup.md` →
+    Upgrade step 1 also stops `limen-research-run.timer` before `deploy.ts` and starts it after, as it does the
+    doorbell's timer (R-210 `outcome.md` → Open point 4; step 9.0 holds it for a1.0.0's deployment).
+  - R-082 (R-212 `outcome.md` → Open point 3; R-197 `outcome.md` → Open point 2; D-092): at `b892fe32` the start queue's test knob is read by
+    `knobReading` (`src/runtime/queue-reading.ts` line 178, which `readLoad` calls) as `readFile(path, "utf8").then(…,
+    () => undefined)` (`:179–182`): R-212 Decision 1 reads a missing file and an unparsable body as no value, the gate
+    open, but the handler takes every other failure the same way, a permission error or a folder at the path among
+    them (R-212 review round 1 note 1). T-01 makes an expected absence an explicit condition, never a catch-all, and
+    the T-01 ratchet of `test/structure.test.ts` (`SWALLOWED`, line 180) counts only the literals `catch {` and
+    `.catch(() => {})`, so this form escapes it. R-082, which brings swallowed errors to zero, makes the read name
+    `ENOENT` as its absence and end on any other failure, and lets its scan see a rejection handler that returns a
+    value; and the fold of D-196 (3) takes the doctor's `rootExecutable` (`src/integrations/github-doctor.ts` line 132),
+    the fourth walk of root ownership (R-197 `outcome.md` → Open point 2; its test knobs stay, by
+    `src/platform/root-owned.ts`'s header).
+  - R-083 (R-197 `outcome.md` → Open point 5; R-079 `outcome.md` → Open point 6; R-210 `outcome.md` → Open point 7
+    (a); R-208 `outcome.md` → Open point 7; R-080 `outcome.md` → Open point 3; D-092): at `b892fe32` the test "the
+    private poller state line passes a root of the state at 0710 or 0700 and asks to repair one at 0750"
+    (`test/integrations/github-doctor.test.ts` line 160) makes the poller's state under the OS temporary folder, and
+    `checkPollerState` walks the state's parents (`safeParents`, `src/integrations/github-doctor.ts` line 103, called at
+    `:483`), so under a default `/tmp` (mode 1777) the test fails, before R-197 too, and passes only under the gate's
+    own `TMPDIR` (R-197 review round 1 note 2); R-083 makes it hold whatever the temporary folder's mode, on the walk
+    as it stands then (R-082's note of D-196 (3) folds `safeParents` into one walk of root ownership; whichever ticket
+    comes second keeps the test independent of the temporary folder's mode). Four tests check more
+    than one mechanism (T-29 (3)), and R-083 splits each: "QUALITY_ROLE_TASK: a quality spawn with task words or
+    --task-file exits 2, …" (`test/cli/spawn.test.ts` line 338, two inputs; R-079 review round 3 note 1); "a run whose
+    engine runs past its route's timeout fails, kind timeout, after the 80 % steer with the researcher's text"
+    (`test/research/engine-run.test.ts` line 249); "an end file of another run, one whose state and failure do not agree,
+    and one with a reset time and no quota is no end" (`test/research/runs.test.ts` line 177); and "run with no hand-off
+    exits 0 and says nothing, and run with words exits 2" (`test/seat/research-account.test.ts` line 1236) (the last three
+    R-210 review round 2 note 2). A test name and two comments still call a team's job "a team's coordinator" (T-18):
+    the doc comment of `groupOf` and the test "finalizeJob of a team's coordinator writes a line …"
+    (`test/job/finalize.test.ts` line 315, `:340`), and a comment of `test/u11-live-activity.test.ts` line 132 (R-208 review
+    round 3 note 2); R-083 says "team job" there, as R-208 did in `test/cli/spawn.test.ts` (R-208 Decision 10 (5)).
+    The test of `inlineText` (`src/picture/markdown.ts`) stays in `test/u6-frontmatter.test.ts` line 29 (R-080 review round
+    1 note 6); R-083's renaming moves it to the file of its subject, as it names `test/u11-live-activity.test.ts` after
+    its subject (T-29 (1), (6)).
+  - R-084 (R-194 `outcome.md` → Open point 5; R-195 `outcome.md` → Open point 2; R-203 `outcome.md` → Open point 5;
+    R-206 `review.md` → Round 3, the reviewer's T-30 answer; D-092): at `b892fe32` the header of
+    `src/runtime/coordinator-session.ts` breaks a sentence at line 10, which holds only "// the coordinator's" before
+    line 11's "route of the project's published routes file" (R-194 review round 1 note 1); R-084 rewraps it. The doc
+    comment of `markerLines` (`src/job/migration.ts:1031–1037`) says a record left without a marker stays in
+    `.limen/jobs/`, "where `limen status` lists it", though only `limen status --all` gives a row per job
+    (`src/commands/status.ts:6–7`; R-195 review round 1 note 1, whose `docs/jobs.md` half the main session fixed);
+    R-084 names `limen status --all`. The comment in `resolveJob` (`src/job/reference.ts:63–65`) names stop, steer,
+    continue and watch as the control commands with no state condition and leaves out abandon, which resolves with
+    `control` too (`src/job/abandoning.ts` line 72) and refuses a member of an open group by its record (`JOB_IN_GROUP`,
+    `:136`) (R-203 review round 1 note 1); R-084 names abandon's condition. The doc comment of `groupHeader`
+    (`src/project/project-wake.ts:407–422`) and the module's head comment (`:1–34`) restate R-206's Decisions 6, 7 and
+    10–12 case by case (R-206 review round 3, the reviewer's T-30 answer); R-084 cuts each to its local reason and a
+    pointer (T-30 (1), A-085), as its note of gate 5.6 does for the headers of `src/spec/ticket-check.ts` and
+    `src/spec/ticket-rules.ts`.
+  - R-086 (R-196 `outcome.md` → Open point 1; D-092): at `b892fe32` the check wake's header (`checkHeader`,
+    `src/project/project-wake.ts` line 335) puts one `gh api repos/<repository>/actions/runs/<id>/jobs --jq …` command per
+    failed run of the check record (`:350–353`) into one line with no bound, and the record holds up to `PAGE`, 100
+    runs (`src/runtime/checks-step.ts` line 42, `:189`), so the header can reach about 13 KB, which the wake hook injects
+    whole (R-196 review round 1 note 5, which named R-085 for "the context-message budgets"). R-086, which sets the
+    budgets of the fixed text a session receives from the final measurement (T-09; D-267 (7) adds a group member's
+    packet and a round's continuation), gives that header a bound of the registry (T-10): the commands of the first
+    runs, the count of the rest, and the commit's checks page, which the header already names (`:358`), for the whole.
+  - R-221 (R-207 `outcome.md` → Open point 4; D-092): at `b892fe32` the test "the hold waits for a worker of its team
+    that ends while it holds, and returns the batch of the worker's end" (`test/hook/group-peer.test.ts` line 329) calls the
+    `agent_before_settle` handler without awaiting it and then writes the worker's `done`, so the hold's first look may
+    already read `done` and the test passes without the hold's loop (R-207 review round 2 note 3; the loop is proven by
+    the s8 story and the lock test). R-213 changed that test file since (`a863e9c6`) and the hold's comment, not its
+    code. R-221, which changes what the hold delivers at the end of a team job's turn (D-267 (5)), makes that test
+    write `done` only after the hold has looked once and seen the worker running, so it fails without the loop.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6388,6 +6472,13 @@ The window, in order; each block is one run as root and one output that Adrian p
 ### After stage 9 (a1.0.0)
 
 - **9.0** Deploy a1.0.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.9.
+  The research runner, on the seat since step 8.2 (R-210 OP 4): `deploy.ts` asks once, before its fetch, whether
+  `limen-research-run.service` runs (`refuseWhileResearchRuns`, `seat/running-jobs.ts` line 63, called at
+  `seat/deploy.ts` line 145) and leaves `limen-research-run.timer` enabled, so a run the timer starts during the checkout or
+  the units step would load two releases. As root, before `deploy.ts`: `systemctl stop limen-research-run.timer`,
+  then `systemctl is-active limen-research-run.service` prints `inactive` or `failed` (`activating` is a run under
+  way: read it again after the run ends); after `deploy.ts` exits 0, `systemctl start limen-research-run.timer`, and
+  `systemctl is-active limen-research-run.timer` prints `active`. A rollback's `deploy.ts` (0.7) takes the same steps.
 - **9.1** Measurements after the rebuild on the seat, by the same method as before: M-02–M-09, M-11 and M-14. M-05's
   evaluator is E2 (D-159 (2)), written and checked by its controls before the attempts; it also evaluates the
   candidates of 4.8's `f013-4`, `f013-7` and `f013-8`.
@@ -6396,6 +6487,13 @@ The window, in order; each block is one run as root and one output that Adrian p
   (`CLAUDE_BRIDGE_DEBUG=1`) shows the fixed text of the task and of the current round sent again; R-221, a worker's
   finding reaches its team job only in a tool result, and the end of the team's turn delivers Limen's lines and the
   count. The exact commands come from the two tickets' `ticket.md`.
+  The group runs with `--workers 1` and `maxJobs` 4, its team count plus one as R-222's fixture writes it, set through
+  the owner channel with 9.3's change of `team-1`'s route: at 8.1 the start gave no `--workers` and no worker ran
+  (`limen-rebuild-114`). With a team's worker running, the same run reads in the team job's session and log what 8.1
+  could not: its hold while the worker runs and its continuation when the worker's end arrives, with or without a
+  `message_end` for the entry (R-207); a `limen steer` to it while it is held, which reaches the model in the turn Pi
+  then runs (R-213); and whether its tool result keeps the `structuredContent` of a peer batch (R-204). If no team
+  starts a worker, the step records the three as still unmeasured.
 - **9.3** (D-268) R-223, in the group proof repository of 8.1 before 9.2, while its published `routes.json` still
   routes `team-1` to `openai-codex`: the team's job, or its start, shows R-223's failure or refusal naming the provider,
   not "worker exited with code 1". Then the owner channel gives `team-1` the worker's route, as R-222's fixture writes
@@ -6652,8 +6750,15 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 A-115 (the group proof fixture, low), A-116 (a provider with no login fails as a bare exit code, medium) and A-117
 (`limen show` of a landed job prints git's `fatal`, low), stage 9's first tickets R-222 (S), R-223 (M, API `pi`, seat
 step 9.3) and R-224 (S); (d), no place for a research settlement, is the design (D-268 (2), a note of R-081). Stage 9
-counts 13 tickets, 4 / 7 / 2. Gate 5.8's (b) open points and `unmeasured` items: a draft by a subagent in
-`evidence/gate-5.8-placement.md`, under way.
+counts 13 tickets, 4 / 7 / 2. Gate 5.8's open points placed by gate 5.6's procedure (Next 3): a subagent's draft
+`evidence/gate-5.8-placement.md`, checked row by row by a second one (`evidence/gate-5.8-placement-check.md`, 46
+rows, D1–D9 settled under D-183): "Notes of gate 5.8" for six tickets (R-081 2 and a docs clause for the research
+timer, R-082 1 with `rootExecutable`, R-083 5, R-084 4, R-086 1, R-221 1), sentences in steps 9.0 (stop the research
+runner's timer around `deploy.ts`) and 9.2 (`--workers 1`, `maxJobs` 4, so a team's worker runs), R-080 OP 7 and
+R-198 OP 1 unchanged; of the 28 `unmeasured` items with no M-NN, a0.8.0's deployment measured 14 whole and 6 in part,
+no new metric. `ticket.md` of R-222, R-223 and R-224 written; R-222 `active`: its implementer's `BLOCKED` (the
+fixture's board is stale, so land refuses `BOARD_DIFFERS`) settled as its Decision 2, and from the placement its
+Decision 1 (`maxJobs` 4 and `--workers 1`); gate 4178/4178 and tools 872/872, `fails-before` 5 tests.
 
 Next (for `limen-rebuild-115`, the handover of `limen-rebuild-114` after a0.8.0's deployment, at night; stage 9 starts
 in this new session, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed):
@@ -6668,9 +6773,9 @@ in this new session, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b855242
    the seat: R-207's hold while a worker runs and R-213's steer to a held job (no workers at `maxJobs` 3), R-216's
    re-queue after a real 5-hour limit. The coordinators were asked to `/quit` (D-247 (2)); the group proof repository
    `limen-group-proof` and the research account stay installed.
-3. By gate 5.6's procedure: the 16 (b) open points of `evidence/gate-5.8-inventory.md` §4 into the notes of the tickets
-   that rewrite each part, and an M-NN for the `unmeasured` items that name none. `/tmp/r214-round2-fails-before.txt`
-   is a stray file for Adrian to remove (`! rm /tmp/r214-round2-fails-before.txt`).
+3. Done (gate 5.8's placement, this entry). `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe
+   folder `/tmp/limen-board-probe-T9rRJX` are stray, for Adrian to remove (`! rm -r
+   /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
