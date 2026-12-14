@@ -105,3 +105,15 @@ None: `launch` is an existing kind; records written before keep their `exit`.
 `git revert $(git log --format=%H --grep='^R-223:' adrian-rebuild)`.
 
 ## Decisions
+
+1. 2026-12-14, settled by `limen-rebuild-115` under D-183 (the implementer's open point: `## Deployment` → 9.3 says
+   its commands come from this ticket, which named none). Seat step 9.3, in the group proof repository of 8.1, whose
+   published `routes.json` still routes `team-1` to `openai-codex` and whose F001 has landed: (a) its coordinator,
+   started by the start tool as at 8.1, writes a small ticket F002 of R-222's fixture form with `limen ticket new` and
+   commits it with `limen ticket commit F002`, and the owner channel publishes it; (b) it runs `limen group start
+   <F002's folder> --detached --timeout 30m --rounds draft,final`; (c) `limen show <team-1's job id>` prints `failed`,
+   kind `launch`, and the detail `the route's provider openai-codex has no login for the engine: No API key found for
+   openai-codex.`, which passes; `worker exited with code 1` fails the step; (d) `limen group stop <group id>` and
+   `limen group close <group id>`; (e) the owner channel's `land-owner` gives `team-1` the worker's route and sets
+   `maxJobs` 4, as R-222's fixture writes them, for 9.2's group on F002. The deployment's runbook at gate 5.9 writes
+   these as paste-ready commands.

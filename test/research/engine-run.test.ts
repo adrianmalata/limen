@@ -237,6 +237,17 @@ test("a run whose engine exits non-zero with no stop reason fails, kind exit, na
 	assert.deepEqual((await endOf()).failure, { kind: "exit", detail: "the engine exited with code 3" });
 });
 
+// A-116: a run on a route whose provider had no login ended kind exit, its cause only in the job's log.
+test("a run whose engine ends on Pi's no-login line fails, kind launch, naming its route's provider and Pi's line", async (t) => {
+	await fixture(t);
+	await handOff("no-login", { ...ROUTE, provider: "openai-codex" });
+	await runResearchRun();
+	assert.deepEqual((await endOf()).failure, {
+		kind: "launch",
+		detail: "the route's provider openai-codex has no login for the engine: No API key found for openai-codex.",
+	});
+});
+
 test("a run whose engine exits 0 with no assistant text fails, kind exit, the engine ended with no report", async (t) => {
 	await fixture(t);
 	await handOff("say ");

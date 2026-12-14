@@ -27,6 +27,9 @@
 //     while a run is active is refused, and a new aborts that run first)
 //   · /<command> <args> (runs a command a hook registered, as a user typing it)
 //   · script <path> (the lines of the file <path> in its place: a test's script over a `--note`'s 120 words, R-181)
+//   · no-login (anywhere in the task: the route's provider has no login, so, as Pi 1.5.1's prompt does before its run
+//     starts, it writes `No API key found for <the --provider value>.` and the login help to stderr and exits 1, with
+//     no `before_agent_start` and no model call; `core/agent-session.js:1766-1775`, `modes/print-mode.js:141-143`)
 // A line whose first word is none of these, such as a task's `Ticket:` line or a section's heading, does nothing.
 // The task's run is Pi's first prompt: it is prepared at the start (`before_agent_start`), as Pi's prompt prepares it,
 // and makes its first model call at the first `tool`, `edit`, `write`, `untracked` or `limen` word, each such word one
@@ -881,9 +884,36 @@ async function idle() {
 		await runs;
 	}
 }
+/**
+ * The `no-login` word: the route's provider has no login. Pi's prompt checks that in its preparation, after the input
+ * handlers and before its run starts, so before `before_agent_start` and any model call, and throws `No API key found
+ * for <provider>.` and the login help (`core/agent-session.js:1766-1775`, `core/auth-guidance.js:4-20`); print mode
+ * writes the error on stderr and returns 1 (`modes/print-mode.js:141-143`), and the disposal of its runtime emits
+ * `session_shutdown`, `quit` (`core/agent-session-runtime.js:301-310`). The folder of the help's two paths stands for
+ * Pi's docs folder.
+ */
+async function noLogin() {
+	const help = [
+		"Use /login to log into a provider via OAuth or API key. See:",
+		"  docs/providers.md",
+		"  docs/models.md",
+	];
+	console.error(`No API key found for ${route.provider}.\n\n${help.join("\n")}`);
+	await fire("session_shutdown", { type: "session_shutdown", reason: "quit" });
+	record({ event: "exit", code: 1 });
+	await new Promise((resolve) => process.stdout.write("", resolve));
+	process.exit(1);
+}
 
+// A `script <path>` line stands for the lines of that file: a test's script over a note's 120 words (test/plant.ts).
+const lines = task
+	.split("\n")
+	.flatMap((line) => (line.startsWith("script ") ? readFileSync(line.slice(7).trim(), "utf8").split("\n") : [line]));
 await loadExtensions();
 await fire("session_start", { type: "session_start", reason: "startup" });
+if (lines.some((line) => line.trim() === "no-login")) {
+	await noLogin();
+}
 // The task's run as Pi's first prompt prepares it; its model calls follow the script's words.
 const taskRun = await prepare({ messageType: "user", prompt: task });
 writeFileSync(join(dir, "fake-system.txt"), taskRun.results.map((result) => result?.systemPrompt ?? "").join("\n"));
@@ -942,10 +972,6 @@ let reply = "fake engine done";
 let stopReason;
 let errorMessage;
 let code = 0;
-// A `script <path>` line stands for the lines of that file: a test's script over a note's 120 words (test/plant.ts).
-const lines = task
-	.split("\n")
-	.flatMap((line) => (line.startsWith("script ") ? readFileSync(line.slice(7).trim(), "utf8").split("\n") : [line]));
 for (const line of lines) {
 	const [word = "", ...rest] = line.trim().split(" ");
 	const value = rest.join(" ").replaceAll("\\n", "\n"); // a `\n` in say or finish text is a line break

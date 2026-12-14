@@ -2,7 +2,7 @@
 // in what its hooks see or in what it writes on Pi's error channel, its Pi-shaped transcript, and the name of every
 // variable of its environment.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -438,6 +438,50 @@ test("session_start carries Pi's reason: startup at the start, then reload, then
 		{ reason: "reload" },
 		{ reason: "new", previous: join(dir, "session", "fake.jsonl") },
 	]);
+});
+
+// R-223: Pi's prompt checks the provider's login before its run starts (`core/agent-session.js:1766-1775`), so a word
+// before no-login that would make a model call makes none.
+test("no-login writes Pi's no-login line and its login help on stderr and exits 1 before the run starts, with no model call", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "limen-fake-login-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const seen = JSON.stringify(join(dir, "seen.jsonl"));
+	const events = JSON.stringify(["session_start", "before_agent_start", "agent_start", "session_shutdown"]);
+	const source = `import { appendFileSync } from "node:fs";\nexport default function test(pi) {\n\tfor (const name of ${events}) pi.on(name, () => appendFileSync(${seen}, \`\${JSON.stringify(name)}\\n\`));\n}\n`;
+	await writeFile(join(dir, "test.mjs"), source);
+	await writeFile(join(dir, "task.md"), "tool true\nno-login\n");
+	const args = [
+		"--session-dir",
+		join(dir, "session"),
+		"--extension",
+		join(dir, "test.mjs"),
+		"--provider",
+		"openai-codex",
+	];
+	const run = spawnSync(process.execPath, [FAKE_ENGINE, ...args, `@${join(dir, "task.md")}`], {
+		cwd: dir,
+		env: { PATH: process.env.PATH ?? "", HOME: dir, PI_CODING_AGENT_DIR: join(dir, AGENT_DIR) },
+		encoding: "utf8",
+		timeout: 30_000,
+	});
+	assert.deepEqual(
+		{
+			status: run.status,
+			stderr: run.stderr.split("\n").slice(0, 3),
+			seen: engineLines(dir, "seen.jsonl"),
+			calls: engineViews(dir).length,
+		},
+		{
+			status: 1,
+			stderr: [
+				"No API key found for openai-codex.",
+				"",
+				"Use /login to log into a provider via OAuth or API key. See:",
+			],
+			seen: ["session_start", "session_shutdown"],
+			calls: 0,
+		},
+	);
 });
 
 test("the context event holds every message of the call, those of the earlier turns included", async (t) => {

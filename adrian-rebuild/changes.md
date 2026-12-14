@@ -1728,3 +1728,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the groups' failure kinds and rounds; whether a group with the fixture's settings starts, runs a team's worker and lands with no hand fix on the seat's login is seat steps 9.2 and 9.3)
 - Commit: R-222
 - Rollback: git revert $(git log --format=%H --grep='^R-222:' adrian-rebuild --) (the fixture makes a new repository each run; no file on disk changes form)
+
+## 2026-12-14 R-223 A job whose route's provider has no login fails with a cause that names the provider
+- What: `src/runtime/engine-login.ts` (new: the one reading of Pi's two no-login forms in the engine's first stderr line, bounded, and the `launch` failure that names the route's provider), `src/runtime/wrapper.ts`, `src/research/engine-run.ts` (both readers keep the first stderr line and end a nonzero exit with that line `launch`), `src/limit-registry.ts` (`engine-line-characters`, 200); `test/fake-engine.mjs` (the word `no-login`); `docs/setup.md`, `docs/jobs.md`, `docs/seat/README.md`; tests in 4 files of `test/`
+- Why: A-116, D-268 (1), V-3
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-223.gate` → exit 0 (4192/4192, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-223.fails` → exit 0 (3 of 99 tests of the 4 changed files fail at HEAD, the new module's test file among them); review PASS in round 1 (its first reply rejected for form by `review-verdict.mjs`)
+- Measurement: unmeasured (plan.md → Measurement: M-11, the jobs' failure kinds; whether the seat's real Pi writes its no-login line first on stderr and the job ends `launch` naming the provider is seat step 9.3)
+- Commit: R-223
+- Rollback: git revert $(git log --format=%H --grep='^R-223:' adrian-rebuild --) (records written after it keep `launch` with the detail, which the record's validator read before)

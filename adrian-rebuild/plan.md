@@ -4555,7 +4555,7 @@ Columns:
 | R-220 | After a compaction Limen sends again the fixed text a session holds outside its context message | 9 | D-267, A-086 | R-077, R-078 | M | delegated | night | — | pi | 9.2 | planned |
 | R-221 | A team job reads the findings of other members only in a tool result | 9 | D-267, A-069, D-042 | R-207, R-213 | S | delegated | night | — | pi | 9.2 | planned |
 | R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | done |
-| R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | planned |
+| R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | done |
 | R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
@@ -6761,7 +6761,10 @@ R-198 OP 1 unchanged; of the 28 `unmeasured` items with no M-NN, a0.8.0's deploy
 no new metric. `ticket.md` of R-222, R-223 and R-224 written; R-222 done: its implementer's `BLOCKED` (the
 fixture's board is stale, so land refuses `BOARD_DIFFERS`) settled as its Decision 2, and from the placement its
 Decision 1 (`maxJobs` 4 and `--workers 1`); gate 4178/4178 and tools 872/872, `fails-before` 5 tests, review PASS in
-round 1 (note 2 to R-083's notes).
+round 1 (note 2 to R-083's notes). R-223 done: a job or a research run whose
+route's provider has no login ends `launch`, its detail naming the provider and Pi's line (`src/runtime/engine-login.ts`);
+seat step 9.3's checks in its Decision 1; gate 4192/4192, tools 872/872; the first review reply rejected for form, the
+second PASS.
 
 Next (for `limen-rebuild-115`, the handover of `limen-rebuild-114` after a0.8.0's deployment, at night; stage 9 starts
 in this new session, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed):

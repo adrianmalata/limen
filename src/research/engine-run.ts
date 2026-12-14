@@ -13,11 +13,11 @@
 // in a fence no line of it closes (A-008), and nothing else. Pi runs with the role's tools, the research hooks and the
 // route, in an environment built from the research allow-list (src/config.ts, B10); the deadline steer comes at the
 // registry's share of the route's timeout, the engine is ended at the timeout, kind `timeout`, and at the registry's
-// tool cap, kind `tool-cap` (Decision 6). The end comes from Pi's stdout stream alone and the record's rate-limit
-// event, never from a file the engine wrote (Decision 3, A-016 (1)), and the runner writes it only once its own cgroup
-// holds no other process; else it writes nothing and its unit's end kills what is left, so the next run records the
-// run `reaped` (B8). The end file comes before the record's move to its end, since the engine can write the record
-// (Decision 12 (3)).
+// tool cap, kind `tool-cap` (Decision 6). The end comes from Pi's stdout stream, the first line of its stderr for Pi's
+// no-login end, kind `launch` (A-116), and the record's rate-limit event, never from a file the engine wrote (Decision
+// 3, A-016 (1)), and the runner writes it only once its own cgroup holds no other process; else it writes nothing and
+// its unit's end kills what is left, so the next run records the run `reaped` (B8). The end file comes before the
+// record's move to its end, since the engine can write the record (Decision 12 (3)).
 import { type ChildProcess, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { appendFile, lstat, mkdir, rm } from "node:fs/promises";
@@ -33,6 +33,7 @@ import { ENGINE_SETUP, engineInstall } from "../platform/engine-install.ts";
 import { platform } from "../platform/platform.ts";
 import { synthesisRule, withoutComments } from "../runtime/context-message.ts";
 import { argvFor, ENGINES } from "../runtime/engine.ts";
+import { noLoginFailure, stderrFirstLine } from "../runtime/engine-login.ts";
 import { hookEntry, hookSet } from "../runtime/hook-set.ts";
 import { stopGraceMs } from "../runtime/reap.ts";
 import { type JobRole, jobRole, resolvePreamble } from "../runtime/roles.ts";
@@ -468,7 +469,7 @@ async function runEngine(
 	const problems = await watched.problems();
 	report.problems.push(...problems.map((problem) => `${what}: ${problem}`));
 	const seen = watched.seen;
-	const end = ending(exit, seen, watched.ownEnd());
+	const end = ending(exit, seen, watched.ownEnd(), noLoginFailure(watched.stderrLine(), provider));
 	const recorded = end.failure?.kind === "quota" ? await recordedReset(jobDir, { what, report }) : null;
 	return { kind: "ended", ending: { ...end, resetAt: recorded ?? end.resetAt }, stopReason: seen.stop };
 }
@@ -493,14 +494,15 @@ async function recordedReset(
 }
 
 /**
- * Watches the engine `child` of the job folder `jobDir`: its stream, its stderr into the job's log, the deadline steer
- * and the ends the runner makes of it, at the route's `timeout` and at the tool cap. `exit` resolves at the engine's
- * exit, `closed` once its pipes closed, `stop` clears the timers, and `problems` names what the side channels could
- * not write (T-01).
+ * Watches the engine `child` of the job folder `jobDir`: its stream, its stderr into the job's log and its first line
+ * kept beside it (`stderrLine`, A-116), the deadline steer and the ends the runner makes of it, at the route's
+ * `timeout` and at the tool cap. `exit` resolves at the engine's exit, `closed` once its pipes closed, `stop` clears
+ * the timers, and `problems` names what the side channels could not write (T-01).
  */
 function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role: string) {
 	const parser = createStreamParser();
 	const seen: Seen = { report: null, stop: "", stopAt: 0, tools: 0 };
+	const stderrLine = stderrFirstLine();
 	const failed: string[] = [];
 	let own: RunFailure | undefined;
 	let exited = false;
@@ -537,6 +539,7 @@ function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role:
 	child.stdout?.setEncoding("utf8");
 	child.stdout?.on("data", (chunk: string) => take(parser.push(chunk)));
 	child.stderr?.on("data", (chunk: Buffer) => {
+		stderrLine.add(chunk);
 		logging = logging
 			.then(() => appendFile(join(jobDir, "log"), chunk))
 			.catch((error: unknown) => {
@@ -571,6 +574,7 @@ function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role:
 		exit,
 		closed: closed.then(() => take(parser.flush())),
 		ownEnd: () => own,
+		stderrLine: () => stderrLine.line(),
 		stop: () => {
 			exited = true;
 			clearTimeout(steerTimer);
@@ -605,10 +609,11 @@ function othersInCgroup(): string | undefined {
  * The end of a run whose engine exited as `exit`, from what the stream gave, `seen`, and the end the runner made of it,
  * `own`: the runner's own end first; a spawn error is `launch`; a failed stop reason is `engineStopKind`'s kind, a
  * `quota` with the reset the provider's text names (A-016 (1)), which the caller replaces by the rate-limit event's;
- * a signal or a non-zero exit with none is `signal` or `exit`; a clean exit is `done` with the report, or `exit` with
- * no report.
+ * a signal or a non-zero exit with none is `signal` or `exit`, but a non-zero exit whose first stderr line is Pi's
+ * no-login end is `noLogin`, its `launch` with the route's provider (src/runtime/engine-login.ts, A-116); a clean exit
+ * is `done` with the report, or `exit` with no report.
  */
-function ending(exit: Exit, seen: Seen, own: RunFailure | undefined): Ending {
+function ending(exit: Exit, seen: Seen, own: RunFailure | undefined, noLogin: RunFailure | undefined): Ending {
 	const failed = (failure: RunFailure, resetAt: string | null = null): Ending => ({
 		state: "failed",
 		failure,
@@ -629,7 +634,7 @@ function ending(exit: Exit, seen: Seen, own: RunFailure | undefined): Ending {
 		return failed({ kind: "signal", detail: `killed by ${exit.signal}` });
 	}
 	if (exit.code !== 0) {
-		return failed({ kind: "exit", detail: `the engine exited with code ${exit.code ?? "unknown"}` });
+		return failed(noLogin ?? { kind: "exit", detail: `the engine exited with code ${exit.code ?? "unknown"}` });
 	}
 	if (seen.report === null) {
 		return failed({ kind: "exit", detail: "the engine ended with no report" });

@@ -1133,6 +1133,18 @@ const ENTRIES = {
 			title: "a failed call of gh keeps the first 200 characters of the last line of its message",
 		},
 	},
+	"engine-line-characters": {
+		value: 200,
+		unit: "characters",
+		enforcedAt: [{ path: "src/runtime/engine-login.ts", at: "noLoginLine" }],
+		reason:
+			"a job or a research run whose route's provider has no login fails, kind launch, with this much of the engine's first stderr line, cut at a word, the last an ellipsis",
+		source: "A-116",
+		test: {
+			file: "test/runtime/engine-login.test.ts",
+			title: "a no-login line of 200 characters is kept whole, and a longer one is cut at a word to at most 200",
+		},
+	},
 	"ranked-units": {
 		value: 3,
 		unit: "units",

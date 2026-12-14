@@ -191,6 +191,7 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `ask-fewest-options` | 2 options | `src/owner/question-changes.ts` `checkedParts` | limen ask refuses a decision with fewer options (T-05) | none |
 | `ask-most-options` | 3 options | `src/owner/question-changes.ts` `checkedParts` | limen ask refuses a decision with more options (T-05) | none |
 | `gh-reason-characters` | 200 characters | `src/runtime/checks-step.ts` `callFailure` | a failed read of the published commit's check runs keeps this much of the last line gh said (T-10) | none |
+| `engine-line-characters` | 200 characters | `src/runtime/engine-login.ts` `noLoginLine` | a job or a research run whose route's provider has no login fails, kind launch, with this much of the engine's first stderr line, cut at a word, the last an ellipsis (A-116) | none |
 | `ranked-units` | 3 units | `src/runtime/queue-diagnosis.ts` `ranked` | the start queue's diagnosis names this many largest units by memory and by CPU (A-036) | none |
 | `queue-diagnosis-minutes` | 30 minutes | `src/runtime/queue-reading.ts` `DEFAULT_WAIT` | a job that waits this long in the start queue gets a diagnosis its coordinator hears; the seat's start-gate.json may set another (A-036) | none |
 | `queue-fail-hours` | 2 hours | `src/runtime/queue-reading.ts` `DEFAULT_WAIT` | a job that waits this long in the start queue ends failed; the seat's start-gate.json may set another (A-036) | none |

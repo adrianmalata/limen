@@ -1,12 +1,13 @@
 // src/runtime/wrapper.ts: a queued job's wrapper whose job folder is removed ends before its setup and its engine run,
 // a queued job whose wait passes the gate file's failAfter ends failed, a queued job's timeout counts from its engine's
 // start, a wrapper outside its job's systemd user scope ends the job before it runs anything, each end has the kind its
-// detector sets (A-016 (1)), the stall rule over the scope's CPU time and its uncertainty note, the peak CPU share of
-// the scope, an exhaustion whose scope cannot be ended still kills its process group, a TERM or a signal without a
-// stop request ends a job failed, a TERM after the engine ended changes nothing, the tests' end gate holds a wrapper
-// only in test mode, the engine's argv appends nothing to Pi's system prompt, a job folder without its context
-// message starts no engine, a read-only role's start state before its engine, the 80 % steer's text per role and its
-// time, and the limits it reads from the project's published copy at each use, or ends its job without one.
+// detector sets (A-016 (1)), Pi's no-login end among them (A-116), the stall rule over the scope's CPU time and its
+// uncertainty note, the peak CPU share of the scope, an exhaustion whose scope cannot be ended still kills its process
+// group, a TERM or a signal without a stop request ends a job failed, a TERM after the engine ended changes nothing,
+// the tests' end gate holds a wrapper only in test mode, the engine's argv appends nothing to Pi's system prompt, a job
+// folder without its context message starts no engine, a read-only role's start state before its engine, the 80 %
+// steer's text per role and its time, and the limits it reads from the project's published copy at each use, or ends
+// its job without one.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -516,6 +517,30 @@ test("a hook's refusal of a malformed Pi event in a job ends the job failed, kin
 			"message",
 		],
 	);
+});
+
+// A-116: a job on a route whose provider had no login ended "worker exited with code 1", kind exit, and Pi's line that
+// named the cause stood only in its log.
+test("a job whose engine ends on Pi's no-login line ends failed, kind launch, naming its route's provider and Pi's line", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeRoutes(p.root, { worker: { provider: "openai-codex" } });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = spawnJob(p, "no-login");
+	assert.equal(waitJob(p, id), "failed");
+	assert.deepEqual(jobRecord(p, id)?.failure, {
+		kind: "launch",
+		detail: "the route's provider openai-codex has no login for the engine: No API key found for openai-codex.",
+		resetAt: null,
+	});
+});
+
+test("a job whose engine exits 1 with no no-login line still ends failed, kind exit, worker exited with code 1", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "fail 1");
+	assert.equal(waitJob(p, id), "failed");
+	assert.deepEqual(jobRecord(p, id)?.failure, { kind: "exit", detail: "worker exited with code 1", resetAt: null });
 });
 
 // A-019: the first cause stays, so a refusal recorded before a limit ends the job leaves the limit's kind. The refusal

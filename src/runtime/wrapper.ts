@@ -28,6 +28,7 @@ import { askedJudgments } from "../spec/acceptance.ts";
 import { hasCode } from "../system-error.ts";
 import { CONTEXT_FILE } from "./context-message.ts";
 import { argvFor, jobProfile } from "./engine.ts";
+import { noLoginFailure, stderrFirstLine } from "./engine-login.ts";
 import { hookEntry, hookSet } from "./hook-set.ts";
 import { setUpJob, worktreeMissing } from "./job-setup.ts";
 import { jobScope } from "./launcher.ts";
@@ -358,8 +359,11 @@ export async function runInternalJob(): Promise<void> {
 	// A pipe can cut a multi-byte UTF-8 letter between two chunks; the stream's decoder keeps the cut bytes for the next one.
 	child.stdout?.setEncoding("utf8");
 	child.stdout?.on("data", (chunk: string) => apply(parser.push(chunk)));
+	// The first line of stderr, bounded, beside the whole in the log: Pi's no-login end names its cause there (A-116).
+	const stderrLine = stderrFirstLine();
 	child.stderr?.on("data", (chunk: Buffer | string) => {
 		seen.progress += 1;
+		stderrLine.add(chunk);
 		pending = pending.then(() => appendFile(`${jobDir}/log`, chunk.toString())).catch(failLog);
 	});
 	// Whether the wrapper got a TERM is taken once, at the engine's exit: a TERM after it reached no engine and changes
@@ -435,7 +439,7 @@ export async function runInternalJob(): Promise<void> {
 	if (!result.error && result.code === 0 && seen.assistant && !(await textFile(`${jobDir}/result`))) {
 		await atomicWrite(`${jobDir}/result`, `${seen.assistant}\n`).catch(() => {});
 	}
-	await finalizeJob(jobDir, engineEnding(result, seen, current, profile.id), options);
+	await finalizeJob(jobDir, engineEnding(result, seen, current, profile.id, stderrLine.line()), options);
 }
 /**
  * The role table's entry of the job's role when its engine can start, or why it cannot, which ends the job `failed`,
@@ -476,16 +480,26 @@ export async function failInternalJob(error: unknown): Promise<void> {
 /**
  * The end of a job whose engine ended by itself, no stop request, TERM or signal deciding it: a spawn error is a
  * `launch` failure, since no engine ran; exit 0 is `done`, or the failure of a failed stop reason; any other exit
- * `exit`. A hook's refusal the record holds (T-32 (4)) makes `done`, `exit` and an `engine-error` stop reason `failed`,
- * kind `engine-error`, while a `quota` stop reason keeps its kind, since the job's first cause stays (A-019) and R-034
- * resumes `quota` jobs.
+ * `exit`, but one with no failed stop reason whose first stderr line, `stderrLine`, is Pi's no-login end, which is
+ * `launch` with the provider of the record's route (src/runtime/engine-login.ts, A-116). A hook's refusal the record
+ * holds (T-32 (4)) makes `done`, `exit`, that `launch` and an `engine-error` stop reason `failed`, kind `engine-error`,
+ * while a `quota` stop reason keeps its kind, since the job's first cause stays (A-019) and R-034 resumes `quota` jobs.
  */
-function engineEnding(result: EngineOutcome, seen: Seen, record: JobRecord | undefined, engine: string): JobEnd {
+function engineEnding(
+	result: EngineOutcome,
+	seen: Seen,
+	record: JobRecord | undefined,
+	engine: string,
+	stderrLine: string,
+): JobEnd {
 	if (result.error) {
 		return { state: "failed", failure: { kind: "launch", detail: result.error.message } };
 	}
 	const detail = `worker exited with code ${result.code ?? "unknown"}`;
-	const exited: JobEnd = { state: "failed", failure: { kind: "exit", detail } };
+	const noLogin = isFailedStopReason(seen.stop)
+		? undefined
+		: noLoginFailure(stderrLine, record?.route.provider ?? null);
+	const exited: JobEnd = { state: "failed", failure: noLogin ?? { kind: "exit", detail } };
 	const own =
 		result.code === 0 ? (stopFailure(seen, record) ?? { state: "done", detail: `${engine} exited 0` }) : exited;
 	if (record?.refusal && !(own.state === "failed" && own.failure.kind === "quota")) {
