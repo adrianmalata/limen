@@ -118,17 +118,18 @@ function isResearchFile(path: string, folder: string): boolean {
 /**
  * The commands that cover their own commits, each with the paths it may change for its argument (D-182 (2)): `limen
  * land` and `limen ticket done` close tickets, so their closing commits change ticket folders and the board alone; the
- * tickets step of `limen migrate` converts ticket files and carries the board they generate, so its commit changes
- * those alone (R-140 Change 3, R-066 Decision (7) (c)); `limen ticket start` and `limen ticket drop` move their
- * ticket's folder out of `planned/` or `active/` and write the board, a drop into its month of `dropped/`; `limen
- * ticket commit` commits its ticket's folders in `planned/` and `active/` and the board (T-22 (1), R-065 Change 5, R-066
- * Change 2); `limen ticket renumber FNNN FMMM` moves its planned ticket's folder from the one number to the other and
- * writes the board (A-045, R-166); `limen spec fix`, which takes no argument (`BARE`), writes the board alone (A-045);
- * `limen file-review FNNN` adds one review file directly in its ticket's folder in any lane, and the board only when
- * HEAD's was stale (A-035, R-070); the seat sweep's research step, as `file-research <folder>`, adds one of a research
- * question's three files to its folder of `spec/research/`, and nothing else, not even the board (D-251 (9), R-202).
- * `limen replay` and the owner step's merge of a land-owner record's commit have rules of their own (`replayCovered`,
- * `ownerCovered`), since what each may change is another commit's change, not a set of paths.
+ * tickets step of `limen migrate` converts ticket files and carries the board they generate, and its board step writes
+ * the generated board alone, so their commits change those alone (R-140 Change 3, R-066 Decision (7) (c), R-164);
+ * `limen ticket start` and `limen ticket drop` move their ticket's folder out of `planned/` or `active/` and write the
+ * board, a drop into its month of `dropped/`; `limen ticket commit` commits its ticket's folders in `planned/` and
+ * `active/` and the board (T-22 (1), R-065 Change 5, R-066 Change 2); `limen ticket renumber FNNN FMMM` moves its
+ * planned ticket's folder from the one number to the other and writes the board (A-045, R-166); `limen spec fix`, which
+ * takes no argument (`BARE`), writes the board alone (A-045); `limen file-review FNNN` adds one review file directly in
+ * its ticket's folder in any lane, and the board only when HEAD's was stale (A-035, R-070); the seat sweep's research
+ * step, as `file-research <folder>`, adds one of a research question's three files to its folder of `spec/research/`,
+ * and nothing else, not even the board (D-251 (9), R-202). `limen replay` and the owner step's merge of a land-owner
+ * record's commit have rules of their own (`replayCovered`, `ownerCovered`), since what each may change is another
+ * commit's change, not a set of paths.
  */
 const COMMANDS = {
 	land: isClosePath,

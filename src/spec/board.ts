@@ -4,11 +4,12 @@
 // the active and the planned tickets by number; Proven, the newest landed tickets and a count of the earlier ones; and
 // Dropped, the newest dropped tickets; with no emoji and no status mark (T-14). Every line is at most the registry's
 // line width: a title, or a milestone, too long for its line is cut at a word with `…`, by the cut a job's label shares
-// (src/word-cut.ts), and the number on the line names the whole (T-10). It never fails on a ticket's content. Every Limen commit that changes ticket folders carries its
-// output (`commitOnHead`, src/spec/lanes.ts), and so does `limen spec fix` (src/spec/spec-fix.ts); `limen ticket check`
-// and land refuse a board that differs from it (`checkBoard`, src/spec/ticket-check.ts, A-072). A board with no
-// generated header is an older one a person wrote, which no command overwrites (T-01). `readBoard` is the Picture
-// module's reader of the generated board: each ticket's section and line, which its model's work items keep (R-167).
+// (src/word-cut.ts), and the number on the line names the whole (T-10). It never fails on a ticket's content. Every
+// Limen commit that changes ticket folders carries its output (`commitOnHead`, src/spec/lanes.ts), and so does `limen
+// spec fix` (src/spec/spec-fix.ts); `limen ticket check` and land refuse a board that differs from it (`checkBoard`,
+// src/spec/ticket-check.ts, A-072). A board with no generated header is an older one a person wrote, which no command
+// overwrites (T-01). `readBoard` is the Picture module's reader of the generated board: each ticket's section and line,
+// which its model's work items keep (R-167).
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

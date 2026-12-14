@@ -4023,6 +4023,14 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   answer, as a server has no other output); 9 T-29 (6)'s stage-6 condition was not met at a0.6.0 and is met by
   R-245. (4) Stage 9 counts 37 tickets, 6 / 30 / 1. Check: `## Tickets` rows R-083, R-240 and R-241–R-248;
   `## Stages` → Stage 9 and the cost table; `## State` → Next.
+- 2026-12-14 D-271 (settled by `limen-rebuild-116` under D-183 and D-186, as D-188; Adrian's to overturn):
+  `review-guard.mjs compare --git` voided R-084's round-2 implementer run only for `A test/identifiers.ts` in the
+  index, a new file the main session had staged in round 1 (after that round's `compare --git`, before the gate) and
+  left staged when it took round 2's snapshot; the guard admits only deletions and moves in the index, HEAD, the refs,
+  git's config, hooks and the reserved paths were unchanged, and after `git restore --staged test/identifiers.ts`
+  `compare --git` exited 0. The run is accepted. The main session stages a new file only after a round's `compare
+  --git` and unstages it again before it takes the next round's `snapshot --git`. Revisit when: Adrian says a void must
+  reach him. Check: `adrian-rebuild/R-084-comments-resolve/review.md` → Round 2.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4669,7 +4677,7 @@ Columns:
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221 | L | pair | day-after | — | — | — | planned |
 | R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240 | M | delegated | night | — | — | — | planned |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
-| R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | planned |
+| R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146 | R-080, R-219 | M | pair | day-after | yes | — | — | planned |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | planned |
 
@@ -5867,6 +5875,12 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `test/templates.test.ts` (A-NNN, G1.N, T-NN, AU-NNN and D-NNN). R-084's comment scan of T-30 resolves the same
   identifiers, so it holds the one rule and both scans read it (T-25 (2); T-30 (2): "the list of indexes is one and
   belongs to the scan").
+- R-081 (R-084 `ticket.md` → Out of scope and Decision 1; D-025): T-21's scan of person names, which R-084 runs over
+  `src/`, `hook/`, `seat/`, `bin/` and `templates/` (`test/structure.test.ts`), covers `docs/` once R-081 has written the docs
+  from the code; `docs/remote.md` names the author's account and project today.
+- R-082 (R-084 `outcome.md` → Open point 2; D-092; D-269 (4) (c)): the comment of `biome.jsonc` on the complexity limit
+  says "the 25 to 40 range Adam set", a person's name (T-21, T-30 (4)) outside the scans of R-084, which read code;
+  R-082, which gives that file's comments new words, names no person there.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6872,21 +6886,25 @@ none asked: R-083 (M) keeps the first part (T-29's scans as ratchets, the `u` fi
 R-240 waits for the moves R-241–R-245. Stage 9 counts 37 tickets, 6 / 30 / 1. R-083 done: T-29's three scans as
 ratchets (`UNPLACED` 18 files, `NUMBERED` the seven `s` files, `MANY_IDENTIFIERS` 10 names) and the seven `u` files at
 their subjects; gate 4201/4201, tools 872/872, 2 tests fail at HEAD; review PASS in round 1 (note 2 to R-084's notes).
+R-084 done: the comment scan of T-30 and the names scan of T-21 in `test/structure.test.ts`, one rule of identifiers in
+`test/identifiers.ts`, the notes' comments; gate 4205/4205, tools 872/872, the comment scan fails at HEAD; review FAIL in
+round 1 (the scan read no names, so a rewritten comment named a person), PASS in round 2; D-271: the round-2 guard's
+void came only from the main session's own staging of the new file, and the run is accepted (as D-188).
 
-Next (for `limen-rebuild-116`, the handover of `limen-rebuild-115` after R-224, by day, 2026-12-14; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 33 tickets left, 31 delegated
+Next (for `limen-rebuild-117`, the handover of `limen-rebuild-116` after R-084, by day, 2026-12-14; stage 9 goes on, the
+prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 32 tickets left, 30 delegated
 and 2 pair):
-0. First read `## Vision` (D-259 (1)), D-267, D-268, D-269 and D-270; by day's rules (a night only if Adrian asks
+0. First read `## Vision` (D-259 (1)), D-267, D-268, D-269, D-270 and D-271; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-084, R-146, R-219,
-   R-220, R-086 (after R-219 and R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the
-   last of its parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S
-   or M ticket whose `ticket.md` the main session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and
-   the notes it maps there, with D-269 or D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the
-   main session itself (D-161 (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes, such as R-083's and R-084's from R-222 and R-224). V-6's
-   new wording with R-220, checked by a fresh reader, then to Adrian for acceptance (D-267 (3)); R-221 excludes both
-   traps of the sheet's Q-179 and makes the hold test of R-207 OP 4 fail without the loop (gate 5.8's note). Then the
-   pair tickets R-085 (after R-219, `day-after`) and R-081 (last), each with its variants sheet (D-054 (3)).
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-146, R-219, R-220, R-086
+   (after R-219 and R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+   parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
+   session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
+   D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
+   (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). V-6's new wording with
+   R-220, checked by a fresh reader, then to Adrian for acceptance (D-267 (3)); R-221 excludes both traps of the
+   sheet's Q-179 and makes the hold test of R-207 OP 4 fail without the loop (gate 5.8's note). Then the pair tickets
+   R-085 (after R-219, `day-after`) and R-081 (last), each with its variants sheet (D-054 (3)).
 2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
@@ -6903,8 +6921,9 @@ and 2 pair):
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-116` is
-   `limen-rebuild-117`. A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-117` is
+   `limen-rebuild-118`. A new file goes into the index only after a round's `compare --git` and out of it again before
+   the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
    parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to

@@ -61,8 +61,9 @@ export async function resolveJob(
 	}
 	const jobDir = `${jobsRoot}/${id}`;
 	// A member's shell sets the group variables and can drop them: a mistake guard, not a boundary (A-029). Without them
-	// land still refuses a job whose record names a group (src/job/landing.ts); stop, steer, continue and watch have no
-	// state condition, since one account's processes can reach each other's files and variables, which G2 accepts.
+	// land still refuses a job whose record names a group (src/job/landing.ts), and abandon a member of an open group by
+	// its record (JOB_IN_GROUP, src/job/abandoning.ts); stop, steer, continue and watch have no state condition, since
+	// one account's processes can reach each other's files and variables, which G2 accepts.
 	const group = transport("LIMEN_GROUP_ID");
 	if (access === "control" && group) {
 		const record = await readRecord(jobDir);

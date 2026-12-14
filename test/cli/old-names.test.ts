@@ -467,7 +467,7 @@ test("every old engine has a feature, a ticket and a pointer, and engineProfile 
 
 /**
  * D-046 (1): the `next` of each removed name whose successor is a fixed command or one built from the words after the
- * name, by the name as its refusal line shows it, first with no words after it and then with `a1b2c3d4`. Every other
+ * name, by the name as its refusal line shows it, first with no words after it and then with a job's token. Every other
  * removed command, flag, engine value and role has null, and the sentence of its line says what to do instead.
  */
 const NEXTS: Readonly<Record<string, readonly [string, string]>> = {

@@ -1,37 +1,8 @@
-// A project's wake (R-134 Change 4, D-184 (4)): a wake that belongs to a project, not to a job, such as the seat
-// sweep's hold step leaves once it moved a held commit and every commit after it off `main`. Each wake is one folder,
-// `.limen/project-wakes/<kind>-<key>/`, made whole by one rename, holding the regular file `wake` with its kind and
-// its key, the commit's full id (its first 12 digits in the folder's name) or a question's number, and the
-// `notify/claims|delivered` layout of a job folder, so the claims and receipts of src/job/wake-delivery.ts serve it
-// under R-132's rules with no lock and no record field (R-134 Decision 9). A job can write `.limen/`, so the writer and
-// the reader take the folders only as folders, by the one folder rule of src/job/record.ts (`folderThere`), and the
-// file only as a regular file with one name, never through a link (R-052 Decision 8), as src/job/wake-delivery.ts
-// appends the folder's log; the file holds no text a model reads: the coordinator's hook computes the header at
-// delivery, by the table of kinds, from what Limen itself validated, so a forged file names at most a hold whose branch
-// exists, a check whose record is there or an escalation the owner resolved. The kind `check` (R-122 Change 3) is the
-// seat sweep's checks step's (src/runtime/checks-step.ts): its header holds only the record's commit, count and run
-// ids, validated integers, and the URL and the `gh api` commands Limen builds from them and the repository file beside
-// the copy (R-196), never a name, URL or text read from GitHub or from `.limen/` (Decision 5, R-134 Decision 9). The
-// kind `escalation` (R-178 Change 8) is the seat sweep's escalation step's (src/runtime/escalation-step.ts), keyed by
-// the question's number: its header holds the question's number, its ticket, the owner's resolution, the round and
-// limit Limen counts, and job ids and branch names from the records, never a text the coordinator wrote in the
-// question. The kind `quality` (R-079 Change 4) is the seat sweep's quality step's (src/runtime/quality-step.ts), keyed
-// by the first closing commit of the window since the newest findings file: its header holds the count of the window's
-// landings, the findings file's path only in the form the quality role writes, else the commit that added it, since a
-// job chose the file's name (R-079 Decision 9), and the limit in force, from main's history and the copy's limits file alone
-// (src/project/quality-window.ts), never a commit message. The kind `group` (R-206 Change 1) is the end of a group's
-// last round's (src/job/group-rounds.ts), keyed by the run's id: the one message its coordinator, the registered one,
-// hears of the group (A-080), whose header holds the group's id, the path of its final result, which Limen builds from
-// the project's root and the run's validated fields, and the count of the final result's open divergences, read only
-// for a final job whose record ends done and only up to a bound (R-206 Decisions 6 and 7), and never of Limen's
-// placeholder for a job that left no final message (Decision 10), or that the final result is no synthesis, by the line
-// that breaks the form or since it holds no divergence line (A-113), never a text a team wrote (A-008, T-35); a run
-// file whose fields are not of Limen's form gives no header (Decisions 11 and 12). The kind `research` (R-215 Change 1)
-// is the seat sweep's research step's (src/runtime/research-step.ts), keyed by the question's folder and left once when
-// the question ends `done`, `refused` or `failed`: its header holds the record's count of open divergences, the line
-// that breaks a judgment or that it holds no divergence line (A-113), the research state's refusal, which the research
-// account alone writes, or the failure's kind and the names of the files filed, never a reason's or a report's text
-// (B14, A-008). No step removes a delivered wake's folder.
+// A project's wake, which belongs to a project rather than to a job, such as the seat sweep's hold of a commit (R-134
+// Change 4, D-184 (4)): a folder of `.limen/project-wakes/` with a job folder's claims, so the claims and receipts of
+// src/job/wake-delivery.ts serve it with no lock and no record field (R-134 Decision 9). A job can write `.limen/`, so
+// a wake's file is read only as a regular file and holds no text a model reads: the coordinator's hook computes each
+// kind's header at delivery from what Limen itself validated (`KINDS`; R-052 Decision 8, A-008, R-206 for a group's).
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -405,20 +376,11 @@ function repairStep(job: JobRecord, ticket: string): string {
 }
 
 /**
- * The header of the wake of the group `id` (R-206 Change 1): one line of the fact, then the command, as the quality
- * wake's (D-254 (2), Q-161 (a)). The fact names the group's id and the path of its final result, which Limen builds from
- * the project's root `root`, the id and the run's validated round and team, and the final result's count of open
- * divergences by the one reader of a synthesis (`parseSynthesis`, T-35), or that it is no synthesis with the number of
- * the line of its reason, never the reason, which names an ID a team wrote (4(b)7, R-199), or since it holds no
- * divergence line (A-113), or that it is larger than the read's bound (Decision 7), or holds no final message
- * (Decision 10), or does not read as a regular file (R-052 Decision 8); the command is the group's land (R-205). A run
- * that ended before its final round, or whose final job did not end done, has no final result, as group land's
- * GROUP_NO_FINAL takes it, so its command is the group's status, and the placeholder Limen saves for a job with no
- * final message is never counted (Decisions 6 and 10), whether that job ended done or not. Undefined while the run's
- * file does not read, the run has not finished, or it is closed (R-206 Decision 2), for a run file whose rounds, round,
- * members, finish or closing are not of Limen's form, which its reader refuses (GROUP_RECORD, Decisions 11 and 12), so
- * every number the header prints is Limen's and no damaged file ends the hook's delivery, and for a final job whose id
- * or team is not of Limen's form. It holds no text a team wrote (A-008).
+ * The header of the wake of the group `id` of the project at `root` (R-206 Change 1): the fact, its final result's path
+ * with its count of open divergences or why it has none, then the group's land, or its status when there is no final
+ * result; undefined while the run has not finished, is closed or its file is not of Limen's form. It prints only what
+ * Limen built or validated, so no text a team wrote reaches the coordinator and no damaged file ends the hook's
+ * delivery (A-008; R-206 Decisions 2, 6, 7 and 10-12).
  */
 function groupHeader(root: string, id: string): string | undefined {
 	const run = unlessRunUnread(() => readRunSync(root, id));

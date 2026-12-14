@@ -1,6 +1,4 @@
-// hook/communication.ts: the context message it sends, the start times it appends before it, the turn cue it returns,
-// the coordinator's list of the owner's active decisions (R-179), the reminders in a tool result, each with its project
-// files from the published copy (R-133), and the timer guard's block of a tool call.
+// hook/communication.ts: the context message, start times, turn cue, decision list, reminders and timer guard it gives.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
@@ -888,7 +886,7 @@ async function specsSection(): Promise<string> {
 	return markdownSection(await packageText("templates/registers/specs.md"), "Specs");
 }
 
-// A-039: the specs reminder holds the package's specs register, the text every role's message holds, never a project's.
+// A-039: the specs reminder holds the package's specs register, as the coordinator's message does, never a project's.
 test("A-039: after a write under spec/ the reminder holds the package's Specs section, not the project register's", async (t) => {
 	const { project, home } = await fixture(t);
 	await mkdir(join(project, ".agents/limen"), { recursive: true });

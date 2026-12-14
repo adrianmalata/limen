@@ -1,28 +1,27 @@
-// The spawn of a job (T-26 (2)): `limen spawn`, group start and the GitHub jobs start one through
-// `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38 (src/operation.ts):
-// its validate makes every check, builds the job's context message (src/runtime/context-message.ts), resolves a worker's
-// or a reviewer's ticket from the number its command line gives, never from task text, which those roles refuse: a
-// reviewer reviews the branch of the ticket's newest finished worker with unlanded work, a worker takes that branch over
-// as a repair, and a worker's validate holds the move of a planned ticket to `active/` (`startOperation`), which its
-// apply commits before the job exists (A-073, R-181); code alone builds its task from the ticket's sections as the
-// published copy holds them and the criteria its record holds (`ticketTask`, T-07, R-182), with the ticket's active
-// owner decisions (src/owner/decisions.ts, A-034, R-179) and a repair's or a re-review's prior findings, the file Limen
-// filed on main for the branch's newest review, which a spawn waits for (src/job/prior-findings.ts, A-035, R-183), and
-// the coordinator adds only a seam, `--seam`, which the commit the job
-// starts from must hold, and a lead, `--note`; code alone builds a quality pass's task too, from the landings on main
-// since the newest findings file (`qualityTask`, R-079); a role that takes a task, a group's member and an in-process
-// caller give a task instead, which the seam and the lead follow too. It reads the
-// criteria of the ticket from the published copy (src/job/criteria.ts, R-063), or for a review those
-// of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), but each `met` it carries over
-// from its ticket's previous review, which its task names apart (src/job/carry-over.ts, R-177), once Limen's run of a
-// ticket's criteria at the candidate passed (R-162), refuses a review or a worker of a ticket that used its review
-// rounds and finds the round of one that did not (src/job/rounds.ts, R-069), builds the job's label from those facts
-// and its ticket's title, or its task's first line for a job of no ticket (src/job/label.ts, T-24, R-067), and writes
-// nothing, its apply names and creates the job, its context message and criteria with it, under the jobs lock after
-// reading again
-// what the checks relied on, and only then are the GitHub review's branch and the worktree made and the wrapper
-// started, a failure of which ends the created job `failed`, so its record names what happened (T-38 (3)). The text a
-// spawn reports goes to `out`, and the shared wrapper prints it when the command ends (D-061 (3)).
+// The spawn of a job (T-26 (2)): `limen spawn`, group start and the GitHub jobs start one through `startSpawn`, and
+// continue shares its handshake and versions. A spawn is an operation of T-38 (src/operation.ts): its validate makes
+// every check, builds the job's context message (src/runtime/context-message.ts), resolves a worker's or a reviewer's
+// ticket from the number its command line gives, never from task text, which those roles refuse: a reviewer reviews the
+// branch of the ticket's newest finished worker with unlanded work, a worker takes that branch over as a repair, and a
+// worker's validate holds the move of a planned ticket to `active/` (`startOperation`), which its apply commits before
+// the job exists (A-073, R-181); code alone builds its task from the ticket's sections as the published copy holds them
+// and the criteria its record holds (`ticketTask`, T-07, R-182), with the ticket's active owner decisions
+// (src/owner/decisions.ts, A-034, R-179) and a repair's or a re-review's prior findings, the file Limen filed on main
+// for the branch's newest review, which a spawn waits for (src/job/prior-findings.ts, A-035, R-183), and the
+// coordinator adds only a seam, `--seam`, which the commit the job starts from must hold, and a lead, `--note`; code
+// alone builds a quality pass's task too, from the landings on main since the newest findings file (`qualityTask`,
+// R-079); a role that takes a task, a group's member and an in-process caller give a task instead, which the seam and
+// the lead follow too. It reads the criteria of the ticket from the published copy (src/job/criteria.ts, R-063), or for
+// a review those of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), but each `met`
+// it carries over from its ticket's previous review, which its task names apart (src/job/carry-over.ts, R-177), once
+// Limen's run of a ticket's criteria at the candidate passed (R-162), refuses a review or a worker of a ticket that
+// used its review rounds and finds the round of one that did not (src/job/rounds.ts, R-069), builds the job's label
+// from those facts and its ticket's title, or its task's first line for a job of no ticket (src/job/label.ts, T-24,
+// R-067), and writes nothing, its apply names and creates the job, its context message and criteria with it, under the
+// jobs lock after reading again what the checks relied on, and only then are the GitHub review's branch and the
+// worktree made and the wrapper started, a failure of which ends the created job `failed`, so its record names what
+// happened (T-38 (3)). The text a spawn reports goes to `out`, and the shared wrapper prints it when the command ends
+// (D-061 (3)).
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";

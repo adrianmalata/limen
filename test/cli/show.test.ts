@@ -1,12 +1,4 @@
-// `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
-// the kind and the reset time of its failure, an older record's open checks, who declared it done when the coordinator
-// did (R-186), the criteria its ticket gave it with the published copy's commit (R-063), the runs of its criteria at
-// its tip with a reason the wake leaves out (R-159, R-162), a review's verdict, answers and findings (R-064) and its
-// filing (R-070), the land of its branch, met or what blocks it in full (R-185), the question it asked the owner
-// (R-068) and the owner's decision that answered it (R-180), its review round (R-069), the cost of its turns (R-129),
-// its wait in the start queue and its time limit, no Herdr wake of an older Limen (R-190), and its diff: for a landed
-// job the change it landed, from its record, never git's error (R-224); of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
-// the result a job wrote, whole or cut, with its file's path (A-008).
+// `limen show` (src/job/listing.ts) of a finished or running job, its diff, and `--result` (src/job/result.ts).
 import assert from "node:assert/strict";
 import { link, mkdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";

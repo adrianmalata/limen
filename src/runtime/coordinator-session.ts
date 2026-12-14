@@ -1,16 +1,15 @@
 // The owner's coordinator session as its start tool starts it (seat/coordinator.ts; A-033, A-025, A-094, D-179): one
 // per project, in the project's own root, which the start fixes, so its hooks, its context message and the commands it
 // runs read one root (D-179 (1)). Here are its id, from the project root, so a restart of a project takes the same id
-// and two projects never share one; the unit of its systemd user scope, which the start queue's diagnosis names
-// (A-029, A-036); its session folder in the account's Limen home; the audience of its context message; and the
-// engine's argv the start gives Pi, as a job's (A-094): Pi from root's install on the Node that runs Limen, no project
-// trust (E-3), no package install (E-4), the coordinator session's tools and no skill (D-123), every coordinator hook
-// by the absolute path of its entry in this package (R-194), each of which asks for itself whether its session holds
-// it, so a module switch takes effect at `/reload`, which keeps the argv (R-044 Decision 7, E-11), then the bridge, and
-// the coordinator's
-// route of the project's published routes file (T-03, A-030, src/project/routes.ts). The id is one function, which
-// the published copy's folder takes too (D-181 (2)); so is the name of its Herdr tab, which the start tool gives the tab
-// and the wake hook writes again with each change of the tab's tail (T-24, D-179 (6), R-067).
+// and two projects never share one; the unit of its systemd user scope, which the start queue's diagnosis names (A-029,
+// A-036); its session folder in the account's Limen home; the audience of its context message; and the engine's argv
+// the start gives Pi, as a job's (A-094): Pi from root's install on the Node that runs Limen, no project trust (E-3),
+// no package install (E-4), the coordinator session's tools and no skill (D-123), every coordinator hook by the
+// absolute path of its entry in this package (R-194), each of which asks for itself whether its session holds it, so a
+// module switch takes effect at `/reload`, which keeps the argv (R-044 Decision 7, E-11), then the bridge, and the
+// coordinator's route of the project's published routes file (T-03, A-030, src/project/routes.ts). The id is one
+// function, which the published copy's folder takes too (D-181 (2)); so is the name of its Herdr tab, which the start
+// tool gives the tab and the wake hook writes again with each change of the tab's tail (T-24, D-179 (6), R-067).
 import { createHash } from "node:crypto";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

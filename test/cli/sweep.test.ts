@@ -1,11 +1,4 @@
-// `limen seat sweep` (src/runtime/sweeping.ts): a run over every registered project reaps dead jobs, ends the scopes
-// finished jobs left, counts and escalates a job it cannot end, removes dead start-queue entries, rings for unheard
-// ends and advisories, per advisory source, starts a lost criteria run once more and records a second loss, with what
-// its runner left removed (R-159), and a lost review filing so too (R-070), names each project that fails, and once a
-// day per project, after its minute steps, runs the daily steps, the retire among them; then it reports the foreign
-// work of the agents' account on the
-// tests' systemd, crontab, atq and process tree; its refusals; the install, removal and status of its user timer and
-// the usage poll's against the tests' systemd; and the old name `limen sweep`.
+// `limen seat sweep` (src/runtime/sweeping.ts): its steps over every project, its report, refusals and timers.
 import assert from "node:assert/strict";
 import {
 	chmodSync,
@@ -465,8 +458,8 @@ test("limen seat sweep: resumes a due quota job of a registered project once, on
 
 /**
  * A done job of the plant's ticket whose run passed, its run then made pending again with no result and a runner whose
- * scope never ran, `limen-run-0badc0de.scope`, started `starts` times, the last one at `at`, as a reboot leaves it;
- * the job's id and its tip.
+ * scope never ran, `LOST_RUNNER`, started `starts` times, the last one at `at`, as a reboot leaves it; the job's id and
+ * its tip.
  */
 async function lostRun(p: Plant, starts: number, at: string): Promise<{ readonly id: string; readonly tip: string }> {
 	const id = spawnJob(p, `commit\nsay done\nTicket: ${TICKET}`);

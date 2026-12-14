@@ -221,7 +221,7 @@ function declaredFields(requested: JobEnd): Fields {
  * The criteria run that the end `end` of the job of `jobDir`, whose record as the finisher first read it is `record`,
  * writes with its terminal state (R-159 Decision 2), and the side failures of its reads, which the transition writes
  * only when the end it finds under the lock is done. Only an end that is done reads the job's tip, here before the
- * transition, so a failed or stopped end writes no failure of a run that is never due (review round 1 note 5).
+ * transition, so a failed or stopped end writes no failure of a run that is never due (R-159 review round 1 note 5).
  */
 async function dueEnd(
 	jobDir: string,

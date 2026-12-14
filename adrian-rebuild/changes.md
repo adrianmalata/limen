@@ -1752,3 +1752,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-083
 - Rollback: git revert $(git log --format=%H --grep='^R-083:' adrian-rebuild --) (tests and two names in `src/` only)
+
+## 2026-12-14 R-084 Comments resolve and name no person
+- What: `test/structure.test.ts` (the comment scan of T-30 over `src/`, `hook/`, `seat/`, `bin/` and `test/`: identifiers resolve, no hex outside `// regression:` comments of `test/`, no debt marker, no person's name; the names scan of T-21 over `src/`, `hook/`, `seat/`, `bin/` and `templates/` with three listed tokens), `test/identifiers.ts` (one rule that resolves identifiers, read by both scans and by `test/templates.test.ts`); comments of `src/parser.ts`, `src/spec/ticket-check.ts`, `src/spec/ticket-rules.ts`, `src/job/criteria-runs.ts`, `src/job/finalize.ts`, `src/project/coverage-rule.ts`, `src/spec/board.ts`, `src/job/spawning.ts`, `src/runtime/coordinator-session.ts`, `src/job/migration.ts`, `src/job/reference.ts`, `src/project/project-wake.ts` and of eight test files
+- Why: T-30, T-21; R-084's notes; R-083 review round 1 note 2
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-084.gate` → exit 0 (4205/4205, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-084.fails test/structure.test.ts test/identifiers.ts` → exit 0 (the comment scan fails at HEAD at eight sites); review FAIL in round 1, PASS in round 2
+- Measurement: measured
+- Commit: R-084
+- Rollback: git revert $(git log --format=%H --grep='^R-084:' adrian-rebuild --) (comments and tests only)

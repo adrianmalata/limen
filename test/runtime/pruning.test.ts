@@ -1,6 +1,4 @@
-// src/runtime/pruning.ts on a plant: the prune of the seat sweep's daily steps moves what Git does not hold elsewhere
-// into the job archive, byte for byte and once, skips a folder gone since its listing, and names what it moved on one
-// line; a finished job's live scope keeps its worktree; and the gitlink rule.
+// src/runtime/pruning.ts on a plant: the daily prune that moves what Git does not hold elsewhere into the job archive.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs, { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
@@ -330,9 +328,9 @@ test("a registered worktree whose .git names a gitdir that is gone fails the pru
 });
 
 /**
- * Plants the finished job `2026-11-30-recorded-1a2b3c4d` of the plant `p`, whose record names as its worktree the
- * folder `recorded` of the worktree root, which Git does not register, and `branch`, when one is given; the folder
- * holds a `.git` file that names a gitdir that is gone and a note no branch holds. Returns the job's id and the folder.
+ * Plants a finished job of the plant `p`, whose record names as its worktree the folder `recorded` of the worktree
+ * root, which Git does not register, and `branch`, when one is given; the folder holds a `.git` file that names a
+ * gitdir that is gone and a note no branch holds. Returns the job's id and the folder.
  */
 async function recordedStaleFolder(p: Plant, branch: string | null = null) {
 	const id = "2026-11-30-recorded-1a2b3c4d";

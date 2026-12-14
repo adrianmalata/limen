@@ -1,9 +1,4 @@
-// S3 · finish and wake. Every way a job ends records one terminal state, and the project's coordinator is woken exactly
-// once (A-033). The coordinator is the fake engine running the real hook/wake.ts under PI_SESSION_ID, a child of this
-// process, which the project's registration names; its fake-events.jsonl holds every wake it received. Absence is
-// proved by order, never by waiting: a session confirms a wake by moving its claim to notify/delivered/<session>, and
-// no listener injects that wake again afterwards, so once the delivered record exists every wake the job will cause is
-// already recorded.
+// A job's finish and wake: each way a job ends records one terminal state and wakes its coordinator once (A-033).
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -69,7 +64,12 @@ function wakes(dir: string, id: string) {
 		event.text?.startsWith("Limen job") && event.text.includes(id) ? [{ ...event, index }] : [],
 	);
 }
-/** Resolves once every job of `ids` has its wake delivered to `session`; the wait ends with the test of `signal`. */
+/**
+ * Resolves once every job of `ids` has its wake delivered to `session`; the wait ends with the test of `signal`.
+ * Absence is proved by this order, never by waiting: a session confirms a wake by moving its claim to
+ * notify/delivered/<session>, and no listener injects that wake again afterwards, so once the delivered record exists
+ * every wake the job will cause is already recorded.
+ */
 const delivered = (ids: readonly string[], signal: AbortSignal, session = "coord") =>
 	until(
 		join(p.root, ".limen", "jobs"),
@@ -122,7 +122,9 @@ test("a job that ends done, failed or on a provider error wakes its session once
 	);
 	// The first finish ends the job with its handoff; no check before it is sent (A-044).
 	assert.equal(jobFile(p, ids.done, "log").includes("note check sent"), false);
-	// A provider error after a commit fails the job (967ab4b recorded it as done) and keeps the commit on its branch.
+	// A provider error after a commit fails the job, which an older Limen recorded as done, and keeps the commit on its
+	// branch.
+	// regression: 967ab4b
 	assert.equal(git(p.root, "rev-list", "--count", `main..${jobRecord(p, ids.provider)?.branch}`), "1");
 	wokeOnce(ids, [coord, second]);
 	const [failed = "", done = "", provider = ""] = [ids.failed, ids.done, ids.provider].map(
@@ -229,7 +231,8 @@ test("wakes of jobs that end while muted arrive after /limen on, in one turn, ea
 	);
 	assert.ok(on >= 0, "the session saw /limen on");
 	const heard = muted.map((id) => wakes(coord, id));
-	// Before 7e43d23 the batched turn confirmed only its last wake, and the first was injected again.
+	// An older Limen's batched turn confirmed only its last wake, and the first was injected again.
+	// regression: 7e43d23
 	assert.equal(heard.map((list) => list.length).join(), "1,1");
 	const afterOn = heard.every(([wake]) => (wake?.index ?? -1) > on);
 	assert.ok(afterOn, "muted wakes arrive only after /limen on");

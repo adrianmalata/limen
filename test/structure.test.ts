@@ -1,4 +1,4 @@
-// The repository as a whole: the scans of its code, its tests and its layout over src/, hook/, seat/, bin/ and test/.
+// The repository as a whole: the scans of its code, its texts, its tests and its layout below its top folders.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
@@ -11,6 +11,7 @@ import { REGISTRY } from "../src/registry.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import { hookSet } from "../src/runtime/hook-set.ts";
 import { testCases, thrownCodes } from "./coverage.ts";
+import { type Indexes, identifierPattern, type KindName, readIndexes, resolves } from "./identifiers.ts";
 import { importsOf } from "./imports.ts";
 import { knownFiles, knownFilesBelow } from "./known-files.ts";
 
@@ -2515,36 +2516,19 @@ test("T-29: no test file is named s<N>- or u<N>-, except the listed ones", async
 	assert.deepEqual(numberedFiles(paths).sort(), [...NUMBERED].sort());
 });
 
-/** The index files where an ID of a test's name resolves (T-30 (2)). */
-type Indexes = { readonly audit: string; readonly taste: string; readonly plan: string };
-/** A rule's, a finding's, a decision's or a ticket's ID as a test's name may hold it: T-NN, A-NNN, D-NNN or R-NNN. */
-const REFERENCE = /\b(?:T-\d{2}|[ADR]-\d{3})\b/g;
+/** The kinds of ID a test's name may hold: a rule's, a finding's, a decision's or a ticket's (T-29 (2)). */
+const NAME_KINDS: readonly KindName[] = ["T", "A", "D", "R"];
 /** A word that a declared code may be: capitals, digits and `_`, starting with a capital. */
 const CODE_WORD = /\b[A-Z][A-Z0-9_]*\b/g;
-
-/**
- * Whether `id` resolves in `indexes`: a rule of taste.md (T-NN) or a finding of audit.md (A-NNN) by its heading, a
- * decision of plan.md (D-NNN) by its dated entry, or a ticket of plan.md (R-NNN) by its row.
- */
-function resolvesIn(indexes: Indexes, id: string): boolean {
-	if (/^T-\d{2}$/.test(id)) {
-		return indexes.taste.includes(`\n### ${id} `);
-	}
-	if (/^A-\d{3}$/.test(id)) {
-		return indexes.audit.includes(`\n### ${id} `);
-	}
-	if (/^D-\d{3}$/.test(id)) {
-		return new RegExp(`^- \\d{4}-\\d{2}-\\d{2} ${id} `, "m").test(indexes.plan);
-	}
-	return /^R-\d{3}$/.test(id) && indexes.plan.includes(`\n| ${id} |`);
-}
 
 /**
  * The identifiers of the test name `name`, each once (T-29 (2)): each T-NN, A-NNN, D-NNN or R-NNN that resolves in
  * `indexes`, and each code of `codes`. An environment name, a Git name or another constant is no identifier.
  */
 function identifiersOf(name: string, indexes: Indexes, codes: ReadonlySet<string>): string[] {
-	const references = (name.match(REFERENCE) ?? []).filter((id) => resolvesIn(indexes, id));
+	const references = (name.match(identifierPattern(NAME_KINDS)) ?? []).filter((id) =>
+		resolves(indexes, id, NAME_KINDS),
+	);
 	const declared = (name.match(CODE_WORD) ?? []).filter((word) => codes.has(word));
 	return [...new Set([...references, ...declared])];
 }
@@ -2585,10 +2569,195 @@ test("T-29: a test name holds at most one identifier, except the listed ones", a
 	const [code, tests] = await Promise.all([knownSources(["src", "hook"]), knownSources(["test"])]);
 	const { thrown, unknownClass } = thrownCodes(code.filter(({ path }) => path.endsWith(".ts")));
 	const codes = new Set([...SHARED_CODES, ...[...thrown, ...unknownClass].map((site) => site.code)]);
-	const index = (name: string) => readFile(join(root, "adrian-rebuild", name), "utf8");
-	const [audit, taste, plan] = await Promise.all([index("audit.md"), index("taste.md"), index("plan.md")]);
+	const indexes = await readIndexes(root);
 	const many = testCases(tests.filter(({ path }) => path.endsWith(".test.ts")))
-		.filter((one) => identifiersOf(one.name, { audit, taste, plan }, codes).length > 1)
+		.filter((one) => identifiersOf(one.name, indexes, codes).length > 1)
 		.map((one) => `${one.file}: ${one.name}`);
 	assert.deepEqual([...new Set(many)].sort(), [...new Set(MANY_IDENTIFIERS)].sort());
+});
+
+/** The names of people the product never holds, each as a word in any case (T-21, R-084 Decision 1). */
+const PEOPLE = ["Adam", "Gospodarczyk", "overment", "Adrian", "Malata"] as const;
+const PERSON = new RegExp(String.raw`\b(?:${PEOPLE.join("|")})\b`, "gi");
+/** A word that holds a name of `PEOPLE` by need, with why: a name that stands inside it names no person. */
+type Attribution = { readonly token: string; readonly reason: string };
+/** T-21's attribution exceptions, the one list that the names scan and the comment scan read (R-084 Decision 4). */
+const ATTRIBUTION: readonly Attribution[] = [
+	{
+		token: "adrian-rebuild",
+		reason: "the rebuild's folder and branch, which the pointers of T-30 (1) and the seat's deployment name",
+	},
+	{
+		token: "needs-adam",
+		reason: "the old key of a ticket's question to the owner, which T-21 (2)'s migration reads and its tests write",
+	},
+	{ token: "needs-adam-on", reason: "the old key of the day that question was asked, read and written with it" },
+];
+
+/** Each name of `PEOPLE` in `line`, in its order, but a name that stands inside a token of `ATTRIBUTION`. */
+function namesIn(line: string): string[] {
+	const open = ATTRIBUTION.reduce((rest, { token }) => rest.replaceAll(token, " ".repeat(token.length)), line);
+	return [...open.matchAll(PERSON)].map(([name]) => name);
+}
+
+/** The folders whose code the comment scan reads: T-30's and the other folders of code (R-084 Decision 1). */
+const COMMENTED = ["src", "hook", "seat", "bin", "test"] as const;
+/** The kinds of ID a comment may hold: a finding's, a rule's, a ticket's or a decision's (T-30 (2)). */
+const COMMENT_KINDS: readonly KindName[] = ["A", "T", "R", "D"];
+/** A hex string of 7 to 40 characters as a whole word, as long as a commit's short or full SHA. */
+const HEX = /\b[0-9a-f]{7,40}\b/g;
+/** The one comment a commit's SHA may stand in, in test/ (T-29 (4), T-30 (3)). */
+const REGRESSION = /^\/\/ regression: [0-9a-f]{7,40}$/;
+/** The words that mark code unfinished, in any case (T-30 (4), R-084 Decision 2). */
+const DEBT = /\b(?:todo|fixme|xxx|hack|backlog|tbd)\b/gi;
+/** A lint rule's suppression, whose reason T-27 (1)'s scan reads. */
+const SUPPRESSION = /^\/[/*]\s*biome-ignore/;
+
+/** A comment of the code: the line it starts on, from 1, and its text. */
+type Comment = { readonly line: number; readonly text: string };
+
+/**
+ * The comments of the code `text` at `path`, in their order: the leading and trailing comments of every node and token
+ * of its syntax tree, so the text of a string, a template or a regular expression is no comment. A doc comment is the
+ * leading comment of the token after it, so the walk does not enter the tags parsed from it.
+ */
+function commentsOf(path: string, text: string): Comment[] {
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+	const ranges = new Map<number, ts.CommentRange>();
+	const visit = (node: ts.Node): void => {
+		if (ts.isJSDoc(node)) {
+			return;
+		}
+		const leading = ts.getLeadingCommentRanges(text, node.pos) ?? [];
+		for (const range of [...leading, ...(ts.getTrailingCommentRanges(text, node.end) ?? [])]) {
+			ranges.set(range.pos, range);
+		}
+		for (const child of node.getChildren(source)) {
+			visit(child);
+		}
+	};
+	visit(source);
+	return [...ranges.values()]
+		.sort((one, other) => one.pos - other.pos)
+		.map((range) => ({
+			line: source.getLineAndCharacterOfPosition(range.pos).line + 1,
+			text: text.slice(range.pos, range.end),
+		}));
+}
+
+/** The faults of the comment line `line` at `at`, `<path>:<line>`, each naming the part of T-30 it breaks. */
+function lineFaults(at: string, line: string, indexes: Indexes, regression: boolean): string[] {
+	const unresolved = [...line.matchAll(identifierPattern(COMMENT_KINDS))]
+		.map(([id]) => id)
+		.filter((id) => !resolves(indexes, id, COMMENT_KINDS))
+		.map((id) => `${at}: identifier ${id} resolves in no index`);
+	const hexes = regression
+		? []
+		: [...line.matchAll(HEX)]
+				.map(([hex]) => hex)
+				.filter((hex) => /\d/.test(hex) && /[a-f]/.test(hex))
+				.map((hex) => `${at}: hex ${hex} stands outside a regression comment of test/`);
+	const debts = [...line.matchAll(DEBT)].map(([word]) => `${at}: debt marker ${word}`);
+	const names = namesIn(line).map((name) => `${at}: person's name ${name}`);
+	return [...unresolved, ...hexes, ...debts, ...names];
+}
+
+/**
+ * Each fault of a comment of the code `text` at `path` (T-30 (2)-(4)), as `<path>:<line>: <part> <text>`: an A-, T-,
+ * R- or D- identifier that resolves in no index of `indexes`, a hex string outside a regression comment of test/, a
+ * debt marker, and a person's name outside a token of `ATTRIBUTION`. A lint rule's suppression is skipped, since its
+ * reason is T-27 (1)'s.
+ */
+function commentFaults(path: string, text: string, indexes: Indexes): string[] {
+	return commentsOf(path, text)
+		.filter((comment) => !SUPPRESSION.test(comment.text))
+		.flatMap((comment) => {
+			const regression = path.startsWith("test/") && REGRESSION.test(comment.text);
+			return comment.text
+				.split("\n")
+				.flatMap((line, index) => lineFaults(`${path}:${comment.line + index}`, line, indexes, regression));
+		});
+}
+
+test("the comment scan finds an identifier that resolves nowhere, a hex string, a debt marker and a person's name, and skips a string, a regression comment of test/, a suppression and a listed token", () => {
+	const indexes: Indexes = {
+		audit: "# Audit\n### A-034 Answers\n",
+		taste: "# Taste\n### T-30 Comments\n",
+		plan: "# Plan\n- 2026-12-14 D-270 (settled)\n| R-084 | Comments |\n",
+	};
+	const code = [
+		"// A-034, T-30, D-270 and R-084 resolve, and T-99 does not.",
+		'const said = "T-98 at 9f247a5, a todo for Adrian";',
+		"const url = /https?:\\/\\/[0-9a-f]{7}/;",
+		`const shown = \`\${said} // T-97 1a2b3c4d\`;`,
+		"/**",
+		" * The fixture's token, 1a2b3c4d.",
+		" */",
+		"// regression: 9f247a5",
+		"// biome-ignore lint/style/noParameterAssign: a todo reason, T-96",
+		"function f(): void { // Fixme: the trailing one",
+		"\t// A hack before the closing brace",
+		"}",
+		"// Adrian asked for this, in adrian-rebuild/plan.md.",
+		"// The old keys needs-adam and needs-adam-on.",
+	].join("\n");
+	assert.deepEqual(commentFaults("test/a.test.ts", code, indexes), [
+		"test/a.test.ts:1: identifier T-99 resolves in no index",
+		"test/a.test.ts:6: hex 1a2b3c4d stands outside a regression comment of test/",
+		"test/a.test.ts:10: debt marker Fixme",
+		"test/a.test.ts:11: debt marker hack",
+		"test/a.test.ts:13: person's name Adrian",
+	]);
+	assert.deepEqual(commentFaults("src/a.ts", "// regression: 9f247a5\n", indexes), [
+		"src/a.ts:1: hex 9f247a5 stands outside a regression comment of test/",
+	]);
+});
+
+// T-30 (2)-(4): an ID that resolves in no index sends its reader nowhere, a commit's SHA points into history instead of
+// at the decision, a debt marker is a task parked in the code, and a person's name stands where a role belongs (T-21).
+test("T-30: every comment in src/, hook/, seat/, bin/ and test/ resolves its identifiers, cites no commit, marks no debt and names no person", async () => {
+	const [sources, indexes] = await Promise.all([knownSources(COMMENTED), readIndexes(root)]);
+	const faults = sources
+		.filter(({ path }) => /\.(?:ts|mjs)$/.test(path))
+		.flatMap(({ path, text }) => commentFaults(path, text, indexes));
+	assert.deepEqual(faults, []);
+});
+
+/** The folders whose files the names scan reads whole: T-21's but `docs/` (R-081), and the other folders of code. */
+const NAMED = ["src", "hook", "seat", "bin", "templates"] as const;
+
+/**
+ * Each name of `PEOPLE` in `text`, the file at `path`, as `<path>:<line>: <name>`, but a name that stands inside a
+ * token of `ATTRIBUTION`.
+ */
+function personNames(path: string, text: string): string[] {
+	return text.split("\n").flatMap((line, index) => namesIn(line).map((name) => `${path}:${index + 1}: ${name}`));
+}
+
+test("the names scan finds a name as a word in any case in a comment, a string and a path, and skips a name inside a listed token and a longer word", () => {
+	const text = [
+		"// Adrian asked for this.",
+		'const keys = ["needs-adam", "needs-adam-on"];',
+		'const scope = "@OVERMENT/limen";',
+		'const words = "adamant malatas";',
+		'const plan = "adrian-rebuild/plan.md, as Adam set";',
+		'const branch = "adrian-main";',
+	].join("\n");
+	assert.deepEqual(personNames("src/a.ts", text), [
+		"src/a.ts:1: Adrian",
+		"src/a.ts:3: OVERMENT",
+		"src/a.ts:5: Adam",
+		"src/a.ts:6: adrian",
+	]);
+});
+
+// T-21: the product names a role, never a person, since a model reads a person's name in its text as an instruction to
+// ask that person.
+test("T-21: no person's name in src/, hook/, seat/, bin/ and templates/, except the listed ones", async () => {
+	const files = await knownSources(NAMED);
+	const found = files.flatMap(({ path, text }) => personNames(path, text));
+	const unused = ATTRIBUTION.filter(({ token }) => !files.some(({ text }) => text.includes(token))).map(
+		({ token }) => token,
+	);
+	assert.deepEqual({ found, unused }, { found: [], unused: [] });
 });

@@ -1,18 +1,7 @@
-// T-22's rules of a ticket that code can check (R-155, D-215), each with its rule ID `ticket.<rule>`: what never goes in
-// a ticket's body (a status line; a date, author or tag line, or a badge; a ticket number not written as `(FNNN)`; a
-// check box, a phase, a landed or remaining marker; a branch name), its length, its title `# FNNN · <title>` with its
-// folder's number and at most the registry's characters, which the board's lines leave a title (T-10, D-224 (4)), the
-// list items of its `## Scope` and `## Out of scope`, and its `milestone:`, a heading of a file in `docs/` at the commit
-// the ticket is checked for (T-23, R-066). Each pattern reads the body below the
-// front matter, outside the fenced code blocks (src/spec/sections.ts) and the inline code spans, so a `Check:` command
-// never matches, and each refusal names its line, the fragment, the problem and the fix (z. 12, T-02). The one check of
-// a ticket's text runs them (src/spec/ticket-check.ts) on a planned or active ticket that a branch adds, changes or
-// moves, that `limen ticket commit` commits, or that `limen ticket start` takes from `active/` after a hand move; never
-// on a spawn's ticket, at the start of a ticket in `planned/`, on a done or dropped one, or in the reader of every
-// ticket that the board and the views share, so an old ticket holds back no work until it changes (R-155 Decisions 1,
-// 5 and 6). Whether the sentence before a `(FNNN)` says what that ticket is, and how many sentences the Outcome holds,
-// stay judgments of the specs register (T-09). The bounds are the register's; `## Acceptance` has none, and its words
-// do not count (T-10); their values come from the registry of limits (src/limit-registry.ts).
+// T-22's rules of a ticket's body that code can check, each refusing with its rule ID `ticket.<rule>` (R-155, D-215),
+// so only the rules that need judgment stay in the specs register. Each reads the body outside its front matter, its
+// fenced code and its inline code, so a `Check:` command never matches; where they run is src/spec/ticket-check.ts's
+// (R-155 Decisions 1, 5 and 6).
 import { posix } from "node:path";
 import { limitValue } from "../limit-registry.ts";
 import { quoted } from "./acceptance.ts";

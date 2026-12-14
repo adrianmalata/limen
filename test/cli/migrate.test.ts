@@ -1,21 +1,4 @@
-// `limen migrate`: the job folders an older Limen wrote, one plain file per value, become `record.json` (D-057), on
-// fixtures of such folders. Nothing of a migrated folder is lost, a folder without a known state moves unchanged, the
-// report names older ids and token collisions, a dry run writes nothing, a second run has nothing to do, and the
-// migration refuses while a job runs. Until it ran, a command that reads jobs refuses the project. Its marker step
-// (R-031) writes `landed` and `abandoned` on finished records from land's closing commits and the abandon branches. Its
-// report names each owner file and module switch in which the checkout differs from the published copy, or from HEAD
-// while there is none (R-137). It also names the owner settings to set (R-062): maxJobs when the limits file has no
-// valid one, and testLineCap when the vision still holds the old test cap sentence, which Limen no longer reads, and
-// the routes file when it is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152) or still
-// holds the cut keeper's (R-165), and then
-// each open ticket whose `## Acceptance` is missing or untyped, which a spawn of it refuses (R-063). Its
-// tickets step (R-140) brings the tracked tickets to the narrow front matter in one commit with its own trailer, or
-// refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file. Its
-// board step (R-164) prints each section of an older board written by hand that the generator does not write, whole
-// and with the commit that holds it, then writes the generated board in one commit with its own trailer. It installs
-// the hook on main where git reads it, replacing Limen's older hooks, a0.6.0's among them (R-170), and refusing the
-// project's own (R-156). It names a group whose run file does not read and goes on, and it reads an older team's record
-// and run file, whose role `coordinator` reads as `team`, as show and stats do (R-208).
+// `limen migrate`: each step that brings an older project's jobs, tickets, board and hooks to the current formats.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -294,7 +277,7 @@ test("the report names a token two job ids share", async (t) => {
 	assert.ok(outputText(run).includes(line), outputText(run));
 });
 
-/** The report line of the token that the job `2026-11-16-done-1a2b3c4d` shares only with a folder it moves. */
+/** The report line of the token that a done job shares only with the folder of an orphan that the run moves. */
 const SHARED_WITH_UNMIGRATED =
 	"token 1a2b3c4d names job 2026-11-16-done-1a2b3c4d; it also ends 2026-11-16-orphan-1a2b3c4d in .limen/unmigrated/, which no reference names\n";
 

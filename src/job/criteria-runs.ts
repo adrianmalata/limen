@@ -125,7 +125,7 @@ export async function dueRun(
  * The criteria runs of the parent of the job of `jobDir`, whose record is `record`: none for a job with no parent or
  * whose parent's folder holds no record. They serve only to copy a final run, so a parent record that cannot be read
  * gives none, and its failure, which names the parent, goes to `failures`; the job's run is then made anew, never lost
- * (T-01, review round 1 note 7).
+ * (T-01, R-159 review round 1 note 7).
  */
 async function parentRuns(jobDir: string, record: JobRecord, failures: SideFailure[]): Promise<readonly CriteriaRun[]> {
 	const { parent } = record;
@@ -572,7 +572,7 @@ export async function recoverRuns(jobDir: string, record: JobRecord, out: Comman
 /**
  * Starts the lost runner of `run` of the job of `record` once more, or records the run not run after its second start.
  * No runner of the job comes after that, so the worktree and the TMPDIR its last runner left go before the run is
- * recorded (review round 1 note 3); a removal that fails leaves the run pending, and the next sweep tries again.
+ * recorded (R-159 review round 1 note 3); a removal that fails leaves the run pending, and the next sweep tries again.
  */
 async function recoverRun(jobDir: string, record: JobRecord, run: CriteriaRun, out: CommandText): Promise<void> {
 	const { id } = record;

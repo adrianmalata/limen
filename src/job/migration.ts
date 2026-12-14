@@ -1032,8 +1032,8 @@ export function reportLines(report: MigrationReport): string[] {
  * The marker step's lines: each marker written, or with a dry run that would be; each finished record left without one
  * whose abandon branch lacks the tip of the job's branch, work that may not be saved; then the count of the markers
  * and of every record left without one, with how many of those were named; none when no finished record lacked a
- * marker. A record with no close and no abandon branch stays in `.limen/jobs/`, where `limen status` lists it, so the
- * count is enough (R-195 Decision 2).
+ * marker. A record with no close and no abandon branch stays in `.limen/jobs/`, where `limen status --all` lists it, so
+ * the count is enough (R-195 Decision 2).
  */
 function markerLines(markers: readonly MarkerStep[], would: string): string[] {
 	const lines: string[] = [];

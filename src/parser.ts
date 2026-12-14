@@ -170,7 +170,7 @@ export function positionalTerm(part: Positional): string {
 				: `<${name}>`;
 }
 
-/** A flag as the usage line shows it: `--yes`, `--onto <branch>`, `--lane planned|active`. */
+/** A flag as the usage line shows it: `--dry-run`, `--onto <branch>`, `--kind decision|request`. */
 export function flagTerm(part: Flag): string {
 	const value = part.choices ? ` ${part.choices.join("|")}` : part.value ? ` <${part.value}>` : "";
 	return `--${part.flag}${value}`;

@@ -1,19 +1,7 @@
-// The strict check of the tickets a branch changes (T-26 (2)): `limen land` runs it before it merges, and `limen ticket
-// check` runs it on demand. Both check first that the board, `spec/build.md`, is the one the ticket folders of main's
-// HEAD generate (`checkBoard`, A-072, T-23): only Limen's commands write it, and land's closing commit writes it itself
-// (R-165 Decision (3)), so what `limen spec fix` leaves as it is passes land. With the picture module on it also checks
-// every source of the map that names a ticket's folder against HEAD's folders, which `limen spec fix` rewrites, so that
-// too passes once fixed (`checkMapSources`, R-167), and each changed ticket's `touches:` against the map, both through
-// the one seam of src/spec/map-check.ts (A-048); with it off the map is never read. Each changed planned or active
-// ticket's `## Acceptance` must hold typed criteria (A-031 (1), R-063). The check of one ticket's own text,
-// `checkTicketText`, is the one that `limen ticket commit` and a spawn run too (R-065 Decision 7 (b)). T-22's rules of
-// a ticket's body (src/spec/ticket-rules.ts, R-155) run in it only on a planned or active ticket that a branch adds,
-// changes or moves, whose text `limen ticket commit` commits, or that `limen ticket start` takes from `active/` after a
-// hand move; never at a spawn, at the start of a ticket in `planned/` or in the reader of every ticket, so a ticket
-// written before them holds back no work until it changes (R-155 Decisions 1, 5 and 6). A ticket's estimate stays as
-// the first commit of the ticket holds it (D-204 (1)): one function, `keptEstimate`, compares the text with the one a
-// commit holds for its number, HEAD's for `limen ticket commit` and a start from a hand move, the target's, `main`, for
-// the branch check here (R-145 Change 4).
+// The strict check of the tickets a branch changes, which `limen land` runs before it merges and `limen ticket check`
+// runs on demand, so that main takes no board, map source or ticket that code refuses (T-26 (2), A-072). T-22's rules
+// of a ticket's body run only where a command commits or moves its content, so an older ticket holds back no work
+// until it changes (R-155 Decisions 1, 5 and 6).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

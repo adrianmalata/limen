@@ -1,8 +1,4 @@
-// templates/: the package texts that the context message, the turn cue, the reminders, a group's packet and a research
-// task read, by their words (T-14, T-08, T-18, T-21, T-24), their source comments (T-09, T-30 (2)) and their sentences
-// (A-085), the coordinator manual's sentence on waiting (T-34 (1)), the reviewer's lines that the verdict parser reads
-// (R-064), the synthesis rule's lines that the synthesis parser reads (T-35), and the marks of every number of a bound
-// in templates/ (T-10).
+// templates/: the package texts' words, source comments, sentences, parsed lines and the marks of their bounds.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +8,7 @@ import { OPEN_FORM, RESOLVED_FORM } from "../src/job/synthesis.ts";
 import { ANSWER_FORM, FINDING_FORM } from "../src/job/verdict.ts";
 import { LIMITS } from "../src/limit-registry.ts";
 import { WAKE_SENTENCE } from "../src/runtime/mistake-guard.ts";
+import { type KindName, readIndexes, resolves } from "./identifiers.ts";
 
 const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
 /** The templates that `limen init` copies into a project, which owns its copy: no package text of a message. */
@@ -151,37 +148,20 @@ test("T-09: every section of every package text carries one source comment, on t
 });
 
 /** The index files where a source resolves (T-30 (2)). */
-const AUDIT = packageFile("adrian-rebuild/audit.md");
-const TASTE = packageFile("adrian-rebuild/taste.md");
-const PLAN = packageFile("adrian-rebuild/plan.md");
-
+const INDEXES = await readIndexes(PACKAGE);
 /**
- * Whether the source `id` resolves: a finding of the audit (A-NNN), a gate 2 feature (G1.N), a rule of Adrian's taste
+ * The kinds of ID a source may be: a finding of the audit (A-NNN), a gate 2 feature (G1.N), a rule of `taste.md`
  * (T-NN), an author's practice item of its Part A (AU-NNN), a decision of the plan (D-NNN).
  */
-function resolves(id: string): boolean {
-	if (/^A-\d{3}$/.test(id)) {
-		return AUDIT.includes(`\n### ${id} `);
-	}
-	if (/^G1\.\d+$/.test(id)) {
-		return AUDIT.includes(`\n| ${id} |`);
-	}
-	if (/^T-\d{2}$/.test(id)) {
-		return TASTE.includes(`\n### ${id} `);
-	}
-	if (/^AU-\d{3}$/.test(id)) {
-		return TASTE.includes(`- **${id} `);
-	}
-	return /^D-\d{3}$/.test(id) && new RegExp(`^- \\d{4}-\\d{2}-\\d{2} ${id} `, "m").test(PLAN);
-}
+const SOURCE_KINDS: readonly KindName[] = ["A", "G1", "T", "AU", "D"];
 
 /** Whether one entry of a source list resolves: an ID, or `removed by R-NNN (<ID>)`, a ticket of the plan's table. */
 function entryResolves(entry: string): boolean {
 	const removed = /^removed by (R-\d{3}) \((.+)\)$/.exec(entry);
 	if (removed) {
-		return PLAN.includes(`\n| ${removed[1]} |`) && resolves(removed[2] ?? "");
+		return resolves(INDEXES, removed[1] ?? "", ["R"]) && resolves(INDEXES, removed[2] ?? "", SOURCE_KINDS);
 	}
-	return resolves(entry);
+	return resolves(INDEXES, entry, SOURCE_KINDS);
 }
 
 test("T-30: every entry of a package text's source comment resolves in audit.md, taste.md or plan.md", () => {
