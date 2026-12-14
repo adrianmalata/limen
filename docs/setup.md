@@ -156,6 +156,8 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `status-days` | 7 days | `src/project/summary.ts` `scanJob` | limen status counts a job that ended earlier as older, and limen status --all shows it (T-10) | none |
 | `signal-events` | 3 events | `src/job/signals.ts` `SIGNAL_MIN` | limen stats --signals shows a recurring pattern only from this many events, and a week of its cost trend only from this many landed tickets (T-10) | none |
 | `signal-weeks` | 8 weeks | `src/job/signals.ts` `COST_WEEKS` | limen stats --signals shows the cost per landed ticket of this many latest weeks that reach its minimum (T-10) | none |
+| `forecast-lands` | 5 landings | `src/job/forecasting.ts` `HISTORY_MIN` | limen forecast refuses while the records hold fewer lands with a ticket and a lead time (T-10) | none |
+| `forecast-trials` | 10,000 trials | `src/job/forecasting.ts` `TRIALS` | limen forecast of several tickets runs its simulation of the history's days this many times (T-10) | none |
 | `foreign-work-characters` | 300 characters | `src/runtime/foreign-work.ts` `kept` | the seat sweep's report of foreign work keeps this much of a timer, crontab or at line or an engine's command (T-10) | none |
 | `picture-files` | 10,000 files | `src/picture/dataset.ts` `readDataset` | the picture check reads this many map files and reports more as an error (T-10) | none |
 | `picture-summary-characters` | 200 characters | `src/picture/picture-model.ts` `firstSentence` | a picture place's summary, its body's first sentence, is cut at a word to this many, with an ellipsis (T-10) | none |

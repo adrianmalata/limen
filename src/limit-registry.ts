@@ -35,6 +35,7 @@ type Unit =
 	| "paths"
 	| "sources"
 	| "redirects"
+	| "trials"
 	| "units"
 	| "percent"
 	| "bits"
@@ -765,6 +766,29 @@ const ENTRIES = {
 		test: {
 			file: "test/job/signals.test.ts",
 			title: "the cost signal keeps the latest 8 weeks that landed three tickets each",
+		},
+	},
+	// R-146 Decision 2: a forecast from fewer lands would give percentiles too wide to plan by.
+	"forecast-lands": {
+		value: 5,
+		unit: "landings",
+		enforcedAt: [{ path: "src/job/forecasting.ts", at: "HISTORY_MIN" }],
+		reason: "limen forecast refuses while the records hold fewer lands with a ticket and a lead time",
+		source: "T-10",
+		test: {
+			file: "test/cli/forecast.test.ts",
+			title: "FORECAST_NO_HISTORY: limen forecast refuses 4 lands with a ticket and a lead time, fewer than 5",
+		},
+	},
+	"forecast-trials": {
+		value: 10_000,
+		unit: "trials",
+		enforcedAt: [{ path: "src/job/forecasting.ts", at: "TRIALS" }],
+		reason: "limen forecast of several tickets runs its simulation of the history's days this many times",
+		source: "T-10",
+		test: {
+			file: "test/job/forecasting.test.ts",
+			title: "the simulation runs 10,000 trials",
 		},
 	},
 	"foreign-work-characters": {

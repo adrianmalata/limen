@@ -101,6 +101,9 @@ const COMMAND_LINES = [
 	"      what runs, what landed, what waits for the owner; --all lists every job",
 	"  limen stats [--sessions <dir>] [--signals]",
 	"      jobs, tokens, lead time per land; --signals recurring patterns; --sessions coordinator turns",
+	// R-146, D-204 (2): the forecast from the project's own lands, a read of this project.
+	"  limen forecast [<FNNN> …] [--milestone <path#anchor>]",
+	"      how long a ticket, a series, a milestone or the project takes, from this project's lands",
 	"  limen board",
 	"      the board generated from the ticket folders, with each active ticket's jobs",
 	"  limen migrate [--dry-run]",

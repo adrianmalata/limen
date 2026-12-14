@@ -1760,3 +1760,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-084
 - Rollback: git revert $(git log --format=%H --grep='^R-084:' adrian-rebuild --) (comments and tests only)
+
+## 2026-12-14 R-146 `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history
+- What: `src/job/forecasting.ts` (new: the percentiles of one ticket's lead time and of its owner part; a seeded Monte Carlo of the history's daily tickets for a series, a milestone or the project; the estimates' error; what it could not read), `src/commands/forecast.ts` (new), `src/registry.ts` (`forecast`), `src/limit-registry.ts` (`forecast-lands`, `forecast-trials`), `src/job/statistics.ts` (`queueTime` calls `timeWaited`; shared helpers exported); generated sections of `docs/commands.md` and `docs/setup.md`; `test/cli/forecast.test.ts`, `test/job/forecasting.test.ts` (new), `test/help.test.ts`, `test/registry.test.ts`, `test/structure.test.ts`
+- Why: D-204 (2), T-40; R-146's note (R-145 OP 2, R-190 OP 1)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-146.gate` → exit 0 (4230/4230, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-146.fails test/cli/forecast.test.ts test/job/forecasting.test.ts` → exit 0 (12 of 12 tests fail at HEAD); review FAIL in round 1, PASS in round 2
+- Measurement: unmeasured (plan.md → Measurement: M-06)
+- Commit: R-146
+- Rollback: git revert $(git log --format=%H --grep='^R-146:' adrian-rebuild --) (a new read command; nothing on disk changes)

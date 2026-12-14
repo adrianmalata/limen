@@ -49,6 +49,7 @@ import {
 	type Route,
 	RUN_OUTCOMES,
 	readRecord,
+	timeWaited,
 	waitOf,
 } from "./record.ts";
 import { questionTicket, ticketNumberOf } from "./rounds.ts";
@@ -249,7 +250,8 @@ export async function projectStatistics(cwd: string, sessions?: string, prices =
 }
 
 /**
- * What `limen stats` reads of the project at `cwd`, once for its report and for its signals (src/job/signals.ts, T-25):
+ * What `limen stats` reads of the project at `cwd`, once for its report, for its signals (src/job/signals.ts, T-25) and
+ * for the lands of `limen forecast` (src/job/forecasting.ts, R-146):
  * its job records, each job's own transcripts and their cost at the rates of `prices`, and with `steers` "read" each
  * job's delivered steers; the questions, from the same records; the lands; and the coordinator's sessions of the folder
  * `sessions` when it is given. `skipped` holds what the read left out, the parts of what it reads alone: those of a
@@ -563,8 +565,9 @@ function startOf(record: JobRecord): number | undefined {
 	return times.length ? Math.min(...times) : undefined;
 }
 /**
- * A job's wait in the start queue: 0 for a job that never queued, undefined while its wait has no end, and for a
- * migrated record, which holds no queue wait whether it waited or not (D-057 (4)).
+ * A job's wait in the start queue, as `timeWaited` gives it, one function for `limen show`, the wake and this count
+ * (T-25 (2)): 0 for a job that never queued, undefined while its wait has no end, and for a migrated record, which
+ * holds no queue wait whether it waited or not (D-057 (4)).
  */
 function queueTime(record: JobRecord): number | undefined {
 	if (record.migrated !== undefined) {
@@ -574,7 +577,8 @@ function queueTime(record: JobRecord): number | undefined {
 	if (wait === undefined) {
 		return 0;
 	}
-	return wait.leftAt === null ? undefined : elapsed(Date.parse(wait.leftAt) - Date.parse(wait.since));
+	const waited = timeWaited(wait);
+	return waited === undefined ? undefined : elapsed(waited);
 }
 /** The sum of `parts`, undefined when one of them is. */
 function sum(parts: readonly (number | undefined)[]): number | undefined {
@@ -1001,7 +1005,7 @@ function afterLandText(writes: readonly number[]): string {
 	return `cache write ${tokenText(Math.round(middle))} median, ${tokenText(largest)} max (${counted(writes.length, "land")})`;
 }
 /** The middle of `values` in order, or the mean of the two middle ones for an even count; undefined for none. */
-function median(values: readonly number[]): number | undefined {
+export function median(values: readonly number[]): number | undefined {
 	const sorted = [...values].sort((a, b) => a - b);
 	const half = Math.floor(sorted.length / 2);
 	const high = sorted[half];
@@ -1011,7 +1015,7 @@ function median(values: readonly number[]): number | undefined {
 	return sorted.length % 2 ? high : ((sorted[half - 1] ?? high) + high) / 2;
 }
 /** A time as `runTimeText` writes it, or `—` when the records cannot give it. */
-function durationText(ms: number | undefined): string {
+export function durationText(ms: number | undefined): string {
 	return ms === undefined ? NONE : runTimeText(ms);
 }
 /** `count` divided by `of`, rounded half up to tenths, as `2.7`. */
@@ -1020,7 +1024,7 @@ export function tenthsText(count: number, of: number): string {
 	return `${Math.floor(tenths / 10)}.${tenths % 10}`;
 }
 /** The UTC day of a time in milliseconds, as `2026-11-02`. */
-function dayOf(ms: number): string {
+export function dayOf(ms: number): string {
 	return new Date(ms).toISOString().slice(0, 10);
 }
 
@@ -1090,9 +1094,10 @@ export function notReadLine(skipped: Skipped, unpriced: Cost): string[] {
  * a second `limen migrate` has nothing to do with them (D-073); a folder with no record and a record that does not
  * parse with `limen status --all`, which lists both; the question files that do not parse, by their path, which `limen
  * status` refuses (R-138 Decision (6)); the lines of a job's transcripts that do not parse, with the job; and, with the
- * steers read, the delivered steers of a job that give no origin, with the job (R-138 Decision (7)).
+ * steers read, the delivered steers of a job that give no origin, with the job (R-138 Decision (7)). `limen forecast`
+ * names the same but the transcripts' lines, which give only a cost (src/job/forecasting.ts, R-146 Decision 4).
  */
-function readParts(skipped: Skipped): string[] {
+export function readParts(skipped: Skipped): string[] {
 	const { unmigrated, noRecord, damaged, questionFiles, transcripts, steers } = skipped;
 	const files = questionFiles.length;
 	return [

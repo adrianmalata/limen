@@ -4572,7 +4572,7 @@ Columns:
 | R-190 | `limen show` and `limen seat queue` name the queue wait, the time limit and the thresholds | 7 | T-10, D-107, D-244 | — | S | delegated | night | — | — | — | done |
 | R-191 | The board digest comes from the status renderer | 7 | T-37, A-037, D-244 | R-073 | S | pair | night | — | — | — | done |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | done |
-| R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
+| R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | done |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | done |
 | R-148 | The foreign-work report leaves out a root's timer no one changed | 5 | A-029, T-42, D-206 | R-147 | M | delegated | night | — | — | 5.19 | done |
@@ -5881,6 +5881,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-082 (R-084 `outcome.md` → Open point 2; D-092; D-269 (4) (c)): the comment of `biome.jsonc` on the complexity limit
   says "the 25 to 40 range Adam set", a person's name (T-21, T-30 (4)) outside the scans of R-084, which read code;
   R-082, which gives that file's comments new words, names no person there.
+- R-248 (R-146 `review.md` → Round 2, note 3; D-092; T-29 (3)): the unit test of the forecast's generator
+  (`test/job/forecasting.test.ts`) asserts three properties in one comparison: the same sequence for one seed, every
+  value in [0, 1), and another sequence for another seed; R-248 splits it, as R-146 Decision 6 split the test of the
+  trials.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6890,14 +6894,18 @@ R-084 done: the comment scan of T-30 and the names scan of T-21 in `test/structu
 `test/identifiers.ts`, the notes' comments; gate 4205/4205, tools 872/872, the comment scan fails at HEAD; review FAIL in
 round 1 (the scan read no names, so a rewritten comment named a person), PASS in round 2; D-271: the round-2 guard's
 void came only from the main session's own staging of the new file, and the run is accepted (as D-188).
+R-146 done: `limen forecast` (`src/job/forecasting.ts`; Decision 3 settled its implementer's `BLOCKED` on two basenames);
+gate 4230/4230, tools 872/872, 12 tests fail at HEAD; review FAIL in round 1 (the forecast dropped what it could not
+read, T-01), PASS in round 2 (note 3 to R-248's notes). Handover to `limen-rebuild-117` after R-146's commit, at
+46 % of context.
 
-Next (for `limen-rebuild-117`, the handover of `limen-rebuild-116` after R-084, by day, 2026-12-14; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 32 tickets left, 30 delegated
+Next (for `limen-rebuild-117`, the handover of `limen-rebuild-116` after R-146, by day, 2026-12-14; stage 9 goes on, the
+prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 31 tickets left, 29 delegated
 and 2 pair):
 0. First read `## Vision` (D-259 (1)), D-267, D-268, D-269, D-270 and D-271; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-146, R-219, R-220, R-086
-   (after R-219 and R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-219, R-220, R-086 (after
+   R-219 and R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161

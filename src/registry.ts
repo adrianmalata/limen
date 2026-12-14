@@ -12,6 +12,7 @@ import { decideCommand } from "./commands/decide.ts";
 import { diffCommand } from "./commands/diff.ts";
 import { escalateCommand } from "./commands/escalate.ts";
 import { fileReviewCommand } from "./commands/file-review.ts";
+import { forecastCommand } from "./commands/forecast.ts";
 import {
 	githubConnectCommand,
 	githubDeliverCommand,
@@ -967,6 +968,37 @@ const PROJECT: readonly Entry[] = [
 		refuses: refusals(IN_PROJECT, ["SESSIONS_NOT_FOUND"]),
 		example: "limen stats --sessions ../coordinator-sessions",
 		handler: statsCommand,
+	},
+	{
+		name: "forecast",
+		object: "project",
+		// D-204 (2), R-146: computed by code from the records and the ticket folders, which it only reads (T-04).
+		kind: "read",
+		visibility: "public",
+		summary: "how long a ticket, a series, a milestone or the project takes, from this project's lands",
+		schema: [
+			{
+				positional: "tickets",
+				type: "ticket",
+				optional: true,
+				repeated: true,
+				about: "a planned or active ticket's number; several for a series; none for the project",
+			},
+			{
+				flag: "milestone",
+				value: "path#anchor",
+				about: "the planned and active tickets whose milestone: is this value, as docs/<file>.md#<anchor>",
+			},
+		],
+		ids: [],
+		// A number of no planned or active ticket refuses as a ticket start does (`openTicketFolder`, R-146 Decision 3).
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, [
+			"FORECAST_NO_HISTORY",
+			"FORECAST_NO_MILESTONE",
+			"FORECAST_TICKETS_AND_MILESTONE",
+		]),
+		example: "limen forecast F012 F013",
+		handler: forecastCommand,
 	},
 	{
 		name: "board",

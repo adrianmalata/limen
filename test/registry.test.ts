@@ -821,6 +821,10 @@ const READ_REFUSALS: Readonly<Record<string, { readonly code: string; readonly w
 		code: "UNTYPED",
 		why: "the project is bound to no GitHub repository, so it has no registered coordinator (untyped until R-082)",
 	},
+	forecast: {
+		code: "FORECAST_NO_HISTORY",
+		why: "the project's one job finished and landed nothing, so its records hold fewer lands than a forecast reads (R-146)",
+	},
 };
 /**
  * The account's tools on the test project's PATH: in no group with sudo and with no sudo of its own, so `github

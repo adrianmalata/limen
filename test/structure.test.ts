@@ -1465,6 +1465,10 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	["src/project/seat.ts", "the registry's lock of `updateRegisteredProjects`: `limen init`, the wake hook, the sweep"],
 	["src/spec/series.ts", "the ticket-number lock under which `limen ticket new` takes its number (A-055)"],
 	[
+		"src/spec/ticket-moves.ts",
+		"the ticket-number lock under which `renumberOperation`'s commit takes its number (R-166); `limen forecast` calls only `openTicketFolder`, which lists the lanes (R-146)",
+	],
+	[
 		"src/runtime/coordinator-registration.ts",
 		"the registration's lock of `registerCoordinator` and `addCoordinatorSession`: the start tool and the wake hook",
 	],
