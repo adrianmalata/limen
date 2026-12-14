@@ -1744,3 +1744,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-224
 - Rollback: git revert $(git log --format=%H --grep='^R-224:' adrian-rebuild --) (only the shown text changes)
+
+## 2026-12-14 R-083 The test-file scans start as ratchets, and the unit test files move to their subjects
+- What: `test/structure.test.ts` (T-29 scans as ratchets: placement with `REPOSITORY_TESTS` and `UNPLACED`, no `s<N>-`/`u<N>-` file with `NUMBERED`, at most one identifier per test name with `MANY_IDENTIFIERS`; one opening line), `test/boundary.test.ts` (its identifier scan moved out); `test/u1`, `u4`, `u5`, `u6`, `u7`, `u10`, `u11` moved to `test/spec/tickets.test.ts`, `test/job/wake-delivery.test.ts`, `test/runtime/stream.test.ts`, `test/picture/frontmatter.test.ts` and `test/picture/markdown.test.ts`, `test/job/job.test.ts`, `test/project/git.test.ts`, `test/picture/activity.test.ts`; `test/runtime/stalled-tool.test.ts` (one opening line); `src/limit-registry.ts`, `src/picture/markdown.ts` (the moved files' names)
+- Why: T-29, D-270 (1), (2)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-083.gate` → exit 0 (4201/4201, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-083.fails test/structure.test.ts` → exit 0 (2 of 90 tests fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-083
+- Rollback: git revert $(git log --format=%H --grep='^R-083:' adrian-rebuild --) (tests and two names in `src/` only)

@@ -815,7 +815,7 @@ const ENTRIES = {
 		enforcedAt: [{ path: "src/picture/activity.ts", at: "QUIET_MS" }],
 		reason: "the picture page shows a live job as quiet, not working, once it has had no event this long",
 		source: "T-10",
-		test: { file: "test/u11-live-activity.test.ts", title: "a job turns quiet after 5 minutes without an event" },
+		test: { file: "test/picture/activity.test.ts", title: "a job turns quiet after 5 minutes without an event" },
 	},
 	"check-quiet-minutes": {
 		value: 15,
@@ -823,7 +823,7 @@ const ENTRIES = {
 		enforcedAt: [{ path: "src/picture/activity.ts", at: "CHECK_QUIET_MS" }],
 		reason: "the picture page shows a live job that runs a test or check command as quiet after this long instead",
 		source: "T-10",
-		test: { file: "test/u11-live-activity.test.ts", title: "or 15 while it runs a test or check" },
+		test: { file: "test/picture/activity.test.ts", title: "or 15 while it runs a test or check" },
 	},
 	"finished-shown-minutes": {
 		value: 60,
@@ -832,7 +832,7 @@ const ENTRIES = {
 		reason: "the picture page lists a finished job for this long after its end, then leaves it out",
 		source: "T-10",
 		test: {
-			file: "test/u11-live-activity.test.ts",
+			file: "test/picture/activity.test.ts",
 			title: "a finished job shows its end for an hour, then leaves the page",
 		},
 	},

@@ -140,7 +140,7 @@ function readList(lines: string[], i: number, first: ListMarker, blocks: Block[]
  * Inline Markdown as plain text: emphasis marks and code ticks removed, a link as its text when its target is web or
  * relative (`plainTarget`), any other link as written, and each line break a space. An escaped mark, a code span and a
  * link go into a slot first, so the emphasis rules never read inside them. The text is the one R-080's starting commit
- * cut from its rendered HTML (test/u6-frontmatter.test.ts).
+ * cut from its rendered HTML (test/picture/markdown.test.ts).
  */
 export function inlineText(text: string): string {
 	const src = String(text).replace(/[\u{E000}\u{E001}]/gu, "");

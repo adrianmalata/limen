@@ -1,13 +1,8 @@
-// src/project/git.ts: the central git runner (a git that cannot start is an environment failure that names git, a
-// working folder that does not exist one that names the folder, with no fallback git, and any other spawn error goes up
-// as it is), the primitives of the closing commit: the branch's compare-and-swap, the checkout's two-way read-tree and
-// the hook run (R-037), the index's catch-up of a ticket commit in SHA-1 and SHA-256 repositories (R-065), the
-// checkout's changed files among the paths of a move, land's merge of two commits outside the checkout (R-187), and a
-// group member's project root, whose run file reads with no wait (R-208).
+// src/project/git.ts: the git runner, the primitives of the closing commit (R-037) and of land, and a tree's reads.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -23,6 +18,7 @@ import {
 	mergeTree,
 	moveHead,
 	runHook,
+	worktreeState,
 } from "../../src/project/git.ts";
 import { git, repository } from "../plant.ts";
 
@@ -331,4 +327,19 @@ test("a group member's project root refuses a run file that is a FIFO with no wr
 			refusal: `${JSON.stringify({ class: "refused", code: "GROUP_RECORD", message })}\n`,
 		},
 	);
+});
+
+// The status read of a worker's tree must not refresh that tree's index: on stale stat data plain `git status` takes
+// index.lock and races the worker's own commit.
+// regression: 43c01cf
+test("worktreeState reads a tree with stale stat data without rewriting its index", async (context) => {
+	const root = await mkdtemp(join(tmpdir(), "limen-u10-"));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	await repository(root);
+	const index = join(root, ".git/index");
+	const before = await readFile(index);
+	await utimes(join(root, "README.md"), new Date(0), new Date(0));
+	assert.deepEqual([worktreeState(root), await readFile(index)], ["clean", before]);
+	await writeFile(join(root, "README.md"), "changed\n");
+	assert.deepEqual([worktreeState(root), await readFile(index)], ["dirty", before]);
 });

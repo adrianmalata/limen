@@ -1,8 +1,7 @@
-// src/job/job.ts: the ticket numbers a job names in its label and its id, which its closes and its land read, and the
-// form of a duration in Limen's views.
+// src/job/job.ts: a job's id and timeout, the ticket numbers its label and its id name, and the form of a duration.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closedJobFeatures, formatDuration, jobFeatures } from "../../src/job/job.ts";
+import { closedJobFeatures, formatDuration, jobFeatures, makeJobId, parseDuration } from "../../src/job/job.ts";
 
 /** The id of the job of R-141's failed gate (A-097): its token is F and seven digits, so it reads as a ticket number. */
 const FAILED_GATE_JOB = "2026-12-04-f001-demo-work-f0205518";
@@ -31,4 +30,31 @@ test("jobFeatures reads no ticket number from the token that ends a job's id", (
 // R-190 Decision (1): the owner approved `time-limit 3h` and `fail after 2h`, which this form printed as 3h0m and 2h0m.
 test("formatDuration prints whole hours as the hours alone, and every other time as before", () => {
 	assert.deepEqual([10_800_000, 252_000, 5_400_000, 59_000].map(formatDuration), ["3h", "4m", "1h30m", "59s"]);
+});
+
+// Every spawn names its job here: a job id from its label and its token.
+test("a job id hoists the feature number, keeps a bounded slug, and ends in a random suffix", () => {
+	const shape = /^\d{4}-\d{2}-\d{2}-([a-z0-9-]+)-[0-9a-f]{8}$/;
+	const slug = (label: string) => shape.exec(makeJobId(label))?.[1];
+	assert.deepEqual([slug("Review F927 candidate"), slug("!!!")], ["f927-review-candidate", "job"]);
+	const long = slug("an extremely long label that keeps going well past the slug bound");
+	assert.ok(long && long.length <= 32 && !long.endsWith("-"), long);
+	assert.notEqual(makeJobId("same"), makeJobId("same"));
+});
+
+// Every spawn bounds its job here: an explicit timeout that fits Node's timer.
+test("a timeout needs a unit, is positive, and fits Node's maximum timer", () => {
+	const valid = [
+		["500ms", 500],
+		["90s", 90_000],
+		["20m", 1_200_000],
+		["2h", 7_200_000],
+		["596h", 2_145_600_000],
+	] as const;
+	for (const [value, ms] of valid) {
+		assert.equal(parseDuration(value), ms, value);
+	}
+	for (const value of ["20", "0s", "-1m", "1.5h", "597h", "999999999999999999h", "1d", ""]) {
+		assert.throws(() => parseDuration(value), value);
+	}
 });

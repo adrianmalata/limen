@@ -1,11 +1,11 @@
-// U1: ticket front matter faults each give the ticket file, the line and a fix; `limen ticket check` and land read these.
+// src/spec/tickets.ts: the ticket reader's faults, each at its file and line with a fix, and the fields it loads.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { withOutcome } from "../src/picture/picture-model.ts";
-import { readTickets } from "../src/spec/tickets.ts";
+import { withOutcome } from "../../src/picture/picture-model.ts";
+import { readTickets } from "../../src/spec/tickets.ts";
 
 const tickets: Record<string, string> = {
 	"active/F780-place":
@@ -53,7 +53,8 @@ async function ticketRoot(t: TestContext): Promise<string> {
 	return root;
 }
 
-// The places of `touches:` are the Picture module's to check (A-048), so the core reader names no unknown place.
+// `limen ticket check` and land read these faults, so each names the ticket file, its line and a fix. The places of
+// `touches:` are the Picture module's to check (A-048), so the core reader names no unknown place.
 test("each ticket fault is reported at its own file and line with a fix, and the valid fields still load", async (t) => {
 	const read = await readTickets(await ticketRoot(t));
 	const found = read.diagnostics.map((d) => `${d.level} ${d.code} ${d.source}:${d.line}`).sort();

@@ -1,6 +1,4 @@
-// src/runtime/stalled-tool.ts: the stall rule over planted samples of the job scope's CPU time and the pending calls'
-// progress key, the pending tool calls after each stream event with that key, and the peak CPU share of the whole
-// machine between two samples (A-059, M-09); no clock runs.
+// src/runtime/stalled-tool.ts: the stall rule, the pending tool calls and their progress key, and the peak CPU share.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

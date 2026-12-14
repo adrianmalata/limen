@@ -460,16 +460,3 @@ test("src/boundary.ts imports only node: modules, src/outcome.ts, src/job/job.ts
 		["./job/job.ts", "./limit-registry.ts", "./outcome.ts"],
 	);
 });
-
-/** Identifiers that T-29 (2) allows once per test name: a rule or decision ID, and an error code such as BAD_DATA. */
-const IDENTIFIER = /\b(?:[ADRT]-\d{2,3}|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/g;
-
-test("each test name of this file holds at most one identifier", async () => {
-	const text = await readFile(new URL(import.meta.url), "utf8");
-	const names = [...text.matchAll(/^test\(\s*(["'])(.*?)\1,/gm)].flatMap((match) => (match[2] ? [match[2]] : []));
-	assert.ok(names.length > 20, `${names.length} test names found`);
-	assert.deepEqual(
-		names.filter((name) => (name.match(IDENTIFIER) ?? []).length > 1),
-		[],
-	);
-});

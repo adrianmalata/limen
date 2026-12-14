@@ -1,3 +1,4 @@
+// The repository as a whole: the scans of its code, its tests and its layout over src/, hook/, seat/, bin/ and test/.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
@@ -5,10 +6,11 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative } from "node:path";
 import test, { type TestContext } from "node:test";
 import ts from "typescript";
-import { throughRunner } from "../src/operation.ts";
+import { SHARED_CODES, throughRunner } from "../src/operation.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import { hookSet } from "../src/runtime/hook-set.ts";
+import { testCases, thrownCodes } from "./coverage.ts";
 import { importsOf } from "./imports.ts";
 import { knownFiles, knownFilesBelow } from "./known-files.ts";
 
@@ -2338,4 +2340,255 @@ test("the publish scan finds the word in an identifier of any case, and skips th
 		"src/job/a.ts:6: #published",
 	]);
 	assert.deepEqual(publishNames("src/project/published-copy.ts", fixture), []);
+});
+
+/**
+ * T-29 (1), D-270 (2) (e): the test files that test the repository rather than a module, so no path of a subject names
+ * them, each with why.
+ */
+const REPOSITORY_TESTS: Readonly<Record<string, string>> = {
+	"test/structure.test.ts": "it scans the code and the layout of the whole repository, not one module",
+	"test/templates.test.ts": "it reads the package texts of templates/, which are text and no module",
+};
+/**
+ * T-29 (1), D-270 (1): the test files that no form of the placement rule places yet, each with the part that moves or
+ * places it. The list may only shrink, and R-241 to R-245 bring it to zero.
+ */
+const UNPLACED: Readonly<Record<string, string>> = {
+	"test/s1-spawn.test.ts": "R-241",
+	"test/s2-herdr.test.ts": "R-241",
+	"test/s10-doorbell.test.ts": "R-241",
+	"test/s3-finish-wake.test.ts": "R-242",
+	"test/s4-steering.test.ts": "R-243",
+	"test/s8-groups.test.ts": "R-244",
+	"test/s9-housekeeping.test.ts": "R-245",
+	"test/group-extensions.test.ts": "R-245",
+	"test/picture/serve.test.ts": "R-245",
+	"test/project/lanes.test.ts": "R-245",
+	"test/runtime/pi-stores.test.ts": "R-245",
+	"test/seat/land-owner.test.ts": "R-245",
+	"test/spec/board-view.test.ts": "R-245",
+	"test/spec/imports.test.ts": "R-245",
+	"test/cli/land-refusals.test.ts": "R-245",
+	"test/cli/old-hosted.test.ts": "R-245",
+	"test/cli/old-names.test.ts": "R-245",
+	"test/cli/sweep.test.ts": "R-245",
+};
+
+/** What a test file can sit at: the files git knows, by their paths from the root, and the registry's command names. */
+type Subjects = { readonly paths: ReadonlySet<string>; readonly commands: readonly string[] };
+
+/** The names a test file of test/cli/ may take: each registry command and each group, its words joined by `-`. */
+function cliNames(commands: readonly string[]): Set<string> {
+	return new Set(
+		commands.flatMap((name) =>
+			name.includes(" ") ? [name.replaceAll(" ", "-"), name.slice(0, name.indexOf(" "))] : [name],
+		),
+	);
+}
+
+/**
+ * Whether the test file at `path`, from the root, sits at its subject (T-29 (1), D-270 (2), (3)). Its path below
+ * test/ less `.test.ts` names a module of src/ as a `.ts` file; a file of hook/, seat/ or bin/ as a `.ts` or `.mjs`
+ * file, or with no extension in bin/, or a folder there; a test helper beside it in test/ as a `.ts` or `.mjs` file;
+ * or, below test/cli/, a registry command or group, its words joined by `-`.
+ */
+function placed(path: string, subjects: Subjects): boolean {
+	const subject = /^test\/(.+)\.test\.ts$/.exec(path)?.[1];
+	if (subject === undefined) {
+		return false;
+	}
+	const known = (candidate: string): boolean => subjects.paths.has(candidate);
+	const runtime =
+		/^(?:hook|seat|bin)\//.test(subject) &&
+		(known(`${subject}.ts`) ||
+			known(`${subject}.mjs`) ||
+			(subject.startsWith("bin/") && known(subject)) ||
+			[...subjects.paths].some((file) => file.startsWith(`${subject}/`)));
+	const cli = /^cli\/([^/]+)$/.exec(subject)?.[1];
+	return (
+		known(`src/${subject}.ts`) ||
+		runtime ||
+		known(`test/${subject}.ts`) ||
+		known(`test/${subject}.mjs`) ||
+		(cli !== undefined && cliNames(subjects.commands).has(cli))
+	);
+}
+
+test("the placement rule places each form of a subject and no near miss of one", () => {
+	const subjects: Subjects = {
+		paths: new Set([
+			"src/job/job.ts",
+			"src/spec/lanes.ts",
+			"src/old-names.ts",
+			"src/picture/tool.mjs",
+			"hook/wake.ts",
+			"hook/entry/coordinator.ts",
+			"hook/notes.json",
+			"seat/setup.mjs",
+			"bin/limen",
+			"bin/run.sh",
+			"test/plant.ts",
+			"test/fake-engine.mjs",
+		]),
+		commands: ["spawn", "handoff show", "seat sweep"],
+	};
+	const forms = [
+		"test/job/job.test.ts",
+		"test/hook/wake.test.ts",
+		"test/hook/entry.test.ts",
+		"test/seat/setup.test.ts",
+		"test/bin/limen.test.ts",
+		"test/plant.test.ts",
+		"test/fake-engine.test.ts",
+		"test/cli/spawn.test.ts",
+		"test/cli/handoff-show.test.ts",
+		"test/cli/handoff.test.ts",
+		"test/cli/seat-sweep.test.ts",
+	];
+	const misses = [
+		"test/project/lanes.test.ts",
+		"test/cli/old-names.test.ts",
+		"test/picture/tool.test.ts",
+		"test/hook/notes.test.ts",
+		"test/hook/missing.test.ts",
+		"test/bin/run.test.ts",
+		"test/seat/setup/one.test.ts",
+		"test/cli/sweep.test.ts",
+		"test/cli/show.test.ts",
+		"test/cli/seat/sweep.test.ts",
+		"test/s1-spawn.test.ts",
+	];
+	assert.deepEqual(
+		[...forms, ...misses].filter((path) => !placed(path, subjects)),
+		misses,
+	);
+});
+
+test("T-29: every test file sits at its subject, except the listed ones", async () => {
+	const paths = (await knownFiles(root)).map((path) => relative(root, path));
+	const subjects: Subjects = { paths: new Set(paths), commands: REGISTRY.map((entry) => entry.name) };
+	const unplaced = paths.filter(
+		(path) => path.startsWith("test/") && path.endsWith(".test.ts") && !placed(path, subjects),
+	);
+	assert.deepEqual(unplaced.sort(), [...Object.keys(REPOSITORY_TESTS), ...Object.keys(UNPLACED)].sort());
+});
+
+/**
+ * T-29 (6): the files of test/ still named by a number, `s<N>-` or `u<N>-`, each also on `UNPLACED`. The list may only
+ * shrink, and R-245 ends it, T-29 (6)'s condition of stage 6 (D-270 (3)).
+ */
+const NUMBERED: readonly string[] = [
+	"test/s1-spawn.test.ts",
+	"test/s2-herdr.test.ts",
+	"test/s3-finish-wake.test.ts",
+	"test/s4-steering.test.ts",
+	"test/s8-groups.test.ts",
+	"test/s9-housekeeping.test.ts",
+	"test/s10-doorbell.test.ts",
+];
+
+/** The paths of `paths` whose file name starts with `s<N>-` or `u<N>-`, at any depth. */
+function numberedFiles(paths: readonly string[]): string[] {
+	return paths.filter((path) => /^[su]\d+-/.test(basename(path)));
+}
+
+test("the number scan finds an s<N>- or u<N>- file at any depth and skips a number elsewhere in a name", () => {
+	const paths = [
+		"test/s1-spawn.test.ts",
+		"test/u10-git-status.test.ts",
+		"test/cli/s2-herdr.test.ts",
+		"test/seat/s3.test.ts",
+		"test/su1-twice.test.ts",
+		"test/runtime/stream-s1-.test.ts",
+		"test/plant.ts",
+	];
+	assert.deepEqual(numberedFiles(paths), [
+		"test/s1-spawn.test.ts",
+		"test/u10-git-status.test.ts",
+		"test/cli/s2-herdr.test.ts",
+	]);
+});
+
+test("T-29: no test file is named s<N>- or u<N>-, except the listed ones", async () => {
+	const paths = (await filesIn(["test"])).map((path) => relative(root, path));
+	assert.deepEqual(numberedFiles(paths).sort(), [...NUMBERED].sort());
+});
+
+/** The index files where an ID of a test's name resolves (T-30 (2)). */
+type Indexes = { readonly audit: string; readonly taste: string; readonly plan: string };
+/** A rule's, a finding's, a decision's or a ticket's ID as a test's name may hold it: T-NN, A-NNN, D-NNN or R-NNN. */
+const REFERENCE = /\b(?:T-\d{2}|[ADR]-\d{3})\b/g;
+/** A word that a declared code may be: capitals, digits and `_`, starting with a capital. */
+const CODE_WORD = /\b[A-Z][A-Z0-9_]*\b/g;
+
+/**
+ * Whether `id` resolves in `indexes`: a rule of taste.md (T-NN) or a finding of audit.md (A-NNN) by its heading, a
+ * decision of plan.md (D-NNN) by its dated entry, or a ticket of plan.md (R-NNN) by its row.
+ */
+function resolvesIn(indexes: Indexes, id: string): boolean {
+	if (/^T-\d{2}$/.test(id)) {
+		return indexes.taste.includes(`\n### ${id} `);
+	}
+	if (/^A-\d{3}$/.test(id)) {
+		return indexes.audit.includes(`\n### ${id} `);
+	}
+	if (/^D-\d{3}$/.test(id)) {
+		return new RegExp(`^- \\d{4}-\\d{2}-\\d{2} ${id} `, "m").test(indexes.plan);
+	}
+	return /^R-\d{3}$/.test(id) && indexes.plan.includes(`\n| ${id} |`);
+}
+
+/**
+ * The identifiers of the test name `name`, each once (T-29 (2)): each T-NN, A-NNN, D-NNN or R-NNN that resolves in
+ * `indexes`, and each code of `codes`. An environment name, a Git name or another constant is no identifier.
+ */
+function identifiersOf(name: string, indexes: Indexes, codes: ReadonlySet<string>): string[] {
+	const references = (name.match(REFERENCE) ?? []).filter((id) => resolvesIn(indexes, id));
+	const declared = (name.match(CODE_WORD) ?? []).filter((word) => codes.has(word));
+	return [...new Set([...references, ...declared])];
+}
+
+test("the identifier scan counts each resolving ID and declared code once, and skips other constants and unknown IDs", () => {
+	const indexes: Indexes = {
+		audit: "# Audit\n### A-034 Answers\n",
+		taste: "# Taste\n### T-29 Tests\n",
+		plan: "# Plan\n- 2026-12-14 D-270 (settled)\n| R-083 | Tests |\n",
+	};
+	const codes = new Set(["BAD_ARGUMENT", "UNTYPED"]);
+	const found = [
+		"T-29: A-034, D-270 and R-083 each once, and T-29 again",
+		"UNTYPED: exits 1 with code UNTYPED and LIMEN_WORKER_MODEL, MERGE_HEAD or EXIT_CODES in its text",
+		"BAD_ARGUMENT: T-99, A-999, D-999 and R-999 resolve nowhere, and AU-210 is no rule's ID",
+	].map((name) => identifiersOf(name, indexes, codes));
+	assert.deepEqual(found, [["T-29", "A-034", "D-270", "R-083"], ["UNTYPED"], ["BAD_ARGUMENT"]]);
+});
+
+/**
+ * T-29 (2): the tests of test/ whose names hold more than one identifier, as `<file>: <name>`. The list may only
+ * shrink, and R-248 ends it.
+ */
+const MANY_IDENTIFIERS: readonly string[] = [
+	"test/cli/decide.test.ts: BAD_DECISION_ID: --supersedes or --revokes with a word that is no entry id such as D-001 exits 2 and writes nothing",
+	"test/cli/decide.test.ts: limen decide: --revokes D-002 with a quote and no decision writes D-003, and limen status lists no active decision",
+	"test/cli/decide.test.ts: limen decide: --supersedes D-001 writes D-002, leaves D-001 as it was, and limen status lists only D-002 as active",
+	"test/cli/spawn.test.ts: TICKET_ROLE_TASK: the spawn of a task alone, the form before R-181, exits 2 and names the worker's spawn by the task's ticket number in next",
+	"test/job/spawning.test.ts: A-034: a worker spawn whose ticket's owner decisions change between its checks and its writes ends in STATE_CHANGED and writes nothing",
+	"test/registry.test.ts: D-022: an entry declares the ids keys of R-014 and no others",
+	"test/registry.test.ts: D-039: the registry holds no prune and no close, which R-101 made daily steps of the seat sweep",
+	"test/registry.test.ts: D-039: the registry holds no sweep, which R-032 made the seat's seat sweep",
+	"test/registry.test.ts: T-19: every registry entry has every field of R-014 with an allowed value",
+	"test/seat/deploy.test.ts: D-085, R-055: the seat services are the alerts, the owner channel, the GitHub module and the research scan, each with its units step in the new checkout",
+];
+
+test("T-29: a test name holds at most one identifier, except the listed ones", async () => {
+	const [code, tests] = await Promise.all([knownSources(["src", "hook"]), knownSources(["test"])]);
+	const { thrown, unknownClass } = thrownCodes(code.filter(({ path }) => path.endsWith(".ts")));
+	const codes = new Set([...SHARED_CODES, ...[...thrown, ...unknownClass].map((site) => site.code)]);
+	const index = (name: string) => readFile(join(root, "adrian-rebuild", name), "utf8");
+	const [audit, taste, plan] = await Promise.all([index("audit.md"), index("taste.md"), index("plan.md")]);
+	const many = testCases(tests.filter(({ path }) => path.endsWith(".test.ts")))
+		.filter((one) => identifiersOf(one.name, { audit, taste, plan }, codes).length > 1)
+		.map((one) => `${one.file}: ${one.name}`);
+	assert.deepEqual([...new Set(many)].sort(), [...new Set(MANY_IDENTIFIERS)].sort());
 });

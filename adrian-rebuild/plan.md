@@ -4668,7 +4668,7 @@ Columns:
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221 | L | pair | day-after | — | — | — | planned |
 | R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240 | M | delegated | night | — | — | — | planned |
-| R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | planned |
+| R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | planned |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146 | R-080, R-219 | M | pair | day-after | yes | — | — | planned |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | planned |
@@ -5862,6 +5862,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   runs to three lines since R-222; T-29 (5) asks for one line on what the file tests.
 - R-084 (R-224 `review.md` → Round 1, note 3; D-092): the header comment of `test/cli/show.test.ts` holds a line of 188
   characters since R-224, past the 120 columns that Biome does not check for comments; R-084 rewraps it.
+- R-084 (R-083 `review.md` → Round 1, note 2; D-092): since R-083 two rules resolve identifiers in `test/`:
+  `resolvesIn` of `test/structure.test.ts` (T-NN, A-NNN, D-NNN, and R-NNN by its plan row) and `resolves` of
+  `test/templates.test.ts` (A-NNN, G1.N, T-NN, AU-NNN and D-NNN). R-084's comment scan of T-30 resolves the same
+  identifiers, so it holds the one rule and both scans read it (T-25 (2); T-30 (2): "the list of indexes is one and
+  belongs to the scan").
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6864,16 +6869,18 @@ form (`taste.md` → T-01, dated; `taste-digest.md` regenerated); commit `407566
 (3157 lines of 14 numbered files, 13 success tests, four scans), so it got an L ticket's inventory at `407566c4` (the
 same agent and guard): `evidence/inventories/R-083.md`, 9 parts, 5 taste choices, 9 open points. D-270 settled them,
 none asked: R-083 (M) keeps the first part (T-29's scans as ratchets, the `u` files moved), R-241–R-248 the rest, and
-R-240 waits for the moves R-241–R-245. Stage 9 counts 37 tickets, 6 / 30 / 1.
+R-240 waits for the moves R-241–R-245. Stage 9 counts 37 tickets, 6 / 30 / 1. R-083 done: T-29's three scans as
+ratchets (`UNPLACED` 18 files, `NUMBERED` the seven `s` files, `MANY_IDENTIFIERS` 10 names) and the seven `u` files at
+their subjects; gate 4201/4201, tools 872/872, 2 tests fail at HEAD; review PASS in round 1 (note 2 to R-084's notes).
 
 Next (for `limen-rebuild-116`, the handover of `limen-rebuild-115` after R-224, by day, 2026-12-14; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 34 tickets left, 32 delegated
+prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 33 tickets left, 31 delegated
 and 2 pair):
 0. First read `## Vision` (D-259 (1)), D-267, D-268, D-269 and D-270; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-083 (its first part,
-   D-270), R-084, R-146, R-219, R-220, R-086 (after R-219 and R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their
-   dependency order, R-082 (the last of its parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-084, R-146, R-219,
+   R-220, R-086 (after R-219 and R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the
+   last of its parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S
    or M ticket whose `ticket.md` the main session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and
    the notes it maps there, with D-269 or D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the
    main session itself (D-161 (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes, such as R-083's and R-084's from R-222 and R-224). V-6's
