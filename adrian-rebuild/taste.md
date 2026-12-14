@@ -660,6 +660,11 @@ the author's choice. Taste decisions taken after this interview are added here w
 - Check: a script in `npm run check` allows `catch` only in `src/side.ts` and in the transition function; every command
   has an error-path test that asserts its exit code; a test makes `recordCommits` fail and asserts `done`, an entry in
   `sideFailures` and its line in `limen status`; a test makes the transition write fail and asserts exit code 4.
+- 2026-12-14 (`plan.md` D-269 (2), settled by `limen-rebuild-116` under D-183 and D-186): the Check's `catch` scan
+  takes T-25's form. It counts every catch clause and every rejection handler that can end without a throw, outside
+  `bestEffort` and outside an explicit absence check, and brings that count to zero; a catch that rethrows or wraps
+  the error stays where it is. The letter would move about 200 catches that already rethrow into helpers, with no
+  change in what they do.
 - Source: interview round 1, AU-219 and the follow-up on the best-effort shape (two variants at
   `src/job/record.ts:45`); departs from the author.
 

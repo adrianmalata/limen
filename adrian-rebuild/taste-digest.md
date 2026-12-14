@@ -23,6 +23,11 @@ adrian-rebuild/tools/taste-digest.mjs --out adrian-rebuild/taste-digest.md`; `ch
 - Check: a script in `npm run check` allows `catch` only in `src/side.ts` and in the transition function; every command
   has an error-path test that asserts its exit code; a test makes `recordCommits` fail and asserts `done`, an entry in
   `sideFailures` and its line in `limen status`; a test makes the transition write fail and asserts exit code 4.
+- 2026-12-14 (`plan.md` D-269 (2), settled by `limen-rebuild-116` under D-183 and D-186): the Check's `catch` scan
+  takes T-25's form. It counts every catch clause and every rejection handler that can end without a throw, outside
+  `bestEffort` and outside an explicit absence check, and brings that count to zero; a catch that rethrows or wraps
+  the error stays where it is. The letter would move about 200 catches that already rethrow into helpers, with no
+  change in what they do.
 
 ### T-02 Exit codes are failure classes
 - Rule: 0 success, also "nothing to do"; 1 refusal: a code-checked condition is not met, with the reason and the next
