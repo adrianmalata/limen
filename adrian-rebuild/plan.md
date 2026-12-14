@@ -4640,7 +4640,7 @@ Columns:
 | R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | done |
 | R-217 | A synthesis result with no divergence line is no synthesis | 8 | A-113, T-35, D-262 | — | S | delegated | night | — | — | 8.1, 8.2 | done |
 | R-218 | A research run has no `finish`, so its final message is its report | 8 | A-114, D-262 | — | S | delegated | night | — | — | 8.2 | done |
-| R-219 | An estimate of work time with a basis | 9 | D-263, D-267, D-204 | R-077, R-145, R-076 | M | delegated | night | — | — | — | planned |
+| R-219 | An estimate of work time with a basis | 9 | D-263, D-267, D-204 | R-077, R-145, R-076 | M | delegated | night | — | — | — | ready |
 | R-220 | After a compaction Limen sends again the fixed text a session holds outside its context message | 9 | D-267, A-086 | R-077, R-078 | M | delegated | night | — | pi | 9.2 | planned |
 | R-221 | A team job reads the findings of other members only in a tool result | 9 | D-267, A-069, D-042 | R-207, R-213 | S | delegated | night | — | pi | 9.2 | planned |
 | R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | done |
@@ -6877,31 +6877,18 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-116` (2026-12-14, by day): `close-previous` closed `limen-rebuild-115`; `log-previous` moved its entry.
-R-082's read-only inventory at `601ca06d` (a `general-purpose` agent at effort `high`, D-177; `review-guard.mjs
-compare` against a snapshot taken before it named only its file): `evidence/inventories/R-082.md`, 16 parts proposed,
-4 taste choices, 10 technical choices, 11 open points. D-269 settled all of them under D-183, D-186 and D-253, none
-asked: R-082 in 17 parts, R-240 (S) first (every ratchet's baseline at its count, a `biome-ignore` scan and T-25's
-form of the `catch` scan), R-225–R-239 (M) as the inventory's §7, R-082 (M) last; T-01's `catch` scan takes T-25's
-form (`taste.md` → T-01, dated; `taste-digest.md` regenerated); commit `407566c4`. R-083, labelled M, proved larger
-(3157 lines of 14 numbered files, 13 success tests, four scans), so it got an L ticket's inventory at `407566c4` (the
-same agent and guard): `evidence/inventories/R-083.md`, 9 parts, 5 taste choices, 9 open points. D-270 settled them,
-none asked: R-083 (M) keeps the first part (T-29's scans as ratchets, the `u` files moved), R-241–R-248 the rest, and
-R-240 waits for the moves R-241–R-245. Stage 9 counts 37 tickets, 6 / 30 / 1. R-083 done: T-29's three scans as
-ratchets (`UNPLACED` 18 files, `NUMBERED` the seven `s` files, `MANY_IDENTIFIERS` 10 names) and the seven `u` files at
-their subjects; gate 4201/4201, tools 872/872, 2 tests fail at HEAD; review PASS in round 1 (note 2 to R-084's notes).
-R-084 done: the comment scan of T-30 and the names scan of T-21 in `test/structure.test.ts`, one rule of identifiers in
-`test/identifiers.ts`, the notes' comments; gate 4205/4205, tools 872/872, the comment scan fails at HEAD; review FAIL in
-round 1 (the scan read no names, so a rewritten comment named a person), PASS in round 2; D-271: the round-2 guard's
-void came only from the main session's own staging of the new file, and the run is accepted (as D-188).
-R-146 done: `limen forecast` (`src/job/forecasting.ts`; Decision 3 settled its implementer's `BLOCKED` on two basenames);
-gate 4230/4230, tools 872/872, 12 tests fail at HEAD; review FAIL in round 1 (the forecast dropped what it could not
-read, T-01), PASS in round 2 (note 3 to R-248's notes). Handover to `limen-rebuild-117` after R-146's commit, at
-46 % of context.
+`limen-rebuild-117` (2026-12-14, by day): `close-previous` closed `limen-rebuild-116`; `log-previous` moved its entry.
+R-219's `ticket.md` written by the main session (M, D-161 (b)) at `55ded854`: the estimate becomes the expected work
+time (the parts `runs`, `review` and `checks` of `LEAD_PARTS`), takes `<n>m` beside `<n>h` and `<n>d`, and needs its
+basis in `## Estimate` where it is first committed (`ticket.estimate-basis`); `limen ticket new --estimate` lists the
+latest closed tickets with their work time (limit `estimate-tickets`, 10); `limen forecast`'s estimates' error compares
+work time; a records-only read for both (R-146 OP 1). Its four Decisions settled under D-183 and D-186, none asked.
+R-219 is `ready`, no implementer started. Stopped at this point at Adrian's request ("zatrzymaj pracę w bezpiecznym do
+przelogowania momencie", about the 5-hour window at 83 %); the tree is clean after this commit.
 
-Next (for `limen-rebuild-117`, the handover of `limen-rebuild-116` after R-146, by day, 2026-12-14; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 31 tickets left, 29 delegated
-and 2 pair):
+Next (for `limen-rebuild-118`, after `limen-rebuild-117` stopped before R-219's implementer, by day, 2026-12-14; stage 9
+goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 31 tickets left,
+29 delegated and 2 pair; R-219 `ready`: start at protocol step 3 with a `snapshot --git`, its `ticket.md` read first):
 0. First read `## Vision` (D-259 (1)), D-267, D-268, D-269, D-270 and D-271; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
 1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-219, R-220, R-086 (after
