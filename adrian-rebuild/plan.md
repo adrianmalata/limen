@@ -479,7 +479,8 @@ a0.8.0 zakończone 13–14.12 (23 kroki: wydanie, grupa próbna, badania); przek
 D-268: problemy wdrożenia a0.8.0 to znaleziska A-115–A-117 i pierwsze tickety etapu 9, R-222 (fikstura grupy),
 R-223 (dostawca bez loginu nazwany w przyczynie) i R-224 (`limen show` wylądowanego joba); brak miejsca na
 rozstrzygnięcie badania to projekt, nie znalezisko; etap 9 liczy 13 ticketów. Otwarte punkty bramki 5.8 rozmieszczone
-(notatki dla sześciu ticketów etapu 9, zdania kroków 9.0 i 9.2) po sprawdzeniu przez drugiego agenta. -->
+(notatki dla sześciu ticketów etapu 9, zdania kroków 9.0 i 9.2) po sprawdzeniu przez drugiego agenta. Tego dnia
+R-222, R-223 i R-224 zrobione; przekazanie do `limen-rebuild-116`. -->
 
 
 
@@ -4556,7 +4557,7 @@ Columns:
 | R-221 | A team job reads the findings of other members only in a tool result | 9 | D-267, A-069, D-042 | R-207, R-213 | S | delegated | night | — | pi | 9.2 | planned |
 | R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | done |
 | R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | done |
-| R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | planned |
+| R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | done |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -5755,6 +5756,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     write `done` only after the hold has looked once and seen the worker running, so it fails without the loop.
 - R-083 (R-222 `review.md` → Round 1, note 2; D-092): the opening comment of `test/bin/limen-group-fixture.test.ts`
   runs to three lines since R-222; T-29 (5) asks for one line on what the file tests.
+- R-084 (R-224 `review.md` → Round 1, note 3; D-092): the header comment of `test/cli/show.test.ts` holds a line of 188
+  characters since R-224, past the 120 columns that Biome does not check for comments; R-084 rewraps it.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6764,24 +6767,30 @@ Decision 1 (`maxJobs` 4 and `--workers 1`); gate 4178/4178 and tools 872/872, `f
 round 1 (note 2 to R-083's notes). R-223 done: a job or a research run whose
 route's provider has no login ends `launch`, its detail naming the provider and Pi's line (`src/runtime/engine-login.ts`);
 seat step 9.3's checks in its Decision 1; gate 4192/4192, tools 872/872; the first review reply rejected for form, the
-second PASS.
+second PASS. R-224 done: a landed job shows its landed change from the record, or one line with its
+landed commit (`jobDiffstat`); gate 4196/4196, tools 872/872, review PASS in round 1 (note 3 to R-084's notes). Handover
+to `limen-rebuild-116` at 41 % of context.
 
-Next (for `limen-rebuild-115`, the handover of `limen-rebuild-114` after a0.8.0's deployment, at night; stage 9 starts
-in this new session, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed):
-0. First read `## Vision` (D-259 (1)) and D-267; Adrian is likely asleep, so start by day's rules when he is back
-   (a night only if he asks for one in the evening).
-1. Done by D-268 (A-115–A-117, R-222–R-224). Then stage 9 by D-267 and D-268: R-222–R-224 first, by day; `ticket.md`
-   of S and M tickets by the main session itself, an L ticket (R-082, R-081) from a read-only inventory (D-161 (b));
-   V-6's new wording with R-220, checked by a fresh reader, then to Adrian for acceptance; R-221 excludes both traps of
-   the sheet's Q-179.
+Next (for `limen-rebuild-116`, the handover of `limen-rebuild-115` after R-224, by day, 2026-12-14; stage 9 goes on, the
+prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 10 tickets left, 8 delegated
+and 2 pair):
+0. First read `## Vision` (D-259 (1)), D-267 and D-268; by day's rules (a night only if Adrian asks for one in the
+   evening, with the `ready` set and the weekly limit).
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-082 (L: a read-only inventory
+   first, at effort `high`, D-161 (b), D-177; it may split), R-083, R-084, R-146, R-219, R-220, R-221; then R-086 (after
+   R-219 and R-220); `ticket.md` of S and M tickets by the main session itself (D-161 (b)), each naming its notes of
+   `## Tickets` (gate 5.7's, gate 5.8's and the single notes, such as R-083's and R-084's from R-222 and R-224). V-6's
+   new wording with R-220, checked by a fresh reader, then to Adrian for acceptance (D-267 (3)); R-221 excludes both
+   traps of the sheet's Q-179 and makes the hold test of R-207 OP 4 fail without the loop (gate 5.8's note). Then the
+   pair tickets R-085 (after R-219, `day-after`) and R-081 (last), each with its variants sheet (D-054 (3)).
 2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
-   the seat: R-207's hold while a worker runs and R-213's steer to a held job (no workers at `maxJobs` 3), R-216's
-   re-queue after a real 5-hour limit. The coordinators were asked to `/quit` (D-247 (2)); the group proof repository
-   `limen-group-proof` and the research account stay installed.
-3. Done (gate 5.8's placement, this entry). `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe
-   folder `/tmp/limen-board-probe-T9rRJX` are stray, for Adrian to remove (`! rm -r
-   /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
+   the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
+   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit. The coordinators were
+   asked to `/quit` (D-247 (2)); the group proof repository `limen-group-proof` and the research account stay
+   installed.
+3. `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe folder `/tmp/limen-board-probe-T9rRJX` are
+   stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
@@ -6790,8 +6799,9 @@ in this new session, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b855242
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-115` is
-   `limen-rebuild-116`. A reviewer's line 1 is `PASS` or `FAIL` alone. A tool input decodes ` `-style escapes
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-116` is
+   `limen-rebuild-117`. A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
+   parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's

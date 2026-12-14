@@ -1736,3 +1736,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the jobs' failure kinds; whether the seat's real Pi writes its no-login line first on stderr and the job ends `launch` naming the provider is seat step 9.3)
 - Commit: R-223
 - Rollback: git revert $(git log --format=%H --grep='^R-223:' adrian-rebuild --) (records written after it keep `launch` with the detail, which the record's validator read before)
+
+## 2026-12-14 R-224 `limen show` of a landed job shows the change it landed after its branch is deleted
+- What: `src/job/listing.ts` (`jobDiffstat`: a job with a `landed` marker shows `git diff --stat <from> <sha>`, or one line `landed in <sha> at <at>` with no `from` or when git gives no diff; a job with none keeps the live diffstat), `src/project/git.ts` (`commitDiffstat`); `test/cli/show.test.ts`
+- Why: A-117, D-268 (1)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-224.gate` → exit 0 (4196/4196, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-224.fails` → exit 0 (3 of 33 tests of the changed file fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-224
+- Rollback: git revert $(git log --format=%H --grep='^R-224:' adrian-rebuild --) (only the shown text changes)

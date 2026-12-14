@@ -4,8 +4,8 @@
 // its tip with a reason the wake leaves out (R-159, R-162), a review's verdict, answers and findings (R-064) and its
 // filing (R-070), the land of its branch, met or what blocks it in full (R-185), the question it asked the owner
 // (R-068) and the owner's decision that answered it (R-180), its review round (R-069), the cost of its turns (R-129),
-// its wait in the start queue and its time limit, and no Herdr wake of an older Limen (R-190);
-// of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
+// its wait in the start queue and its time limit, no Herdr wake of an older Limen (R-190), and its diff: for a landed
+// job the change it landed, from its record, never git's error (R-224); of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
 import { link, mkdir, symlink, truncate, writeFile } from "node:fs/promises";
@@ -475,6 +475,92 @@ const BLOCKING = {
 	text: "the lock is never taken",
 	evidence: "a.ts:1",
 } as const;
+
+/** When the landed jobs of the tests below landed. */
+const LANDED_AT = "2026-11-22T10:30:00.000Z";
+
+/**
+ * Makes a commit that adds `file` on a new branch `branch` of the plant's checkout `root`, then goes back to main;
+ * returns main's commit, which the branch starts from.
+ */
+async function commitOnNewBranch(root: string, branch: string, file: string): Promise<string> {
+	const base = git(root, "rev-parse", "HEAD");
+	git(root, "switch", "-q", "-c", branch);
+	await writeFile(join(root, file), "work\n");
+	git(root, "add", file);
+	git(root, "commit", "-q", "-m", `add ${file}`);
+	git(root, "switch", "-q", "main");
+	return base;
+}
+
+/** The lines of the diff block of the detail `limen show` prints through a pipe, up to the log block every job here has. */
+function diffBlock(stdout: string): string[] {
+	const lines = stdout.split("\n");
+	const at = lines.indexOf("  diff:");
+	const block = at < 0 ? [] : lines.slice(at + 1);
+	const end = block.indexOf("  log:");
+	return end < 0 ? block : block.slice(0, end);
+}
+
+// A-117, z. 12: the land's `cleaned` step and the daily prune delete a landed job's branch, so its record gives the diff.
+test("the detail of a landed job whose branch was deleted shows the diffstat of its marker's from to its landed commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const from = await commitOnNewBranch(p.root, "limen/demo", "landed.txt");
+	git(p.root, "merge", "-q", "--no-ff", "--no-edit", "limen/demo");
+	const sha = git(p.root, "rev-parse", "HEAD");
+	git(p.root, "branch", "-q", "-D", "limen/demo");
+	const land = { closed: { sha: null, at: LANDED_AT }, cleaned: { at: LANDED_AT } };
+	await finished(jobDir(p, READ), SCOPE_READINGS, { landed: { sha, from, at: LANDED_AT }, land });
+	const run = limen(p, ["show", READ]);
+	assert.deepEqual(
+		[run.status, diffBlock(run.stdout), /fatal|unavailable/.test(run.stdout)],
+		[0, ["  landed.txt | 1 +", "   1 file changed, 1 insertion(+)"], false],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// A-117: a marker of `limen ticket done`, of the migration or of a land before R-055 holds no `from` to diff from.
+test("the detail of a landed job whose marker holds no from shows one line with its landed commit and time", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const sha = git(p.root, "rev-parse", "HEAD");
+	await finished(jobDir(p, READ), SCOPE_READINGS, { landed: { sha, at: LANDED_AT } });
+	const run = limen(p, ["show", READ]);
+	assert.deepEqual(
+		[run.status, diffBlock(run.stdout), /fatal|unavailable/.test(run.stdout)],
+		[0, [`  landed in ${sha.slice(0, 12)} at ${LANDED_AT}`], false],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// A-117, z. 12: a migrated marker may name a commit the repository lost; git's words about it are no diff.
+test("the detail of a landed job whose landed commit the repository does not hold shows one line with that commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const from = git(p.root, "rev-parse", "HEAD");
+	const sha = "0123456789abcdef0123456789abcdef01234567";
+	await finished(jobDir(p, READ), SCOPE_READINGS, { landed: { sha, from, at: LANDED_AT } });
+	const run = limen(p, ["show", READ]);
+	assert.deepEqual(
+		[run.status, diffBlock(run.stdout), /fatal|unavailable/.test(run.stdout)],
+		[0, [`  landed in 0123456789ab at ${LANDED_AT}`], false],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+test("the detail of a job with no landed marker whose branch exists shows the live diffstat of its branch", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitOnNewBranch(p.root, "limen/demo", "work.txt");
+	await finished(jobDir(p, READ), SCOPE_READINGS);
+	const run = limen(p, ["show", READ]);
+	assert.deepEqual(
+		[run.status, diffBlock(run.stdout)],
+		[0, ["  work.txt | 1 +", "   1 file changed, 1 insertion(+)"]],
+		`${run.stdout}${run.stderr}`,
+	);
+});
 
 /** A worker's question to the owner, as `limen ask` writes it into the record. */
 const QUESTION = {

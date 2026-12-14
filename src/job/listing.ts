@@ -6,7 +6,7 @@ import { open, readFile, stat } from "node:fs/promises";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { oneLine, questionBlock, questionState } from "../owner/questions.ts";
-import { liveDiffstat, workspaceRepository } from "../project/git.ts";
+import { commitDiffstat, liveDiffstat, workspaceRepository } from "../project/git.ts";
 import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
 import { criterionLine } from "../spec/acceptance.ts";
@@ -172,7 +172,7 @@ async function renderReadableJob(loaded: LoadedJob, state: string): Promise<{ co
 	const recordedTools = progress?.toolCalls ?? undefined;
 	const commits = record.commits ? record.commits.join("\n") : undefined;
 	const empty = !running && producedNothing(recordedTools, commits);
-	const diffstat = detailed ? branchDiffstat(loaded.root, record) : "";
+	const diffstat = detailed ? jobDiffstat(loaded.root, record) : "";
 	const lastTool = progress?.lastTool;
 	const rendered = renderJob(job, {
 		elapsedMs: observedAt - startedAt.getTime(),
@@ -207,9 +207,21 @@ function landText(root: string, id: string, record: JobRecord): string {
 	}
 	return [`Land: blocked: ${blocked.message}`, ...(blocked.next === null ? [] : [`Next: ${blocked.next}`])].join("\n");
 }
-/** The diffstat of the job's branch in its repository: the project's own, or the workspace repository it names. */
-function branchDiffstat(root: string, record: JobRecord): string {
-	return liveDiffstat(record.repo ? workspaceRepository(root, record.repo) : root, record.branch ?? "");
+/**
+ * The diffstat of the job in its repository, the project's own or the workspace repository it names. A landed job
+ * shows the change it landed, from its marker's `from` to its `sha`, since the land's `cleaned` step and the daily
+ * prune delete its branch, and a merged branch's live diff is empty anyway (A-117); a marker with no `from`, or one
+ * whose diff git cannot give, shows one line with the landed commit instead of git's words (z. 12). Any other job
+ * shows the live diffstat of its branch.
+ */
+function jobDiffstat(root: string, record: JobRecord): string {
+	const repository = () => (record.repo ? workspaceRepository(root, record.repo) : root);
+	const { landed } = record;
+	if (landed === undefined) {
+		return liveDiffstat(repository(), record.branch ?? "");
+	}
+	const line = `landed in ${landed.sha.slice(0, 12)} at ${landed.at}`;
+	return landed.from === undefined ? line : (commitDiffstat(repository(), landed.from, landed.sha) ?? line);
 }
 function runningPulse(record: JobRecord, owner: OwnerState, activity: string | undefined): Pulse {
 	return derivePulse({

@@ -1122,6 +1122,15 @@ export function liveDiffstat(cwd: string, branch: string): string {
 	return result.status === 0 ? result.stdout.trim() : `(unavailable: ${result.stderr.trim() || "git diff failed"})`;
 }
 /**
+ * The diffstat of the change from the commit `from` to the commit `to` in the repository at `cwd`, trimmed, or
+ * undefined when git gives none, as for a commit the repository no longer holds: the caller names the commit instead
+ * of git's words (z. 12).
+ */
+export function commitDiffstat(cwd: string, from: string, to: string): string | undefined {
+	const result = git(cwd, ["diff", "--stat", from, to, "--"]);
+	return result.status === 0 ? result.stdout.trim() : undefined;
+}
+/**
  * The output of a git command in `cwd`, trimmed, up to 64 MiB; a failed command throws. The land's ticket check and
  * its test-line cap read the branch's diff and tree through it.
  */
