@@ -3991,6 +3991,38 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   removes a code changes `docs/commands.md` in its commit; 11 is T-01's intent (a permission error no longer passes
   silently), listed in that part's `outcome.md`. (6) Stage 9 counts 29 tickets, 5 / 23 / 1. Check: `## Tickets` rows
   R-082 and R-225–R-240; `taste.md` → T-01; `## Stages` → Stage 9 and the cost table; `## State` → Next.
+- 2026-12-14 D-270 (settled by `limen-rebuild-116` under D-183, D-186 and D-253, Adrian's to overturn; from
+  `evidence/inventories/R-083.md` at `407566c4`, its §3, §4, §7 and §8): (1) **Split.** R-083, labelled M, moves 3157
+  lines of 14 numbered files (86 tests), adds 13 success tests (D-076), four scans and about 40 sites of waiting, and
+  splits six tests; it is split along the test areas into 9 parts, each `delegated` and `night`, none with a
+  migration, an API or a seat step, as the inventory's §7: R-083 (M) keeps the first part (T-29's scans as ratchets and
+  the seven `u` files at their subjects), since by protocol step 1 a part numbered R-241 or above runs after R-082's
+  parts and only R-083 can move files before them; R-241–R-245 (M) move the `s` files (spawn, Herdr and doorbell; the
+  finish and wake story; the steering story; the group story, after R-221; housekeeping and the other unplaced files);
+  R-246 (M) `waitJob` waits for the lock and T-31 (4)'s scan holds zero, after R-241–R-245; R-247 (M) the 13 success
+  tests, after R-230, R-231, R-239, R-241, R-243 and R-244; R-248 (S) the single-test splits and the named files'
+  opening lines, after R-228 and R-084. One change to the inventory's table: R-240 also depends on R-241–R-245, so
+  R-082's parts edit the tests at their final names (the doorbell tests of R-229 and R-230, the Herdr tests of R-238,
+  the wake and steering stories of R-234). Each part's `ticket.md` names the notes of `## Tickets` that §7 maps to it
+  (its N1–N9). (2) The inventory's five taste choices, settled from the sources: (a) T-29 (5), one opening line,
+  binds the files the notes name and every file a part writes or moves, with no scan, since T-29's Check lists the
+  scans and names none for (5) and the notes name files one by one; rewriting 159 other headers changes no
+  behaviour; (b) `test/cli/<name>.test.ts` names a registry command or a registry group, its words joined by `-`, so
+  the six group files (`ticket`, `github`, `group`, `picture`, `research`, `workspace`) and `handoff-show` stay;
+  (c) `cli/sweep.test.ts` becomes `cli/seat-sweep.test.ts`, after its command, and `cli/land-refusals.test.ts` joins
+  `cli/land.test.ts`, since T-29 (1) names one file per registry name and no source allows an aspect file; (d) a test
+  that runs a `limen` command goes to that command's file, a test that drives a hook through the fake engine to the
+  hook's file, and a test that calls a module in-process to the module's mirror (T-29 (1)); (e) a test of a test
+  helper sits beside its subject in `test/` (`test/plant.test.ts` for `test/plant.ts`), and `test/structure.test.ts`
+  and `test/templates.test.ts`, which test the repository rather than a module, are a listed exception with a reason.
+  (3) Its technical choices §4 1–8 stand as recommended; §4 1 is (1). Its open points: 1 by each scan's run; 2 the
+  mirror covers `src/`, `hook/`, `seat/` and `bin/`, as the 23 files there do; 3 R-245 compares the two tests and
+  keeps one; 4 and 5 R-246's `ticket.md` settles from the facts (a test that holds a job's lock while it waits, and a
+  deterministic proof of the race); 6 a split's proof is that each half names one path and fails alone when its
+  mechanism breaks; 7 and 8 R-247's `ticket.md` (the doctor's fixture; `picture serve`'s success test reads its served
+  answer, as a server has no other output); 9 T-29 (6)'s stage-6 condition was not met at a0.6.0 and is met by
+  R-245. (4) Stage 9 counts 37 tickets, 6 / 30 / 1. Check: `## Tickets` rows R-083, R-240 and R-241–R-248;
+  `## Stages` → Stage 9 and the cost table; `## State` → Next.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4245,7 +4277,7 @@ questions; their number cannot be known in advance.
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 29: 5 / 23 / 1 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
+| 9 | a1.0.0 | 37: 6 / 30 / 1 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4360,7 +4392,9 @@ narrowed by D-267 (2)); from D-267 R-220 (fixed text sent again after a compacti
 members' findings only in a tool result). First, from a0.8.0's deployment (D-268), R-222 (the group proof fixture),
 R-223 (a provider with no login names itself) and R-224 (`limen show` of a landed job). From D-269, R-082 in 17
 parts: R-240 (the ratchets at today's counts and two new scans), R-225–R-239 (the seat error type, one module per
-policy, commands onto the runner, named failures, the code tests) and R-082 last (every ratchet at zero).
+policy, commands onto the runner, named failures, the code tests) and R-082 last (every ratchet at zero). From
+D-270, R-083 in 9 parts: R-083 first (the scans of T-29 and the unit files), R-241–R-245 (the story files), R-246 (no
+real waiting), R-247 (the success tests) and R-248 (single tests and opening lines).
 
 ## Tickets
 
@@ -4619,14 +4653,22 @@ Columns:
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | planned |
 | R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
 | R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | planned |
-| R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080 | S | delegated | night | — | — | — | planned |
+| R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | planned |
+| R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
+| R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | planned |
+| R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
+| R-244 | The group story moves to the files of its commands, hook and round modules, with no fixed hold | 9 | T-29, T-31, D-270 | R-083, R-221 | M | delegated | night | — | — | — | planned |
+| R-245 | The housekeeping tests move to the seat sweep's and the registry's files, and every other test file is placed | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
+| R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | planned |
+| R-247 | Every registry command has its success test | 9 | T-28, D-076, D-270 | R-230, R-231, R-239, R-241, R-243, R-244 | M | delegated | night | — | — | — | planned |
+| R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221 | L | pair | day-after | — | — | — | planned |
 | R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240 | M | delegated | night | — | — | — | planned |
-| R-083 | Test files are named after their subject | 9 | T-29 | R-080 | M | delegated | night | — | — | — | planned |
+| R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | planned |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | planned |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146 | R-080, R-219 | M | pair | day-after | yes | — | — | planned |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | planned |
@@ -6818,19 +6860,23 @@ compare` against a snapshot taken before it named only its file): `evidence/inve
 4 taste choices, 10 technical choices, 11 open points. D-269 settled all of them under D-183, D-186 and D-253, none
 asked: R-082 in 17 parts, R-240 (S) first (every ratchet's baseline at its count, a `biome-ignore` scan and T-25's
 form of the `catch` scan), R-225–R-239 (M) as the inventory's §7, R-082 (M) last; T-01's `catch` scan takes T-25's
-form (`taste.md` → T-01, dated; `taste-digest.md` regenerated). Stage 9 counts 29 tickets, 5 / 23 / 1.
+form (`taste.md` → T-01, dated; `taste-digest.md` regenerated); commit `407566c4`. R-083, labelled M, proved larger
+(3157 lines of 14 numbered files, 13 success tests, four scans), so it got an L ticket's inventory at `407566c4` (the
+same agent and guard): `evidence/inventories/R-083.md`, 9 parts, 5 taste choices, 9 open points. D-270 settled them,
+none asked: R-083 (M) keeps the first part (T-29's scans as ratchets, the `u` files moved), R-241–R-248 the rest, and
+R-240 waits for the moves R-241–R-245. Stage 9 counts 37 tickets, 6 / 30 / 1.
 
 Next (for `limen-rebuild-116`, the handover of `limen-rebuild-115` after R-224, by day, 2026-12-14; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 26 tickets left, 24 delegated
+prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 34 tickets left, 32 delegated
 and 2 pair):
-0. First read `## Vision` (D-259 (1)), D-267, D-268 and D-269; by day's rules (a night only if Adrian asks for one in
-   the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-083, R-084, R-146, R-219,
-   R-220, R-221, R-240, then R-225–R-239 in their dependency order and R-082, the last of its parts (D-269 (1)); then
-   R-086 (after R-219 and R-220). Each part of R-082 is an S or M ticket whose `ticket.md` the main session writes from
-   `evidence/inventories/R-082.md` §7 and the notes it maps there (N1–N15), with D-269 (2)–(5) quoted and the facts
-   checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161 (b)), each naming its notes of
-   `## Tickets` (gate 5.7's, gate 5.8's and the single notes, such as R-083's and R-084's from R-222 and R-224). V-6's
+0. First read `## Vision` (D-259 (1)), D-267, D-268, D-269 and D-270; by day's rules (a night only if Adrian asks
+   for one in the evening, with the `ready` set and the weekly limit).
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-083 (its first part,
+   D-270), R-084, R-146, R-219, R-220, R-086 (after R-219 and R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their
+   dependency order, R-082 (the last of its parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S
+   or M ticket whose `ticket.md` the main session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and
+   the notes it maps there, with D-269 or D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the
+   main session itself (D-161 (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes, such as R-083's and R-084's from R-222 and R-224). V-6's
    new wording with R-220, checked by a fresh reader, then to Adrian for acceptance (D-267 (3)); R-221 excludes both
    traps of the sheet's Q-179 and makes the hold test of R-207 OP 4 fail without the loop (gate 5.8's note). Then the
    pair tickets R-085 (after R-219, `day-after`) and R-081 (last), each with its variants sheet (D-054 (3)).
