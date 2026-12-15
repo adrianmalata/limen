@@ -1,12 +1,13 @@
 // The ticket folders under spec/features/ (T-26 (2)): `limen ticket new` writes one in `planned/` with the next free
 // number, its front matter through the one writer (src/spec/front-matter.ts), with `--estimate` its estimate (D-204
-// (1)), with `--survey` the criteria of a survey ticket through the one writer of a criterion (src/spec/acceptance.ts,
-// T-34 (2)); the same writer writes whole the ticket `limen decide --answers` opens (src/owner/decision-changes.ts,
-// R-074). `limen ticket done` closes active ones as `limen land` does, with an `outcome.md` of its title and
-// landed date (src/spec/ticket-outcome.ts, R-065 Change 6), and refuses first inside a job's scope, as every command
-// that writes the board does (`boardCommand`, R-187). `limen ticket start` moves a planned ticket to `active/`
-// (src/spec/ticket-moves.ts, R-065). `--touches` names map places, which the Picture module checks against its map
-// only while it is on (src/spec/map-check.ts, A-048).
+// (1)) and a `## Estimate` for its basis, after it listed the closed tickets with their work times from the job records
+// (D-263 (4), R-219), with `--survey` the criteria of a survey ticket through the one writer of a criterion
+// (src/spec/acceptance.ts, T-34 (2)); the same writer writes whole the ticket `limen decide --answers` opens
+// (src/owner/decision-changes.ts, R-074). `limen ticket done` closes active ones as `limen land` does, with an
+// `outcome.md` of its title and landed date (src/spec/ticket-outcome.ts, R-065 Change 6), and refuses first inside a
+// job's scope, as every command that writes the board does (`boardCommand`, R-187). `limen ticket start` moves a
+// planned ticket to `active/` (src/spec/ticket-moves.ts, R-065). `--touches` names map places, which the Picture module
+// checks against its map only while it is on (src/spec/map-check.ts, A-048).
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -15,6 +16,16 @@ import { atomicWriteSync } from "../atomic-write.ts";
 import { transport } from "../config.ts";
 import { closeTicketTabs } from "../integrations/herdr.ts";
 import { markTicketJobs, type TicketJob, ticketDoneJobs } from "../job/landing.ts";
+import {
+	type ClosedWork,
+	closedWorkTimes,
+	counted,
+	durationText,
+	readJobRecords,
+	readParts,
+	wrappedItems,
+} from "../job/statistics.ts";
+import { limitValue } from "../limit-registry.ts";
 import { type Operation, runOperation, type StateView, stepFailure } from "../operation.ts";
 import {
 	type CommandText,
@@ -26,11 +37,11 @@ import {
 	type Success,
 	usageError,
 } from "../outcome.ts";
-import { limenCommand } from "../parser.ts";
+import { limenCommand, WIDTH } from "../parser.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import { fileAtHead, hasCommit, isGitRepository, limenRoot, repoRoot, shortCommit } from "../project/git.ts";
 import { readOptional } from "../project/inherit.ts";
-import { slugOf } from "../word-cut.ts";
+import { fitted, slugOf, wrapped, wrappedView } from "../word-cut.ts";
 import { type Criterion, criterionLine, surveyCriteria } from "./acceptance.ts";
 import { type FrontMatterValue, frontMatterText } from "./front-matter.ts";
 import {
@@ -48,7 +59,22 @@ import { sectionNamed } from "./sections.ts";
 import { withNextTicketCode } from "./series.ts";
 import { landedOutcome } from "./ticket-outcome.ts";
 import { milestoneProblem, ruleMessage, titleLengthProblem } from "./ticket-rules.ts";
-import { ESTIMATE, ESTIMATE_FORM, ID_PATTERN as PLACE_ID, readTickets, type TicketRecord } from "./tickets.ts";
+import {
+	ESTIMATE,
+	ESTIMATE_BASIS,
+	ESTIMATE_FORM,
+	ESTIMATE_SECTION,
+	ID_PATTERN as PLACE_ID,
+	readTickets,
+	type TicketRecord,
+} from "./tickets.ts";
+
+/** The most closed tickets `limen ticket new --estimate` lists by their work time (T-10, R-219 Decision 3). */
+const ESTIMATE_TICKETS = limitValue("estimate-tickets");
+/** The one line of the `## Estimate` a new ticket with an estimate ends with, until its basis is written there. */
+const ESTIMATE_PLACEHOLDER = `<!-- The estimate's basis: ${ESTIMATE_BASIS}. -->`;
+/** What a line of the closed tickets' work times says, before its tickets or in place of them (D-263 (3)). */
+const WORK_TIME = "Work time (job runs, reviews and checks)";
 
 /**
  * What `limen ticket new` was asked: the title, the map places it touches, the section of the plan in `docs/` it belongs
@@ -78,16 +104,73 @@ function withCriteria(text: string, criteria: readonly Criterion[]): string {
 }
 
 /**
- * The success of `ticket new` for the ticket `code` at `path`: its path, and for a survey ticket the next step, its
- * questions in its Outcome and its commit, which `next` names (z. 11).
+ * The success of `ticket new` for the ticket `written`: its path; for a ticket with an estimate the lines of the closed
+ * tickets' work times `basis` after it (R-219 Change 5); and for a survey ticket and a ticket with an estimate the next
+ * step, its survey's questions in its Outcome or its estimate's basis in its `## Estimate`, then its commit, which
+ * `next` names (z. 11).
  */
-function newTicketSuccess(path: string, code: string, survey: boolean): Success {
-	if (!survey) {
+function newTicketSuccess(written: WrittenTicket, survey: boolean, basis: readonly string[] | undefined): Success {
+	const { code, path } = written;
+	if (!survey && basis === undefined) {
 		return { next: null, ids: { ticket: code }, text: path };
 	}
 	const commit = limenCommand("ticket commit", { positionals: [code] });
-	const text = `${path}\nwrite the survey's questions in its Outcome, then ${commit}`;
-	return { next: commit, ids: { ticket: code }, text };
+	const steps = [
+		...(survey ? ["the survey's questions in its Outcome"] : []),
+		...(basis === undefined ? [] : [`the estimate's basis in its ## ${ESTIMATE_SECTION}`]),
+	];
+	const step = wrapped(`write ${steps.join(" and ")}, then ${commit}`, "");
+	return { next: commit, ids: { ticket: code }, text: [path, ...(basis ?? []), ...step].join("\n") };
+}
+
+/**
+ * What `limen ticket new --estimate` shows before it writes (D-263 (4), R-219 Change 5), from the job records of the
+ * project at `root` read alone (`readJobRecords`) and its closed tickets (`closedWorkTimes`): those with a work time,
+ * the last landed first, at most `ESTIMATE_TICKETS`, a line each (`workLines`), then one line that counts the earlier
+ * ones (T-10), or one line that none has a work time; the number of closed tickets with none; and what the read left
+ * out (`readParts`) but question files, since no work time reads one. Every line is within the view's width (T-10).
+ * NOT_MIGRATED, as every read of the jobs, before anything is written.
+ */
+async function closedWorkLines(root: string): Promise<string[]> {
+	const { lands, skipped } = await readJobRecords(root, "skip");
+	const closed = closedWorkTimes((await readTickets(root)).tickets, lands);
+	const timed = closed
+		.filter(({ workTime }) => workTime !== undefined)
+		.sort((a, b) => (b.lastLand ?? 0) - (a.lastLand ?? 0) || Number(b.code.slice(1)) - Number(a.code.slice(1)));
+	const shown = timed.slice(0, ESTIMATE_TICKETS);
+	const earlier = timed.length - shown.length;
+	const none = closed.length - timed.length;
+	const notRead = readParts({ ...skipped, transcripts: new Map(), questionFiles: [] }).filter(Boolean);
+	const lines = [
+		...(shown.length === 0
+			? [`${WORK_TIME}: no closed ticket has one in the records`]
+			: [`${WORK_TIME} of closed tickets, the last landed first:`, ...workLines(shown)]),
+		...(earlier ? [`  ${counted(earlier, "earlier closed ticket")} with a work time`] : []),
+		...(none
+			? [
+					`${counted(none, "closed ticket")} ${none === 1 ? "has" : "have"} no work time: no land, or a migrated job or another part unknown`,
+				]
+			: []),
+		...(notRead.length ? wrappedItems("Not read: ", notRead) : []),
+	];
+	return wrappedView(lines.join("\n")).split("\n");
+}
+
+/**
+ * The line of each closed ticket of `shown`, in columns: its number, its work time in `limen stats`' form, its estimate
+ * as written or `no estimate`, and its title cut at a word to the view's width (T-10), since the coordinator compares
+ * by topic (R-219 Decision 3).
+ */
+function workLines(shown: readonly ClosedWork[]): string[] {
+	const times = shown.map(({ workTime }) => durationText(workTime));
+	const estimates = shown.map(({ estimate }) => estimate ?? "no estimate");
+	const timeWidth = Math.max(...times.map((time) => time.length));
+	const estimateWidth = Math.max(...estimates.map((estimate) => estimate.length));
+	return shown.map(({ code, title }, index) => {
+		const time = (times[index] ?? "").padStart(timeWidth);
+		const head = `  ${code}  ${time}  ${(estimates[index] ?? "").padEnd(estimateWidth)}  `;
+		return `${head}${fitted(title, WIDTH - head.length)}`;
+	});
 }
 
 /**
@@ -115,13 +198,13 @@ function newTicketRefusal(root: string, title: string, milestone: string | undef
 
 /**
  * BAD_ESTIMATE, a usage error before `ticket new` reads or writes anything: an estimate of another form than
- * `ESTIMATE` (D-204 (1), R-145 Decision (3)).
+ * `ESTIMATE` (D-204 (1), R-219 Decision 2).
  */
 function checkEstimate(estimate: string | undefined): void {
 	if (estimate !== undefined && !ESTIMATE.test(estimate)) {
 		throw usageError(
 			"BAD_ESTIMATE",
-			`--estimate takes the expected time from the ticket's start to its land as ${ESTIMATE_FORM}, not ${JSON.stringify(estimate)}`,
+			`--estimate takes the expected work time of the ticket's job runs, reviews and checks as ${ESTIMATE_FORM}, not ${JSON.stringify(estimate)}`,
 			"limen ticket new --help",
 		);
 	}
@@ -152,11 +235,19 @@ export type WrittenTicket = { readonly code: string; readonly path: string };
 
 /**
  * `limen ticket new`: writes the ticket of `request` (`writeNewTicket`); its success names it in `ids.ticket` and its
- * path in the text.
+ * path in the text. With an estimate it first reads the closed tickets' work times (`closedWorkLines`), so a read the
+ * records refuse writes nothing, and shows them; without one it reads no job record for them (R-219 Decision 3). It
+ * reads them in the project, a job's `LIMEN_CONTEXT_ROOT` where the numbering reads its job folders too, else
+ * `limenRoot`, since a job's worktree holds none of its records (R-219 Decision 5 (a)).
  */
 export async function newTicket(request: NewTicket, cwd: string): Promise<Success> {
+	checkEstimate(request.estimate);
+	const basis =
+		request.estimate === undefined
+			? undefined
+			: await closedWorkLines(transport("LIMEN_CONTEXT_ROOT") ?? limenRoot(cwd));
 	const written = await writeNewTicket(request, cwd);
-	return newTicketSuccess(written.path, written.code, request.survey);
+	return newTicketSuccess(written, request.survey, basis);
 }
 
 /**
@@ -165,7 +256,8 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
  * start` moves it to `active/` (R-065 Change 9). Its text is the project's template from its `## Outcome`, the title as
  * that section's first sentence, or, with `whole`, the sections Limen writes whole; a survey ticket's `## Acceptance`
  * holds its two criteria (T-34 (2)), a ticket of a milestone its `milestone:` (T-23), and a ticket with an estimate its
- * `estimate:` (D-204 (1)).
+ * `estimate:` (D-204 (1)) and, at its end, a `## Estimate` whose one line is a placeholder for its basis, which
+ * `ticket.estimate-basis` requires before its first commit (R-219 Change 5).
  */
 export async function writeNewTicket(request: NewTicket, cwd: string, whole?: WholeTicket): Promise<WrittenTicket> {
 	const { title, touches, milestone, survey } = request;
@@ -194,7 +286,8 @@ export async function writeNewTicket(request: NewTicket, cwd: string, whole?: Wh
 	const now = new Date();
 	const opened = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 	const normalizedTitle = title.trim();
-	const body = whole === undefined ? await templateBody(base, normalizedTitle, survey) : wholeBody(whole);
+	const made = whole === undefined ? await templateBody(base, normalizedTitle, survey) : wholeBody(whole);
+	const body = request.estimate === undefined ? made : (code: string) => withEstimateSection(made(code));
 	const front = frontMatterText(newFields(request, opened));
 	return withNextTicketCode(root, plant, async (code) => {
 		const path = join("spec", "features", lane, `${code}-${slug}`, "ticket.md");
@@ -229,6 +322,11 @@ async function templateBody(base: string, title: string, survey: boolean): Promi
 	const outcome = /[.!?]$/.test(title) ? title : `${title}.`;
 	const text = template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`);
 	return (code) => (survey ? withCriteria(text, surveyCriteria(code)) : text);
+}
+
+/** `text`, a new ticket's body, with a `## Estimate` at its end whose one line is its placeholder (R-219 Change 5). */
+function withEstimateSection(text: string): string {
+	return `${text.trimEnd()}\n\n## ${ESTIMATE_SECTION}\n\n${ESTIMATE_PLACEHOLDER}\n`;
 }
 
 /** The body of a ticket Limen writes whole, by its number: its `## Outcome`, then its `## Acceptance` (`withCriteria`). */

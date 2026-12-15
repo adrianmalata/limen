@@ -182,6 +182,15 @@ test("the registry holds label-characters, 40 characters, enforced by jobLabel o
 	);
 });
 
+// R-219 Decision 3: ticket new --estimate lists as many closed tickets as the board's Proven names (T-23).
+test("the registry holds estimate-tickets, 10 tickets, enforced by ESTIMATE_TICKETS of src/spec/ticket-folders.ts", () => {
+	const entry = LIMITS.find(({ id }) => id === "estimate-tickets");
+	assert.deepEqual(
+		[entry?.value, entry?.unit, entry?.enforcedAt, entry?.source],
+		[10, "tickets", [{ path: "src/spec/ticket-folders.ts", at: "ESTIMATE_TICKETS" }], "T-10"],
+	);
+});
+
 // R-200 Change 3, Decision 9: the research question's limits, each where the scanner or the folder's name applies it.
 test("the registry holds the research question's four limits, each with its value, unit and place in src/research/", () => {
 	const ids = ["research-question-characters", "research-random-characters", "research-random-bits"];

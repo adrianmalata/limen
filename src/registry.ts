@@ -1098,17 +1098,19 @@ const TICKETS: readonly Entry[] = [
 				value: "path#anchor",
 				about: "the heading of the plan it belongs to, as docs/<file>.md#<anchor>",
 			},
-			// D-204 (1), R-145 Change 3: set when the ticket is made, and fixed once a commit holds it.
+			// D-204 (1), R-145 Change 3: set when the ticket is made, and fixed once a commit holds it; D-263 (3), R-219
+			// Change 7: work time, and with it the closed tickets' work times are listed for its basis. T-10: the examples
+			// would pass the help's width, so BAD_ESTIMATE names them.
 			{
 				flag: "estimate",
-				value: "Nh|Nd",
-				about: "the expected time from its start to its land, in whole hours or days, such as 6h or 3d",
+				value: "Nm|Nh|Nd",
+				about: "the expected work time of its job runs, reviews and checks, in whole minutes, hours or days",
 			},
 		],
 		ids: ["ticket"],
 		// --touches reads the map its places come from, only while the picture module is on (A-048); a title too long
 		// and a milestone that is no heading of docs/ refuse before it writes (D-224 (4), R-066 Change 4), and so does
-		// an estimate of another form, as a usage error (R-145 Change 3).
+		// an estimate of another form, as a usage error (R-145 Change 3, R-219 Change 7).
 		refuses: refusals(MAP_FOLDER, ["BAD_ESTIMATE", "NOT_A_PROJECT", "TICKET_CHECK_FAILED"]),
 		example: 'limen ticket new "Spawn names every missing route flag"',
 		handler: ticketNewCommand,

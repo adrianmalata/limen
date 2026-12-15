@@ -4640,7 +4640,7 @@ Columns:
 | R-216 | A question the 5-hour limit stopped is queued again 5 minutes after the reset, at most 3 times, then fails with the alert | 8 | A-016, D-251, D-261 | R-059, R-202 | M | delegated | night | yes | — | 8.2 | done |
 | R-217 | A synthesis result with no divergence line is no synthesis | 8 | A-113, T-35, D-262 | — | S | delegated | night | — | — | 8.1, 8.2 | done |
 | R-218 | A research run has no `finish`, so its final message is its report | 8 | A-114, D-262 | — | S | delegated | night | — | — | 8.2 | done |
-| R-219 | An estimate of work time with a basis | 9 | D-263, D-267, D-204 | R-077, R-145, R-076 | M | delegated | night | — | — | — | ready |
+| R-219 | An estimate of work time with a basis | 9 | D-263, D-267, D-204 | R-077, R-145, R-076 | M | delegated | night | — | — | — | done |
 | R-220 | After a compaction Limen sends again the fixed text a session holds outside its context message | 9 | D-267, A-086 | R-077, R-078 | M | delegated | night | — | pi | 9.2 | planned |
 | R-221 | A team job reads the findings of other members only in a tool result | 9 | D-267, A-069, D-042 | R-207, R-213 | S | delegated | night | — | pi | 9.2 | planned |
 | R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | done |
@@ -5885,6 +5885,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   (`test/job/forecasting.test.ts`) asserts three properties in one comparison: the same sequence for one seed, every
   value in [0, 1), and another sequence for another seed; R-248 splits it, as R-146 Decision 6 split the test of the
   trials.
+- R-237 (R-219 `review.md` → Round 1, note 2, and `outcome.md` → Open point 1; D-092; D-269 (4) (b)): a record of
+  `.limen/jobs/` that does not parse makes every `limen ticket new` refuse with `BAD_DATA`, since the numbering reads
+  each job's label (`src/spec/series.ts`, lines 156-157 at `022cb6c5`), while the closed tickets' list of `ticket new
+  --estimate` names such a record of the archive on `Not read:` and writes the ticket; R-237, whose `ticket.md` words
+  the step for a damaged record from the commands that read one, counts the numbering among them.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6883,23 +6888,28 @@ time (the parts `runs`, `review` and `checks` of `LEAD_PARTS`), takes `<n>m` bes
 basis in `## Estimate` where it is first committed (`ticket.estimate-basis`); `limen ticket new --estimate` lists the
 latest closed tickets with their work time (limit `estimate-tickets`, 10); `limen forecast`'s estimates' error compares
 work time; a records-only read for both (R-146 OP 1). Its four Decisions settled under D-183 and D-186, none asked.
-R-219 is `ready`, no implementer started. Stopped at this point at Adrian's request ("zatrzymaj pracę w bezpiecznym do
-przelogowania momencie", about the 5-hour window at 83 %); the tree is clean after this commit.
+R-219 was made `ready` and the session stopped at Adrian's request ("zatrzymaj pracę w bezpiecznym do przelogowania
+momencie", commit `022cb6c5`); on 2026-12-15 he said "działaj dalej". R-219 done: gate 4255/4255, tools 872/872, 29
+tests fail at HEAD; review PASS in round 1 with six notes, whose notes 1 and 5 went to round 2 as Decision 5 (the list
+reads the project's records, not a job's worktree; a stale comment); Decision 6 corrects Decision 5 (a)'s reading of
+`limenRoot`, which reads `LIMEN_CONTEXT_ROOT` only in a group; round 2 PASS with two notes on a job's project root
+(`outcome.md` → Round 2, Open points 1 and 2); note 2 of round 1 to R-237's notes.
 
-Next (for `limen-rebuild-118`, after `limen-rebuild-117` stopped before R-219's implementer, by day, 2026-12-14; stage 9
-goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 31 tickets left,
-29 delegated and 2 pair; R-219 `ready`: start at protocol step 3 with a `snapshot --git`, its `ticket.md` read first):
+Next (for `limen-rebuild-118`, the handover of `limen-rebuild-117` after R-219, by day, 2026-12-15; stage 9 goes on,
+the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 30 tickets left, 28
+delegated and 2 pair):
 0. First read `## Vision` (D-259 (1)), D-267, D-268, D-269, D-270 and D-271; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-219, R-220, R-086 (after
-   R-219 and R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-220, R-086 (after
+   R-220), R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
    (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). V-6's new wording with
    R-220, checked by a fresh reader, then to Adrian for acceptance (D-267 (3)); R-221 excludes both traps of the
    sheet's Q-179 and makes the hold test of R-207 OP 4 fail without the loop (gate 5.8's note). Then the pair tickets
-   R-085 (after R-219, `day-after`) and R-081 (last), each with its variants sheet (D-054 (3)).
+   R-085 (`day-after`; its dependencies R-080 and R-219 are `done`, so by protocol step 1 its variants sheet goes to
+   Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
 2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's

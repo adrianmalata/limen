@@ -188,3 +188,16 @@ after it.
 4. 2026-12-14 (settled under D-183): the estimate stays optional (D-204 (1) "an optional estimate"; D-263 (2), which
    required it with the groups module on, is `rejected` by D-267 (2)), and the coordinator's manual gains no sentence
    (T-09): `limen ticket new --help` names the flag, and the refusal of `ticket.estimate-basis` names the basis.
+5. 2026-12-15 (review round 1, `review.md`; the fixes of round 2): (a) note 1: `limen ticket new --estimate` reads the
+   closed tickets and the job records from the project root that `limenRoot(cwd)` gives (`src/project/git.ts`, the
+   `LIMEN_CONTEXT_ROOT` of a job's worktree), as `limen forecast` and `limen stats` read them, never from the
+   worktree's `repoRoot(cwd)`; a test that fails before runs `ticket new --estimate` from a checkout other than the
+   project's with `LIMEN_CONTEXT_ROOT` naming the project and asserts the project's closed tickets in the list. (b)
+   note 5: the comment of `heldAtHead` (`src/spec/ticket-moves.ts`) says that a first commit takes any estimate with
+   its basis (`ticket.estimate-basis`). The other notes: 2 to R-237's notes, 3, 4 and 6 unchanged (`review.md`).
+6. 2026-12-15 (round 2's implementer, `outcome.md` → Round 2, Deviation 1; settled by `limen-rebuild-117` under
+   D-183): Decision 5 (a) misread `limenRoot`, which reads `LIMEN_CONTEXT_ROOT` only with `LIMEN_GROUP_ID` set
+   (`src/project/git.ts`) and else gives the checkout's own root; the list reads from `transport("LIMEN_CONTEXT_ROOT")
+   ?? limenRoot(cwd)`, the root `checkBranchTickets` takes for its `plant` (`src/spec/ticket-check.ts`) and where the
+   numbering of `writeNewTicket` reads, which keeps (a)'s intent and its test. `limen forecast` and `limen stats`,
+   which call `limenRoot(cwd)` alone, are an open point of `outcome.md`, outside this ticket.

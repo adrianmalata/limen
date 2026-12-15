@@ -1,20 +1,22 @@
 // `limen forecast` (D-204 (2), R-146): how long a ticket, a series, a milestone or the project takes, computed by code
-// from this project's own lands, never by a model. Its history is the lands `limen stats` reads (src/job/statistics.ts)
-// that name a ticket and have a lead time. One ticket gets the 50th, 85th and 95th percentiles of the history's lead
-// times and, apart, of their wait for the owner (M-06). Several tickets get the same percentiles of the days a
-// simulation took to land them, each trial drawing the history's days, each the tickets whose last land it holds, by a
-// generator of a fixed seed, so the same history gives the same forecast (z. 41), and apart the owner's share of the
-// history's lead time. Both give the error of the estimates of the history's tickets (R-145), and name what the read
-// could not read. The output is hours and days from the run, never a date, so it needs no clock, its lines stay within
-// the view's width (T-10), and the forecast writes nothing (T-04).
+// from this project's own lands, never by a model. Its history is the lands of the job records, read alone with no
+// transcript (`readJobRecords`, src/job/statistics.ts), that name a ticket and have a lead time. One ticket gets the
+// 50th, 85th and 95th percentiles of the history's lead times and, apart, of their wait for the owner (M-06). Several
+// tickets get the same percentiles of the days a simulation took to land them, each trial drawing the history's days,
+// each the tickets whose last land it holds, by a generator of a fixed seed, so the same history gives the same
+// forecast (z. 41), and apart the owner's share of the history's lead time. Both give the error of the closed
+// tickets' estimates against their work times (R-145, R-219), and name what the read could not read. The output is
+// hours and days from the run, never a date, so it needs no clock, its lines stay within the view's width (T-10), and
+// the forecast writes nothing (T-04).
 import { limitValue } from "../limit-registry.ts";
 import { refused, usageError } from "../outcome.ts";
 import { limenRoot } from "../project/git.ts";
-import { pricesFile } from "../project/model-prices.ts";
 import { openTicketFolder } from "../spec/ticket-moves.ts";
 import { readTickets, type TicketRecord } from "../spec/tickets.ts";
 import { wrappedView } from "../word-cut.ts";
 import {
+	type ClosedWork,
+	closedWorkTimes,
 	counted,
 	dayOf,
 	durationText,
@@ -23,9 +25,9 @@ import {
 	leadTimeOf,
 	median,
 	NONE,
+	type RecordsRead,
+	readJobRecords,
 	readParts,
-	readStatistics,
-	type StatisticsRead,
 	tenthsText,
 	wrappedItems,
 } from "./statistics.ts";
@@ -38,9 +40,16 @@ const TRIALS = limitValue("forecast-trials");
 const SEED = 204;
 /** The percentiles a forecast gives: the middle one and two high ones. */
 const PERCENTILES = [50, 85, 95] as const;
-const HOUR_MS = 3_600_000;
-/** A day of an estimate's `<n>d` and of the history: 24 hours of elapsed time (R-145 Change 2). */
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** A day of 24 hours: a UTC day of the history, and the day of an estimate's `<n>d`, 24 hours of work time (R-219). */
 const DAY_MS = 24 * HOUR_MS;
+/** The time of one unit of an estimate, by its letter (`ESTIMATE`, src/spec/tickets.ts). */
+const ESTIMATE_UNITS: ReadonlyMap<string, number> = new Map([
+	["m", MINUTE_MS],
+	["h", HOUR_MS],
+	["d", DAY_MS],
+]);
 
 /** A land of the history: its ticket's number, the time it landed, its lead time, and its wait for the owner if known. */
 export type HistoryLand = {
@@ -51,8 +60,15 @@ export type HistoryLand = {
 };
 /** What `limen forecast` is asked for: the ticket numbers of a series, or a milestone's value, or neither. */
 export type ForecastRequest = { readonly tickets: readonly string[]; readonly milestone: string | undefined };
-/** The estimates' error: how many of the history's tickets have an estimate, and their median of lead time over it. */
-export type EstimateError = { readonly count: number; readonly median: number | undefined };
+/**
+ * The estimates' error: how many closed tickets have an estimate and a work time, their median of work time over
+ * estimate, and how many have an estimate and no work time.
+ */
+export type EstimateError = {
+	readonly count: number;
+	readonly median: number | undefined;
+	readonly noWorkTime: number;
+};
 /** The history, and the lands left out of it: those with no lead time, and those of no ticket. */
 type HistoryRead = { readonly history: readonly HistoryLand[]; readonly noLeadTime: number; readonly noTicket: number };
 /** The tickets a forecast is for, by number, the heading that names them, and whether one ticket number was asked. */
@@ -76,7 +92,7 @@ export async function projectForecast(cwd: string, request: ForecastRequest): Pr
 	const root = limenRoot(cwd);
 	const { tickets } = await readTickets(root);
 	const subject = subjectOf(root, request, tickets);
-	const { lands, skipped } = await readStatistics(cwd, undefined, pricesFile(), "skip");
+	const { lands, skipped } = await readJobRecords(root, "read");
 	const read = historyOf(lands);
 	const { history } = read;
 	if (history.length < HISTORY_MIN) {
@@ -85,12 +101,13 @@ export async function projectForecast(cwd: string, request: ForecastRequest): Pr
 			`a forecast reads at least ${HISTORY_MIN} lands with a ticket and a lead time, and this project's records hold ${history.length}; limen stats shows its lands`,
 		);
 	}
+	const estimates = estimateError(closedWorkTimes(tickets, lands));
 	const lines = [
 		...subject.heading,
 		historyLine(history),
 		...(subject.one ? leadTimeLines(history) : throughputLines(history, subject.numbers.length)),
-		...estimateLines(estimateError(history, estimatesOf(tickets))),
-		...notReadLines(read, skipped),
+		...estimateLines(estimates),
+		...notReadLines(read, skipped, estimates.noWorkTime),
 	];
 	// T-10: a line wider than the view's width, such as a heading with a long milestone, wraps at a word.
 	return wrappedView(lines.join("\n"));
@@ -156,10 +173,6 @@ function historyOf(lands: readonly Land[]): HistoryRead {
 		}
 	}
 	return { history, noLeadTime, noTicket };
-}
-/** The estimate of each ticket of `tickets` that has one, as written, by the ticket's number. */
-function estimatesOf(tickets: readonly TicketRecord[]): ReadonlyMap<string, string> {
-	return new Map(tickets.flatMap(({ code, estimate }) => (estimate === null ? [] : [[code, estimate] as const])));
 }
 
 /**
@@ -254,26 +267,30 @@ export function ownerShare(history: readonly HistoryLand[]): number | undefined 
 }
 
 /**
- * The estimates' error (D-204 (1), R-145): over the tickets of `history` that `estimates` gives one, their count and the
- * median of their lead time over their estimate. A ticket's lead time runs from the earliest start of its lands' jobs to
- * its last land, the span its estimate means.
+ * The estimates' error (D-204 (2), D-263 (3)): over the closed tickets `closed` (`closedWorkTimes`) that have an
+ * estimate and a work time, their count and the median of their work time over their estimate, the time it means; and
+ * the count of those with an estimate and no work time, which `Not read` names (R-219 Change 4).
  */
-export function estimateError(history: readonly HistoryLand[], estimates: ReadonlyMap<string, string>): EstimateError {
+export function estimateError(closed: readonly ClosedWork[]): EstimateError {
 	const ratios: number[] = [];
-	for (const [ticket, estimate] of estimates) {
-		const lands = history.filter((land) => land.ticket === ticket);
-		const expected = estimateTime(estimate);
-		if (lands.length > 0 && expected !== undefined) {
-			const start = Math.min(...lands.map(({ landedAt, total }) => landedAt - total));
-			ratios.push((Math.max(...lands.map(({ landedAt }) => landedAt)) - start) / expected);
+	let noWorkTime = 0;
+	for (const { estimate, workTime } of closed) {
+		const expected = estimate === null ? undefined : estimateTime(estimate);
+		if (expected !== undefined && workTime === undefined) {
+			noWorkTime += 1;
+		} else if (expected !== undefined && workTime !== undefined) {
+			ratios.push(workTime / expected);
 		}
 	}
-	return { count: ratios.length, median: median(ratios) };
+	return { count: ratios.length, median: median(ratios), noWorkTime };
 }
-/** An estimate as written, `<n>h` or `<n>d`, in milliseconds: an hour, or a day of 24 hours; undefined for another. */
+/**
+ * An estimate as written, `<n>m`, `<n>h` or `<n>d`, in milliseconds: a minute, an hour, or a day of 24 hours;
+ * undefined for another.
+ */
 function estimateTime(estimate: string): number | undefined {
 	const amount = Number(estimate.slice(0, -1));
-	const unit = estimate.endsWith("d") ? DAY_MS : estimate.endsWith("h") ? HOUR_MS : undefined;
+	const unit = ESTIMATE_UNITS.get(estimate.slice(-1));
 	return unit === undefined || !Number.isInteger(amount) || amount <= 0 ? undefined : amount * unit;
 }
 
@@ -306,24 +323,29 @@ function percentileText(values: readonly number[] | undefined, text: (value: num
 		? NONE
 		: PERCENTILES.map((percent, index) => `${percent}% ${text(values[index] ?? 0)}`).join(" · ");
 }
-/** The estimates' line, which says what a day of one counts; `none` when no ticket of the history has one. */
+/** The estimates' line, which says what a day of one counts; `none` when no closed ticket with a work time has one. */
 function estimateLines({ count, median: ratio }: EstimateError): string[] {
 	if (ratio === undefined) {
-		return ["Estimates: none of the history's tickets has one"];
+		return ["Estimates: none of the closed tickets with a work time has one"];
 	}
 	return wrappedItems(`Estimates (${counted(count, "ticket")}): `, [
-		`median lead time over estimate ${tenthsText(ratio, 1)}`,
-		"a day counts 24 hours of elapsed time",
+		`median work time over estimate ${tenthsText(ratio, 1)}`,
+		"a day counts 24 hours of work time",
 	]);
 }
 /**
  * `Not read: …`, as `limen stats` names what it left out (z. 10, T-01; R-146 Decision 4): first what the read of
  * `skipped` could not read, in `limen stats`' words (`readParts`), since a record that does not parse can hide a land
  * and a question file that does not parse makes a land's owner wait look known and smaller; then the lands with no lead
- * time, those of no ticket, and those of the history whose wait for the owner the records do not hold; no line when
- * nothing was left out.
+ * time, those of no ticket, and those of the history whose wait for the owner the records do not hold; then the closed
+ * tickets with an estimate whose work time the records do not hold, `noWorkTime` (R-219 Change 4); no line when nothing
+ * was left out.
  */
-function notReadLines({ history, noLeadTime, noTicket }: HistoryRead, skipped: StatisticsRead["skipped"]): string[] {
+function notReadLines(
+	{ history, noLeadTime, noTicket }: HistoryRead,
+	skipped: RecordsRead["skipped"],
+	noWorkTime: number,
+): string[] {
 	const ownerUnknown = history.filter(({ owner }) => owner === undefined).length;
 	const parts = [
 		// A transcript's lines give a job's cost alone, which no forecast reads, so one that does not parse hides nothing.
@@ -331,6 +353,7 @@ function notReadLines({ history, noLeadTime, noTicket }: HistoryRead, skipped: S
 		noLeadTime ? `the lead time of ${counted(noLeadTime, "land")}` : "",
 		noTicket ? `${counted(noTicket, "land")} of no ticket` : "",
 		ownerUnknown ? `the owner wait of ${counted(ownerUnknown, "land")}` : "",
+		noWorkTime ? `the work time of ${counted(noWorkTime, "closed ticket")} with an estimate` : "",
 	].filter(Boolean);
 	return parts.length ? wrappedItems("Not read: ", parts) : [];
 }

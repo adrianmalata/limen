@@ -32,12 +32,22 @@ export interface Diagnostic {
 export const ID_PATTERN = /^[a-z][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*$/;
 
 /**
- * A ticket's estimate (D-204 (1), R-145 Decision (3)): the expected elapsed time from its start to its land, a whole
- * number above 0 directly followed by `h` for hours or `d` for days of 24 hours, the span the job records give.
+ * A ticket's estimate (D-204 (1), D-263 (3)): the expected work time of the ticket, the time of its job runs, reviews
+ * and checks that the job records give (`workTimeOf`, src/job/statistics.ts), never the elapsed time from its start to
+ * its land; a whole number above 0 directly followed by `m` for minutes, `h` for hours or `d` for days of 24 hours
+ * (R-219 Decision 2).
  */
-export const ESTIMATE = /^[1-9]\d*[hd]$/;
+export const ESTIMATE = /^[1-9]\d*[mhd]$/;
 /** The form of `ESTIMATE` as a refusal names it. */
-export const ESTIMATE_FORM = "<n>h or <n>d, such as 6h or 3d";
+export const ESTIMATE_FORM = "<n>m, <n>h or <n>d, such as 45m, 6h or 2d";
+/**
+ * The section of a ticket that holds its estimate's basis (D-263 (4), R-219 Decision 3), which `limen ticket new
+ * --estimate` writes with a placeholder and `ticket.estimate-basis` requires where the estimate is first committed.
+ */
+export const ESTIMATE_SECTION = "Estimate";
+/** What an estimate's basis holds, as the section's placeholder and the fix of `ticket.estimate-basis` name it. */
+export const ESTIMATE_BASIS =
+	"the parts that change, and the closed tickets it compares with (FNNN) and their work time";
 
 /** The lanes of the ticket folders, in the order the reader reads them. */
 export const LANES = ["planned", "active", "done", "dropped"] as const;
@@ -57,7 +67,7 @@ export interface TicketRecord {
 	/** The line of its `touches:` key; null when it has none. Picture warns there for an active ticket with no place. */
 	touchesLine: number | null;
 	opened: string | null;
-	/** The expected time from its start to its land as written, `<n>h` or `<n>d`; null for none or another value. */
+	/** Its expected work time as written, `<n>m`, `<n>h` or `<n>d` (`ESTIMATE`); null for none or another value. */
 	estimate: string | null;
 	landed: string | null;
 	/** The day a drop moved it to `dropped/`, its `dropped` date; null when it has none. */
@@ -364,8 +374,8 @@ function readEstimate(ticket: TicketRecord, front: FrontMatter, report: Report):
 		return;
 	}
 	if (typeof value !== "string" || !ESTIMATE.test(value)) {
-		const problem = "estimate must be a whole number above 0 of hours or of days";
-		const fix = `write the expected time from the ticket's start to its land as ${ESTIMATE_FORM}`;
+		const problem = "estimate must be a whole number above 0 of minutes, of hours or of days";
+		const fix = `write the expected work time of the ticket's job runs, reviews and checks as ${ESTIMATE_FORM}`;
 		report("error", "ticket.bad-field", problem, fix, front.keyLines.get("estimate") ?? 1);
 		return;
 	}

@@ -1,5 +1,6 @@
 // src/job/forecasting.ts: the forecast of `limen forecast`, called directly (T-26 (5)): its percentiles, the history's
-// days, the simulation of them, the owner's share and the estimates' error, each on fixed inputs.
+// days, the simulation of them, the owner's share and the estimates' error over the closed tickets' work times, each
+// on fixed inputs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -11,6 +12,7 @@ import {
 	seeded,
 	simulatedDays,
 } from "../../src/job/forecasting.ts";
+import type { ClosedWork } from "../../src/job/statistics.ts";
 
 const HOUR = 3_600_000;
 
@@ -110,22 +112,24 @@ test("the owner's share is the sum of the known owner waits over the sum of thos
 	assert.deepEqual([ownerShare(history), ownerShare(history.slice(2))], [0.125, undefined]);
 });
 
-test("the estimates' error is the median of lead time over estimate, with h as one hour and d as 24 hours", () => {
-	const history = [
-		land("F001", "2026-11-02T10:00:00.000Z", 6),
-		land("F002", "2026-11-03T10:00:00.000Z", 12),
-		land("F003", "2026-11-04T10:00:00.000Z", 2),
-		land("F004", "2026-11-05T10:00:00.000Z", 4),
+/** A closed ticket `code` with `estimate` (null for none) and a work time of `minutes` (undefined for none). */
+function closed(code: string, estimate: string | null, minutes: number | undefined): ClosedWork {
+	const workTime = minutes === undefined ? undefined : minutes * 60_000;
+	return { code, title: `Work ${code} is done`, estimate, workTime, lastLand: Date.parse("2026-11-02T10:00:00.000Z") };
+}
+
+// D-263 (3), R-219 Decision 2: an estimate is work time, in whole minutes, hours or days of 24 hours.
+test("the estimates' error is the median of work time over estimate, with m as a minute, h as an hour and d as 24 hours", () => {
+	const tickets = [
+		closed("F001", "90m", 135),
+		closed("F002", "1d", 12 * 60),
+		closed("F003", null, 60),
+		closed("F004", "4h", 8 * 60),
 	];
-	const estimates = new Map([
-		["F001", "3h"],
-		["F002", "1d"],
-		["F004", "4h"],
-	]);
-	assert.deepEqual(estimateError(history, estimates), { count: 3, median: 1 });
+	assert.deepEqual(estimateError(tickets), { count: 3, median: 1.5, noWorkTime: 0 });
 });
 
-test("a ticket of two lands takes, for its estimate, the time from the earliest start of their jobs to its last land", () => {
-	const history = [land("F001", "2026-11-02T20:00:00.000Z", 4), land("F001", "2026-11-02T10:00:00.000Z", 2)];
-	assert.deepEqual(estimateError(history, new Map([["F001", "6h"]])), { count: 1, median: 2 });
+test("the estimates' error leaves out a closed ticket with an estimate and no work time, and counts it apart", () => {
+	const tickets = [closed("F001", "2h", 60), closed("F002", "3h", undefined), closed("F003", null, undefined)];
+	assert.deepEqual(estimateError(tickets), { count: 1, median: 0.5, noWorkTime: 1 });
 });

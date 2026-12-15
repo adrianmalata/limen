@@ -11,8 +11,9 @@ import { TICKET_FORM } from "./ticket-number.ts";
 
 /**
  * A rule of T-22 that code checks: the code of its refusals is `ticket.<rule>`. `estimate-fixed` is the one that
- * compares a ticket's text with the one a commit holds already (`keptEstimate`, src/spec/ticket-check.ts, R-145), not a
- * rule of the body alone.
+ * compares a ticket's text with the one a commit holds already (`keptEstimate`, src/spec/ticket-check.ts, R-145), and
+ * `estimate-basis` the one that binds a text no commit holds yet (`estimateBasis`, there too, R-219), not rules of the
+ * body alone.
  */
 export type TicketRule =
 	| "status-line"
@@ -24,7 +25,8 @@ export type TicketRule =
 	| "title"
 	| "item-count"
 	| "milestone"
-	| "estimate-fixed";
+	| "estimate-fixed"
+	| "estimate-basis";
 
 /** The text of a file of the project, by its path from the root, at the commit a ticket is checked for; none for none. */
 export type DocsReader = (path: string) => string | undefined;

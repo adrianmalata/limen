@@ -1,13 +1,15 @@
 // src/job/statistics.ts: the operation of `limen stats`, called directly (T-26 (5)): the units of its tokens, the jobs
-// of a land, a land's lead time, the questions to the owner and the criteria runs.
+// of a land, a land's lead time and work time, a closed ticket's work time, the questions to the owner and the criteria
+// runs.
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { type CriteriaRun, dayOnlyTime, emptyRecord, type JobRecord, type Question } from "../../src/job/record.ts";
-import { landsOf, leadTimeOf, projectStatistics } from "../../src/job/statistics.ts";
+import { closedWorkTimes, landsOf, leadTimeOf, projectStatistics, workTimeOf } from "../../src/job/statistics.ts";
 import type { QuestionEntry } from "../../src/owner/questions.ts";
 import { WIDTH } from "../../src/parser.ts";
+import { type TicketRecord, ticketRecords } from "../../src/spec/tickets.ts";
 import { type Plant, plant, writeRecord } from "../plant.ts";
 
 type Tokens = {
@@ -261,6 +263,133 @@ const askedBy = (record: JobRecord, asked: Question): QuestionEntry => ({
 const coordinators = (asked: Question): QuestionEntry => ({
 	question: asked,
 	file: `/limen/questions/${asked.id}.json`,
+});
+
+// D-263 (3), R-219 Decision 1: the work time leaves out the queue, the quota stops and the owner's waits.
+test("a land's work time is the sum of its job runs, review and checks, without its queue wait and its wait for the owner", () => {
+	const branch = "limen/2026-11-01-worker-1a2b3c4d";
+	const wait = (since: string, leftAt: string) => ({ since, diagnosedAt: null, diagnosis: null, leftAt });
+	const worker = job("2026-11-01-worker-1a2b3c4d", ["2026-11-01T10:00:00.000Z", "2026-11-01T11:00:00.000Z"], {
+		role: "worker",
+		branch,
+		ticket: "spec/features/active/F002-demo/ticket.md",
+		landed: { sha: SHA, at: "2026-11-01T15:00:00.000Z" },
+		queueWait: wait("2026-11-01T10:00:00.000Z", "2026-11-01T10:15:00.000Z"),
+		criteriaRuns: [run("b".repeat(40), ["2026-11-01T11:00:00.000Z", "2026-11-01T11:05:00.000Z"], "passed")],
+	});
+	const reviewer = job("2026-11-01-reviewer-2b3c4d5e", ["2026-11-01T11:10:00.000Z", "2026-11-01T11:50:00.000Z"], {
+		role: "reviewer",
+		branch,
+		queueWait: wait("2026-11-01T11:10:00.000Z", "2026-11-01T11:20:00.000Z"),
+	});
+	const asked = question("Q-001", "decision", "2026-11-01T12:00:00.000Z", {
+		answer: fromOwner("2026-11-01T14:00:00.000Z"),
+	});
+	const [land] = landsOf([worker, reviewer], [askedBy(worker, asked)]);
+	assert.ok(land);
+	assert.equal(workTimeOf(land), minutes(45) + minutes(30) + minutes(5));
+});
+
+test("a land's work time is unknown when one of its parts is, as a migrated job's run part", () => {
+	const worker = job("2026-10-09-worker-1a2b3c4d", ["2026-10-09T08:00:00.000Z", "2026-10-09T09:20:00.000Z"], {
+		role: "worker",
+		migrated: { at: "2026-11-20T12:00:00.000Z" },
+		landed: { sha: SHA, at: "2026-10-09T10:00:00.000Z" },
+	});
+	const [land] = landsOf([worker], []);
+	assert.ok(land);
+	assert.equal(workTimeOf(land), undefined);
+});
+
+// R-219 Decision 1: a land's parts come from its jobs' records, so they need no time of the land itself.
+test("a land by limen ticket done has a work time though it has no lead time", () => {
+	const record = job("2026-11-03-worker-1a2b3c4d", ["2026-11-03T09:00:00.000Z", "2026-11-03T09:50:00.000Z"], {
+		role: "worker",
+		landed: { sha: SHA, at: dayOnlyTime("2026-11-04") },
+	});
+	const [land] = landsOf([record], []);
+	assert.ok(land);
+	assert.deepEqual([leadTimeOf(land), workTimeOf(land)], [undefined, minutes(50)]);
+});
+
+/** The ticket records of the closed tickets `numbers`, each in `done/2026-11/` with no front matter. */
+function closedTickets(...numbers: readonly string[]): TicketRecord[] {
+	const files = numbers.map((number) => ({
+		path: `spec/features/done/2026-11/${number}-work/ticket.md`,
+		text: `# ${number} · Work ${number} is done\n`,
+	}));
+	return ticketRecords(files).tickets;
+}
+/** A finished worker of the ticket `number` that ran `[start, end]` and landed at `at`, with `fields`. */
+function ticketLand(
+	id: string,
+	number: string,
+	[start, end, at]: readonly [string, string, string],
+	fields: Partial<JobRecord> = {},
+): JobRecord {
+	return job(id, [start, end], {
+		role: "worker",
+		ticket: `spec/features/active/${number}-work/ticket.md`,
+		landed: { sha: SHA, at },
+		...fields,
+	});
+}
+
+// R-219 Decision 1: a ticket landed several times (`limen land --keep-open`) did the work of each land.
+test("a closed ticket's work time is the sum over every land of it, a land by limen ticket done included, with the time of its last land", () => {
+	const records = [
+		ticketLand("2026-11-02-worker-1a2b3c4d", "F002", [
+			"2026-11-02T08:00:00.000Z",
+			"2026-11-02T10:00:00.000Z",
+			"2026-11-02T11:00:00.000Z",
+		]),
+		ticketLand("2026-11-03-worker-2b3c4d5e", "F002", [
+			"2026-11-03T08:00:00.000Z",
+			"2026-11-03T08:30:00.000Z",
+			dayOnlyTime("2026-11-04"),
+		]),
+	];
+	assert.deepEqual(closedWorkTimes(closedTickets("F002"), landsOf(records, [])), [
+		{
+			code: "F002",
+			title: "Work F002 is done",
+			estimate: null,
+			workTime: minutes(150),
+			lastLand: Date.parse("2026-11-04T00:00:00.000Z"),
+		},
+	]);
+});
+
+test("a closed ticket has no work time with no land or with a land whose work time is unknown, and an open ticket is no closed one", () => {
+	const records = [
+		ticketLand("2026-11-02-worker-1a2b3c4d", "F002", [
+			"2026-11-02T08:00:00.000Z",
+			"2026-11-02T10:00:00.000Z",
+			"2026-11-02T11:00:00.000Z",
+		]),
+		ticketLand(
+			"2026-11-03-worker-2b3c4d5e",
+			"F002",
+			["2026-11-03T08:00:00.000Z", "2026-11-03T08:30:00.000Z", "2026-11-03T09:00:00.000Z"],
+			{ migrated: { at: "2026-11-20T12:00:00.000Z" } },
+		),
+		ticketLand("2026-11-03-worker-3c4d5e6f", "F001", [
+			"2026-11-03T08:00:00.000Z",
+			"2026-11-03T08:30:00.000Z",
+			"2026-11-03T09:00:00.000Z",
+		]),
+	];
+	const open = ticketRecords([
+		{ path: "spec/features/active/F001-work/ticket.md", text: "---\nopened: 2026-11-01\n---\n\n# F001 · Work\n" },
+	]).tickets;
+	const closed = closedWorkTimes([...open, ...closedTickets("F002", "F003")], landsOf(records, []));
+	assert.deepEqual(
+		closed.map(({ code, workTime, lastLand }) => [code, workTime, lastLand]),
+		[
+			["F002", undefined, Date.parse("2026-11-03T09:00:00.000Z")],
+			["F003", undefined, undefined],
+		],
+	);
 });
 
 // R-159: a continuation copies its parent's run at the same tip, which ran once, so its time counts once (Decision (4)).

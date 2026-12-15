@@ -24,11 +24,14 @@ import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
 import { BOARD, boardDiffers } from "./board.ts";
 import { type FrontMatter, parseFrontMatter } from "./front-matter.ts";
 import { mapSourceProblems, pictureMapCheck } from "./map-check.ts";
+import { sectionNamed } from "./sections.ts";
 import { nextFreeCode, takenElsewhere } from "./series.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
 import { type DocsReader, type RuleProblem, ruleMessage, ticketRules } from "./ticket-rules.ts";
 import {
 	type Diagnostic,
+	ESTIMATE_BASIS,
+	ESTIMATE_SECTION,
 	laneFolders,
 	readTickets,
 	ticketFileLane,
@@ -66,8 +69,8 @@ export type HeldTicket = { readonly text: string; readonly at: string };
  * the ticket is checked for, HEAD for a ticket commit and a start, the branch's tip for land, by which the rules check a
  * `milestone:` (R-066 Decision (7) (g)); with none, no file exists. `held` is the text of the ticket's number that the
  * commit the text goes onto holds, whose estimate it keeps in any lane (`keptEstimate`); with none, any estimate
- * stands. A check that needs other tickets or the map, a duplicate number or a place of `touches:`, stays the land
- * check's.
+ * stands that has its basis in the ticket's `## Estimate` (`estimateBasis`, where T-22's rules run, R-219). A check
+ * that needs other tickets or the map, a duplicate number or a place of `touches:`, stays the land check's.
  */
 export function checkTicketText(
 	path: string,
@@ -82,7 +85,11 @@ export function checkTicketText(
 	const read = open ? ticketAcceptance(text) : undefined;
 	const code = open && change === "changed" ? TICKET_FOLDER_NAME.exec(path.split("/").at(-2) ?? "")?.[1] : undefined;
 	const fixed = held === undefined ? undefined : keptEstimate(text, held);
-	const rules = [...(code === undefined ? [] : ticketRules(text, code, docs)), ...(fixed === undefined ? [] : [fixed])];
+	const basis = code === undefined || held !== undefined ? undefined : estimateBasis(text);
+	const rules = [
+		...(code === undefined ? [] : ticketRules(text, code, docs)),
+		...[fixed, basis].filter((problem) => problem !== undefined),
+	];
 	return {
 		errors: [
 			...diagnostics.filter((d) => d.level === "error").map(diagnosticLine),
@@ -117,6 +124,42 @@ export function keptEstimate(text: string, held: HeldTicket): RuleProblem | unde
 		fragment: now ?? text.split("\n")[0] ?? "",
 		problem: `the estimate stays as the ticket's first commit holds it, and ${held.at} holds ${holds}`,
 		fix: before === undefined ? 'remove the "estimate" line' : `write "${before}" back`,
+	};
+}
+
+/** An HTML comment of a Markdown text, or an unclosed one, which runs to the text's end. */
+const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
+
+/**
+ * `ticket.estimate-basis` (D-263 (4), R-219 Decision 3): a ticket's text `text` that holds an estimate needs its basis,
+ * a `## Estimate` section with a line outside an HTML comment, since `limen ticket new --estimate` writes the section
+ * with a placeholder comment alone. Its caller runs it only where the estimate is first committed, an open ticket whose
+ * text changed and that no commit holds yet (no `held`), the one commit that can hold the estimate (`keptEstimate`).
+ * What the basis says is the coordinator's judgment (V-1), so only its presence is checked. The error stands at the
+ * `estimate:` key's line.
+ */
+export function estimateBasis(text: string): RuleProblem | undefined {
+	const front = parseFrontMatter(text);
+	const estimate = estimateLine(front);
+	if (estimate === undefined) {
+		return undefined;
+	}
+	const body = front.body.split("\n");
+	const section = sectionNamed(body, ESTIMATE_SECTION);
+	const written = section === undefined ? "" : body.slice(section.start + 1, section.end).join("\n");
+	if (/\S/.test(written.replace(HTML_COMMENT, ""))) {
+		return undefined;
+	}
+	const missing =
+		section === undefined
+			? `the ticket has no ## ${ESTIMATE_SECTION}`
+			: `## ${ESTIMATE_SECTION} holds no line outside an HTML comment`;
+	return {
+		code: "ticket.estimate-basis",
+		line: front.keyLines.get("estimate") ?? 1,
+		fragment: estimate,
+		problem: `the estimate has no basis: ${missing}`,
+		fix: `write the estimate's basis in its ## ${ESTIMATE_SECTION}: ${ESTIMATE_BASIS}`,
 	};
 }
 

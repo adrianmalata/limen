@@ -1768,3 +1768,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-06)
 - Commit: R-146
 - Rollback: git revert $(git log --format=%H --grep='^R-146:' adrian-rebuild --) (a new read command; nothing on disk changes)
+
+## 2026-12-15 R-219 An estimate of work time with a basis
+- What: `src/spec/tickets.ts` (`ESTIMATE` takes `<n>m`, `<n>h` or `<n>d` and means the expected work time), `src/job/statistics.ts` (`workParts`, `workTimeOf`, `closedWorkTimes`, `readJobRecords`: the records alone, with no transcript and no price file), `src/job/forecasting.ts` (the estimates' error as work time over estimate over the closed tickets; the records-only read), `src/spec/ticket-folders.ts` (`ticket new --estimate` lists the latest closed tickets with their work time from the project's records and ends the ticket with a `## Estimate` placeholder; `next` `limen ticket commit FNNN`), `src/spec/ticket-rules.ts`, `src/spec/ticket-check.ts` (`ticket.estimate-basis` at an estimate's first commit), `src/registry.ts`, `src/limit-registry.ts` (`estimate-tickets`, 10), `src/commands/ticket.ts`, `src/spec/ticket-moves.ts` (comments); `docs/jobs.md`, `docs/commands.md`, `docs/setup.md`; `test/cli/ticket.test.ts`, `test/cli/forecast.test.ts`, `test/job/statistics.test.ts`, `test/job/forecasting.test.ts`, `test/limit-registry.test.ts`, `test/spec/front-matter.test.ts`
+- Why: D-263 (3), (4), D-267 (2), D-204; R-146 OP 1
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-219.gate` → exit 0 (4255/4255, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-219.fails` with the six changed test files → exit 0 (29 of 210 tests fail at HEAD); review PASS in round 1, PASS in round 2 after Decision 5's fixes
+- Measurement: unmeasured (plan.md → Measurement: M-06)
+- Commit: R-219
+- Rollback: git revert $(git log --format=%H --grep='^R-219:' adrian-rebuild --) (no ticket may hold an `<n>m` estimate then, `ticket.md` → Risk)

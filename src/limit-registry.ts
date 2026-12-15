@@ -538,6 +538,16 @@ const ENTRIES = {
 		source: "T-23",
 		test: { file: "test/spec/board-view.test.ts", title: "Dropped names the 3 newest dropped tickets" },
 	},
+	// R-219 Decision 3: as many as the board's Proven names (T-23); the coordinator compares by topic with the latest.
+	"estimate-tickets": {
+		value: 10,
+		unit: "tickets",
+		enforcedAt: [{ path: "src/spec/ticket-folders.ts", at: "ESTIMATE_TICKETS" }],
+		reason:
+			"limen ticket new --estimate lists this many closed tickets with a work time, the last landed first, then one line counts the earlier ones",
+		source: "T-10",
+		test: { file: "test/cli/ticket.test.ts", title: "ticket new --estimate lists the 10 closed tickets last landed" },
+	},
 	"record-bytes": {
 		value: 1024 * 1024,
 		unit: "bytes",

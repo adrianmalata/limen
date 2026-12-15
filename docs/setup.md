@@ -134,6 +134,7 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `check-tail-bytes` | 4 KiB | `src/job/criteria-output.ts` `outputTail` | a criterion's record keeps at most this many last bytes of its output, and its output file the whole (T-10) | none |
 | `proven-tickets` | 10 tickets | `src/spec/board.ts` `PROVEN_SHOWN` | the board's Proven names this many newest landed tickets, then one line counts the earlier ones (T-23) | none |
 | `dropped-tickets` | 3 tickets | `src/spec/board.ts` `DROPPED_SHOWN` | the board's Dropped names this many newest dropped tickets (T-23) | none |
+| `estimate-tickets` | 10 tickets | `src/spec/ticket-folders.ts` `ESTIMATE_TICKETS` | limen ticket new --estimate lists this many closed tickets with a work time, the last landed first, then one line counts the earlier ones (T-10) | none |
 | `record-bytes` | 1 MiB | `src/job/record.ts` `readRecord` | a job's record.json larger than this is refused as damaged, before it is read (T-10) | none |
 | `result-characters` | 8,000 characters | `src/job/result.ts` `resultView`; `src/project/handoff-archive.ts` `noteLines` | show --result and handoff show cut a longer text there, with what they left out and where the whole is (A-008) | none |
 | `verdict-bytes` | 64 KiB | `src/job/result.ts` `verdictSource` | a reviewer's result larger than this gives no verdict, since a cut could hide it (A-013) | none |

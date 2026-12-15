@@ -8,8 +8,8 @@ import { commitTicket, dropTicket, renumberTicket, startTicket } from "../spec/t
 
 /**
  * `limen ticket new`: writes a ticket in planned/ with the next free number, a survey ticket's criteria with
- * `--survey`, its milestone with `--milestone` and its estimate with `--estimate`; its success names it in
- * `ids.ticket`.
+ * `--survey`, its milestone with `--milestone` and its estimate with `--estimate`, after the closed tickets' work times
+ * it lists for the estimate's basis (R-219); its success names it in `ids.ticket`.
  */
 export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> {
 	const request = {

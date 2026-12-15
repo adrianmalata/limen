@@ -16,7 +16,9 @@
 // it would be a number, never guessed, so a null role and a null failure kind get their own row and count, and each
 // folder, record, question file, transcript line, delivered steer, run time, lead time and part of one it could not
 // read is counted on the last line (z. 10). A migrated record is history that it reads like any other (D-057 (4)), and
-// so is the record of a scout that ran (T-33).
+// so is the record of a scout that ran (T-33). It is also the one place of a land's work time, its job runs, review and
+// checks (D-263 (3)), and of each closed ticket's, the sum over its lands, which `limen forecast` and `limen ticket new
+// --estimate` take from a read of the records alone, with no transcript (R-219).
 import { basename, join, relative } from "node:path";
 import { LimenError, usageError } from "../outcome.ts";
 import { projectQuestions, type QuestionEntry } from "../owner/questions.ts";
@@ -33,6 +35,7 @@ import {
 	unpricedText,
 } from "../project/model-prices.ts";
 import { localDay } from "../spec/lanes.ts";
+import type { TicketRecord } from "../spec/tickets.ts";
 import { everRan, isTerminal } from "./job.ts";
 import {
 	archivedJobs,
@@ -250,8 +253,8 @@ export async function projectStatistics(cwd: string, sessions?: string, prices =
 }
 
 /**
- * What `limen stats` reads of the project at `cwd`, once for its report, for its signals (src/job/signals.ts, T-25) and
- * for the lands of `limen forecast` (src/job/forecasting.ts, R-146):
+ * What `limen stats` reads of the project at `cwd`, once for its report and for its signals (src/job/signals.ts, T-25),
+ * where `limen forecast` and `limen ticket new --estimate` read the records alone (`readJobRecords`, R-219 Change 3):
  * its job records, each job's own transcripts and their cost at the rates of `prices`, and with `steers` "read" each
  * job's delivered steers; the questions, from the same records; the lands; and the coordinator's sessions of the folder
  * `sessions` when it is given. `skipped` holds what the read left out, the parts of what it reads alone: those of a
@@ -286,9 +289,7 @@ export async function readStatistics(
 	const coordinator = sessions === undefined ? undefined : readCoordinator(sessions, list);
 	const { jobs, skipped } = await readProjectJobs(root, list, steers);
 	const records = jobs.map((job) => job.record);
-	const unread: string[] = [];
-	const questions = await projectQuestions(root, readerOf(records), unread);
-	skipped.questionFiles = unread.map((file) => relative(root, file));
+	const questions = await readQuestions(root, records, skipped);
 	const lands = landsOf(records, questions);
 	if (coordinator !== undefined) {
 		skipped.outsideSessions = lands.length - landsWithin(lands, coordinator.span);
@@ -297,6 +298,34 @@ export async function readStatistics(
 	const byId = new Map(jobs.map((job) => [job.record.id, job]));
 	const cost = sumCosts([...jobs.map((job) => job.cost), ...(coordinator ? [coordinator.cost] : [])]);
 	return { root, jobs, records, byId, questions, lands, coordinator, skipped, cost };
+}
+
+/** What the read of the job records alone gives (`readJobRecords`): the part of `StatisticsRead` with no transcript. */
+export type RecordsRead = Pick<StatisticsRead, "root" | "records" | "questions" | "lands" | "skipped">;
+
+/**
+ * The read of the job records alone of the project at `root`, those of the job archive included as `limen stats` reads
+ * them, but no transcript and no price file, which give only a job's tokens and cost (R-146 open point 1, R-219 Change
+ * 3); with `questions` "read" the questions too, whose answers give a land's wait for the owner. `limen forecast` reads
+ * its questions, and `limen ticket new --estimate` none, since no work time reads one. NOT_MIGRATED, as every read of
+ * the jobs, when a folder holds a record of an older Limen.
+ */
+export async function readJobRecords(root: string, questions: "read" | "skip"): Promise<RecordsRead> {
+	const { jobs, skipped } = await readProjectJobs(root, undefined, "skip");
+	const records = jobs.map((job) => job.record);
+	const asked = questions === "read" ? await readQuestions(root, records, skipped) : [];
+	return { root, records, questions: asked, lands: landsOf(records, asked), skipped };
+}
+
+/**
+ * The questions of the project at `root` over the records `records` (`readerOf`), each question file that does not
+ * parse counted in `skipped` by its path from the root (R-138 Decision (6)).
+ */
+async function readQuestions(root: string, records: readonly JobRecord[], skipped: Skipped): Promise<QuestionEntry[]> {
+	const unread: string[] = [];
+	const questions = await projectQuestions(root, readerOf(records), unread);
+	skipped.questionFiles = unread.map((file) => relative(root, file));
+	return questions;
 }
 
 /**
@@ -314,12 +343,13 @@ function readerOf(records: readonly JobRecord[]): JobReader {
  * of the archive that never ran (`everRan`: no record, or a `starting` one) is no job: the daily prune moved it there
  * from a start that never ran, where before R-101 it deleted it, so the counts skip it, as the claim lookup does
  * (src/integrations/github-review.ts), and stay what they were before that start (R-101 review round 2, G2). A folder
- * of `.limen/jobs/` counts as it is, since a start may still be there. Each job's cost is at the rates of `prices`, and
- * with `steers` "read" each job's delivered steers are read too, which only the signals count (the ticket's Risk).
+ * of `.limen/jobs/` counts as it is, since a start may still be there. Each job's cost is at the rates of `prices`,
+ * with none its record alone (`readJob`), and with `steers` "read" each job's delivered steers are read too, which
+ * only the signals count (the ticket's Risk).
  */
 async function readProjectJobs(
 	root: string,
-	prices: PriceList,
+	prices: PriceList | undefined,
 	steers: "read" | "skip",
 ): Promise<{ readonly jobs: readonly Job[]; readonly skipped: Skipped }> {
 	const jobsRoot = join(root, ".limen", "jobs");
@@ -368,12 +398,16 @@ async function readProjectJobs(
 
 /**
  * The record of the folder `jobDir` with the usage of its transcripts and its cost at the rates of `prices`, its steers
- * not read: undefined when the folder holds no record, and "damaged" when its record does not parse.
+ * not read: undefined when the folder holds no record, and "damaged" when its record does not parse. With no `prices`
+ * the record alone, with no usage and a cost of nothing, since no transcript is read (`readJobRecords`).
  */
-async function readJob(jobDir: string, prices: PriceList): Promise<Job | "damaged" | undefined> {
+async function readJob(jobDir: string, prices: PriceList | undefined): Promise<Job | "damaged" | undefined> {
 	const record = await readRecord(jobDir).catch(unparsed);
 	if (record === undefined || record === "damaged") {
 		return record;
+	}
+	if (prices === undefined) {
+		return { record, usage: undefined, cost: sumCosts([]), unread: 0, steers: undefined };
 	}
 	const { entries, unread } = readOwnEntries(jobDir, record.startedAt);
 	const cost = costOfEntries(entries, prices);
@@ -483,15 +517,65 @@ export function leadTimeOf(land: Land): LeadTime | undefined {
 	}
 	const starts = land.jobs.map(startOf);
 	const start = starts.every((each) => each !== undefined) ? Math.min(...starts) : undefined;
-	const reviewer = (record: JobRecord) => record.role === "reviewer";
 	return {
 		total: start === undefined ? undefined : elapsed(Date.parse(land.landed.at) - start),
 		queue: sum(land.jobs.map(queueTime)),
+		...workParts(land),
+		owner: ownerWait(land),
+	};
+}
+/** The parts of a land's lead time that are work: its jobs' run parts but the reviewers', the reviewers', checks. */
+type WorkParts = Pick<LeadTime, "runs" | "review" | "checks">;
+/**
+ * The work parts of `land`, the one place they are computed (T-25 (2)): the lead time takes them, and so does the work
+ * time (`workTimeOf`). They come from its jobs' records alone, so a land by `limen ticket done` has them too.
+ */
+function workParts(land: Land): WorkParts {
+	const reviewer = (record: JobRecord) => record.role === "reviewer";
+	return {
 		runs: sum(land.jobs.filter((record) => !reviewer(record)).map(runPart)),
 		review: sum(land.jobs.filter(reviewer).map(runPart)),
 		checks: sum(land.jobs.map(checkTime)),
-		owner: ownerWait(land),
 	};
+}
+/**
+ * The work time of `land` (D-263 (3), R-219 Decision 1): the sum of its parts `runs`, `review` and `checks`, not its
+ * queue, its quota stops or its wait for the owner, which measure waiting more than work; undefined when one part is
+ * unknown, as for a migrated record. A criteria run starts after its job's end and a quota stop ends a job, so the
+ * parts do not overlap and the wait for a reset lies between two jobs. It needs no time of the land, so a land by
+ * `limen ticket done`, which has no lead time, has one.
+ */
+export function workTimeOf(land: Land): number | undefined {
+	const { runs, review, checks } = workParts(land);
+	return sum([runs, review, checks]);
+}
+
+/**
+ * A closed ticket, one in `done/`, with what its estimate is compared with (R-219 Change 3): its number, its title, its
+ * estimate as written or null, its work time, and the time of its last land; both undefined when no land names it.
+ */
+export type ClosedWork = {
+	readonly code: string;
+	readonly title: string;
+	readonly estimate: string | null;
+	readonly workTime: number | undefined;
+	readonly lastLand: number | undefined;
+};
+/**
+ * Each ticket of `tickets` in `done/`, in their order, with its work time over `lands`: the sum of the work times of
+ * every land that names it (`landTicket`), a land by `limen ticket done` and each land of `limen land --keep-open`
+ * included, since each did a part of its work; undefined when no land names it or one land's work time is unknown.
+ * `limen forecast` compares it with the estimate, and `limen ticket new --estimate` lists it (R-219 Changes 4 and 5).
+ */
+export function closedWorkTimes(tickets: readonly TicketRecord[], lands: readonly Land[]): ClosedWork[] {
+	return tickets
+		.filter(({ lane }) => lane === "done")
+		.map(({ code, title, estimate }) => {
+			const own = lands.filter((land) => landTicket(land) === code);
+			const workTime = own.length === 0 ? undefined : sum(own.map(workTimeOf));
+			const lastLand = own.length === 0 ? undefined : Math.max(...own.map((land) => Date.parse(land.landed.at)));
+			return { code, title, estimate, workTime, lastLand };
+		});
 }
 /**
  * The time of a job's own criteria runs (R-159), a run a continuation copied from its parent left to the parent
@@ -1095,7 +1179,8 @@ export function notReadLine(skipped: Skipped, unpriced: Cost): string[] {
  * parse with `limen status --all`, which lists both; the question files that do not parse, by their path, which `limen
  * status` refuses (R-138 Decision (6)); the lines of a job's transcripts that do not parse, with the job; and, with the
  * steers read, the delivered steers of a job that give no origin, with the job (R-138 Decision (7)). `limen forecast`
- * names the same but the transcripts' lines, which give only a cost (src/job/forecasting.ts, R-146 Decision 4).
+ * names the same but the transcripts' lines, which give only a cost (src/job/forecasting.ts, R-146 Decision 4), and
+ * `limen ticket new --estimate` names neither those nor the question files, which give no work time (R-219 Change 5).
  */
 export function readParts(skipped: Skipped): string[] {
 	const { unmigrated, noRecord, damaged, questionFiles, transcripts, steers } = skipped;

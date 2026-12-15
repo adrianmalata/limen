@@ -4,7 +4,8 @@
 // tabs, or refuses before anything moves (T-38), and run again goes on with the markers an earlier close owes; start,
 // drop and commit each make one commit of the ticket, or move its folder in a workspace with no Git, or refuse with
 // nothing changed (R-065); a ticket's estimate, which new writes and which commit and check keep fixed once a commit
-// holds the ticket (R-145); every command that writes the board refuses inside a job's scope (R-187); and with the
+// holds the ticket (R-145), with the closed tickets' work times new lists and the basis its first commit needs (R-219);
+// every command that writes the board refuses inside a job's scope (R-187); and with the
 // picture module on, a move and spec fix rewrite each map source at a ticket's old folder, and check refuses one that
 // names a folder HEAD holds elsewhere or nowhere (R-167).
 import assert from "node:assert/strict";
@@ -14,7 +15,7 @@ import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { dayOnlyTime } from "../../src/job/record.ts";
+import { dayOnlyTime, type JobRecord } from "../../src/job/record.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
 import type { Output } from "../../src/outcome.ts";
 import { judgeCommits } from "../../src/project/coverage-rule.ts";
@@ -413,7 +414,7 @@ test("ticket new --estimate 6h writes the estimate after the opened date in the 
 	);
 });
 
-test("BAD_ESTIMATE: ticket new --estimate 6, a number with no h or d, exits 2 and leaves the snapshot identical", async (t) => {
+test("BAD_ESTIMATE: ticket new --estimate 6, a number with no m, h or d, exits 2 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
@@ -421,6 +422,367 @@ test("BAD_ESTIMATE: ticket new --estimate 6, a number with no h or d, exits 2 an
 	assert.deepEqual(
 		[run.status, readOutcome(run), snapshot(p.root)],
 		[2, { class: "usage", code: "BAD_ESTIMATE", next: "limen ticket new --help" }, before],
+		run.stderr,
+	);
+});
+
+// R-219 Decision 2: a ticket's work time can be under an hour, so an estimate takes whole minutes too.
+test("ticket new --estimate 45m writes the estimate in whole minutes after the opened date in the new ticket's front matter", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["ticket", "new", "Deleted files are removed", "--estimate", "45m"]);
+	const path = outputText(run).split("\n")[0] ?? "";
+	assert.deepEqual(
+		[run.status, (await readFile(join(p.root, path), "utf8")).split("\n").slice(0, 4)],
+		[0, ["---", `opened: ${localDay()}`, "estimate: 45m", "---"]],
+		run.stderr,
+	);
+});
+
+for (const estimate of ["0m", "90s", "1.5h"]) {
+	test(`BAD_ESTIMATE: ticket new --estimate ${estimate} exits 2, names the form in whole minutes, hours or days, and leaves the snapshot identical`, async (t) => {
+		const p = await plant();
+		t.after(() => p.cleanup());
+		const before = snapshot(p.root);
+		const run = limen(p, ["ticket", "new", "Deleted files are removed", "--estimate", estimate]);
+		assert.deepEqual(
+			[
+				run.status,
+				readOutcome(run),
+				outputText(run).includes("<n>m, <n>h or <n>d, such as 45m, 6h or 2d"),
+				snapshot(p.root),
+			],
+			[2, { class: "usage", code: "BAD_ESTIMATE", next: "limen ticket new --help" }, true, before],
+			run.stderr,
+		);
+	});
+}
+
+const SHA = "a".repeat(40);
+/** The month folder of the closed tickets of the estimate tests. */
+const CLOSED = "spec/features/done/2026-11";
+
+/** Writes the closed ticket `number` titled `title` in `CLOSED`, with `estimate:` when it has one. */
+async function closedTicket(p: Plant, number: string, title: string, estimate?: string): Promise<void> {
+	const folder = join(p.root, CLOSED, `${number}-work`);
+	await mkdir(folder, { recursive: true });
+	const front = ["---", "opened: 2026-11-01", ...(estimate ? [`estimate: ${estimate}`] : []), "landed: 2026-11-05"];
+	await writeFile(join(folder, "ticket.md"), [...front, "---", "", `# ${number} · ${title}`, ""].join("\n"));
+}
+
+/** Writes the record of the finished job `id` of the ticket `number`, run from `start` to `end`, with `fields`. */
+async function ticketJobRecord(
+	p: Plant,
+	id: string,
+	number: string,
+	[start, end]: readonly [string, string],
+	fields: Partial<JobRecord> = {},
+): Promise<void> {
+	await writeRecord(jobDir(p, id), {
+		role: "worker",
+		ticket: `spec/features/active/${number}-work/ticket.md`,
+		state: "done",
+		startedAt: start,
+		finishedAt: end,
+		transitions: [
+			{ from: null, to: "starting", at: start },
+			{ from: "starting", to: "running", at: start },
+			{ from: "running", to: "done", at: end },
+		],
+		...fields,
+	});
+}
+
+/** A title of 75 characters, which a line of the estimate's list cuts at a word. */
+const LONG_CLOSED_TITLE = "Large exports split into parts so that no part passes the mail server limit";
+
+/**
+ * The closed tickets of the estimate's golden test and their jobs: F002 (2h), a worker's 90 minutes, its criteria
+ * run's 10 and its reviewer's 20; F003 (no estimate), a worker's 45 minutes closed by `limen ticket done`; F004 (1d),
+ * two lands of 3 and 2 hours; F005 (3h), a migrated worker; F006, no land; and a land of the active F001.
+ */
+async function closedHistory(p: Plant): Promise<void> {
+	await closedTicket(p, "F002", "Exports write their dates in UTC", "2h");
+	await closedTicket(p, "F003", "A hand close counts the work of its job");
+	await closedTicket(p, "F004", LONG_CLOSED_TITLE, "1d");
+	await closedTicket(p, "F005", "A migrated job holds no queue wait", "3h");
+	await closedTicket(p, "F006", "A ticket closed with no job has no land");
+	const branch = "limen/2026-11-02-worker-0b000001";
+	await ticketJobRecord(
+		p,
+		"2026-11-02-worker-0b000001",
+		"F002",
+		["2026-11-02T09:00:00.000Z", "2026-11-02T10:30:00.000Z"],
+		{
+			branch,
+			landed: { sha: SHA, at: "2026-11-02T12:00:00.000Z" },
+			criteriaRuns: [
+				{
+					tip: "b".repeat(40),
+					startedAt: "2026-11-02T10:30:00.000Z",
+					endedAt: "2026-11-02T10:40:00.000Z",
+					outcome: "passed",
+					reason: null,
+					results: [],
+					runner: { unit: "limen-run-0b000001.scope", starts: 1, at: "2026-11-02T10:30:00.000Z" },
+				},
+			],
+		},
+	);
+	await ticketJobRecord(
+		p,
+		"2026-11-02-reviewer-0b000002",
+		"F002",
+		["2026-11-02T10:40:00.000Z", "2026-11-02T11:00:00.000Z"],
+		{
+			role: "reviewer",
+			branch,
+		},
+	);
+	await ticketJobRecord(
+		p,
+		"2026-11-04-worker-0b000003",
+		"F003",
+		["2026-11-04T09:00:00.000Z", "2026-11-04T09:45:00.000Z"],
+		{
+			landed: { sha: SHA, at: dayOnlyTime("2026-11-05") },
+		},
+	);
+	await ticketJobRecord(
+		p,
+		"2026-11-03-worker-0b000004",
+		"F004",
+		["2026-11-03T08:00:00.000Z", "2026-11-03T11:00:00.000Z"],
+		{
+			landed: { sha: SHA, at: "2026-11-03T11:30:00.000Z" },
+		},
+	);
+	await ticketJobRecord(
+		p,
+		"2026-11-04-worker-0b000005",
+		"F004",
+		["2026-11-04T06:00:00.000Z", "2026-11-04T08:00:00.000Z"],
+		{
+			landed: { sha: SHA, at: "2026-11-04T09:00:00.000Z" },
+		},
+	);
+	await ticketJobRecord(
+		p,
+		"2026-11-01-worker-0b000006",
+		"F005",
+		["2026-11-01T08:00:00.000Z", "2026-11-01T10:00:00.000Z"],
+		{
+			landed: { sha: SHA, at: "2026-11-01T12:00:00.000Z" },
+			migrated: { at: "2026-11-20T12:00:00.000Z" },
+		},
+	);
+	await ticketJobRecord(
+		p,
+		"2026-11-05-worker-0b000007",
+		"F001",
+		["2026-11-05T08:00:00.000Z", "2026-11-05T09:00:00.000Z"],
+		{
+			landed: { sha: SHA, at: "2026-11-05T10:00:00.000Z" },
+		},
+	);
+}
+
+/** The path of the ticket `ticket new` writes after `closedHistory`, the first number after F006. */
+const ESTIMATED = "spec/features/planned/F007-imports-read-their-dates-in-utc/ticket.md";
+/** The one line of the `## Estimate` section a new ticket with an estimate ends with: its placeholder. */
+const ESTIMATE_PLACEHOLDER =
+	"<!-- The estimate's basis: the parts that change, and the closed tickets it compares with (FNNN) and their work time. -->";
+
+// D-263 (4): "which Limen shows when a ticket is made", so the coordinator compares with the project's own work times.
+test("ticket new --estimate 3h lists the closed tickets by work time, the last landed first, counts those with none, and names ticket commit in next", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await closedHistory(p);
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC", "--estimate", "3h"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).split("\n")],
+		[
+			0,
+			{ class: "ok", code: null, next: "limen ticket commit F007", ids: { ticket: "F007" } },
+			[
+				ESTIMATED,
+				"Work time (job runs, reviews and checks) of closed tickets, the last landed first:",
+				"  F003  0 h 45  no estimate  A hand close counts the work of its job",
+				"  F004  5 h 00  1d           Large exports split into parts so that no part passes the mail server…",
+				"  F002  2 h 00  2h           Exports write their dates in UTC",
+				"2 closed tickets have no work time: no land, or a migrated job or another part unknown",
+				"write the estimate's basis in its ## Estimate, then limen ticket commit F007",
+				"",
+			],
+		],
+		run.stderr,
+	);
+});
+
+// R-219 Decision 5 (a): a job's worktree holds none of the project's job records and only the closed tickets of its
+// base, so the list reads the project that LIMEN_CONTEXT_ROOT names, as the ticket's numbering does (src/spec/series.ts).
+test("ticket new --estimate in another checkout lists the closed tickets of the project that LIMEN_CONTEXT_ROOT names", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await closedHistory(p);
+	const worktree = join(p.parent, "worktree");
+	git(p.root, "worktree", "add", "-q", "--detach", worktree, "HEAD");
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC", "--estimate", "3h"], {
+		cwd: worktree,
+		env: { LIMEN_CONTEXT_ROOT: p.root },
+	});
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[
+			run.status,
+			lines.filter((line) => line.startsWith("  F")).map((line) => line.slice(2, 6)),
+			lines.filter((line) => line.includes("no work time")),
+		],
+		[
+			0,
+			["F003", "F004", "F002"],
+			["2 closed tickets have no work time: no land, or a migrated job or another part unknown"],
+		],
+		run.stderr,
+	);
+});
+
+test("ticket new --estimate ends the new ticket with a ## Estimate section that holds only its placeholder", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC", "--estimate", "3h"]);
+	const path = outputText(run).split("\n")[0] ?? "";
+	const text = await readFile(join(p.root, path), "utf8");
+	assert.deepEqual(
+		[run.status, text.slice(text.indexOf("\n## Estimate"))],
+		[0, `\n## Estimate\n\n${ESTIMATE_PLACEHOLDER}\n`],
+		run.stderr,
+	);
+});
+
+// T-10, R-219 Decision 3: the list holds as many closed tickets as the board's Proven, and says how many it left out.
+test("ticket new --estimate lists the 10 closed tickets last landed, by their land rather than their number, and counts the 2 earlier ones", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	// F002 to F012 land on 2026-11-02 to 11-12, and F013 lands first, on 11-01.
+	for (let index = 2; index <= 13; index += 1) {
+		const number = `F${String(index).padStart(3, "0")}`;
+		const day = `2026-11-${String(index === 13 ? 1 : index).padStart(2, "0")}`;
+		await closedTicket(p, number, `Work ${number} is done`, "2h");
+		await ticketJobRecord(
+			p,
+			`${day}-worker-0c0000${String(index).padStart(2, "0")}`,
+			number,
+			[`${day}T08:00:00.000Z`, `${day}T09:00:00.000Z`],
+			{ landed: { sha: SHA, at: `${day}T10:00:00.000Z` } },
+		);
+	}
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC", "--estimate", "3h"]);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[
+			run.status,
+			lines.filter((line) => line.startsWith("  F")).map((line) => line.slice(2, 6)),
+			lines.filter((line) => line.includes("earlier")),
+		],
+		[
+			0,
+			["F012", "F011", "F010", "F009", "F008", "F007", "F006", "F005", "F004", "F003"],
+			["  2 earlier closed tickets with a work time"],
+		],
+		run.stderr,
+	);
+});
+
+test("ticket new --estimate with no closed ticket that has a work time says so in one line and writes the ticket", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await closedTicket(p, "F002", "A ticket closed with no job has no land", "2h");
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC", "--estimate", "3h"]);
+	const path = "spec/features/planned/F003-imports-read-their-dates-in-utc/ticket.md";
+	assert.deepEqual(
+		[run.status, outputText(run).split("\n"), existsSync(join(p.root, path))],
+		[
+			0,
+			[
+				path,
+				"Work time (job runs, reviews and checks): no closed ticket has one in the records",
+				"1 closed ticket has no work time: no land, or a migrated job or another part unknown",
+				"write the estimate's basis in its ## Estimate, then limen ticket commit F003",
+				"",
+			],
+			true,
+		],
+		run.stderr,
+	);
+});
+
+// z. 10, T-01: a record that does not parse can hide a land, so the list names it as limen forecast does. The record is
+// in the job archive, which the list reads and the ticket's numbering does not: a record of .limen/jobs/ that does not
+// parse stops the numbering, which reads each job's label, before this list (src/spec/series.ts).
+test("ticket new --estimate names a record that does not parse on a Not read line and writes the ticket", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await closedTicket(p, "F002", "Exports write their dates in UTC", "2h");
+	await ticketJobRecord(
+		p,
+		"2026-11-02-worker-0b000001",
+		"F002",
+		["2026-11-02T09:00:00.000Z", "2026-11-02T10:00:00.000Z"],
+		{
+			landed: { sha: SHA, at: "2026-11-02T12:00:00.000Z" },
+		},
+	);
+	const broken = join(p.root, ".limen", "archive", "2026-11", "2026-11-06-worker-0b00000a");
+	await mkdir(broken, { recursive: true });
+	await writeFile(join(broken, "record.json"), '{"version":1,"id":"2026-11-06-worker');
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC", "--estimate", "3h"]);
+	const path = "spec/features/planned/F003-imports-read-their-dates-in-utc/ticket.md";
+	assert.deepEqual(
+		[run.status, outputText(run).split("\n").slice(-3), existsSync(join(p.root, path))],
+		[
+			0,
+			[
+				"Not read: 1 record that does not parse (limen status --all)",
+				"write the estimate's basis in its ## Estimate, then limen ticket commit F003",
+				"",
+			],
+			true,
+		],
+		run.stderr,
+	);
+});
+
+// D-057 (6): ticket new --estimate reads the job records, so a folder of an older Limen refuses it as every such read.
+test("NOT_MIGRATED: ticket new --estimate in a project not yet migrated exits 4 with limen migrate --dry-run, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const old = jobDir(p, "2026-11-11-old-1a2b3c4d");
+	await mkdir(old, { recursive: true });
+	await writeFile(join(old, "state"), "done\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC", "--estimate", "3h"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[4, { class: "environment", code: "NOT_MIGRATED", next: "limen migrate --dry-run" }, before],
+		run.stderr,
+	);
+});
+
+// R-219 Decision 3: only the flag shows the closed tickets, so a ticket with no estimate costs no context.
+test("ticket new without --estimate prints the path alone, with no next, and writes no ## Estimate section", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await closedHistory(p);
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).next,
+			outputText(run),
+			(await readFile(join(p.root, ESTIMATED), "utf8")).includes("## Estimate"),
+		],
+		[0, null, `${ESTIMATED}\n`, false],
 		run.stderr,
 	);
 });
@@ -1485,17 +1847,105 @@ function estimateError(output: Output, path: string, line: number): string | und
 		.find((each) => each.startsWith(start));
 }
 
+/** A basis of an estimate, as the coordinator writes it in a ticket's `## Estimate`. */
+const BASIS = "The exporter's date code changes, as in the closed demo ticket (F001), 2 h 10 of work.";
+
 // D-204 (1), R-145 Decision (3): the estimate is fixed once a commit holds the ticket, so the first commit takes any.
-test("ticket commit of a planned ticket HEAD does not hold yet commits the estimate written in it by hand", async (t) => {
+test("ticket commit of a planned ticket HEAD does not hold yet commits the estimate written in it by hand with its basis", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const path = await newTypedTicket(p);
 	const text = await readFile(join(p.root, path), "utf8");
-	await writeFile(join(p.root, path), text.replace("\n---\n", "\nestimate: 2d\n---\n"));
+	await writeFile(join(p.root, path), `${text.replace("\n---\n", "\nestimate: 2d\n---\n")}\n## Estimate\n\n${BASIS}\n`);
 	const run = limen(p, ["ticket", "commit", "F002"]);
 	assert.deepEqual(
 		[run.status, git(p.root, "show", `HEAD:${path}`).split("\n").slice(0, 4)],
 		[0, ["---", `opened: ${localDay()}`, "estimate: 2d", "---"]],
+		run.stderr,
+	);
+});
+
+/**
+ * Writes the ticket F002 with `limen ticket new --estimate 3h`, its template's sections from `## Scope` on replaced by
+ * a typed `## Acceptance` and its `## Estimate`: none for `basis` undefined, else the placeholder ticket new wrote with
+ * `basis` after it; returns its path.
+ */
+async function newEstimatedTicket(p: Plant, basis: string | undefined): Promise<string> {
+	const made = limen(p, ["ticket", "new", "A ticket the coordinator wrote", "--estimate", "3h"]);
+	assert.equal(made.status, 0, made.stderr);
+	const path = outputText(made).split("\n")[0] ?? "";
+	const text = await readFile(join(p.root, path), "utf8");
+	const estimate = basis === undefined ? "" : `\n${text.slice(text.indexOf("## Estimate")).trimEnd()}${basis}\n`;
+	const typed = `${text.slice(0, text.indexOf("## Scope"))}## Acceptance\n\n- AC-1 Judgment: It holds.\n${estimate}`;
+	await writeFile(join(p.root, path), typed);
+	return path;
+}
+
+/** The refusal of `ticket.estimate-basis` after its file and line, for the estimate 3h, with `problem`. */
+const basisRefusal = (problem: string) =>
+	`ticket.estimate-basis: "estimate: 3h"; ${problem}; fix: write the estimate's basis in its ## Estimate: the parts that change, and the closed tickets it compares with (FNNN) and their work time`;
+
+/** Each new ticket with an estimate and no basis: its `## Estimate`, as `newEstimatedTicket` takes it, its problem. */
+const NO_BASIS = [
+	{
+		what: "its ## Estimate holding only its placeholder",
+		basis: "",
+		problem: "the estimate has no basis: ## Estimate holds no line outside an HTML comment",
+	},
+	{ what: "no ## Estimate", basis: undefined, problem: "the estimate has no basis: the ticket has no ## Estimate" },
+] as const;
+
+// D-263 (4), R-219 Decision 3: the basis lives in the ticket, and code requires it where the estimate is first
+// committed.
+for (const ticket of NO_BASIS) {
+	test(`TICKET_CHECK_FAILED: ticket commit of a new ticket with an estimate and ${ticket.what} exits 1, names ticket.estimate-basis at the estimate's line with its fix, and leaves the snapshot identical`, async (t) => {
+		const p = await plant();
+		t.after(() => p.cleanup());
+		const path = await newEstimatedTicket(p, ticket.basis);
+		const before = snapshot(p.root);
+		const run = limen(p, ["ticket", "commit", "F002"]);
+		assert.deepEqual(
+			[
+				run.status,
+				readOutcome(run),
+				outputText(run)
+					.split("\n")
+					.filter((line) => line.startsWith("error ")),
+				snapshot(p.root),
+			],
+			[
+				1,
+				{ class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket commit F002" },
+				[`error ${path}:3: ${basisRefusal(ticket.problem)}`],
+				before,
+			],
+			run.stderr,
+		);
+	});
+}
+
+test("ticket commit of a new ticket with an estimate commits it once its ## Estimate holds a basis beside the placeholder", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await newEstimatedTicket(p, `\n${BASIS}`);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[run.status, git(p.root, "show", `HEAD:${path}`).trimEnd().split("\n").slice(-3)],
+		[0, ["", ESTIMATE_PLACEHOLDER, BASIS]],
+		run.stderr,
+	);
+});
+
+// R-219 Decision 3: the estimate is fixed after its first commit, so a ticket that a commit holds needs no basis.
+test("ticket commit of a ticket HEAD holds with an estimate and no ## Estimate commits an edit of its Outcome", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedOnMain(p, plannedText("6h"));
+	await writeFile(join(p.root, PLANNED), plannedText("6h").replace("It runs.", "It runs, and it logs."));
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[run.status, git(p.root, "show", `HEAD:${PLANNED}`).includes("It runs, and it logs.")],
+		[0, true],
 		run.stderr,
 	);
 });
@@ -1634,14 +2084,40 @@ for (const change of ESTIMATE_CHANGES) {
 }
 
 // R-145 Decision (3): main holds no ticket of the number, so the estimate of a ticket the branch adds is the first one.
-test("ticket check passes a branch that adds a ticket with an estimate", async (t) => {
+test("ticket check passes a branch that adds a ticket with an estimate and its basis", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	await ticketBranch(p, "estimate", { [PLANNED]: plannedText("3d") });
+	await ticketBranch(p, "estimate", { [PLANNED]: `${plannedText("3d")}\n## Estimate\n\n${BASIS}\n` });
 	const run = limen(p, ["ticket", "check", "estimate"]);
 	assert.deepEqual(
 		[run.status, outputText(run).trimEnd().split("\n").at(-1)],
 		[0, "ticket check: 1 changed ticket on estimate pass against main"],
+		run.stderr,
+	);
+});
+
+// R-219 Decision 3: a branch that adds a ticket commits its estimate first, so land and ticket check require its basis.
+test("TICKET_CHECK_FAILED: ticket check of a branch that adds a ticket with an estimate and no ## Estimate exits 1, lists ticket.estimate-basis, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await ticketBranch(p, "estimate", { [PLANNED]: plannedText("3h") });
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "estimate"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run)
+				.split("\n")
+				.filter((line) => line.startsWith("error ")),
+			snapshot(p.root),
+		],
+		[
+			1,
+			{ class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket check estimate" },
+			[`error ${PLANNED}:3: ${basisRefusal("the estimate has no basis: the ticket has no ## Estimate")}`],
+			before,
+		],
 		run.stderr,
 	);
 });

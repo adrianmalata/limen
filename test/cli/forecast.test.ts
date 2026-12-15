@@ -1,5 +1,6 @@
 // `limen forecast` on records, question files and ticket folders written by hand: the forecast of one ticket, of a
-// series, of a milestone and of the project from the history of its lands, and its refusals (D-204 (2), R-146).
+// series, of a milestone and of the project from the history of its lands, the error of the closed tickets' estimates
+// against their work times (R-219), and its refusals (D-204 (2), R-146).
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -131,9 +132,10 @@ const LEFT_OUT: readonly Landing[] = [
 
 /**
  * A project with the lands of `HISTORY` and `LEFT_OUT`; the owner's answers to three requests, which kept F003's land
- * waiting 1 hour, F006's 2 hours and F008's 30 minutes; the done tickets with their estimates, 2h, 4h, 1d, none, 4h,
- * 1d and 1d, F002 naming the milestone m1; and the open tickets: the plant's active F001, and the planned F010, F011
- * and F012 of the milestone m2.
+ * waiting 1 hour, F006's 2 hours and F008's 30 minutes; the done tickets with their estimates, 120m, 4h, 1d, none,
+ * 4h, 1d and 1d, F002 naming the milestone m1, so their work times over them are 1, 1.5, 0.5, 2 and 1.02, and F007's
+ * migrated job has none; and the open tickets: the plant's active F001, and the planned F010, F011 and F012 of the
+ * milestone m2.
  */
 async function project(): Promise<Plant> {
 	const p = await plant();
@@ -143,7 +145,7 @@ async function project(): Promise<Plant> {
 	await request(p, "Q-001", "F003", "2026-11-02T11:00:00.000Z", "2026-11-02T12:00:00.000Z");
 	await request(p, "Q-002", "F006", "2026-11-05T09:00:00.000Z", "2026-11-05T11:00:00.000Z");
 	await request(p, "Q-003", "F008", "2026-11-06T20:00:00.000Z", "2026-11-06T20:30:00.000Z");
-	const estimates = { F002: "2h", F003: "4h", F004: "1d", F005: null, F006: "4h", F007: "1d", F008: "1d" };
+	const estimates = { F002: "120m", F003: "4h", F004: "1d", F005: null, F006: "4h", F007: "1d", F008: "1d" };
 	for (const [number, estimate] of Object.entries(estimates)) {
 		const milestone = number === "F002" ? ["milestone: docs/plan.md#m1"] : [];
 		await ticketFile(p, "done/2026-11", number, [...(estimate ? [`estimate: ${estimate}`] : []), ...milestone]);
@@ -157,11 +159,15 @@ async function project(): Promise<Plant> {
 const p = await project();
 after(() => p.cleanup());
 
-/** The lines every forecast of the project prints after its own: its history's, its estimates' and what it left out. */
+/**
+ * The lines every forecast of the project prints after its own: its history's, its estimates' over the closed tickets'
+ * work times (R-219), and what it left out.
+ */
 const HISTORY_LINE = "History: 7 lands with a ticket and a lead time, 2026-11-02 to 2026-11-07 (6 days)";
 const TAIL = [
-	"Estimates (6 tickets): median lead time over estimate 1.1 · a day counts 24 hours of elapsed time",
+	"Estimates (5 tickets): median work time over estimate 1.0 · a day counts 24 hours of work time",
 	"Not read: the lead time of 1 land · 1 land of no ticket · the owner wait of 1 land",
+	"  the work time of 1 closed ticket with an estimate",
 	"",
 ];
 /** The owner's share of the history's lead time: 3.5 of the 55.5 hours of the six lands whose wait is known. */

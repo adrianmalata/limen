@@ -634,7 +634,8 @@ function handMadeRefusal(folder: TicketFolder): Refusal {
 /**
  * The text of the ticket that the commit `head` holds in its folders `atHead` of the ticket's number, the first that
  * holds a `ticket.md`: the text whose estimate a commit of the checkout's text keeps (`keptEstimate`, R-145 Change 4);
- * none when HEAD holds no ticket of the number, whose first commit takes any estimate.
+ * none when HEAD holds no ticket of the number, whose first commit takes any estimate with its basis in its
+ * `## Estimate` (`ticket.estimate-basis`, R-219 Change 6).
  */
 function heldAtHead(root: string, head: string, atHead: readonly Pick<TicketFolder, "path">[]): HeldTicket | undefined {
 	for (const { path } of atHead) {

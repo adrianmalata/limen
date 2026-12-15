@@ -77,9 +77,9 @@ const PLANNED = "spec/features/planned/F001-a/ticket.md";
 /** A planned ticket's text whose third line is `estimate: <value>`. */
 const estimated = (value: string) => `---\nopened: 2026-12-01\nestimate: ${value}\n---\n# F001 · A\n`;
 
-// D-204 (1): the estimate is the expected time from the ticket's start to its land, set when the ticket is made.
-test("T-12: the parser reads estimate, a ticket key, and the reader keeps 6h and 3d as written", () => {
-	const values = ["6h", "3d"];
+// D-204 (1), D-263 (3): the estimate is the expected work time of the ticket, set when the ticket is made.
+test("T-12: the parser reads estimate, a ticket key, and the reader keeps 45m, 6h and 3d as written", () => {
+	const values = ["45m", "6h", "3d"];
 	assert.deepEqual(
 		values.map((value) => [
 			parseFrontMatter(estimated(value)).errors,
@@ -91,8 +91,8 @@ test("T-12: the parser reads estimate, a ticket key, and the reader keeps 6h and
 	);
 });
 
-/** Each estimate the reader refuses: a whole number above 0 directly followed by `h` or `d` is the one form. */
-const BAD_ESTIMATES = ["0h", "1.5d", "6 h", "2w"];
+/** Each estimate the reader refuses: a whole number above 0 directly followed by `m`, `h` or `d` is the one form. */
+const BAD_ESTIMATES = ["0h", "0m", "90s", "1.5d", "6 h", "2w"];
 
 for (const value of BAD_ESTIMATES) {
 	test(`T-12: the reader refuses the estimate ${JSON.stringify(value)} as ticket.bad-field at its line, with a fix that names the form`, () => {
@@ -100,7 +100,7 @@ for (const value of BAD_ESTIMATES) {
 		assert.deepEqual(
 			[
 				diagnostics.map(({ level, code, line }) => [level, code, line]),
-				diagnostics.every(({ message }) => message.includes("fix: ") && message.includes("<n>h or <n>d")),
+				diagnostics.every(({ message }) => message.includes("fix: ") && message.includes("<n>m, <n>h or <n>d")),
 				ticketRecords([{ path: PLANNED, text: estimated(value) }]).tickets[0]?.estimate,
 			],
 			[[["error", "ticket.bad-field", 3]], true, null],
