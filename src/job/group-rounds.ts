@@ -2,8 +2,8 @@
 // last one writes the group's result and leaves the group's coordinator, the project's registered one, the project's
 // wake `group` (src/project/project-wake.ts), the one message the coordinator hears of the group (A-080, R-206 Change
 // 2). The final round's continuation holds the synthesis rule after its instruction, and every other round's ends with
-// its round line (D-262 (3) and (7)). `limen group advance` runs it on the runner of T-38, and group start names the
-// first round's jobs.
+// its round line (D-262 (3) and (7)). A round's result but the final one's names the findings its job left unread
+// (R-221). `limen group advance` runs it on the runner of T-38, and group start names the first round's jobs.
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
@@ -31,7 +31,7 @@ import {
 	saveJson,
 	teamRoute,
 } from "./group-cabinet.ts";
-import { escapedJson, groupEvents } from "./group-events.ts";
+import { escapedJson, type GroupEvent, groupEvents, unreadFindings } from "./group-events.ts";
 import { memberPlace, roundEnd, roundInstruction, routeName } from "./group-packet.ts";
 import { isTerminal } from "./job.ts";
 import { type JobRecord, readRecord, TEAM_ROLE, textFile } from "./record.ts";
@@ -157,9 +157,15 @@ async function advanceOnce(root: string, id: string, out: CommandText): Promise<
 	});
 	return true;
 }
-/** Each team's final message for the round, or Limen's placeholder for none, in one folder the next round reads. */
+/**
+ * Each team's final message for the round, or Limen's placeholder for none, in one folder the next round reads, then
+ * the findings its job left unread (R-221, trap 2). The final round's result is the group's synthesis, which the group's
+ * wake reads (src/project/project-wake.ts), so it holds the final message alone, and the group's result lists every
+ * finding the teams shared (R-221 Decision 2).
+ */
 async function saveRoundResults(run: GroupRun, teams: readonly string[]): Promise<void> {
 	await mkdir(roundFolder(run, run.round), { recursive: true });
+	const final = run.rounds[run.round] === FINAL_ROUND;
 	for (const team of teams) {
 		const job = lastJob(run, run.round, team);
 		if (!job) {
@@ -168,8 +174,22 @@ async function saveRoundResults(run: GroupRun, teams: readonly string[]): Promis
 		const result = await jobText(run, job, "result");
 		const state = await memberState(run, job);
 		const reason = state === "done" ? "" : await endReason(run, job);
-		await atomicWrite(`${roundFolder(run, run.round)}/${team}.md`, roundResultText(result, state, reason));
+		const unread = final ? [] : await unreadLines(run, job);
+		const text = `${roundResultText(result, state, reason)}${unread.map((line) => `${line}\n`).join("")}`;
+		await atomicWrite(`${roundFolder(run, run.round)}/${team}.md`, text);
 	}
+}
+/**
+ * The lines of the findings the team's job `job` did not read, under Limen's line with their count, as the group's
+ * result writes its findings (`findingLine`); none when it read every finding for it.
+ */
+async function unreadLines(run: GroupRun, job: GroupMember): Promise<string[]> {
+	const unread = await unreadFindings({ run, member: job, recipient: job.id });
+	if (unread.length === 0) {
+		return [];
+	}
+	const heading = `Findings ${job.team}'s job did not read (${unread.length}), each team, job and text a JSON string:`;
+	return [heading, ...unread.map(findingLine)];
 }
 /** What ended a job that did not end done: its last failed or stopped log line, else its engine's stop reason. */
 async function endReason(run: GroupRun, member: GroupMember): Promise<string> {
@@ -288,9 +308,7 @@ async function groupResult(run: GroupRun): Promise<string> {
 }
 /**
  * The lines of the findings the teams shared, which the coordinator did not hear while the group ran (A-080, R-206
- * Change 2): one line each, its team, its job and its text each as one JSON string, since a job can write an event
- * file, so that no field a job wrote starts a line of the result (A-069, R-206 Decision 9); one line when no team
- * shared one.
+ * Change 2): one line each (`findingLine`); one line when no team shared one.
  */
 async function findingLines(run: GroupRun): Promise<string[]> {
 	const findings = (await groupEvents(run)).filter((event) => event.kind === "finding");
@@ -299,10 +317,15 @@ async function findingLines(run: GroupRun): Promise<string[]> {
 	}
 	return [
 		`Findings the teams shared (${findings.length}), each team, job and text a JSON string:`,
-		...findings.map(
-			(event) => `- ${escapedJson(event.team)} (${escapedJson(event.author)}): ${escapedJson(event.text)}`,
-		),
+		...findings.map(findingLine),
 	];
+}
+/**
+ * A finding's line in a result: its team, its job and its text, each one JSON string, since a job can write an event
+ * file, so that no field a job wrote starts a line of the result (A-069, R-206 Decision 9).
+ */
+function findingLine(event: GroupEvent): string {
+	return `- ${escapedJson(event.team)} (${escapedJson(event.author)}): ${escapedJson(event.text)}`;
 }
 /**
  * The result's last line: the land of the final result by its own step, `limen group land` (R-185 OP 3, R-205), then

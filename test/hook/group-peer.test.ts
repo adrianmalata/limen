@@ -1,6 +1,6 @@
 // hook/group-peer.ts: where it loads, what its tool_call handler reads, how a member's tool results carry deliveries,
-// how a team's job holds its run open at its end while a worker of its team runs (R-207), and, on the fake engine, how
-// that hold gives way to a steer the steering hook hands Pi (R-213).
+// how a team's job holds its run open at its end while a worker of its team runs (R-207), what the hold gives (R-221),
+// and, on the fake engine, how that hold gives way to a steer the steering hook hands Pi (R-213).
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -12,6 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import groupPeer from "../../hook/group-peer.ts";
 import {
+	COORDINATOR_RECIPIENT,
 	type GroupIdentity,
 	type GroupMember,
 	type GroupRun,
@@ -106,11 +107,16 @@ async function memberOfGroup(t: TestContext, options: GroupOptions = {}) {
 	return { root, own: identity(own), peer: identity(peer), worker: identity(worker) };
 }
 
+/** The coordinator of the group of `member`, as `limen group share GROUP-ID` shares in its name. */
+function coordinatorOf(member: GroupIdentity): GroupIdentity {
+	return { run: member.run, recipient: COORDINATOR_RECIPIENT };
+}
+
 /** The receipt of `event` for `recipient` in the cabinet of the group of `recipient`. */
 async function receiptOf(
 	recipient: GroupIdentity,
 	event: string,
-): Promise<{ readonly state: string; readonly owner?: number; readonly uncertain?: boolean }> {
+): Promise<{ readonly state: string; readonly token?: string; readonly owner?: number; readonly uncertain?: boolean }> {
 	const path = join(recipient.run.root, ".limen/groups", recipient.run.id, "receipts", recipient.recipient);
 	return JSON.parse(await readFile(join(path, `${event}.json`), "utf8"));
 }
@@ -182,6 +188,18 @@ function patchOf(value: unknown): { readonly texts: string[]; readonly structure
 	}
 	const texts = value.content.map((part: { readonly text?: string }) => part.text ?? "");
 	return "structuredContent" in value ? { texts, structuredContent: value.structuredContent } : { texts };
+}
+
+/** The JSON line of a delivery, the line after its header (A-069), with the hold's count when it has one (R-221). */
+type DeliveryData = {
+	readonly events: ReadonlyArray<{ readonly kind: string; readonly text: string }>;
+	readonly findingsForToolResult?: number;
+};
+
+/** The JSON line of the delivery `text`, its second line. */
+function deliveryData(text = ""): DeliveryData {
+	const [, line = "{}"] = text.split("\n");
+	return JSON.parse(line);
 }
 
 /**
@@ -314,9 +332,9 @@ test("in a job that is no group's member the hook registers no handler, so it ho
 // D-042, R-207 Change 1: a team's job is itself a job whose work ends with its run, so its run stays open while a
 // worker of its team runs, and the batch reaches it as a hidden custom message of Limen's (T-16) with one more turn.
 test("the hold returns the team job's pending batch as one hidden limen-group-delivery message with continue while a worker of its team runs", async (t) => {
-	const { root, peer, worker } = await memberOfGroup(t);
+	const { root, own, worker } = await memberOfGroup(t);
 	await recordState(worker, "running");
-	await shareEvent(peer, "a finding");
+	await shareEvent(coordinatorOf(own), "a finding");
 	const held = heldOf(await handlerOf("agent_before_settle")(SETTLE, settling(root)));
 	assert.deepEqual(
 		[held?.continue, held?.entries.map(({ type, customType, display }) => [type, customType, display])],
@@ -325,15 +343,120 @@ test("the hold returns the team job's pending batch as one hidden limen-group-de
 	assert.match(held?.entries[0]?.text ?? "", /^\[limen-group-delivery:[a-f0-9-]+\]\n.*"text":"a finding"/);
 });
 
-// R-207 Change 1, D-254 (1): a worker that ends after the team job's turn would have ended still reaches it.
+// R-207 Change 1, D-254 (1): a worker that ends after the team job's turn would have ended still reaches it. The hook
+// calls hasPendingMessages() once at the start of each look (`givesWay`), so its second call follows a first look that
+// saw the worker running and found no batch; the worker ends only then, so a hold that returns after its first look
+// gives nothing (R-207 outcome, open point 4).
 test("the hold waits for a worker of its team that ends while it holds, and returns the batch of the worker's end", async (t) => {
 	const { root, own, worker } = await memberOfGroup(t);
 	await recordState(worker, "running");
 	await drained(own);
-	const held = handlerOf("agent_before_settle")(SETTLE, settling(root));
+	const looked = Promise.withResolvers<void>();
+	let looks = 0;
+	const pending = () => {
+		looks += 1;
+		if (looks === 2) {
+			looked.resolve();
+		}
+		return false;
+	};
+	const held = outcomeOf(handlerOf("agent_before_settle")(SETTLE, { ...settling(root), hasPendingMessages: pending }));
+	await Promise.race([looked.promise, held]);
 	await recordState(worker, "done");
-	const texts = heldOf(await held)?.entries.map(({ text }) => text);
+	const texts = heldOf((await held).value)?.entries.map(({ text }) => text);
 	assert.match(texts?.join("\n") ?? "", /worker team-1-worker: state done/);
+});
+
+// D-267 (5), A-069: the hold gives a team's job only text Limen or the coordinator wrote, and the count of the findings
+// of teams and workers, whose texts reach the job in a tool result alone (z. 15).
+test("the hold gives the lifecycle line and the coordinator's finding, and counts the 2 findings of another team and of a worker of its team without their text", async (t) => {
+	const { root, own, peer, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	await shareEvent(coordinatorOf(own), "coordinator checkpoint");
+	await shareEvent(peer, "team two finding");
+	await shareEvent(worker, "worker finding");
+	const held = heldOf(await handlerOf("agent_before_settle")(SETTLE, settling(root)));
+	const message = held?.entries[0]?.text ?? "";
+	const data = deliveryData(message);
+	assert.deepEqual(
+		{
+			continue: held?.continue,
+			entries: held?.entries.length,
+			events: data.events.map(({ kind, text }) => `${kind}: ${text}`).sort(),
+			findingsForToolResult: data.findingsForToolResult,
+			findingText: /team two finding|worker finding/.test(message),
+		},
+		{
+			continue: true,
+			entries: 1,
+			events: ["finding: coordinator checkpoint", "lifecycle: worker team-1-worker: state running"],
+			findingsForToolResult: 2,
+			findingText: false,
+		},
+	);
+});
+
+// D-267 (5): what the hold counted stays queued with no lease, so the team job's next tool result carries it whole.
+test("the findings the hold counted stay queued with no lease, and the team job's next tool result carries them whole", async (t) => {
+	const { root, own, peer, worker } = await memberOfGroup(t);
+	await recordState(worker, "running");
+	const findings = [await shareEvent(peer, "team two finding"), await shareEvent(worker, "worker finding")];
+	const on = hooked();
+	await on("agent_before_settle")(SETTLE, settling(root));
+	const receipts = await Promise.all(findings.map(({ id }) => receiptOf(own, id)));
+	const call = { toolName: "bash", input: {}, content: [{ type: "text", text: "out" }], isError: false };
+	const delivered = deliveryData(patchOf(await on("tool_result")(call, { cwd: root })).texts[1]);
+	assert.deepEqual(
+		[
+			receipts.map(({ state, token }) => [state, token]),
+			delivered.events.filter(({ kind }) => kind === "finding").map(({ text }) => text),
+		],
+		[
+			[
+				["queued", undefined],
+				["queued", undefined],
+			],
+			["team two finding", "worker finding"],
+		],
+	);
+});
+
+// D-267 (5): with no worker running the findings of teams and workers alone still give the team's job one turn, whose
+// tool call would bring them.
+test("with only a finding of another team waiting and no worker running, the hold gives one count-only message with one more turn", async (t) => {
+	const { root, peer } = await memberOfGroup(t);
+	await shareEvent(peer, "team two finding");
+	const held = heldOf(await handlerOf("agent_before_settle")(SETTLE, settling(root)));
+	const message = held?.entries[0]?.text ?? "";
+	const data = deliveryData(message);
+	assert.deepEqual(
+		[held?.continue, held?.entries.length, data.events, data.findingsForToolResult, message.includes("team two")],
+		[true, 1, [], 1, false],
+	);
+});
+
+// R-221, trap 1: the hold counts a finding once per session, so a job that calls no tool after a count gets no turns
+// with the same count until its deadline; its run ends, and the finding stays queued for its round result.
+test("at the run's next end with the same finding waiting and nothing new, the hold gives nothing, and the finding stays queued", async (t) => {
+	const { root, own, peer } = await memberOfGroup(t);
+	const finding = await shareEvent(peer, "team two finding");
+	const settle = hooked()("agent_before_settle");
+	await settle(SETTLE, settling(root));
+	const again = await settle(SETTLE, settling(root));
+	const receipt = await receiptOf(own, finding.id);
+	assert.deepEqual([again, receipt.state, receipt.token], [undefined, "queued", undefined]);
+});
+
+// R-221: a finding the session's hold has not counted gives one more count-only turn, which counts every waiting one.
+test("a finding shared after the hold's count gives one more count-only message at the run's next end, counting both", async (t) => {
+	const { root, peer } = await memberOfGroup(t);
+	await shareEvent(peer, "team two finding");
+	const settle = hooked()("agent_before_settle");
+	await settle(SETTLE, settling(root));
+	await shareEvent(peer, "team two second finding");
+	const held = heldOf(await settle(SETTLE, settling(root)));
+	const data = deliveryData(held?.entries[0]?.text);
+	assert.deepEqual([held?.continue, data.events, data.findingsForToolResult], [true, [], 2]);
 });
 
 test("the hold returns nothing once no worker of its team runs and no batch waits for the team job", async (t) => {
@@ -437,11 +560,11 @@ test("the hold skips the ticks at which the group's lock is held, and returns th
 });
 
 // R-207 Change 1: a batch the hold gave is observed in the next turn's context and processed by its answer, as a tool
-// result's is.
+// result's is. The coordinator's finding is one the hold gives (R-221).
 test("a batch the hold gave is marked processed once the team job's next turn answers it", async (t) => {
-	const { root, own, peer, worker } = await memberOfGroup(t);
+	const { root, own, worker } = await memberOfGroup(t);
 	await recordState(worker, "running");
-	const finding = await shareEvent(peer, "a finding");
+	const finding = await shareEvent(coordinatorOf(own), "a finding");
 	const on = hooked();
 	const [message] = heldOf(await on("agent_before_settle")(SETTLE, settling(root)))?.entries ?? [];
 	const delivery = { role: "custom", customType: message?.customType, content: message?.text };
@@ -452,9 +575,9 @@ test("a batch the hold gave is marked processed once the team job's next turn an
 });
 
 test("a batch the hold gave is released when the session ends before the team job's next turn reads it", async (t) => {
-	const { root, own, peer, worker } = await memberOfGroup(t);
+	const { root, own, worker } = await memberOfGroup(t);
 	await recordState(worker, "running");
-	const finding = await shareEvent(peer, "a finding");
+	const finding = await shareEvent(coordinatorOf(own), "a finding");
 	const on = hooked();
 	await on("agent_before_settle")(SETTLE, settling(root));
 	await on("session_shutdown")({ type: "session_shutdown" }, { cwd: root });

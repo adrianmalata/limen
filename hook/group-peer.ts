@@ -1,9 +1,10 @@
 // The group hook of a group's member (A-069, A-082): it appends the member's deliveries of its group's events to its
-// tool results, holds a team job's run open at its end while a worker of its team runs and gives it each batch as a
-// message (R-207), marks each delivery accepted, observed and processed by its token, and blocks Pi's `task` tool. Only
-// a member's session holds it (src/runtime/hook-set.ts): the lead is the project's registered coordinator, which hears
-// its group once, by the project's wake of the wake hook, so no coordinator's session registers a lead, starts a timer
-// or gets a delivery (A-080, D-122 (2), R-206 Change 4).
+// tool results, holds a team job's run open at its end while a worker of its team runs and gives it Limen's lifecycle
+// lines and the coordinator's findings as a message, with the count of the findings of teams and workers, whose texts
+// it reads in a tool result alone (R-207, D-267 (5)), marks each delivery accepted, observed and processed by its
+// token, and blocks Pi's `task` tool. Only a member's session holds it (src/runtime/hook-set.ts): the lead is the
+// project's registered coordinator, which hears its group once, by the project's wake of the wake hook, so no
+// coordinator's session registers a lead, starts a timer or gets a delivery (A-080, D-122 (2), R-206 Change 4).
 import { setTimeout as delay } from "node:timers/promises";
 import { transport } from "../src/config.ts";
 import type { GroupIdentity, GroupMember, GroupRun } from "../src/job/group-cabinet.ts";
@@ -11,8 +12,8 @@ import { groupIdentity, readRun } from "../src/job/group-cabinet.ts";
 import {
 	acceptBatch,
 	acceptTransport,
-	batchPending,
 	type EventBatch,
+	holdPending,
 	observeBatch,
 	releaseBatch,
 } from "../src/job/group-events.ts";
@@ -83,9 +84,11 @@ export default function groupPeer(pi: Pick<PiApi, "on">): void {
 		return;
 	}
 	const leases: Leases = { leased: new Map(), observed: new Map(), seen: new Set() };
+	// The findings of teams and workers that a message of the session's hold counted, kept as its leases are (R-221).
+	const counted = new Set<string>();
 	onToolCall(pi);
 	onToolResult(pi, leases);
-	onBeforeSettle(pi, leases);
+	onBeforeSettle(pi, leases, counted);
 	onContext(pi, leases);
 	onMessageEnd(pi, leases);
 	onShutdown(pi, leases);
@@ -143,16 +146,18 @@ function onToolResult(pi: Pick<PiApi, "on">, { leased }: Leases): void {
 }
 
 /**
- * Holds a team job's run open at its end while a worker of its team runs or a batch for it waits (D-042, R-207): a
- * team's job is itself a job whose work ends with its run, so Pi, which awaits this handler before it settles
- * (`core/agent-session.js:1630-1652`), gets the job's next batch as one hidden message and one more turn, the batch
- * leased until the job answers it, as a tool result's is. It holds never past the job's deadline, once the group is
- * stopped or closed, after a run whose last turn failed or was aborted, which ends the job with that failure
- * (T-01), where an earlier handler gave entries or asked for a turn, which its result would replace
- * (`core/extensions/runner.js:767-787`), nor while a message waits in Pi's queue (`givesWay`). A worker has no workers,
- * so its run ends with its work.
+ * Holds a team job's run open at its end while a worker of its team runs or a lifecycle line or a coordinator's finding
+ * waits for it (D-042, R-207): a team's job is itself a job whose work ends with its run, so Pi, which awaits this
+ * handler before it settles (`core/agent-session.js:1630-1652`), gets the job's next batch of the hold (`heldBatch`)
+ * as one hidden message and one more turn, its events leased until the job answers them, as a tool result's are. The
+ * batch holds only text Limen or the coordinator wrote and counts the findings of teams and workers, whose texts the job
+ * reads in a tool result alone (D-267 (5), A-069); `counted` keeps the findings a message of the session's hold
+ * counted. It holds never past the job's deadline, once the group is stopped or closed, after a run whose last turn
+ * failed or was aborted, which ends the job with that failure (T-01), where an earlier handler gave entries or asked
+ * for a turn, which its result would replace (`core/extensions/runner.js:767-787`), nor while a message waits in Pi's
+ * queue (`givesWay`). A worker has no workers, so its run ends with its work.
  */
-function onBeforeSettle(pi: Pick<PiApi, "on">, { leased }: Leases): void {
+function onBeforeSettle(pi: Pick<PiApi, "on">, { leased }: Leases, counted: Set<string>): void {
 	pi.on(
 		"agent_before_settle",
 		recorded(async (raw: unknown, rawContext: unknown): Promise<PiBoundaryResult | undefined> => {
@@ -165,11 +170,16 @@ function onBeforeSettle(pi: Pick<PiApi, "on">, { leased }: Leases): void {
 			if (identity?.member?.role !== TEAM_ROLE) {
 				return undefined;
 			}
-			const batch = await heldBatch(identity, identity.member, context);
+			const batch = await heldBatch(identity, identity.member, context, counted);
 			if (!batch) {
 				return undefined;
 			}
-			leased.set(batch.token, { identity, token: batch.token });
+			for (const id of batch.waiting) {
+				counted.add(id);
+			}
+			if (batch.events.length > 0) {
+				leased.set(batch.token, { identity, token: batch.token });
+			}
 			return {
 				entries: [{ type: "custom_message", customType: DELIVERY_TYPE, content: batch.text, display: false }],
 				continue: true,
@@ -179,17 +189,23 @@ function onBeforeSettle(pi: Pick<PiApi, "on">, { leased }: Leases): void {
 }
 
 /**
- * The next batch of the group of `identity` for its team's job `member`, awaited while a worker of its team runs or a
- * batch for it waits; none once the group is stopped or closed, past the job's deadline, or when no worker of its team
- * runs and no batch waits. The workers are read before the batch, so a worker that ended before that read has its end
- * in the batch. Each look skips a held group lock, as `limen group wait` did, so no LOCK_TIMEOUT leaves the handler,
- * and a look that skipped it reads whether a batch waits behind it (R-207 Decision 5).
+ * The next batch of the hold for the team's job `member` of the group of `identity`: Limen's lifecycle lines and the
+ * coordinator's findings, with the count of the findings of teams and workers that wait; with none of those, the count
+ * alone, only when a waiting finding is one `counted` lacks, so a job that calls no tool after a count gets no more
+ * turns with that count until its deadline (R-221, trap 1). It is awaited while a worker of its team runs or an event
+ * it gives waits; none once the group is stopped or closed, past the job's deadline, or when no worker of its team runs
+ * and nothing it gives waits. The workers are read before the batch, so a worker that ended before that read has its
+ * end in the batch. Each look reads without the group's lock first and takes it only when an event the hold gives or a
+ * finding it has not counted waits; it skips a held lock, as `limen group wait` did, so no LOCK_TIMEOUT leaves the
+ * handler, and a look that skipped it reads whether a batch waits behind it (R-207 Decision 5).
  */
 async function heldBatch(
 	identity: GroupIdentity,
 	member: GroupMember,
 	context: Pick<PiContext, "hasPendingMessages" | "signal">,
+	counted: ReadonlySet<string>,
 ): Promise<EventBatch | undefined> {
+	const uncounted = (ids: readonly string[]) => ids.some((id) => !counted.has(id));
 	for (;;) {
 		if (givesWay(context)) {
 			return undefined;
@@ -199,11 +215,15 @@ async function heldBatch(
 			return undefined;
 		}
 		const working = await workerRuns(run, member.team);
-		const batch = await acceptBatch(identity, Date.now(), "skip");
-		if (batch) {
-			return batch;
+		const pending = await holdPending(identity);
+		const waits = pending.held || uncounted(pending.findings);
+		if (waits) {
+			const batch = await acceptBatch(identity, Date.now(), "skip", "hold");
+			if (batch && (batch.events.length > 0 || uncounted(batch.waiting))) {
+				return batch;
+			}
 		}
-		if (!(working || (await batchPending(identity)))) {
+		if (!(working || waits)) {
 			return undefined;
 		}
 		await delay(HOLD_POLL_MS);

@@ -1792,3 +1792,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-05)
 - Commit: R-086
 - Rollback: git revert $(git log --format=%H --grep='^R-086:' adrian-rebuild --)
+
+## 2026-12-15 R-221 A team job reads the findings of other members only in a tool result
+- What: `src/job/group-events.ts` (the hold's batch holds Limen's lifecycle lines and the coordinator's findings, with `findingsForToolResult`, the count of the waiting findings of teams and workers, which stay queued; `holdPending`, `unreadFindings`), `hook/group-peer.ts` (a count-only message only for a finding the session's hold has not counted), `src/job/group-rounds.ts` (a round's result but the final one's ends with the findings its job did not read); `docs/groups.md`; `test/hook/group-peer.test.ts` (the R-207 OP 4 test fails without the loop), `test/job/group-events.test.ts`, `test/job/group-rounds.test.ts`
+- Why: D-267 (5), A-069, D-042, z. 15
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-221.gate` → exit 0 (4289/4289, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-221.fails` → exit 0 (7 of 36 tests fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-02)
+- Commit: R-221
+- Rollback: git revert $(git log --format=%H --grep='^R-221:' adrian-rebuild --)

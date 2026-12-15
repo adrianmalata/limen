@@ -1,7 +1,9 @@
 // The events of a group and their delivery to its members (A-069, A-075): a finding a member or the coordinator shares,
-// and each member's lifecycle, each with one receipt per member it reaches. The coordinator is no recipient: it hears
-// the group once, by the project's wake its end leaves (A-080, R-206 Change 4), and reads the findings in the group's
-// result.
+// and each member's lifecycle, each with one receipt per member it reaches. A tool result's delivery takes every kind;
+// the hold's at a team job's end only Limen's lifecycle lines and the coordinator's findings, and counts the findings
+// of teams and workers, which reach a team's job in a tool result alone (D-267 (5)); a round's result names those its
+// job left unread (R-221). The coordinator is no recipient: it hears the group once, by the project's wake its end
+// leaves (A-080, R-206 Change 4), and reads the findings in the group's result.
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { limitValue } from "../limit-registry.ts";
@@ -44,7 +46,20 @@ export type GroupReceipt = {
 	processedAt?: number;
 	uncertain?: boolean;
 };
-export type EventBatch = { token: string; events: GroupEvent[]; omitted: number; text: string };
+/**
+ * One delivery: its token, its events, how many eligible events of its kinds it left out, its text, and the ids of the
+ * findings of teams and workers that a hold's delivery counts and leaves queued, none in a tool result's, which takes
+ * them.
+ */
+export type EventBatch = { token: string; events: GroupEvent[]; omitted: number; waiting: string[]; text: string };
+/**
+ * The events a delivery takes: a tool result's every kind; the hold's only those whose text Limen or the coordinator
+ * wrote, and it counts the findings of teams and workers instead, whose texts reach a team's job in a tool result alone
+ * (D-267 (5), A-069).
+ */
+export type BatchScope = "tool-result" | "hold";
+/** What waits for a hold: whether an event its delivery takes may wait, and the ids of the findings it would count. */
+export type HoldPending = { readonly held: boolean; readonly findings: readonly string[] };
 export async function shareEvent(
 	identity: GroupIdentity,
 	text: string,
@@ -206,14 +221,29 @@ function recipientAncestry(identity: GroupIdentity): Set<string> {
 	}
 	return ancestry;
 }
+/**
+ * Whether `event` is for `identity`, whose line of continued members is `ancestry`: none of them wrote it, and it
+ * targets no other team; a recipient that is no member gets no lifecycle line.
+ */
+function reaches(identity: GroupIdentity, ancestry: ReadonlySet<string>, event: GroupEvent): boolean {
+	const elsewhere = identity.member
+		? event.target && event.target !== identity.member.team
+		: event.kind === "lifecycle";
+	return !(ancestry.has(event.author) || elsewhere);
+}
+/** Whether the hold's delivery takes `event`: a lifecycle line, whose text is Limen's, or a finding of the coordinator. */
+function heldKind(event: GroupEvent): boolean {
+	return event.kind === "lifecycle" || (event.kind === "finding" && event.author === COORDINATOR_RECIPIENT);
+}
+/** Whether `event` is a finding of a team or a worker, which the hold counts and leaves for a tool result. */
+function memberFinding(event: GroupEvent): boolean {
+	return event.kind === "finding" && event.author !== COORDINATOR_RECIPIENT;
+}
 async function eligibleEvents(identity: GroupIdentity, now: number) {
 	const ancestry = recipientAncestry(identity);
 	const eligible = [];
 	for (const event of await groupEvents(identity.run)) {
-		const elsewhere = identity.member
-			? event.target && event.target !== identity.member.team
-			: event.kind === "lifecycle";
-		if (ancestry.has(event.author) || elsewhere) {
+		if (!reaches(identity, ancestry, event)) {
 			continue;
 		}
 		const recorded = await receipt(identity.run, identity.recipient, event.id);
@@ -248,31 +278,73 @@ async function processedByAncestor(
 }
 /**
  * Whether a batch may wait for `identity`: a member's lifecycle change that no sweep shared yet, or an event that is
- * eligible for it at `now`. It reads without the group's lock, so a caller whose `acceptBatch` skipped a held lock
- * tells a batch behind the lock from none (R-207 Decision 5).
+ * eligible for it at `now`. It reads without the group's lock, so `acceptBatch` takes the lock only when one may.
  */
-export async function batchPending(identity: GroupIdentity, now = Date.now()): Promise<boolean> {
+async function batchPending(identity: GroupIdentity, now: number): Promise<boolean> {
 	const current = await readRun(identity.run.root, identity.run.id);
 	return (await lifecycleChanges(current)).length > 0 || (await eligibleEvents(identity, now)).length > 0;
 }
+/**
+ * What waits for the hold of `identity` at `now`: whether a lifecycle change that no sweep shared yet or an eligible
+ * event the hold's delivery takes may wait, and the ids of the eligible findings of teams and workers. It reads
+ * without the group's lock, so a hold whose look skipped a held lock tells a batch behind the lock from none (R-207
+ * Decision 5), and a hold takes the lock only when an event it gives or a finding it has not counted waits (R-221).
+ */
+export async function holdPending(identity: GroupIdentity, now = Date.now()): Promise<HoldPending> {
+	const current = await readRun(identity.run.root, identity.run.id);
+	const eligible = await eligibleEvents(identity, now);
+	return {
+		held: (await lifecycleChanges(current)).length > 0 || eligible.some(({ event }) => heldKind(event)),
+		findings: eligible.flatMap(({ event }) => (memberFinding(event) ? [event.id] : [])),
+	};
+}
+/**
+ * The findings that reach `identity` and that neither it nor a member it continues processed, the coordinator's
+ * included, in their order: what a team's job whose run ended left unread, for its round's result (R-221, trap 2).
+ * Its job has ended, so neither the attempts of a finding's delivery nor a lease its process left hides one.
+ */
+export async function unreadFindings(identity: GroupIdentity): Promise<GroupEvent[]> {
+	const ancestry = recipientAncestry(identity);
+	const unread: GroupEvent[] = [];
+	for (const event of await groupEvents(identity.run)) {
+		if (event.kind !== "finding" || !reaches(identity, ancestry, event)) {
+			continue;
+		}
+		const recorded = await receipt(identity.run, identity.recipient, event.id);
+		if (recorded.state !== "processed" && !(await processedByAncestor(identity, ancestry, event.id))) {
+			unread.push(event);
+		}
+	}
+	return unread;
+}
+/**
+ * The next delivery of the events of `scope` eligible for `identity` at `now`, each leased by its token, within one
+ * delivery's bounds (A-075); a hold's counts the eligible findings of teams and workers and leaves them queued, so it
+ * holds no event and only the count when no other waits (D-267 (5)). None when nothing waits, or when `mode` is
+ * `skip` and another process holds the group's lock.
+ */
 export async function acceptBatch(
 	identity: GroupIdentity,
 	now = Date.now(),
 	mode: "skip" | "wait" = "wait",
+	scope: BatchScope = "tool-result",
 ): Promise<EventBatch | undefined> {
 	if (!(await batchPending(identity, now))) {
 		return;
 	}
+	const held = scope === "hold";
 	// Delivery and the sharing of lifecycle events take one opportunistic hold, never two sweeps per tick.
 	const accept = async () => {
 		await sweepLifecycle(await readRun(identity.run.root, identity.run.id));
 		const eligible = await eligibleEvents(identity, now);
+		const offered = held ? eligible.filter(({ event }) => heldKind(event)) : eligible;
+		const waiting = held ? eligible.flatMap(({ event }) => (memberFinding(event) ? [event.id] : [])) : [];
 		const selected: GroupEvent[] = [];
 		const token = randomUUID();
 		let characters = 0,
 			omitted = 0;
 		await mkdir(`${groupPath(identity.run)}/receipts/${identity.recipient}`, { recursive: true });
-		for (const { event, recorded } of eligible) {
+		for (const { event, recorded } of offered) {
 			// The first event always goes, so a group result longer than the bound still reaches the coordinator whole.
 			const full = selected.length > 0 && characters + event.text.length > DELIVERY_CHARACTERS;
 			if (selected.length >= DELIVERY_EVENTS || full) {
@@ -291,10 +363,11 @@ export async function acceptBatch(
 				uncertain: Boolean(recorded.token),
 			});
 		}
-		if (!selected.length) {
+		if (!(selected.length || waiting.length)) {
 			return;
 		}
-		return { token, events: selected, omitted, text: deliveryText(identity, token, selected, omitted) };
+		const count = held ? waiting.length : undefined;
+		return { token, events: selected, omitted, waiting, text: deliveryText(identity, token, selected, omitted, count) };
 	};
 	return mode === "skip"
 		? groupLock(groupPath(identity.run), accept, "skip")
@@ -303,11 +376,18 @@ export async function acceptBatch(
 /**
  * The text of the delivery `token` of `events` to `identity`, with `omitted` eligible events left out (A-069): the
  * header, alone on its line, from which the hook reads the token, then one JSON line with each event's team, job, kind,
- * the length of its text and the text, the count left out, the cabinet's events folder that keeps them when there are
- * any, and the recipient's receipts folder. Every text a model wrote stands in a JSON string, and no prose of Limen's
- * stands beside it for a text to imitate.
+ * the length of its text and the text, the count left out, in a hold's delivery the count `waiting` of the findings
+ * of teams and workers that a tool result carries (D-267 (5)), the cabinet's events folder that keeps the events left
+ * out when there are any, and the recipient's receipts folder. Every text a model wrote stands in a JSON string, and no
+ * prose of Limen's stands beside it for a text to imitate.
  */
-function deliveryText(identity: GroupIdentity, token: string, events: readonly GroupEvent[], omitted: number): string {
+function deliveryText(
+	identity: GroupIdentity,
+	token: string,
+	events: readonly GroupEvent[],
+	omitted: number,
+	waiting: number | undefined,
+): string {
 	const cabinet = groupPath(identity.run);
 	const data = {
 		events: events.map((event) => ({
@@ -318,6 +398,7 @@ function deliveryText(identity: GroupIdentity, token: string, events: readonly G
 			text: event.text,
 		})),
 		omitted,
+		...(waiting === undefined ? {} : { findingsForToolResult: waiting }),
 		...(omitted > 0 ? { retained: `${cabinet}/events` } : {}),
 		evidence: `${cabinet}/receipts/${identity.recipient}`,
 	};

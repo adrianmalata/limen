@@ -1,16 +1,18 @@
-// src/job/group-events.ts: what one delivery of a group's events holds, and its form, a header line and a JSON line.
+// src/job/group-events.ts: what one delivery of a group's events holds, and its form, a header line and a JSON line;
+// what a hold's delivery holds, and which findings a member left unread (R-221).
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import type { GroupIdentity, GroupRun } from "../../src/job/group-cabinet.ts";
-import { acceptBatch, shareEvent } from "../../src/job/group-events.ts";
+import { COORDINATOR_RECIPIENT, type GroupIdentity, type GroupRun, groupPath } from "../../src/job/group-cabinet.ts";
+import { acceptBatch, type GroupEvent, shareEvent, unreadFindings } from "../../src/job/group-events.ts";
 
-/** The JSON line of a delivery, as A-069 gives its fields. */
+/** The JSON line of a delivery, as A-069 gives its fields, and the count a hold's delivery adds (R-221). */
 type DeliveryData = {
 	readonly events: ReadonlyArray<{ author: string; job: string; kind: string; length: number; text: string }>;
 	readonly omitted: number;
+	readonly findingsForToolResult?: number;
 	readonly retained?: string;
 	readonly evidence: string;
 };
@@ -104,4 +106,96 @@ test("one delivery holds events while their text stays within 8000 characters, a
 	}
 	const batch = await acceptBatch(lead);
 	assert.deepEqual([batch?.events.map(({ text }) => text[0]), batch?.omitted], [["a", "b"], 1]);
+});
+
+/** A team's job of team-1 in `run`, which continues the job `parent` when one is given. */
+function teamJob(run: GroupRun, id: string, parent?: string): GroupIdentity {
+	const member = { id, team: "team-1", role: "team", deadline: run.deadline, ...(parent ? { parent } : {}) } as const;
+	return { run, member, recipient: id };
+}
+
+/** The coordinator of `run`, as `limen group share GROUP-ID` shares in its name. */
+function coordinatorOf(run: GroupRun): GroupIdentity {
+	return { run, recipient: COORDINATOR_RECIPIENT };
+}
+
+// D-267 (5), A-069: a hold's delivery holds only text Limen or the coordinator wrote, and counts the findings of teams
+// and workers, which a team's job reads in a tool result alone, in one field more.
+test("a hold's delivery holds the coordinator's finding and counts a worker's finding in findingsForToolResult, without its text", async (t) => {
+	const { member } = await group(t);
+	const job = teamJob(member.run, "team-1-job");
+	await shareEvent(coordinatorOf(member.run), "coordinator checkpoint");
+	await shareEvent(member, "worker finding");
+	const batch = await acceptBatch(job, Date.now(), "wait", "hold");
+	assert.deepEqual(delivery(batch?.text), {
+		header: `[limen-group-delivery:${batch?.token}]`,
+		data: {
+			events: [
+				{ author: "coordinator", job: "coordinator", kind: "finding", length: 22, text: "coordinator checkpoint" },
+			],
+			omitted: 0,
+			findingsForToolResult: 1,
+			evidence: `${member.run.root}/.limen/groups/events-group/receipts/team-1-job`,
+		},
+		rest: [],
+	});
+});
+
+/** Writes the receipt of `event` for `recipient` in the cabinet of `run`, in the state and with the attempts given. */
+async function receiptFile(
+	run: GroupRun,
+	recipient: string,
+	event: string,
+	state: string,
+	attempts = 1,
+): Promise<void> {
+	const folder = join(groupPath(run), "receipts", recipient);
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, `${event}.json`), `${JSON.stringify({ event, recipient, attempts, state })}\n`);
+}
+
+/** Writes the event `event` in the cabinet of `run`, as a sweep or a share writes one. */
+async function eventFile(run: GroupRun, event: GroupEvent): Promise<void> {
+	await mkdir(join(groupPath(run), "events"), { recursive: true });
+	await writeFile(join(groupPath(run), "events", `${event.id}.json`), `${JSON.stringify(event)}\n`);
+}
+
+// R-221, trap 2: a team's job that ended left unread every finding for it that no job of its line answered, whatever
+// the attempts and leases of its delivery, the coordinator's too; a lifecycle line is no finding.
+test("a member's unread findings are those that reach it and that neither it nor the job it continues processed, whatever their attempts", async (t) => {
+	const { member } = await group(t);
+	const { run } = member;
+	const draft = teamJob(run, "team-1-draft");
+	const final = teamJob(run, "team-1-final", draft.recipient);
+	const readByDraft = await shareEvent(member, "read by the draft");
+	const twice = await shareEvent(member, "delivered twice");
+	await shareEvent(coordinatorOf(run), "coordinator checkpoint");
+	const readByFinal = await shareEvent(member, "read by the final job");
+	await shareEvent(draft, "the draft's own");
+	const at = Date.now();
+	const lifecycle = `${member.recipient}: state done`;
+	await eventFile(run, {
+		id: "lifecycle-1",
+		at,
+		author: member.recipient,
+		team: "team-1",
+		kind: "lifecycle",
+		text: lifecycle,
+	});
+	await eventFile(run, {
+		id: "zz-other",
+		at,
+		author: member.recipient,
+		team: "team-1",
+		kind: "finding",
+		text: "x",
+		target: "team-2",
+	});
+	await receiptFile(run, draft.recipient, readByDraft.id, "processed");
+	await receiptFile(run, final.recipient, twice.id, "queued", 2);
+	await receiptFile(run, final.recipient, readByFinal.id, "processed");
+	assert.deepEqual(
+		(await unreadFindings(final)).map(({ text }) => text),
+		["delivered twice", "coordinator checkpoint"],
+	);
 });

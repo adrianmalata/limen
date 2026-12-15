@@ -4655,7 +4655,7 @@ Columns:
 | R-218 | A research run has no `finish`, so its final message is its report | 8 | A-114, D-262 | — | S | delegated | night | — | — | 8.2 | done |
 | R-219 | An estimate of work time with a basis | 9 | D-263, D-267, D-204 | R-077, R-145, R-076 | M | delegated | night | — | — | — | done |
 | R-220 | After a compaction Limen sends again the fixed text a session holds outside its context message | 9 | D-267, A-086 | R-077, R-078 | M | delegated | night | — | pi | 9.2 | done |
-| R-221 | A team job reads the findings of other members only in a tool result | 9 | D-267, A-069, D-042 | R-207, R-213 | S | delegated | night | — | pi | 9.2 | planned |
+| R-221 | A team job reads the findings of other members only in a tool result | 9 | D-267, A-069, D-042 | R-207, R-213 | S | delegated | night | — | pi | 9.2 | done |
 | R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | done |
 | R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | done |
 | R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | done |
@@ -6913,14 +6913,20 @@ its open points as Decision 5. R-086 done: each budget is the measured size plus
 (`overBudget`, `test/references.ts`); the worker's message falls 2,637 → 2,549 ≈tokens; new budgets for the group
 contract and each round's fixed text (D-267 (7)); gate 4280/4280, tools 872/872; 6 of 136 tests fail at HEAD; review
 PASS in round 1 with three notes, note 1 fixed by the main session in `docs/commands.md` (D-053 (2)), notes 2 and 3
-unchanged with reasons. R-221 next.
+unchanged with reasons. R-221's `ticket.md` by the main session (S, D-161 (b)) at `88e210e3`, with D-267 (5), the sheet's two
+traps of Q-179 and the note of R-207 OP 4; the implementer's `BLOCKED` (the final round's result is the wake's
+synthesis) settled as Decision 2, every round but the final one, whose findings the group's result lists; its plan as
+Decision 3. R-221 done: the hold gives Limen's lifecycle lines and the coordinator's findings with
+`findingsForToolResult`, the count of the others, which a tool result carries; a count-only turn only for a finding
+not counted before; a round's result but the final one's ends with the findings its job did not read; gate 4289/4289,
+tools 872/872; 7 of 36 tests fail at HEAD; review PASS in round 1, note 1 (two Pi line ranges) fixed in `ticket.md`.
 
 Next (for `limen-rebuild-118`, the handover of `limen-rebuild-117` after R-220 and D-272, by day, 2026-12-15; stage 9
 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 29 tickets left,
-27 delegated and 2 pair; R-086 done since, 28 left):
+27 delegated and 2 pair; R-086 and R-221 done since, 27 left):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
