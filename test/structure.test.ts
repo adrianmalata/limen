@@ -169,16 +169,28 @@ async function knownSources(
 	return Promise.all(paths.map(async (path) => ({ path: relative(repo, path), text: await readFile(path, "utf8") })));
 }
 
-/** How often `literal` occurs in the text of every file below `folders`, and in the file `only`. */
-async function occurrences(folders: readonly string[], literal: string, only: string): Promise<[number, number]> {
+/** Whether the file at `path` is code a scan parses: TypeScript or JavaScript by its extension, or a script with none. */
+function isCode(path: string): boolean {
+	return /\.(?:ts|mts|js|mjs)$/.test(path) || !basename(path).includes(".");
+}
+
+/** How often `literal` occurs in the text of every file below `folders`. */
+async function occurrences(folders: readonly string[], literal: string): Promise<number> {
 	let all = 0;
-	let inOnly = 0;
-	for (const { path, text } of await knownSources(folders)) {
-		const found = text.split(literal).length - 1;
-		all += found;
-		inOnly += path === only ? found : 0;
+	for (const { text } of await knownSources(folders)) {
+		all += text.split(literal).length - 1;
 	}
-	return [all, inOnly];
+	return all;
+}
+
+/**
+ * The message of a count ratchet whose `count` of `sites` differs from its `baseline`: both numbers, and what to do. A
+ * count below the baseline means the commit removed sites; one above means it added one.
+ */
+function ratchetMessage(sites: string, count: number, baseline: number): string {
+	const step =
+		count < baseline ? `lower the baseline to ${count} in the commit that removed the sites` : "remove the site added";
+	return `${count} ${sites}, baseline ${baseline}: ${step}`;
 }
 
 // D-028: a command that sets the exit code and returns would print the success line, and a timer that ends the
@@ -208,30 +220,12 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 	assert.deepEqual(builders, []);
 });
 
-// T-01 → Why: the author's side channels swallow their errors. A ratchet until R-082 brings both counts to zero: the
-// counts at R-013's parent commit, which a change may only lower; R-026 lowered `.catch(() => {})` to its own count, 19,
-// when the starts of the group's next round and of a rule's timer stopped swallowing a failure, and R-029 to 18, when
-// an exhaustion's TERM stopped swallowing the failure of its log line (the D-092 note). R-102 removed six `catch {` and
-// one `.catch(() => {})` with the seat rules and the coordinator registration; R-132 removed eight `catch {` and two
-// `.catch(() => {})` with the subscriptions, the fallback wake and the Herdr wake of a job.
-const SWALLOWED = { "catch {": 81 - 6 - 8, ".catch(() => {})": 18 - 1 - 2 } as const;
-test("T-01: the catch-all sites in src/ and hook/ stay at most their baseline count, and src/outcome.ts has none", async () => {
-	for (const [literal, most] of Object.entries(SWALLOWED)) {
-		const [all, inOutcome] = await occurrences(["src", "hook"], literal, "src/outcome.ts");
-		assert.ok(all <= most, `${all} sites of ${literal}, at most ${most}`);
-		assert.equal(inOutcome, 0, `src/outcome.ts holds ${literal}`);
-	}
-});
-
-// The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1) until R-082 types them. The count
-// measured at R-092, which typed the refusals on the paths of the nine change commands it moved onto the runner of
-// src/operation.ts and git's failures; a change may only lower it. R-102 removed the four of `limen rule`, and R-103
-// typed the eleven of `limen land` and the six on the paths of `limen open` and `limen diff`; R-132 removed the one of
-// `limen watch`, R-053 the group member's of `limen steer`, and R-206 typed the one of `limen group status`.
-const UNTYPED_THROWS = 106 - 4 - 17 - 1 - 1 - 1;
-test("T-01: the untyped throw new Error( sites in src/ and hook/ stay at most their baseline count, less the typed ones", async () => {
-	const [all] = await occurrences(["src", "hook"], "throw new Error(", "src/outcome.ts");
-	assert.ok(all <= UNTYPED_THROWS, `${all} sites of throw new Error(, at most ${UNTYPED_THROWS}`);
+// The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1). The baseline is their count at
+// R-240's commit; the parts of R-082 lower it by the refusals they type, and R-082 brings it to zero.
+const UNTYPED_THROWS = 58;
+test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
+	const count = await occurrences(["src", "hook"], "throw new Error(");
+	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
 });
 
 /**
@@ -266,18 +260,16 @@ test("T-38: every change command goes through the runner, except the listed ones
 /** The folders whose code runs as Limen. */
 const RUNTIME = ["src", "hook", "bin", "seat"] as const;
 
-// T-27 (2): data from outside becomes a typed value only in src/boundary.ts. A ratchet until R-082 brings the count to
-// zero: the 41 sites at R-015's commit, the parent of R-016, less the 3 that R-016 moved into src/boundary.ts (the
-// readers of src/outcome.ts, src/project/limits.ts and `startGate`, now in src/runtime/queue-reading.ts), less the 4
-// sites of job files that R-021 moved into the record's validators (src/job/record.ts), less the transcript reader that
-// R-024 moved onto the validators (src/job/usage.ts), less the reader of a seat rule that R-102 removed.
-const JSON_PARSE = 41 - 3 - 4 - 1 - 1;
-test("T-27: JSON.parse appears in src/, hook/, bin/ and seat/ outside src/boundary.ts at most its baseline count", async () => {
+// T-27 (2): data from outside becomes a typed value only in src/boundary.ts. The baseline is the count of the sites
+// outside it at R-240's commit; the parts of R-082 lower it by the reads they move onto a validator, and R-082 brings
+// it to zero.
+const JSON_PARSE = 23;
+test("T-27: JSON.parse appears in src/, hook/, bin/ and seat/ outside src/boundary.ts as often as its baseline count", async () => {
 	let all = 0;
 	for (const { path, text } of await knownSources(RUNTIME)) {
 		all += path === "src/boundary.ts" ? 0 : text.split("JSON.parse").length - 1;
 	}
-	assert.ok(all <= JSON_PARSE, `${all} sites of JSON.parse outside src/boundary.ts, at most ${JSON_PARSE}`);
+	assert.equal(all, JSON_PARSE, ratchetMessage("sites of JSON.parse outside src/boundary.ts", all, JSON_PARSE));
 });
 
 /** Finds the part of a regular expression's text that matches a digit: `\d`, or a class with `0-9`. */
@@ -329,12 +321,18 @@ test("T-11: no module of src/, hook/, bin/ or seat/ but the migrate report names
 /** A type assertion in a file: where it is, its text, and whether it is `as unknown as`. */
 type Cast = { readonly path: string; readonly line: number; readonly text: string; readonly unknownAs: boolean };
 
+/** The expression `node` stands for inside any parentheses. */
+function unwrapped(node: ts.Expression): ts.Expression {
+	let inner = node;
+	while (ts.isParenthesizedExpression(inner)) {
+		inner = inner.expression;
+	}
+	return inner;
+}
+
 /** `value as unknown as T`: an `as` whose operand, inside any parentheses, is an `as unknown`. */
 function isUnknownAs(cast: ts.AsExpression | ts.TypeAssertion): boolean {
-	let operand = cast.expression;
-	while (ts.isParenthesizedExpression(operand)) {
-		operand = operand.expression;
-	}
+	const operand = unwrapped(cast.expression);
 	return ts.isAsExpression(cast) && ts.isAsExpression(operand) && operand.type.kind === ts.SyntaxKind.UnknownKeyword;
 }
 
@@ -393,21 +391,18 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 	);
 });
 
-// T-27 (2): only `as const` is free. A ratchet until R-082 brings both counts to zero: the casts this scan finds at
-// R-015's commit, the parent of R-016, less the casts R-016 removed: 75 - 0 in src/, hook/, bin/ and seat/ and 7 - 0
-// in test/ (R-016 moved no reader that held a cast), then 15 fewer in src/, hook/, bin/ and seat/ once R-021 read the
-// job records through the record module's validators, 4 fewer once R-024 read the job transcripts through validators
-// (src/job/usage.ts), and 6 fewer once R-102 cut the seat rules and the coordinator registration. Test fixtures use
-// `satisfies`.
-const CASTS = { runtime: 75 - 15 - 4 - 6, test: 7 } as const;
-test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const stay at most their baseline count", async () => {
-	const casts = counted(await castsBelow(RUNTIME));
-	assert.ok(casts.length <= CASTS.runtime, `${casts.length} casts, at most ${CASTS.runtime}`);
+// T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
+// `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
+// the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`.
+const CASTS = { runtime: 35, test: 6 } as const;
+test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
+	const casts = counted(await castsBelow(RUNTIME)).length;
+	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
 });
 
-test("T-27: the casts in test/ other than as const stay at most their own baseline count", async () => {
-	const casts = counted(await castsBelow(["test"]));
-	assert.ok(casts.length <= CASTS.test, `${casts.length} casts, at most ${CASTS.test}`);
+test("T-27: the casts in test/ other than as const are as many as their own baseline count", async () => {
+	const casts = counted(await castsBelow(["test"])).length;
+	assert.equal(casts, CASTS.test, ratchetMessage("casts in test/", casts, CASTS.test));
 });
 
 // `as unknown as` is never allowed, so the exception list does not apply to it.
@@ -417,6 +412,393 @@ test("T-27: no file in src/, hook/, bin/, seat/ or test/ casts a value as unknow
 		forced.map(({ path, line, text }) => `${path}:${line}: ${text}`),
 		[],
 	);
+});
+
+/** The module of T-01's one best-effort function, `bestEffort`, whose handlers the handler scan does not count. */
+const SIDE_MODULE = "src/side.ts";
+/** The codes of an expected absence (T-01): a missing path (`ENOENT`, `ENOTDIR`) and a dead process (`ESRCH`). */
+const ABSENCE_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "ESRCH"]);
+
+/** Whether `node`, inside any parentheses, is the identifier `name`; never when `name` is undefined. */
+function isNamed(node: ts.Expression | undefined, name: string | undefined): boolean {
+	const inner = node === undefined ? undefined : unwrapped(node);
+	return name !== undefined && inner !== undefined && ts.isIdentifier(inner) && inner.text === name;
+}
+
+/** Whether `node`, inside any parentheses, is a string literal of a code of `ABSENCE_CODES`. */
+function isAbsenceCode(node: ts.Expression | undefined): boolean {
+	const inner = node === undefined ? undefined : unwrapped(node);
+	return inner !== undefined && ts.isStringLiteralLike(inner) && ABSENCE_CODES.has(inner.text);
+}
+
+/** Whether `node` reads the code of the error named `name`: `codeOf(name)` or `name.code`. */
+function readsCode(node: ts.Expression, name: string | undefined): boolean {
+	const inner = unwrapped(node);
+	if (ts.isPropertyAccessExpression(inner)) {
+		return inner.name.text === "code" && isNamed(inner.expression, name);
+	}
+	if (!(ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && inner.expression.text === "codeOf")) {
+		return false;
+	}
+	return inner.arguments.length === 1 && isNamed(inner.arguments[0], name);
+}
+
+/**
+ * Whether `condition` is an absence check of the caught error named `name` (R-240 Decisions 1 and 3): `hasCode(name,
+ * c)`, `codeOf(name) === c` or `name.code === c` with `c` a code of `ABSENCE_CODES`, or `missingPath(name)`, alone or
+ * joined by `||`.
+ */
+function isAbsenceCheck(condition: ts.Expression, name: string | undefined): boolean {
+	const node = unwrapped(condition);
+	if (ts.isBinaryExpression(node)) {
+		const operator = node.operatorToken.kind;
+		if (operator === ts.SyntaxKind.BarBarToken) {
+			return isAbsenceCheck(node.left, name) && isAbsenceCheck(node.right, name);
+		}
+		return (
+			operator === ts.SyntaxKind.EqualsEqualsEqualsToken && readsCode(node.left, name) && isAbsenceCode(node.right)
+		);
+	}
+	if (!(ts.isCallExpression(node) && ts.isIdentifier(node.expression))) {
+		return false;
+	}
+	const [error, code, ...rest] = node.arguments;
+	if (node.expression.text === "missingPath") {
+		return code === undefined && isNamed(error, name);
+	}
+	return node.expression.text === "hasCode" && rest.length === 0 && isNamed(error, name) && isAbsenceCode(code);
+}
+
+/**
+ * When control reaches a point of a handler: `never`; `absent`, only while an absence check of the caught error
+ * holds; or `any`, also without one.
+ */
+type Reach = "never" | "absent" | "any";
+
+/** The wider of two reaches: `any` over `absent` over `never`. */
+function wider(one: Reach, other: Reach): Reach {
+	if (one === "any" || other === "any") {
+		return "any";
+	}
+	return one === "absent" || other === "absent" ? "absent" : "never";
+}
+
+/**
+ * How a statement of a handler ends: when control goes on after it (`next`), and whether it can leave the handler by a
+ * way out other than a throw while no absence check holds (`leaves`).
+ */
+type Flow = { readonly next: Reach; readonly leaves: boolean };
+
+/**
+ * Whether the statement `node` holds a way out of the handler it stands in: a `return`, or a `break` or `continue`
+ * whose loop, `switch` or label is not inside `node`. The body of a nested function or class is no way out.
+ */
+function holdsWayOut(node: ts.Node, targets: ReadonlySet<string> = new Set()): boolean {
+	if (ts.isFunctionLike(node) || ts.isClassLike(node)) {
+		return false;
+	}
+	if (ts.isReturnStatement(node)) {
+		return true;
+	}
+	if (ts.isBreakStatement(node) || ts.isContinueStatement(node)) {
+		return !targets.has(node.label?.text ?? (ts.isBreakStatement(node) ? "break" : "continue"));
+	}
+	// A label is never `break` or `continue`, which are keywords, so the three kinds of target share one set.
+	const loop = ts.isIterationStatement(node, false) ? ["break", "continue"] : [];
+	const own = ts.isSwitchStatement(node) ? ["break"] : ts.isLabeledStatement(node) ? [node.label.text] : loop;
+	const inner = own.length === 0 ? targets : new Set([...targets, ...own]);
+	return ts.forEachChild(node, (child) => holdsWayOut(child, inner) || undefined) ?? false;
+}
+
+/**
+ * How the statement `node` of a handler ends when control reaches it as `reach` says; `name` is the caught error's.
+ * The scan reads a throw, a way out, a block and an `if`, whose branch runs under an absence check when its condition
+ * is one (`then`) or is one negated (`else`). Any other statement, a loop or a `try` among them, goes on as it was
+ * reached and leaves the handler when it holds a way out.
+ */
+function flowOf(node: ts.Statement, reach: Reach, name: string | undefined): Flow {
+	if (reach === "never" || ts.isThrowStatement(node)) {
+		return { next: "never", leaves: false };
+	}
+	if (ts.isReturnStatement(node) || ts.isBreakStatement(node) || ts.isContinueStatement(node)) {
+		return { next: "never", leaves: reach === "any" };
+	}
+	if (ts.isBlock(node)) {
+		return flowOfAll(node.statements, reach, name);
+	}
+	if (!ts.isIfStatement(node)) {
+		return { next: reach, leaves: reach === "any" && holdsWayOut(node) };
+	}
+	const condition = unwrapped(node.expression);
+	const negated = ts.isPrefixUnaryExpression(condition) && condition.operator === ts.SyntaxKind.ExclamationToken;
+	const thenReach = isAbsenceCheck(condition, name) ? "absent" : reach;
+	const elseReach = negated && isAbsenceCheck(condition.operand, name) ? "absent" : reach;
+	const then = flowOf(node.thenStatement, thenReach, name);
+	const otherwise = node.elseStatement
+		? flowOf(node.elseStatement, elseReach, name)
+		: { next: elseReach, leaves: false };
+	return { next: wider(then.next, otherwise.next), leaves: then.leaves || otherwise.leaves };
+}
+
+/** How the statements `nodes` of a handler end, run in their order from `reach`; `name` is the caught error's. */
+function flowOfAll(nodes: readonly ts.Statement[], reach: Reach, name: string | undefined): Flow {
+	let flow: Flow = { next: reach, leaves: false };
+	for (const node of nodes) {
+		const next = flowOf(node, flow.next, name);
+		flow = { next: next.next, leaves: flow.leaves || next.leaves };
+	}
+	return flow;
+}
+
+/**
+ * A handler of a caught error: the node it starts at, its block when it is a function with one, and the name it binds
+ * the error to, when it binds a plain name.
+ */
+type Handler = { readonly at: ts.Node; readonly block: ts.Block | undefined; readonly name: string | undefined };
+
+/** The name of `binding` when it is a plain name, not a pattern. */
+function boundName(binding: ts.BindingName | undefined): string | undefined {
+	return binding && ts.isIdentifier(binding) ? binding.text : undefined;
+}
+
+/** The handler `node` is, if any: a catch clause, or the handler `h` of a call `.catch(h)` or `.then(f, h)`. */
+function handlerOf(node: ts.Node): Handler | undefined {
+	if (ts.isCatchClause(node)) {
+		return { at: node, block: node.block, name: boundName(node.variableDeclaration?.name) };
+	}
+	if (!(ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression))) {
+		return undefined;
+	}
+	const method = node.expression.name.text;
+	const handler = method === "catch" ? node.arguments[0] : method === "then" ? node.arguments[1] : undefined;
+	if (handler === undefined) {
+		return undefined;
+	}
+	if ((ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) && ts.isBlock(handler.body)) {
+		return { at: handler, block: handler.body, name: boundName(handler.parameters[0]?.name) };
+	}
+	return { at: handler, block: undefined, name: undefined };
+}
+
+/**
+ * The line of each handler of the code `text` at `path` that can end without a throw (T-01, R-240 Decisions 1 and 3):
+ * a way out of its block other than a throw, or the block's end, is reached while no absence check of the caught error
+ * holds. A rejection handler that is no function with a block counts, since the scan cannot see whether it throws, and
+ * so does every form `flowOf` does not read; a handler of `bestEffort` in src/side.ts does not.
+ */
+function throwlessHandlers(path: string, text: string): number[] {
+	const kind = path.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
+	const lines: number[] = [];
+	const visit = (node: ts.Node): void => {
+		const handler = handlerOf(node);
+		if (handler && !(path === SIDE_MODULE && enclosingFunction(node) === "bestEffort")) {
+			const flow = handler.block ? flowOfAll(handler.block.statements, "any", handler.name) : undefined;
+			if (flow === undefined || flow.leaves || flow.next === "any") {
+				lines.push(source.getLineAndCharacterOfPosition(handler.at.getStart(source)).line + 1);
+			}
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return lines;
+}
+
+test("the handler scan counts a handler that can end without a throw, by its end, a way out, another code or error, a value, a name or a form it does not read", () => {
+	const forms = [
+		"try { run(); } catch {}",
+		"try { run(); } catch (error) { log(error); }",
+		"try { run(); } catch (error) { if (ready) { return; } throw error; }",
+		"for (const x of xs) { try { run(x); } catch (error) { if (ready) { continue; } throw error; } }",
+		'try { run(); } catch (error) { if (hasCode(error, "EEXIST")) { return; } throw error; }',
+		'try { run(); } catch (error) { if (missingPath(error) || hasCode(error, "ELOOP")) { return; } throw error; }',
+		"try { run(); } catch (error) { if (missingPath(error) && ready) { return; } throw error; }",
+		'try { run(); } catch (error) { if (hasCode(other, "ENOENT")) { return; } throw error; }',
+		'try { run(); } catch { if (hasCode(error, "ENOENT")) { return; } throw error; }',
+		"try { run(); } catch (error) { if (missingPath(error)) { return; } }",
+		"try { run(); } catch (error) { for (const x of xs) { if (x) { return; } } throw error; }",
+		'try { run(); } catch (error) { switch (codeOf(error)) { case "ENOENT": return; default: throw error; } }',
+		"read().catch(() => {});",
+		"read().catch((error) => Promise.reject(error));",
+		"read().catch(failLog);",
+		"read().then(use, () => undefined);",
+		'read().then(use, (error) => { if (codeOf(error) === "EACCES") { return; } throw error; });',
+		"function bestEffort() { try { run(); } catch {} }",
+	];
+	assert.deepEqual(
+		forms.map((code) => [code, throwlessHandlers("src/a.ts", code).length]),
+		forms.map((code) => [code, 1]),
+	);
+});
+
+test("the handler scan does not count a handler whose every way out but a throw is under an absence check of the caught error", () => {
+	const forms = [
+		"try { run(); } catch (error) { log(error); throw new Wrapped(error); }",
+		"try { run(); } catch (error) { if (ready) { throw error; } else { throw new Wrapped(error); } }",
+		'try { run(); } catch (error) { if (hasCode(error, "ENOENT")) { return; } throw error; }',
+		'for (const x of xs) { try { run(x); } catch (error) { if (hasCode(error, "ESRCH")) { continue; } throw error; } }',
+		'try { run(); } catch (error) { if (codeOf(error) === "ENOTDIR" || error.code === "ENOENT") { log(); return; } throw error; }',
+		'try { run(); } catch (error) { if (!hasCode(error, "ENOENT")) { throw error; } }',
+		"try { run(); } catch (failure) { if (!(missingPath(failure))) { throw failure; } gone = true; }",
+		"try { run(); } catch (error) { if (missingPath(error)) { return undefined; } throw error; }",
+		"try { run(); } catch (error) { const again = () => { return run(); }; for (const x of xs) { if (x) { break; } } throw error; }",
+		"read().catch((error) => { throw new Wrapped(error); });",
+		"read().then(use, function (error) { if (missingPath(error)) { return []; } throw error; });",
+		"read().then(use);",
+	];
+	assert.deepEqual(
+		forms.map((code) => [code, throwlessHandlers("src/a.ts", code).length]),
+		forms.map((code) => [code, 0]),
+	);
+});
+
+test("the handler scan does not count a handler of bestEffort in src/side.ts, and counts one of another function there", () => {
+	const side =
+		"export async function bestEffort() { try { run(); } catch {} }\nfunction other() { try { run(); } catch {} }";
+	assert.deepEqual(throwlessHandlers(SIDE_MODULE, side), [2]);
+});
+
+/**
+ * T-01's ratchet of the handlers that can end without a throw (`throwlessHandlers`): each file of src/, hook/, bin/
+ * and seat/ that holds such handlers, with their count at R-240's commit. The scan compares it both ways, so a part of
+ * R-082 that removes handlers lowers its files' counts in the same commit, and R-082 empties it.
+ */
+const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
+	"hook/communication.ts": 2,
+	"hook/finish.ts": 1,
+	"hook/statusline.ts": 1,
+	"hook/steering.ts": 8,
+	"hook/wake.ts": 20,
+	"seat/alerts.ts": 12,
+	"seat/bridge-contract.ts": 1,
+	"seat/coordinator.ts": 1,
+	"seat/deploy.ts": 2,
+	"seat/egress-proxy.ts": 3,
+	"seat/egress.ts": 3,
+	"seat/engine-setup.ts": 3,
+	"seat/github-setup.ts": 2,
+	"seat/main-watch.ts": 4,
+	"seat/owner-channel.ts": 10,
+	"seat/registries.ts": 3,
+	"seat/research-account.ts": 5,
+	"seat/sweep-units.ts": 1,
+	"seat/usage-poll.ts": 4,
+	"src/boundary.ts": 3,
+	"src/integrations/coordinator-refusals.ts": 2,
+	"src/integrations/github-claims.ts": 1,
+	"src/integrations/github-doctor.ts": 24,
+	"src/integrations/github-outbound.ts": 1,
+	"src/integrations/github-poller.ts": 7,
+	"src/integrations/github-review.ts": 1,
+	"src/integrations/herdr.ts": 9,
+	"src/job/continuation.ts": 3,
+	"src/job/criteria-runs.ts": 5,
+	"src/job/finalize.ts": 10,
+	"src/job/group-cabinet.ts": 1,
+	"src/job/group-control.ts": 3,
+	"src/job/group-events.ts": 7,
+	"src/job/group-rounds.ts": 1,
+	"src/job/land-conditions.ts": 2,
+	"src/job/landing.ts": 1,
+	"src/job/listing.ts": 6,
+	"src/job/migration.ts": 5,
+	"src/job/read-only.ts": 3,
+	"src/job/record.ts": 7,
+	"src/job/reference.ts": 1,
+	"src/job/result.ts": 2,
+	"src/job/spawning.ts": 4,
+	"src/job/statistics.ts": 1,
+	"src/job/steer-inbox.ts": 2,
+	"src/job/stopping.ts": 1,
+	"src/job/unlanded.ts": 1,
+	"src/job/usage.ts": 1,
+	"src/job/wake-delivery.ts": 11,
+	"src/lock.ts": 2,
+	"src/main.ts": 2,
+	"src/operation.ts": 1,
+	"src/parser.ts": 1,
+	"src/picture/activity.ts": 6,
+	"src/picture/picture-check.ts": 1,
+	"src/picture/picture-serve.ts": 2,
+	"src/platform/linux.ts": 6,
+	"src/platform/systemd-units.ts": 1,
+	"src/project/check-records.ts": 1,
+	"src/project/inherit.ts": 2,
+	"src/project/main-move.ts": 1,
+	"src/project/model-prices.ts": 1,
+	"src/project/owner-view.ts": 2,
+	"src/project/project-wake.ts": 5,
+	"src/project/provider-usage.ts": 1,
+	"src/project/setup.ts": 1,
+	"src/project/summary.ts": 8,
+	"src/research/engine-run.ts": 5,
+	"src/research/fetch.ts": 2,
+	"src/research/requests.ts": 1,
+	"src/research/runs.ts": 2,
+	"src/runtime/foreign-work.ts": 4,
+	"src/runtime/launcher.ts": 1,
+	"src/runtime/pi-api.ts": 2,
+	"src/runtime/pruning.ts": 9,
+	"src/runtime/queue-diagnosis.ts": 1,
+	"src/runtime/queue-reading.ts": 6,
+	"src/runtime/reap.ts": 1,
+	"src/runtime/recovery.ts": 4,
+	"src/runtime/research-step.ts": 2,
+	"src/runtime/resuming.ts": 2,
+	"src/runtime/start-queue.ts": 4,
+	"src/runtime/stream.ts": 1,
+	"src/runtime/sweeping.ts": 8,
+	"src/runtime/wrapper.ts": 10,
+	"src/spec/series.ts": 3,
+	"src/spec/ticket-folders.ts": 1,
+};
+
+/**
+ * Each file whose count of handlers in `found` (the lines of its handlers, by file) differs from its count in
+ * `baseline`, as `<path>: count <n>, baseline <m>, handlers at <path>:<line>, …`. D-269 (3) asks the failure to list
+ * the sites by file, so a part of R-082 finds each handler it added or kept without running the scan again.
+ */
+function handlerDifferences(
+	found: ReadonlyMap<string, readonly number[]>,
+	baseline: Readonly<Record<string, number>>,
+): string[] {
+	return [...new Set([...Object.keys(baseline), ...found.keys()])]
+		.sort()
+		.filter((path) => (found.get(path)?.length ?? 0) !== (baseline[path] ?? 0))
+		.map((path) => {
+			const lines = found.get(path) ?? [];
+			const sites = lines.length === 0 ? "" : `, handlers at ${lines.map((line) => `${path}:${line}`).join(", ")}`;
+			return `${path}: count ${lines.length}, baseline ${baseline[path] ?? 0}${sites}`;
+		});
+}
+
+test("the handler ratchet names each file whose count differs from its baseline with both numbers and the line of each handler there, and skips a file that equals it", () => {
+	const found = new Map<string, readonly number[]>([
+		["src/added.ts", [3, 9]],
+		["src/equal.ts", [4]],
+		["src/fell.ts", [7]],
+		["src/new.ts", [5]],
+	]);
+	const baseline = { "src/added.ts": 1, "src/equal.ts": 1, "src/fell.ts": 2, "src/gone.ts": 1 };
+	assert.deepEqual(handlerDifferences(found, baseline), [
+		"src/added.ts: count 2, baseline 1, handlers at src/added.ts:3, src/added.ts:9",
+		"src/fell.ts: count 1, baseline 2, handlers at src/fell.ts:7",
+		"src/gone.ts: count 0, baseline 1",
+		"src/new.ts: count 1, baseline 0, handlers at src/new.ts:5",
+	]);
+});
+
+// T-01: an error on the main path propagates, and an expected absence is an explicit condition; a handler that can end
+// without a throw, outside `bestEffort` and outside an absence check, loses the error (D-269 (2)).
+test("T-01: the handlers in src/, hook/, bin/ and seat/ that can end without a throw are, file by file, the baseline's", async () => {
+	const found = new Map<string, number[]>();
+	for (const { path, text } of (await knownSources(RUNTIME)).filter(({ path }) => isCode(path))) {
+		const lines = throwlessHandlers(path, text);
+		if (lines.length > 0) {
+			found.set(path, lines);
+		}
+	}
+	assert.deepEqual(handlerDifferences(found, THROWLESS_HANDLERS), []);
 });
 
 /** The name of each function declaration in the TypeScript `text` at `path`, at any depth. */
@@ -453,10 +835,12 @@ test("T-25: the functions of src/boundary.ts and src/outcome.ts have names no ot
 
 /** The folders whose code must write and rename files only through src/atomic-write.ts (T-25 (1), A-022). */
 const WRITERS = ["src", "hook", "seat"] as const;
-/** The file system functions that write, rename or link a file, or open one to write it. */
+/** The file system functions that write, append to, rename or link a file, or open one to write it. */
 const WRITE_PRIMITIVES: ReadonlySet<string> = new Set([
 	"writeFile",
 	"writeFileSync",
+	"appendFile",
+	"appendFileSync",
 	"rename",
 	"renameSync",
 	"copyFile",
@@ -479,19 +863,104 @@ type WriteSite = {
 };
 
 /**
- * Kept uses of primitives: the file, the named function they are in, the primitives it keeps (once per kept call), and
- * the ticket that removes them.
+ * Kept uses of primitives: the file, the named function they are in, the primitives it keeps (once per kept call), what
+ * they write, and why they stay: the ticket that removes them, or the reason they stay.
  */
 type WriteException = {
 	readonly path: string;
 	readonly inside: string;
 	readonly primitives: readonly string[];
-	readonly ticket: string;
 	readonly what: string;
+	readonly why: string;
 };
 
-/** The write sites the scan does not count: none, since R-032 removed the LaunchAgent installer, the last one. */
-const WRITE_EXCEPTIONS: readonly WriteException[] = [];
+/** Why the job's log is appended to (R-240 Decision 2), the reason of most kept appends. */
+const JOB_LOG_APPEND =
+	"the wrapper, the hooks and Herdr's close write lines to the job's log at once, and it is read line by line; an append keeps every writer's line, which a whole-file rename would lose";
+
+/**
+ * The write sites the scan does not count: the appends that stay (R-240 Decision 2). An append is the one write that
+ * keeps the line another process writes at the same time, which a whole-file rename would lose.
+ */
+const WRITE_EXCEPTIONS: readonly WriteException[] = [
+	{
+		path: "hook/steering.ts",
+		inside: "logLine",
+		primitives: ["appendFileSync"],
+		what: "a line of Limen's in the job's log",
+		why: JOB_LOG_APPEND,
+	},
+	{
+		path: "hook/wake.ts",
+		inside: "dropFooter",
+		primitives: ["appendFileSync"],
+		what: "the note that the coordinator's status line is off, in the project's .limen/log",
+		why: "the project's log is a log as the job's is, whose lines other writers append too",
+	},
+	{
+		path: "src/integrations/herdr.ts",
+		inside: "noteTabClose",
+		primitives: ["appendFile"],
+		what: "the line of a tab's close in the job's log",
+		why: JOB_LOG_APPEND,
+	},
+	{
+		path: "src/integrations/herdr.ts",
+		inside: "skip",
+		primitives: ["appendFile"],
+		what: "the line of a skipped Herdr step in the job's log",
+		why: JOB_LOG_APPEND,
+	},
+	{
+		path: "src/job/record.ts",
+		inside: "appendLimenLog",
+		primitives: ["appendFile"],
+		what: "a line of Limen's in the job's log",
+		why: JOB_LOG_APPEND,
+	},
+	{
+		path: "src/job/wake-delivery.ts",
+		inside: "recordUnconfirmed",
+		primitives: ["appendFileSync"],
+		what: "one line per failed attempt of a wake claim",
+		why: "competing subscribers record their failures at once, and each append keeps its line, where a rename would keep only the last",
+	},
+	{
+		path: "src/lock.ts",
+		inside: "waiting",
+		primitives: ["appendFile"],
+		what: "the lock's path in the waiter sign of the test knob LIMEN_LOCK_WAITERS, in test mode only",
+		why: "one line per wait, which a test reads to see another process wait (D-029)",
+	},
+	{
+		path: "src/project/setup.ts",
+		inside: "ensureIgnored",
+		primitives: ["appendFile"],
+		what: "the line /.limen/ at the end of the project's .gitignore",
+		why: "the file is the owner's, which Limen extends in place and never replaces",
+	},
+	{
+		path: "src/research/engine-run.ts",
+		inside: "watchEngine",
+		primitives: ["appendFile"],
+		what: "the research engine's stderr in its job's log",
+		why: JOB_LOG_APPEND,
+	},
+	{
+		path: "src/runtime/wrapper.ts",
+		inside: "runInternalJob",
+		primitives: ["appendFile"],
+		what: "the engine's stderr in the job's log",
+		why: JOB_LOG_APPEND,
+	},
+	{
+		path: "src/runtime/wrapper.ts",
+		inside: "recordEvents",
+		primitives: ["appendFile", "appendFile", "appendFile", "appendFile"],
+		what: "the engine's tool calls, activities, answers and other lines in the job's log",
+		why: JOB_LOG_APPEND,
+	},
+];
 
 /** The name of the innermost named function around `node`: a declaration, a method, or a function a `const` holds. */
 function enclosingFunction(node: ts.Node): string {
@@ -612,7 +1081,7 @@ test("T-25: outside src/atomic-write.ts no file of src/, hook/ or seat/ imports 
 	assert.deepEqual(await writeScan(root, WRITE_EXCEPTIONS), []);
 });
 
-test("the write scan finds named, aliased, namespace and method writes and opens for writing, and skips the module, a kept call, reads, text, an ignored file and other folders", async (t) => {
+test("the write scan finds named, aliased, namespace and method writes, appends and opens for writing, and skips the module, a kept call, reads, text, an ignored file and other folders", async (t) => {
 	const repo = await realpath(await mkdtemp(join(tmpdir(), "limen-write-scan-")));
 	t.after(() => rm(repo, { recursive: true, force: true }));
 	execFileSync("git", ["init", "-q"], { cwd: repo });
@@ -643,6 +1112,8 @@ test("the write scan finds named, aliased, namespace and method writes and opens
 			"};",
 		].join("\n"),
 		"src/stream.ts": 'import { createWriteStream } from "node:fs";\n',
+		"hook/log.ts":
+			'import { appendFile } from "node:fs/promises";\nawait appendFile(log, line);\nappendFileSync(log, line);\n',
 		"src/text.ts": 'const said = "writeFile(path)";\n// rename(a, b)\n',
 		"src/ignored.ts": 'import { writeFile } from "node:fs/promises";\nawait writeFile(a, b);\n',
 		"bin/outside.mjs": 'import { writeFile } from "node:fs/promises";\nawait writeFile(a, b);\n',
@@ -656,10 +1127,13 @@ test("the write scan finds named, aliased, namespace and method writes and opens
 		path: "src/locked.ts",
 		inside: "lock",
 		primitives: ["writeFileSync"],
-		ticket: "R-0",
 		what: "",
+		why: "R-0",
 	};
 	assert.deepEqual((await writeScan(repo, [lock])).sort(), [
+		"hook/log.ts:1: import appendFile",
+		"hook/log.ts:2: appendFile",
+		"hook/log.ts:3: appendFileSync",
 		"hook/namespace.ts:3: renameSync",
 		"hook/namespace.ts:4: copyFileSync",
 		"seat/opened.ts:6: open",
@@ -672,7 +1146,7 @@ test("the write scan finds named, aliased, namespace and method writes and opens
 	]);
 });
 
-// A kept call that is gone would let a new write in its function pass unseen once its ticket removed the old one.
+// A kept call that is gone would let a new write in its function pass unseen once the old one went.
 test("T-25: every primitive of the write exception list keeps a call in its file and function", async () => {
 	const unused: string[] = [];
 	for (const entry of WRITE_EXCEPTIONS) {
@@ -683,7 +1157,7 @@ test("T-25: every primitive of the write exception list keeps a call in its file
 			const listed = entry.primitives.filter((name) => name === primitive).length;
 			const found = calls.filter((site) => site.primitive === primitive).length;
 			if (found < listed) {
-				unused.push(`${entry.path} ${entry.inside}: ${listed} ${primitive} kept, ${found} found (${entry.ticket})`);
+				unused.push(`${entry.path} ${entry.inside}: ${listed} ${primitive} kept, ${found} found (${entry.why})`);
 			}
 		}
 	}
@@ -2610,7 +3084,7 @@ const HEX = /\b[0-9a-f]{7,40}\b/g;
 const REGRESSION = /^\/\/ regression: [0-9a-f]{7,40}$/;
 /** The words that mark code unfinished, in any case (T-30 (4), R-084 Decision 2). */
 const DEBT = /\b(?:todo|fixme|xxx|hack|backlog|tbd)\b/gi;
-/** A lint rule's suppression, whose reason T-27 (1)'s scan reads. */
+/** A lint rule's suppression, whose rule and reason T-27 (1)'s suppression scan reads (`suppressionsOf`). */
 const SUPPRESSION = /^\/[/*]\s*biome-ignore/;
 
 /** A comment of the code: the line it starts on, from 1, and its text. */
@@ -2721,6 +3195,94 @@ test("T-30: every comment in src/, hook/, seat/, bin/ and test/ resolves its ide
 		.filter(({ path }) => /\.(?:ts|mjs)$/.test(path))
 		.flatMap(({ path, text }) => commentFaults(path, text, indexes));
 	assert.deepEqual(faults, []);
+});
+
+/** A suppression's rule and its reason after `: `, up to the end of a block comment. */
+const SUPPRESSION_PARTS = /^\/[/*]\s*biome-ignore(?:-all|-start|-end)?\s+([^\s:]+): (.*?)(?:\*\/)?$/s;
+/** The debt words of a suppression's reason, as whole words in any case (T-27 (1), with T-17's postponement words). */
+const SUPPRESSION_DEBT = /\b(?:pending|todo|split|backlog|deferred|later|tbd)\b/i;
+
+/**
+ * The suppressions of the code `text` at `path` (T-27 (1)): each one that gives no rule or no reason after `: `, as
+ * `<path>:<line>: <comment>`, and each one whose reason holds a debt word, as `<path>: <rule>`, once per comment.
+ */
+function suppressionsOf(path: string, text: string): { readonly unreasoned: string[]; readonly debts: string[] } {
+	const unreasoned: string[] = [];
+	const debts: string[] = [];
+	for (const comment of commentsOf(path, text).filter(({ text: said }) => SUPPRESSION.test(said))) {
+		const [, rule, reason] = SUPPRESSION_PARTS.exec(comment.text) ?? [];
+		if (rule === undefined || reason === undefined || reason.trim() === "") {
+			unreasoned.push(`${path}:${comment.line}: ${comment.text}`);
+		} else if (SUPPRESSION_DEBT.test(reason)) {
+			debts.push(`${path}: ${rule}`);
+		}
+	}
+	return { unreasoned, debts };
+}
+
+/**
+ * T-27 (1)'s ratchet: the suppressions whose reason holds a debt word, as `<path>: <rule>`, once per comment. The scan
+ * compares the list both ways, so a part of R-082 that splits a function takes its entry out in the same commit, and
+ * R-082 empties the list (T-27 (1)'s stage 6 condition).
+ */
+const DEBT_SUPPRESSIONS: readonly string[] = [
+	"hook/wake.ts: lint/complexity/noExcessiveLinesPerFunction",
+	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
+	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
+	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
+	"src/runtime/recovery.ts: lint/complexity/noExcessiveCognitiveComplexity",
+	"src/runtime/wrapper.ts: lint/complexity/noExcessiveCognitiveComplexity",
+	"src/runtime/wrapper.ts: lint/complexity/noExcessiveLinesPerFunction",
+];
+
+test("the suppression scan finds a suppression with no reason and one whose reason holds a debt word in any case, and skips a reason, a longer word, a string and other comments", () => {
+	const code = [
+		"// biome-ignore lint/style/noNonNullAssertion: the map was filled two lines above",
+		"// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: the parser",
+		"\t// biome-ignore lint/complexity/noExcessiveLinesPerFunction: same SPLIT as the line above",
+		"/* biome-ignore lint/suspicious/noExplicitAny: Deferred */",
+		"// biome-ignore lint/style/useConst",
+		"// biome-ignore lint/style/useConst:",
+		"// biome-ignore lint/style/useConst:   ",
+		"// biome-ignore lint/style/useConst: a splitter and a pendant are no debt words",
+		"// biome-ignore lint/style/useTemplate: TODO",
+		"// biome-ignore lint/style/useTemplate: on the backlog",
+		"// biome-ignore lint/style/useTemplate: tbd, see later",
+		'const said = "// biome-ignore lint/style/useConst";',
+		"// A pending split in a plain comment is the comment scan's.",
+	].join("\n");
+	assert.deepEqual(suppressionsOf("src/a.ts", code), {
+		unreasoned: [
+			"src/a.ts:5: // biome-ignore lint/style/useConst",
+			"src/a.ts:6: // biome-ignore lint/style/useConst:",
+			"src/a.ts:7: // biome-ignore lint/style/useConst:   ",
+		],
+		debts: [
+			"src/a.ts: lint/complexity/noExcessiveCognitiveComplexity",
+			"src/a.ts: lint/complexity/noExcessiveLinesPerFunction",
+			"src/a.ts: lint/suspicious/noExplicitAny",
+			"src/a.ts: lint/style/useTemplate",
+			"src/a.ts: lint/style/useTemplate",
+			"src/a.ts: lint/style/useTemplate",
+		],
+	});
+});
+
+/** The suppressions of the code files in src/, hook/, bin/, seat/ and test/ (`suppressionsOf`), each list joined. */
+async function knownSuppressions(): Promise<{ readonly unreasoned: string[]; readonly debts: string[] }> {
+	const files = (await knownSources(COMMENTED)).filter(({ path }) => isCode(path));
+	const found = files.map(({ path, text }) => suppressionsOf(path, text));
+	return { unreasoned: found.flatMap(({ unreasoned }) => unreasoned), debts: found.flatMap(({ debts }) => debts) };
+}
+
+// T-27 (1): a suppression without the reason why the rule is wrong at its place hides a finding.
+test("T-27: every biome-ignore in src/, hook/, bin/, seat/ and test/ gives its rule and a reason", async () => {
+	assert.deepEqual((await knownSuppressions()).unreasoned, []);
+});
+
+// T-27 (1): a reason that names a postponed change is a debt, which the stage 6 condition ends.
+test("T-27: the biome-ignore comments in src/, hook/, bin/, seat/ and test/ whose reason holds a debt word are the listed ones", async () => {
+	assert.deepEqual((await knownSuppressions()).debts.sort(), [...DEBT_SUPPRESSIONS].sort());
 });
 
 /** The folders whose files the names scan reads whole: T-21's but `docs/` (R-081), and the other folders of code. */

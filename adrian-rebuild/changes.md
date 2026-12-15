@@ -1840,3 +1840,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-245
 - Rollback: git revert $(git log --format=%H --grep='^R-245:' adrian-rebuild --)
+
+## 2026-12-15 R-240 The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw
+- What: `test/structure.test.ts`: the four count ratchets (`UNTYPED_THROWS` 58, `JSON_PARSE` 23, `CASTS` 35 and 6) compare by equality with a message that says what to do; `SWALLOWED` gives way to an AST scan of catch clauses and rejection handlers that can end without a throw, outside `bestEffort` and an absence check (`ENOENT`, `ENOTDIR`, `ESRCH`, `missingPath`), a map of 87 files and 325 handlers whose failure lists each file's handler lines; a `biome-ignore` scan (a rule and a reason; the seven debt suppressions on `DEBT_SUPPRESSIONS`); `appendFile` and `appendFileSync` are write primitives, the fourteen sites on `WRITE_EXCEPTIONS` with a `why` each
+- Why: T-01, T-27 (1), (2), T-25 (1), D-269 (1)–(3), (5)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-240.gate` → exit 0 (4300/4300, tools 872/872); no fails-before (no mechanism of Limen changes): the fixture tests failed before their scans and one mutation run per scan (`outcome.md`); review PASS in round 2
+- Measurement: measured
+- Commit: R-240
+- Rollback: git revert $(git log --format=%H --grep='^R-240:' adrian-rebuild --)

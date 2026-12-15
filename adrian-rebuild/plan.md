@@ -4674,7 +4674,7 @@ Columns:
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | planned |
 | R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
 | R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | planned |
-| R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | planned |
+| R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | done |
 | R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
@@ -5938,6 +5938,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `src/integrations/herdr.ts`) and of R-244's test-mode sign (`src/lock.ts`, `LIMEN_LOCK_WAITERS`) pass it by its gap,
   not by an exception. R-240, which sets every ratchet's baseline in that file, decides whether an append counts and
   lists those that stay with a reason.
+- R-235 (R-240 `review.md` → Round 1, note 3, and `outcome.md` → Deviation 3; D-092; T-01): the handler scan of
+  `test/structure.test.ts` leaves out a handler only when the innermost named function around it is `bestEffort`
+  (`enclosingFunction`), so a named helper inside `bestEffort` of `src/side.ts` would count. R-235, which writes
+  `bestEffort`, keeps no named function inside it or makes the exclusion read every enclosing function, with a fixture.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6945,18 +6949,30 @@ D-186 with R-019's note, not asked. R-245 done: `UNPLACED` and `NUMBERED` at zer
 met); gate 4293/4293, tools 872/872; fails-before exit 0 (the two T-29 scans; three more failures are the tool's copy
 keeping old files beside new ones); review PASS in round 1, note 1 (`ended` and `fresh` defined twice) to R-246's
 notes, notes 2 and 3 unchanged with reasons.
+R-240's `ticket.md` (S) at `c0f92729`: Decision 1 defined the handlers the new scan counts (D-269 (2)), Decision 2
+made `appendFile` a write primitive with the fourteen sites listed with a why (the R-244 note); the implementer's
+`BLOCKED` settled as Decision 3 (a), not asked: `missingPath` is an absence check (its own doc, T-01, T-25 (2)); Decision
+4 let the count ratchets name no file. R-240 done: equality ratchets at 58, 23, 35 and 6; the handler map 87 files,
+325 handlers, its failure listing each file's handler lines; `DEBT_SUPPRESSIONS` the seven debts; no fails-before (no
+mechanism of Limen changes; fixture tests first and mutation runs); gate 4300/4300, tools 872/872; review PASS in round
+2 (round 1's notes 1 and 2 fixed by Decision 5, note 3 to R-235's notes, note 4 unchanged). Handover to
+`limen-rebuild-121` after this commit at about 40 % of context, before R-225's `ticket.md` (an M ticket over the seat
+tools, whose facts would carry the session past 50 % before a safe point).
 
-Next (for `limen-rebuild-120` after R-245, or the session it hands over to, by day, 2026-12-15; stage 9 goes on,
-the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 22 tickets left, 20
+Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
+goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 21 tickets left, 19
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
    (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). The moves of R-241–R-245 are done; T-29's
-   placement and number scans hold no listed file; an implementer's prompt names the gate's
+   placement and number scans hold no listed file; R-240's ratchets compare by equality, so each part of R-082
+   lowers the baselines (the count ratchets, the handler map `THROWLESS_HANDLERS`, `DEBT_SUPPRESSIONS`,
+   `WRITE_EXCEPTIONS`) of the sites it removes, and a part that meets a handler form the scan misreads changes the scan
+   with its fixture (R-240 `ticket.md` → Risk); an implementer's prompt names the gate's
    private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. In the evening ask Adrian about a night
    (`ticket.md` of the next `night` tickets first; a night adds hours, not speed per ticket). Then the pair tickets
    R-085 (`day-after`; its dependencies R-080 and R-219 are `done`, so by protocol step 1 its variants sheet goes to
@@ -6977,8 +6993,8 @@ delegated and 2 pair):
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-119` is
-   `limen-rebuild-120`. A new file goes into the index only after a round's `compare --git` and out of it again before
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-121` is
+   `limen-rebuild-122`. A new file goes into the index only after a round's `compare --git` and out of it again before
    the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
    parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
