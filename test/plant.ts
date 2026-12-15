@@ -1724,6 +1724,19 @@ export function engineViews(dir: string): BridgeView[] {
 }
 
 /**
+ * Whether a call the fake engine made in `dir` gave the model `text` as a message of its own: a user record whose text
+ * is `text`, or ends with it after a blank line, where the bridge joined it to the request it sent again after a
+ * compaction in a run (E-13). A task that holds `text` before its own words is no such record.
+ */
+export function viewedAlone(dir: string, text: string): boolean {
+	return engineViews(dir).some((view) =>
+		view.messages.some(
+			(record) => record.role === "user" && record.text.some((one) => one === text || one.endsWith(`\n\n${text}`)),
+		),
+	);
+}
+
+/**
  * The JSON lines of the file `name` in `dir` that the fake engine, or a test's extension in it, writes; none when it
  * wrote no such file.
  */

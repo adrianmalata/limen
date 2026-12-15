@@ -1,5 +1,5 @@
 // src/runtime/hook-set.ts: the hooks of each kind of session, by its role, a job's group and a research run (A-082,
-// G1.10, R-210), the one root whose switches a coordinator's context message reads, and the start mark of each hook.
+// G1.10, R-210, R-220), the one root whose switches a coordinator's context message reads, and the start mark of each hook.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -22,26 +22,31 @@ test("a coordinator's session gets wake, communication, statusline and handoff, 
 	assert.deepEqual(hookSet({ session: "coordinator" }), ["wake", "communication", "statusline", "handoff"]);
 });
 
-// A group member keeps its hooks whatever the switch says once its group runs (R-044 → Out of scope).
-test("a job gets finish, steering, communication and rate-limit, and group-peer only as a group's member", () => {
+// A group member keeps its hooks whatever the switch says once its group runs (R-044 → Out of scope). R-220: a member's
+// task holds its packet, which a compaction summarises away, so it loads the hook that sends it again, after the
+// communication hook, whose context message comes back first.
+test("a job gets finish, steering, communication and rate-limit, and group-peer and fixed-text only as a group's member", () => {
 	assert.deepEqual(
 		[hookSet({ session: "job", member: false }), hookSet({ session: "job", member: true })],
 		[
 			["finish", "steering", "communication", "rate-limit"],
-			["finish", "steering", "communication", "rate-limit", "group-peer"],
+			["finish", "steering", "communication", "rate-limit", "group-peer", "fixed-text"],
 		],
 	);
 });
 
 // R-210 B9 (b): a research run works in a job-shaped folder of its own, in no project, so it loads only its deadline
-// steer and the limit's reset time; no context message, group or coordinator hook. A-114, D-262 (2): no `finish` either,
-// since the runner never reads its handoff, so the run's final message is the one way to give its report.
-test("a research run gets steering and rate-limit, each in a job's set too, and nothing else", () => {
+// steer, the limit's reset time and, since its task holds its role's text and no context message does, the hook that
+// sends that text again after a compaction (D-267 (3), (4)); no context message, group or coordinator hook. A-114,
+// D-262 (2): no `finish` either, since the runner never reads its handoff, so the run's final message is the one way to
+// give its report. Steering asks for its set (`ownHooks`), which in a run is a job's, so it is in a job's set too;
+// fixed-text asks for none, since what it sends is its job folder's file.
+test("a research run gets steering, rate-limit and fixed-text, each but fixed-text in a job's set too, and nothing else", () => {
 	const research = hookSet({ session: "research" });
-	assert.deepEqual(research, ["steering", "rate-limit"]);
+	assert.deepEqual(research, ["steering", "rate-limit", "fixed-text"]);
 	assert.deepEqual(
 		research.filter((hook) => !hookSet({ session: "job", member: false }).includes(hook)),
-		[],
+		["fixed-text"],
 	);
 });
 

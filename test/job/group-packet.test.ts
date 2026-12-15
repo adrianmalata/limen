@@ -1,5 +1,5 @@
-// src/job/group-packet.ts: what a group member's task holds of the group contract, `templates/group-member.md`, and
-// the line that ends a team's first round.
+// src/job/group-packet.ts: what a group member's task holds of the group contract, `templates/group-member.md`, the
+// line that ends a team's first round, and the member's place, the packet without its round.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { GroupMember, GroupRun } from "../../src/job/group-cabinet.ts";
-import { memberPacket } from "../../src/job/group-packet.ts";
+import { memberPacket, memberPlace, roundEnd, roundInstruction } from "../../src/job/group-packet.ts";
 
 /** The package's group contract, which carries a source comment under each heading (T-09). */
 const TEMPLATE = fileURLToPath(new URL("../../templates/group-member.md", import.meta.url));
@@ -93,5 +93,27 @@ test("a worker's packet holds the group contract and no round's instruction or r
 		},
 		{ contract: [], rounds: [] },
 		packet,
+	);
+});
+
+// R-220 Change 2, Decision 2: a member's fixed text is its packet but the round, which a round's continuation holds with
+// its own round, so the packet is built from that place and the round, and the two cannot differ.
+test("a team's first packet is its place, a blank line, its round's instruction and its round line, and a worker's its place alone", async (t) => {
+	const root = await projectFolder(t);
+	const run = { ...groupRun(root), rounds: ["draft", "final"], round: 0 };
+	const team = { id: "job-1", team: "team-1", role: "team", deadline: 0, round: 0 } satisfies GroupMember;
+	const worker = { id: "job-2", team: "team-1", role: "worker", deadline: 0 } satisfies GroupMember;
+	const round = [await roundInstruction(run, 0), ...roundEnd(run, 0)].join("\n");
+	const [teamPlace, workerPlace] = await Promise.all([
+		memberPlace(run, "team-1", "team"),
+		memberPlace(run, "team-1", "worker"),
+	]);
+	assert.deepEqual(
+		{
+			team: await memberPacket(run, "team-1", team),
+			worker: await memberPacket(run, "team-1", worker),
+			rounds: [teamPlace, workerPlace].filter((place) => /^Round \d+ of \d+: /m.test(place)),
+		},
+		{ team: `${teamPlace}\n\n${round}`, worker: workerPlace, rounds: [] },
 	);
 });

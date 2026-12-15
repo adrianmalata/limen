@@ -13,6 +13,7 @@ import { catalogRates, pricesFile, updatePrices } from "../src/project/model-pri
 import { moduleTitle } from "../src/project/modules.ts";
 import { ownerParts, ticketPart } from "../src/project/owner-view.ts";
 import { REGISTRY } from "../src/registry.ts";
+import { compactionResend } from "../src/runtime/compaction.ts";
 import {
 	boundLines,
 	boundText,
@@ -353,18 +354,18 @@ function refuseTimers(pi: Pick<PiApi, "on">): void {
 /**
  * The model keeps Limen's standing text only while the session's context holds the context message, so the hook sends
  * the bytes the session holds once at its start and again after a compaction removed them, with no turn of its own; the
- * options of each send follow D-114 (1) and E-13. Each handler calls `forget` first. At Pi's start, the one start of a
- * new process, the session's start first appends the start's times (A-107), so that the entry's own time is the
- * session's start as this hook sees it and comes before its message; after its message it copies the catalog's prices
- * into the seat's price file (`capturePrices`, R-129). Both are side channels, so a failure of either is kept once the
- * message is sent (`keepFailures`, T-01) and never stops the start; a start that fails before its message keeps none,
- * since its own error reaches Pi.
+ * options of the start's send follow D-114 (1), and those after a compaction come from the one function the fixed-text
+ * hook takes them from too (`compactionResend`, E-13, T-25 (2)). Each handler calls `forget` first. At Pi's start, the
+ * one start of a new process, the session's start first appends the start's times (A-107), so that the entry's own time
+ * is the session's start as this hook sees it and comes before its message; after its message it copies the catalog's
+ * prices into the seat's price file (`capturePrices`, R-129). Both are side channels, so a failure of either is kept once
+ * the message is sent (`keepFailures`, T-01) and never stops the start; a start that fails before its message keeps
+ * none, since its own error reaches Pi.
  */
 function deliverContext(pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry">, forget: () => void): void {
 	// The context message this session holds.
 	let frozen: PiCustomMessage | undefined;
-	// Between a run's agent_end and its agent_settled.
-	let ending = false;
+	const resend = compactionResend(pi);
 	pi.on(
 		"session_start",
 		recorded((raw: unknown, rawContext: unknown) => {
@@ -396,30 +397,7 @@ function deliverContext(pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry">, f
 			if (heldContext(piContextEntries("session_compact", context)) !== undefined) {
 				return;
 			}
-			if (ending && !willRetry) {
-				pi.sendMessage(frozen, { triggerTurn: false });
-			} else {
-				pi.sendMessage(frozen);
-			}
-		}),
-	);
-	// Pi continues a run with its queued messages in a new agent loop, so a loop's start ends the window of its agent_end.
-	pi.on(
-		"agent_start",
-		recorded(() => {
-			ending = false;
-		}),
-	);
-	pi.on(
-		"agent_end",
-		recorded(() => {
-			ending = true;
-		}),
-	);
-	pi.on(
-		"agent_settled",
-		recorded(() => {
-			ending = false;
+			resend(frozen, willRetry);
 		}),
 	);
 }

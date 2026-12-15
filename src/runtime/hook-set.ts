@@ -7,11 +7,15 @@
 // hook: it leads a group as the project's registered coordinator and hears it once, by the project's wake of the wake
 // hook (A-080, A-082, R-206 Change 4), so no module switch changes its set; a job gets the group hook only as a group's
 // member; steering acts only in a job; the owner's Polish status line and the handoff load only in a coordinator
-// (A-047, R-052). A research run, which works in a job-shaped folder of its own and in no project, loads only
+// (A-047, R-052). A group's member and a research run load `fixed-text`, since their tasks hold text of Limen's that no
+// context message does, the member's packet and the run's role text, which a compaction summarises away and the hook
+// sends again from the job folder's `fixed.md` (D-267 (3), (4), R-220); any other job's task holds none, so it does not
+// load it. A research run, which works in a job-shaped folder of its own and in no project, loads besides only
 // `steering`, for its deadline steer, and `rate-limit`, for the reset time of a limit (B9 (b)); each is in a job's set
-// too, so its factory, which reads `LIMEN_JOB`, registers in a run. It loads no `finish`, since the runner takes its
-// report from its final message alone and never reads the handoff `finish` writes (A-114, D-262 (2)). Which hooks load
-// in a session is fixed when its factories run: at its start, at `/reload` and at `/new` (E-11).
+// too, so its factory, which reads `LIMEN_JOB`, registers in a run, and `fixed-text` asks for no set, since its job
+// folder's file is what it sends. It loads no `finish`, since the runner takes its report from its final message alone
+// and never reads the handoff `finish` writes (A-114, D-262 (2)). Which hooks load in a session is fixed when its
+// factories run: at its start, at `/reload` and at `/new` (E-11).
 import { fileURLToPath } from "node:url";
 import { transport } from "../config.ts";
 
@@ -24,7 +28,8 @@ export type Hook =
 	| "steering"
 	| "group-peer"
 	| "finish"
-	| "rate-limit";
+	| "rate-limit"
+	| "fixed-text";
 /**
  * A session as its hooks depend on it: the owner-facing coordinator's, a job's, a group's member or not, or a research
  * run's.
@@ -40,9 +45,11 @@ export function hookSet(session: HookSession): readonly Hook[] {
 		return ["wake", "communication", "statusline", "handoff"];
 	}
 	if (session.session === "research") {
-		return ["steering", "rate-limit"];
+		return ["steering", "rate-limit", "fixed-text"];
 	}
-	return ["finish", "steering", "communication", "rate-limit", ...(session.member ? (["group-peer"] as const) : [])];
+	// A member's fixed text comes after its context message, so communication loads before fixed-text.
+	const member = session.member ? (["group-peer", "fixed-text"] as const) : [];
+	return ["finish", "steering", "communication", "rate-limit", ...member];
 }
 
 /**

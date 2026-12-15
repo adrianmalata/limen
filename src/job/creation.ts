@@ -5,6 +5,7 @@ import { atomicRename, atomicWrite } from "../atomic-write.ts";
 import { transport } from "../config.ts";
 import { LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
+import { FIXED_FILE } from "../runtime/compaction.ts";
 import { CONTEXT_FILE } from "../runtime/context-message.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import type { EngineId } from "../runtime/engine.ts";
@@ -73,6 +74,11 @@ type NewJob = {
 	 * engine for it (R-205).
 	 */
 	readonly context?: string | Uint8Array;
+	/**
+	 * The fixed text of the job's task, which the fixed-text hook sends again after a compaction (R-220), saved as
+	 * `fixed.md` in the same rename as the record; none for a job that is no group's member.
+	 */
+	readonly fixed?: string | Uint8Array;
 	readonly label: string;
 	readonly branch: string;
 	/** The job's worktree; none for a job no engine runs, whose branch alone holds its work (R-205). */
@@ -128,8 +134,8 @@ export const CREATION_PREFIXES: readonly string[] = [CREATING, ".publishing-"];
 
 /**
  * Creates a job before its protected worktree is made or restored: its complete starting record (state `starting`,
- * src/job/record.ts), the progress file and the content files, the context message among them, all in a creation
- * folder that one rename makes the job's.
+ * src/job/record.ts), the progress file and the content files, the context message and the fixed text among them, all
+ * in a creation folder that one rename makes the job's.
  */
 export async function createJob(jobDir: string, job: NewJob): Promise<void> {
 	const jobsRoot = dirname(jobDir);
@@ -141,6 +147,9 @@ export async function createJob(jobDir: string, job: NewJob): Promise<void> {
 		const files: Record<string, string | Uint8Array> = { "task.md": job.task, log: "" };
 		if (job.context !== undefined) {
 			files[CONTEXT_FILE] = job.context;
+		}
+		if (job.fixed !== undefined) {
+			files[FIXED_FILE] = job.fixed;
 		}
 		if (job.startState) {
 			files[START_STATE_FILE] = job.startState;

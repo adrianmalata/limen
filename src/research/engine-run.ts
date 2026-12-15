@@ -10,14 +10,15 @@
 // `transition` moves to `running` and to its end, and whose task holds the role's preamble, for the judge then the
 // synthesis rule, since a research run gets no context message (D-262 (3)), and the question, then for the judge, for
 // each researcher, the paths of its fetched sources, which the judge reads (B2 (a), D-251 (7)), and its collected report
-// in a fence no line of it closes (A-008), and nothing else. Pi runs with the role's tools, the research hooks and the
-// route, in an environment built from the research allow-list (src/config.ts, B10); the deadline steer comes at the
-// registry's share of the route's timeout, the engine is ended at the timeout, kind `timeout`, and at the registry's
-// tool cap, kind `tool-cap` (Decision 6). The end comes from Pi's stdout stream, the first line of its stderr for Pi's
-// no-login end, kind `launch` (A-116), and the record's rate-limit event, never from a file the engine wrote (Decision
-// 3, A-016 (1)), and the runner writes it only once its own cgroup holds no other process; else it writes nothing and
-// its unit's end kills what is left, so the next run records the run `reaped` (B8). The end file comes before the
-// record's move to its end, since the engine can write the record (Decision 12 (3)).
+// in a fence no line of it closes (A-008), and nothing else; its `fixed.md` holds the part before the question, which
+// the research hooks' fixed-text sends again after a compaction (D-267 (3), R-220). Pi runs with the role's tools, the
+// research hooks and the route, in an environment built from the research allow-list (src/config.ts, B10); the deadline
+// steer comes at the registry's share of the route's timeout, the engine is ended at the timeout, kind `timeout`, and at
+// the registry's tool cap, kind `tool-cap` (Decision 6). The end comes from Pi's stdout stream, the first line of its
+// stderr for Pi's no-login end, kind `launch` (A-116), and the record's rate-limit event, never from a file the engine
+// wrote (Decision 3, A-016 (1)), and the runner writes it only once its own cgroup holds no other process; else it
+// writes nothing and its unit's end kills what is left, so the next run records the run `reaped` (B8). The end file
+// comes before the record's move to its end, since the engine can write the record (Decision 12 (3)).
 import { type ChildProcess, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { appendFile, lstat, mkdir, rm } from "node:fs/promises";
@@ -31,6 +32,7 @@ import { enqueueSteer } from "../job/steer-inbox.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { ENGINE_SETUP, engineInstall } from "../platform/engine-install.ts";
 import { platform } from "../platform/platform.ts";
+import { FIXED_FILE } from "../runtime/compaction.ts";
 import { synthesisRule, withoutComments } from "../runtime/context-message.ts";
 import { argvFor, ENGINES } from "../runtime/engine.ts";
 import { noLoginFailure, stderrFirstLine } from "../runtime/engine-login.ts";
@@ -369,7 +371,9 @@ function collectedReport(run: RunKey, end: RunEnd | NoRun | undefined): string |
  * with the record of the hand-off's role and route, moved to `running`, and the task file, the role's preamble without
  * its comments, for the judge `rule`, the synthesis rule, since a research run gets no context message (D-262 (3)),
  * the question and `inputs`, the judge's part after it (`judgeInputs`), each a blank line apart, nothing else, so the
- * request's folder text reaches no task (Decision 2).
+ * request's folder text reaches no task (Decision 2). The part before the question is the run's fixed text too, which
+ * `fixed.md` holds and the fixed-text hook sends again after a compaction (D-267 (3), R-220); the question and the
+ * inputs are no text of Limen's, so it holds neither.
  */
 async function jobFolder(
 	run: Run,
@@ -405,9 +409,10 @@ async function jobFolder(
 	const jobDir = join(jobs, id);
 	await transition(jobDir, { from: ["starting"], to: "running" });
 	const preamble = withoutComments(readFileSync(resolvePreamble(work, handOff.role, "record"), "utf8")).trim();
-	const parts = [preamble, ...(rule === "" ? [] : [rule]), handOff.question.trim(), ...(inputs === "" ? [] : [inputs])];
-	const task = parts.join("\n\n");
+	const fixed = [preamble, ...(rule === "" ? [] : [rule])].join("\n\n");
+	const task = [fixed, handOff.question.trim(), ...(inputs === "" ? [] : [inputs])].join("\n\n");
 	await atomicWrite(join(jobDir, TASK), `${task}\n`, { mode: 0o600 });
+	await atomicWrite(join(jobDir, FIXED_FILE), fixed, { mode: 0o600 });
 	return { id, jobDir };
 }
 

@@ -318,6 +318,8 @@ type SpawnRecord = {
 	readonly jobDir: string;
 	readonly id: string;
 	readonly taskBody: string | Uint8Array;
+	/** A group member's packet, the fixed text of its task (R-220); none for a job that is no member. */
+	readonly fixed: string | undefined;
 	readonly branch: string;
 	readonly worktree: string;
 	readonly base: string;
@@ -914,11 +916,14 @@ async function createSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
 	await mkdir(worktreeRoot, { recursive: true });
 	const worktree = worktreePlan(plan.worktree, `${worktreeRoot}/${id}`, branch, baseCommit);
 	const jobDir = `${jobsRoot}/${id}`;
-	const taskBody = await jobTaskBody(plan, plan.candidate, member);
+	// A member's packet is its task's fixed text too, from the one function, so the two cannot differ (R-220).
+	const packet = group && member ? await memberPacket(group.run, group.team, member) : undefined;
+	const taskBody = jobTaskBody(plan, plan.candidate, packet);
 	await createSpawnedJob(plan, {
 		jobDir,
 		id,
 		taskBody,
+		fixed: packet,
 		branch,
 		worktree: worktree.path,
 		base: plan.start === undefined ? plan.base : baseCommit,
@@ -1165,14 +1170,10 @@ function assertTicketAtBase(repository: string, baseCommit: string, path: string
 }
 /**
  * The job's task as its creation writes it: the task, then the coordinator's seam and lead (T-07), then a review's
- * tail, each after a blank line; a group's member packet before them all.
+ * tail, each after a blank line; a group member's `packet` before them all.
  */
-async function jobTaskBody(
-	plan: SpawnPlan,
-	candidate: string | undefined,
-	member: GroupMember | undefined,
-): Promise<string | Uint8Array> {
-	const { task, loaded, group } = plan;
+function jobTaskBody(plan: SpawnPlan, candidate: string | undefined, packet: string | undefined): string | Uint8Array {
+	const { task, loaded } = plan;
 	const review = candidate === undefined ? undefined : reviewTail(candidate, plan.criteria);
 	const tail = [plan.seam, plan.options.lead, review].filter((part) => part !== undefined).join("\n");
 	let taskBody: string | Uint8Array = tail === "" ? `${task.trim()}\n` : `${task.trim()}\n\n${tail}`;
@@ -1181,8 +1182,8 @@ async function jobTaskBody(
 		const gap = loaded.bytes.at(-1) === NEWLINE ? "\n" : "\n\n";
 		taskBody = tail === "" ? loaded.bytes : Buffer.concat([loaded.bytes, Buffer.from(`${gap}${tail}`)]);
 	}
-	if (group && member) {
-		taskBody = `${await memberPacket(group.run, group.team, member)}\n\n${taskBody}`;
+	if (packet !== undefined) {
+		taskBody = `${packet}\n\n${taskBody}`;
 	}
 	return taskBody;
 }
@@ -1218,6 +1219,7 @@ async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<v
 		task: record.taskBody,
 		spawner: plan.spawner,
 		context: plan.context,
+		...(record.fixed === undefined ? {} : { fixed: record.fixed }),
 		label: plan.label,
 		branch: record.branch,
 		worktree: record.worktree,

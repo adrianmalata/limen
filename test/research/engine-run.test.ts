@@ -1,6 +1,6 @@
 // src/research/engine-run.ts: the research runner on the fake engine (test/fake-engine.mjs), in temporary state
-// folders, an engine install of the test's own and a fake cgroup that only test mode reads (R-210, T-28 (5)), and the
-// token budget of each research task's fixed part (T-09).
+// folders, an engine install of the test's own and a fake cgroup that only test mode reads (R-210, T-28 (5)), the
+// token budget of each research task's fixed part (T-09), and that part sent again after a compaction (R-220).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -26,7 +26,7 @@ import { synthesisRule, withoutComments } from "../../src/runtime/context-messag
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
-import { engineInstallRoot, until } from "../plant.ts";
+import { engineInstallRoot, until, viewedAlone } from "../plant.ts";
 
 const PROJECT = "0123456789ab";
 const FOLDER = "2026-12-11-why-does-url-parse";
@@ -519,6 +519,41 @@ test("T-09: the fixed part of each research task is at most its budget", async (
 		return tokens <= TASK_BUDGETS[role] ? [] : [`${role}: ${tokens} ≈tokens, over the budget of ${TASK_BUDGETS[role]}`];
 	});
 	assert.deepEqual(over, []);
+});
+
+/** A question that is a script of the fake engine whose run compacts its session before its third call (R-220). */
+const COMPACTING = "tool ls\ncompact threshold\ntool pwd\nsay done";
+
+/** The job folder of the run of the hand-off `name`, and the text of its file `file`. */
+async function runFile(name: string, file: string): Promise<{ readonly jobDir: string; readonly text: string }> {
+	const jobs = join(workFolder(name), ".limen", "jobs");
+	const [id] = await readdir(jobs);
+	assert.ok(id !== undefined, "the work folder holds no job folder");
+	return { jobDir: join(jobs, id), text: await readFile(join(jobs, id, file), "utf8") };
+}
+
+// R-220, D-267 (3) and (4): a run gets no context message, so after a compaction its role's text, which its task holds
+// before the question, comes back from the file the runner wrote with the task.
+test("R-220: a researcher's run whose session compacts gets the researcher's preamble again, which its job folder's fixed.md holds", async (t) => {
+	await fixture(t);
+	const name = await handOff(COMPACTING);
+	await runResearchRun();
+	const { jobDir, text } = await runFile(name, "fixed.md");
+	const preamble = await preambleOf("researcher");
+	assert.deepEqual([text, viewedAlone(jobDir, preamble)], [preamble, true]);
+});
+
+// R-220, T-35: the judge writes the synthesis, so the rule comes back with its preamble, and its inputs, which are no
+// fixed text of Limen's, do not.
+test("R-220: a judge's run whose session compacts gets the judge's preamble and the synthesis rule again, and no report", async (t) => {
+	await fixture(t);
+	await collectResearcher(1, {});
+	await collectResearcher(2, {});
+	const name = await judgeHandOff(COMPACTING);
+	await runResearchRun();
+	const { jobDir, text } = await runFile(name, "fixed.md");
+	const fixed = await judgeFixedPart();
+	assert.deepEqual([text, viewedAlone(jobDir, fixed)], [fixed, true]);
 });
 
 // R-214 Change 4, A-008: the judge needs both reports, so one it cannot read fails its run before any engine starts,

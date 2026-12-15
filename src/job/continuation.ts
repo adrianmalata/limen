@@ -10,9 +10,11 @@
 // whose refusals name the worker of its ticket that takes over its branch (R-205 Decision 6), nor an older record of a
 // researcher or a judge, which the research runner alone starts (D-251 (13), R-215). Its task is the
 // coordinator's instruction, and for a ticket's writing job after a filed FAIL the line that names the filed review on
-// main comes first (src/job/prior-findings.ts, R-183). Its label is built from its own record as a spawn's, its
-// ticket's title, its role and its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24,
-// R-067); the resume is such a continuation too. Its text goes to `out`, which the shared wrapper prints at the end.
+// main comes first (src/job/prior-findings.ts, R-183); it carries its parent's context message and fixed text (A-079,
+// R-220), but a group round's continuation is created with the fixed text of its own round. Its label is built from its
+// own record as a spawn's, its ticket's title, its role and its round, or is its parent's when the parent names no
+// ticket (src/job/label.ts, T-24, R-067); the resume is such a continuation too. Its text goes to `out`, which the
+// shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -34,6 +36,7 @@ import {
 import { inheritedPlanning } from "../project/planning.ts";
 import { promptRoot } from "../project/published-copy.ts";
 import { jobRoute, type RoleRoute } from "../project/routes.ts";
+import { FIXED_FILE } from "../runtime/compaction.ts";
 import { CONTEXT_FILE, type ContextAudience, contextMessage } from "../runtime/context-message.ts";
 import { type EngineId, type EngineProfile, engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { launchWrapper } from "../runtime/launcher.ts";
@@ -90,6 +93,12 @@ export type ContinueRequest = {
 	readonly extensions?: readonly string[] | undefined;
 	/** The number of a resume after the subscription limit, which only the seat sweep's resume gives (A-016 (5)). */
 	readonly quotaAttempt?: number | undefined;
+	/**
+	 * The fixed text of a group round's continuation, its member's place and its round's whole instruction, which only
+	 * the group round driver gives (src/job/group-rounds.ts, R-220 Decision 1); every other continuation carries its
+	 * parent's (`carriedFixed`).
+	 */
+	readonly fixed?: string | undefined;
 	/**
 	 * A continuation only of the newest record on the parent's worktree: the sweep's resume gives it, since the sweep
 	 * chose the parent as the newest outside the jobs lock (D-097 (5) (d)); `limen continue` may continue an older job.
@@ -157,6 +166,7 @@ type ContinueOptions = {
 	readonly instruction: string;
 	readonly quotaAttempt: number | undefined;
 	readonly onlyNewest: boolean;
+	readonly fixed: string | undefined;
 };
 /** The checked options of a continuation; a value that does not hold refuses before any job record exists. */
 function continueOptions(request: ContinueRequest): ContinueOptions {
@@ -172,6 +182,7 @@ function continueOptions(request: ContinueRequest): ContinueOptions {
 		instruction,
 		quotaAttempt: request.quotaAttempt,
 		onlyNewest: request.onlyNewest === true,
+		fixed: request.fixed,
 	};
 }
 type ParentJob = {
@@ -191,6 +202,8 @@ type ContinuationRecord = {
 	readonly repository: string;
 	readonly task: string;
 	readonly context: string | Uint8Array;
+	/** The fixed text the continuation is created with (`ContinuePlan`), none with none. */
+	readonly fixed: string | Uint8Array | undefined;
 	/** Who runs the continue, as its validate read it (`spawnerLine`). */
 	readonly spawner: string;
 	readonly label: string;
@@ -252,6 +265,11 @@ type ContinuePlan = {
 	readonly role: string;
 	/** The context message the continuation is created with: its parent's, or one built for a parent that has none. */
 	readonly context: string | Uint8Array;
+	/**
+	 * The fixed text the continuation is created with (R-220): a group round's own, else its parent's; none for a parent
+	 * that holds none.
+	 */
+	readonly fixed: string | Uint8Array | undefined;
 	/** Who runs the continue (`spawnerLine`), read here, so a registration that does not read refuses before any write. */
 	readonly spawner: string;
 	/**
@@ -324,6 +342,7 @@ async function validateContinue(
 	preflightEngine(profile, route.model, route.provider);
 	const audience = jobAudience(root, { role, provider: route.provider, model: route.model }, "record");
 	const context = carriedContext(parentDir, root, audience);
+	const fixed = options.fixed ?? carriedFixed(parentDir);
 	const repository = parent.repo ? workspaceRepository(root, parent.repo) : root;
 	await view.hold(`the worktree ${parent.worktree} or branch ${parent.branch} of job ${parentId}`, () => {
 		if (!existsSync(parent.worktree) && !branchExists(repository, parent.branch)) {
@@ -360,6 +379,7 @@ async function validateContinue(
 		label,
 		role,
 		context,
+		fixed,
 		spawner: await spawnerLine(root),
 		startState: carriedStartState(parentDir),
 		repository,
@@ -464,6 +484,15 @@ function carriedContext(parentDir: string, root: string, audience: ContextAudien
 	return existsSync(saved) ? readFileSync(saved) : contextMessage(root, audience);
 }
 /**
+ * The fixed text a continuation carries (R-220): its parent's `fixed.md` byte for byte, as it carries the context
+ * message, since the transcript it copies holds the parent's task, so a continued group worker's session gets its
+ * packet again after a compaction; none for a parent that holds none, as every job's but a group member's.
+ */
+function carriedFixed(parentDir: string): Uint8Array | undefined {
+	const saved = join(parentDir, FIXED_FILE);
+	return existsSync(saved) ? readFileSync(saved) : undefined;
+}
+/**
  * The route a continuation of the job `record` of `role` runs on (A-030, R-152 Change 3): its parent's recorded route,
  * its provider and reasoning level included, and its recorded time limit, so a later change of the routes file never
  * changes a job half way. A record that lacks a part, as one from before D-043 lacks its model and one from before
@@ -514,6 +543,7 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		repository: plan.repository,
 		task: plan.task,
 		context: plan.context,
+		fixed: plan.fixed,
 		spawner: plan.spawner,
 		label: plan.label,
 		role: plan.role,
@@ -777,6 +807,7 @@ async function createContinuation(record: ContinuationRecord): Promise<void> {
 		task: `${record.task}\n`,
 		spawner: record.spawner,
 		context: record.context,
+		...(record.fixed === undefined ? {} : { fixed: record.fixed }),
 		label: record.label,
 		branch: parent.branch,
 		worktree: parent.worktree,

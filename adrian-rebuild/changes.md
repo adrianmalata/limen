@@ -1776,3 +1776,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-06)
 - Commit: R-219
 - Rollback: git revert $(git log --format=%H --grep='^R-219:' adrian-rebuild --) (no ticket may hold an `<n>m` estimate then, `ticket.md` → Risk)
+
+## 2026-12-15 R-220 After a compaction Limen sends again the fixed text a session holds outside its context message
+- What: `hook/fixed-text.ts`, `hook/entry/fixed-text-entry.ts` (new: reads the job folder's `fixed.md` once at its load and sends it again after a compaction), `src/runtime/compaction.ts` (new: `compactionResend`, the one choice of the send's options after a compaction, E-13), `hook/communication.ts` (uses it), `src/runtime/hook-set.ts` (a group member's job and a research run load `fixed-text`), `src/job/group-packet.ts` (`memberPlace`), `src/job/spawning.ts`, `src/job/creation.ts`, `src/job/continuation.ts`, `src/job/group-rounds.ts`, `src/research/engine-run.ts` (`fixed.md` written with the task from the same strings; a continuation carries its parent's); `docs/jobs.md`, `docs/setup.md`, `docs/seat/README.md`; `test/hook/fixed-text.test.ts` (new), `test/s8-groups.test.ts`, `test/research/engine-run.test.ts`, `test/job/group-packet.test.ts`, `test/job/continuation.test.ts`, `test/runtime/hook-set.test.ts`, `test/plant.ts`
+- Why: D-267 (3), A-086, E-13, z. 4
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-220.gate` → exit 0 (4274/4274, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-220.fails` with the six changed test files → exit 0 (8 of 12 tests fail at HEAD); review PASS in round 1, PASS in round 2 after Decision 3's fix
+- Measurement: unmeasured (plan.md → Measurement: M-02)
+- Commit: R-220
+- Rollback: git revert $(git log --format=%H --grep='^R-220:' adrian-rebuild --) (a `fixed.md` left in a job folder is read by nothing then)

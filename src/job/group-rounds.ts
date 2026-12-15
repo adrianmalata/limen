@@ -32,7 +32,7 @@ import {
 	teamRoute,
 } from "./group-cabinet.ts";
 import { escapedJson, groupEvents } from "./group-events.ts";
-import { roundEnd, roundInstruction, routeName } from "./group-packet.ts";
+import { memberPlace, roundEnd, roundInstruction, routeName } from "./group-packet.ts";
 import { isTerminal } from "./job.ts";
 import { type JobRecord, readRecord, TEAM_ROLE, textFile } from "./record.ts";
 
@@ -173,7 +173,9 @@ async function endReason(run: GroupRun, member: GroupMember): Promise<string> {
 }
 /**
  * Continues the team's last job in its own session and worktree, on the route it recorded, its team's, or records why
- * it could not.
+ * it could not. The continuation's fixed text is the team member's place and the round's whole instruction, which its
+ * task holds, from the same functions, so the fixed-text hook gives this round again after a compaction, not the round
+ * its parent's fixed text holds (R-220 Decision 1).
  */
 async function startRound(run: GroupRun, team: string, round: number, out: CommandText): Promise<void> {
 	const parent = lastJob(run, round - 1, team);
@@ -181,11 +183,13 @@ async function startRound(run: GroupRun, team: string, round: number, out: Comma
 		return;
 	}
 	try {
+		const prompt = await roundPrompt(run, team, round);
 		await startContinue(
 			{
 				query: parent.id,
-				instruction: [await roundPrompt(run, team, round)],
+				instruction: [prompt],
 				label: teamJobLabel(run, team, round),
+				fixed: `${await memberPlace(run, team, TEAM_ROLE)}\n\n${prompt}`,
 			},
 			run.root,
 			out,

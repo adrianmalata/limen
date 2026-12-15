@@ -1,7 +1,7 @@
-// A group member's packet, which src/job/spawning.ts puts before its task: the group contract,
-// `templates/group-member.md`, the member's place in the group and the packet files, and for a team's first job its
-// round's instruction with the line that ends every round but the final one (D-262 (7)), which the later rounds'
-// continuations end with too (src/job/group-rounds.ts).
+// A group member's packet, which src/job/spawning.ts puts before its task and writes as the job's fixed text (R-220):
+// the group contract, `templates/group-member.md`, the member's place in the group and the packet files, and for a
+// team's first job its round's instruction with the line that ends every round but the final one (D-262 (7)), which the
+// later rounds' continuations end with too (src/job/group-rounds.ts), whose fixed text holds the place before them.
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -50,12 +50,25 @@ export const routeName = (route: TeamRoute): string =>
 	`${route.engine} ${route.provider}/${route.model} ${route.thinking}`;
 
 /**
- * The contract, the member's place in the group and the packet paths; a team's first job also gets its round, which
- * ends with its round line (`roundEnd`), and a worker none, since it works in no round of its own. A worker's spawn
- * takes the team's route from the run (src/job/spawning.ts), so the packet names the route and no flag that would give
- * one, which spawn refuses (R-152).
+ * The packet of `member` of `team`: its place (`memberPlace`); a team's first job also gets its round, after a blank
+ * line, which ends with its round line (`roundEnd`), and a worker none, since it works in no round of its own. The job's
+ * spawn writes the packet as its fixed text too, which the fixed-text hook sends again after a compaction (R-220).
  */
 export async function memberPacket(run: GroupRun, team: string, member: GroupMember): Promise<string> {
+	const place = await memberPlace(run, team, member.role);
+	if (member.role !== TEAM_ROLE) {
+		return place;
+	}
+	const round = member.round ?? 0;
+	return [place, "", await roundInstruction(run, round), ...roundEnd(run, round)].join("\n");
+}
+/**
+ * The packet of a member of `role` in `team` without its round: the contract, the member's place in the group and the
+ * packet paths, which a member's job holds for its session's whole life and a round's continuation holds in its fixed
+ * text before its own round (R-220 Decision 2). A worker's spawn takes the team's route from the run
+ * (src/job/spawning.ts), so the place names the route and no flag that would give one, which spawn refuses (R-152).
+ */
+export async function memberPlace(run: GroupRun, team: string, role: string): Promise<string> {
 	const { contract } = await memberTemplate();
 	const route = teamRoute(run, team);
 	const lines = [
@@ -65,7 +78,7 @@ export async function memberPacket(run: GroupRun, team: string, member: GroupMem
 		`Group: ${run.id} · ${team} · feature ${run.feature}`,
 		`Limen command (use this path for every limen command): ${PACKAGE_ROOT}/bin/limen`,
 	];
-	if (member.role === TEAM_ROLE) {
+	if (role === TEAM_ROLE) {
 		lines.push(
 			run.workersPerTeam
 				? `Worker allowance: ${run.workersPerTeam}. Launch each worker with limen spawn worker "task"; it runs on your team's route, ${routeName(route)}.`
@@ -76,10 +89,6 @@ export async function memberPacket(run: GroupRun, team: string, member: GroupMem
 		}
 	}
 	lines.push(...(await packetFiles(run, team)));
-	if (member.role === TEAM_ROLE) {
-		const round = member.round ?? 0;
-		lines.push("", await roundInstruction(run, round), ...roundEnd(run, round));
-	}
 	return lines.join("\n");
 }
 /**
