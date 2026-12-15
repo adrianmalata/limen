@@ -4044,6 +4044,19 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   Rejected: (a) the full wording, whose claims about every Limen text and the wake the code does not bear out; (b) the
   short wording, which names no session whose task carries fixed text; (d) a `## Terms` entry, a second place to keep
   true; (e) a new V-10 on tool results and events, false until R-086 and R-221. Check: `## Vision` → V-6.
+- 2026-12-15 D-273 (Adrian, about 21:50: "zgodnie z rekomendacją, do 08:00", to Q-183, sheet `.night/sheets/Q-183.md`
+  version 2, after D-250 (4) (b)'s check of version 1, which found that D-227 (2), D-102 and D-257 restart a night
+  that ends early and that the statusline probe reads the limit, so the sheet's options and weighing changed):
+  **Q-183 (a).** The night of 2026-12-15/16 starts at once with R-226 and R-233 `ready` (D-054 (1)), `--until 08:00`,
+  by D-257's pattern: while it runs the session drafts R-231's, R-232's and R-235's `ticket.md` outside the repository
+  (`.night/drafts/`, D-102 (1)); at the runner's end it checks them at the new HEAD, makes them `ready` and restarts
+  with the same `--until` (D-227 (2)), and so on with the tickets each end unblocks (R-227 after R-226, R-234 after
+  R-233), handing over between runs at 40–50 % of context (D-167, D-102 (5)). The laptop's settings of D-053 (4) are
+  Adrian's; the limits read 7 % of the week and 6 % of the five hours at 21:16 on the account he moved to that
+  evening. Rejected: (b) R-227 and R-234 `ready (D-269)` with their `ticket.md` by the night, which blocks on a choice
+  beyond category A and leaves the costliest `ticket.md` of the series unreviewed; (c) the three `ticket.md` first,
+  the same tickets an hour after (a)'s start; (d) no night. Check: `## Tickets` rows R-226 and R-233; `.night/status.json`;
+  `## State`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -6958,13 +6971,24 @@ R-226's and R-233's `ticket.md` (M) at `e2f7d7f3`, both `ready` for the evening'
 R-225's Decisions 1 and 2, with its Decision 1 (the research spool's plain errors are `BAD_DATA`, the seat's
 invariants `INTERNAL` Limen errors with their stack); R-233 with its Decision 1 (the parts stay in `hook/wake.ts` or go
 to `src/` by subject, the state in one type as `hook/steering.ts`'s; no `fails-before.mjs`, behaviour unchanged).
+Q-183 (the night) asked in version 2 after D-250 (4) (b)'s check of version 1; Adrian: (a) until 08:00 (D-273). The
+night starts after this commit and D-024's preflight.
 
 Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 20 tickets left, 18
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-226–R-239 in their dependency order, R-082 (the last of its
+1. The night of D-273 (`--until 08:00`, R-226 and R-233): while `night.mjs` holds `.night/lock` the day session only
+   reads and drafts R-231's, R-232's and R-235's `ticket.md` in `.night/drafts/` (D-102 (1)); at the runner's end
+   (D-227) it settles the `.night/questions.md` entries that fail the question threshold (D-183, D-186), checks the
+   drafts at the new HEAD, writes their `ticket.md`, makes them `ready`, commits, pushes, repeats D-024's preflight
+   (`node --test adrian-rebuild/tools/test-night.mjs adrian-rebuild/tools/test-handover.mjs`, no `.night/lock` and no
+   `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing
+   `rebuild-implementer` and `rebuild-reviewer`) and starts `nohup node adrian-rebuild/tools/night.mjs --until 08:00`
+   again with stdout and stderr appended to `adrian-rebuild/.night/launcher.log` while it is before 08:00 (D-102 (2));
+   R-227 after R-226 and R-234 after R-233 join the drafts. A handover only between runs (D-102 (5)).
+   Then stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-226–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
