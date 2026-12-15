@@ -4660,14 +4660,14 @@ Columns:
 | R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | done |
 | R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | done |
 | R-225 | Seat tools fail with Limen's error type: the start tool, the GitHub setup and deploy | 9 | T-01, T-02, D-046, D-269 | R-240 | M | delegated | night | — | — | — | done |
-| R-226 | The other seat tools fail with Limen's error type, and `SeatFailure` goes | 9 | T-01, D-269 | R-225, R-240 | M | delegated | night | — | — | — | planned |
+| R-226 | The other seat tools fail with Limen's error type, and `SeatFailure` goes | 9 | T-01, D-269 | R-225, R-240 | M | delegated | night | — | — | — | ready |
 | R-227 | One module holds Git's object-id and name patterns, `main`'s ref and root's Node path | 9 | T-25, D-196, D-269 | R-225, R-226, R-240 | M | delegated | night | — | — | — | planned |
 | R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | planned |
 | R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | planned |
 | R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | planned |
 | R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | planned |
 | R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | planned |
-| R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | planned |
+| R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | ready |
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-240 | M | delegated | night | — | — | — | planned |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | planned |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | planned |
@@ -6954,6 +6954,10 @@ safe point, passed it. R-225 done: gate 4306/4306, tools 872/872; fails-before e
 N6, N9 and N12 tests among them); 30 new codes and 7 of `src/` reused, every `next` null; review PASS in round 1, note 2 (`unreadablePath`'s
 description) fixed in `outcome.md`, notes 1, 3, 4 and 5 unchanged with reasons; Open point 1 (the start tool's
 `realpathSync` and `statSync` still exit 5) to R-226's notes.
+R-226's and R-233's `ticket.md` (M) at `e2f7d7f3`, both `ready` for the evening's question about a night: R-226 by
+R-225's Decisions 1 and 2, with its Decision 1 (the research spool's plain errors are `BAD_DATA`, the seat's
+invariants `INTERNAL` Limen errors with their stack); R-233 with its Decision 1 (the parts stay in `hook/wake.ts` or go
+to `src/` by subject, the state in one type as `hook/steering.ts`'s; no `fails-before.mjs`, behaviour unchanged).
 
 Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 20 tickets left, 18
