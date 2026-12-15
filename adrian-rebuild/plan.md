@@ -515,8 +515,10 @@ Derived from `taste.md` → Part B and the gate-2 decisions. The sentences are n
   rule (G3, G4, A-006).
 - V-5: Agents run with an allow-listed environment, no write credential and only root-owned code, and text written by a
   job or on GitHub reaches the coordinator only as data in a tool result (G2, A-004, A-008, A-025).
-- V-6: Every instruction Limen needs a model to read arrives in one frozen context message per session, within a token
-  budget per role, next to a turn cue of variable parts only (A-086, A-037, A-077, T-09).
+- V-6: Every standing instruction Limen needs a model to read arrives within a token budget per role in one frozen
+  context message per session and, for a group member and a research run, in its task's fixed part, and comes back
+  after a compaction that removed it, next to a turn cue of its audience line, the capability frame's anchor and
+  variable parts (A-086, A-037, A-077, T-09, z. 4; D-272).
 - V-7: The CLI is one registry of commands with plain names, exact job references, exit codes as failure classes and a
   final JSON line for machines (T-02, T-18, T-19, T-20, T-37).
 - V-8: Optional features are modules, off by default, and what the seat does not use is cut (G1).
@@ -4031,6 +4033,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `compare --git` exited 0. The run is accepted. The main session stages a new file only after a round's `compare
   --git` and unstages it again before it takes the next round's `snapshot --git`. Revisit when: Adrian says a void must
   reach him. Check: `adrian-rebuild/R-084-comments-resolve/review.md` → Round 2.
+- 2026-12-15 D-272 (Adrian, "zgodnie z rekomendacją", to Q-182, sheet `.night/sheets/Q-182.md` version 2, after a
+  fresh reader's check of the wording against the code at `faf89d95` and the independent check of D-250 (4) (b);
+  completes D-267 (3)): **Q-182 (c).** V-6 reads: "Every standing instruction Limen needs a model to read arrives within
+  a token budget per role in one frozen context message per session and, for a group member and a research run, in its
+  task's fixed part, and comes back after a compaction that removed it, next to a turn cue of its audience line, the
+  capability frame's anchor and variable parts." The parts of a task's fixed text are those D-267 (3) and R-220 list,
+  not repeated in the sentence; a "standing instruction" is a rule of a role, not the content of a task, so the lines
+  code adds to other jobs' tasks are outside it. The budget of a group's fixed text comes with R-086 (D-267 (7)).
+  Rejected: (a) the full wording, whose claims about every Limen text and the wake the code does not bear out; (b) the
+  short wording, which names no session whose task carries fixed text; (d) a `## Terms` entry, a second place to keep
+  true; (e) a new V-10 on tool results and events, false until R-086 and R-221. Check: `## Vision` → V-6.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -6903,13 +6916,15 @@ fixed text again after a compaction, from `fixed.md`, which the task's builders 
 reads once at its load (round 2's Decision 3, after round 1's note that a session could rewrite the file); one
 function of the send's options for both hooks (`src/runtime/compaction.ts`); gate 4274/4274, tools 872/872; review
 PASS in both rounds; Decision 4 scopes Decision 3 for continuations (G2's accepted risk); the T-29 answer to R-248's
-notes. V-6's new wording (D-267 (3)) is the next step.
+notes. V-6's new wording (D-267 (3)): a fresh reader checked the draft against the code; the sheet
+`.night/sheets/Q-182.md` took its findings and, as version 2, the independent check of D-250 (4) (b) (the first
+version's full wording promised more than the code does); Adrian answered "zgodnie z rekomendacją": D-272, V-6 replaced
+by (c). Handover to `limen-rebuild-118` after this commit, at 43 % of context.
 
-Next (for `limen-rebuild-118`, the handover of `limen-rebuild-117` after R-220, by day, 2026-12-15; stage 9 goes on,
-the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 29 tickets left, 27
-delegated and 2 pair; V-6's new wording, D-267 (3): if `limen-rebuild-117` did not send it, the session writes it from
-R-220's code, a fresh reader checks it against the code, then it goes to Adrian with a Q-NNN and a push):
-0. First read `## Vision` (D-259 (1)), D-267, D-268, D-269, D-270 and D-271; by day's rules (a night only if Adrian asks
+Next (for `limen-rebuild-118`, the handover of `limen-rebuild-117` after R-220 and D-272, by day, 2026-12-15; stage 9
+goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 29 tickets left,
+27 delegated and 2 pair):
+0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
 1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-086, R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
