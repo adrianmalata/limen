@@ -2,13 +2,23 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import fs, {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
 	type Guarded,
+	type LockOptions,
 	type LockRecord,
 	lockPath,
 	ownerGone,
@@ -139,6 +149,55 @@ test("a held lock keeps a second process out until its holder releases it", asyn
 	assert.equal(await other.release(), 0);
 	await mine;
 	assert.deepEqual(ran, ["after its release"]);
+});
+
+/**
+ * Runs `call` with a pause while a child process holds the lock of `guarded`, and has the holder release it once the
+ * call paused twice on that live owner, so the call read the lock again after its first wait.
+ */
+async function waitedTwice(
+	t: TestContext,
+	guarded: Guarded,
+	call: (pause: NonNullable<LockOptions["pause"]>) => Promise<unknown>,
+): Promise<void> {
+	const other = await holder(t, guarded);
+	const twice = Promise.withResolvers<void>();
+	let busy = 0;
+	const mine = call(async (step) => {
+		busy += step === "busy" ? 1 : 0;
+		if (busy === 2) {
+			twice.resolve();
+		}
+	});
+	await Promise.race([twice.promise, mine]);
+	assert.equal(await other.release(), 0);
+	await mine;
+}
+
+/** The file of each process in the folder `waiters` of LIMEN_LOCK_WAITERS, by its name, with its text. */
+function signs(waiters: string): Record<string, string> {
+	return Object.fromEntries(readdirSync(waiters).map((name) => [name, readFileSync(join(waiters, name), "utf8")]));
+}
+
+// D-029, R-244 Decision 4: the `busy` pause reaches no other process, so a wait for a live owner also leaves a file that
+// a test of several processes watches; the holder's call and a call on a free lock wait for no one and write none.
+test("a call that waits for a live owner writes the lock's path once in its process's file in the folder of LIMEN_LOCK_WAITERS, and a call that takes a free lock writes none", async (t) => {
+	const waiters = folder(t);
+	withEnvironment(t, { LIMEN_LOCK_WAITERS: waiters });
+	await withLock(registry(t), async () => {});
+	const free = signs(waiters);
+	const guarded = registry(t);
+	await waitedTwice(t, guarded, (pause) => withLock(guarded, async () => {}, { pause }));
+	assert.deepEqual([free, signs(waiters)], [{}, { [process.pid]: `${lockPath(guarded)}\n` }]);
+});
+
+// D-164: a wait that only reads the lock is a wait for a live owner as well.
+test("waitWhileHeld on a live owner writes the lock's path once in its process's file in the folder of LIMEN_LOCK_WAITERS", async (t) => {
+	const waiters = folder(t);
+	withEnvironment(t, { LIMEN_LOCK_WAITERS: waiters });
+	const guarded = registry(t);
+	await waitedTwice(t, guarded, (pause) => waitWhileHeld(guarded, { pause }));
+	assert.deepEqual(signs(waiters), { [process.pid]: `${lockPath(guarded)}\n` });
 });
 
 test("a lock file appears only by a link of a file that already holds the owner's whole record", async (t) => {

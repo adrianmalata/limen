@@ -13,9 +13,11 @@
 // by its ticket's number, the plant's own F001 unless the script names another, with the test's script as its lead
 // (`spawnWords`, R-181), a place of the plant's map whose `sources:` a test writes (`writeSeam`, R-167), and the
 // project's guidance with a marker in each source (`commitGuidance`) and a coordinator session run to its end
-// (`runCoordinator`), which the tests of what a model sees read (R-243). Scenarios wait on file events and FIFOs;
-// nothing here sleeps, and only a process's exit, which raises no file event, is read again on a short interval
-// (`waitJob`, and cleanup's listing of the plant's processes).
+// (`runCoordinator`), which the tests of what a model sees read (R-243), and the group packet of the plant's ticket, a
+// group of it run to its finish, and a feature of a group test beside the plant's own (`commitGroupPacket`,
+// `ranGroup`, `commitFeature`, R-244). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
+// process's exit, which raises no file event, is read again on a short interval (`waitJob`, and cleanup's listing of
+// the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -688,6 +690,125 @@ export async function publishTeams(
 ): Promise<void> {
 	await writeRoutes(p.root, {}, teams);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+}
+
+/** A team's route on the fake engine, which the team list of a group test gives each team of its group (R-208). */
+export const TEAM_ROUTE = { provider: "fake", model: "fake-1", thinking: "high" } as const;
+
+/** The settings of the group start of `ranGroup`: one worker slot per team, a half-hour deadline, no watch tab. */
+export const GROUP_SETTINGS = ["--workers", "1", "--timeout", "30m", "--detached"] as const;
+
+/** A member of a group as its run.json lists it: its job, its team, its role, its round and the job it continues. */
+export type GroupRunMember = {
+	readonly id: string;
+	readonly team: string;
+	readonly role: string;
+	readonly round?: number;
+	readonly parent?: string;
+};
+
+/** The members of the group `id` of the plant `p`, in the order its run.json lists them now. */
+export function groupMembers(p: Plant, id: string): GroupRunMember[] {
+	return JSON.parse(readFileSync(join(p.root, ".limen/groups", id, "run.json"), "utf8")).members;
+}
+
+/** The ids of the groups of the plant `p` recorded for `feature`: a start's final line names no group (D-022). */
+export function groupsOn(p: Plant, feature: string): string[] {
+	const groups = join(p.root, ".limen/groups");
+	return readdirSync(groups).filter(
+		(id) => JSON.parse(readFileSync(join(groups, id, "run.json"), "utf8")).feature === feature,
+	);
+}
+
+/** The environment of the job `id` of the team `team` of the group `group` in the plant `p`, as a member's job has it. */
+export function memberEnv(p: Plant, group: string, id: string, team: string): Record<string, string> {
+	return { LIMEN_JOB: "1", LIMEN_JOB_ID: id, LIMEN_CONTEXT_ROOT: p.root, LIMEN_GROUP_ID: group, LIMEN_TEAM_ID: team };
+}
+
+/**
+ * Commits in the plant `p` the group packet of its own ticket's feature, a brief and a file per team, team-1's a draft
+ * that says the plant's `FINAL` report, and publishes a team list of two teams on `TEAM_ROUTE` (R-208).
+ */
+export async function commitGroupPacket(p: Plant): Promise<void> {
+	const group = join(p.root, dirname(TICKET), "group");
+	await mkdir(join(group, "teams"), { recursive: true });
+	await writeFile(join(group, "brief.md"), "# brief\n");
+	await writeFile(join(group, "teams/team-1.md"), `say ${FINAL.line}\n`);
+	await writeFile(join(group, "teams/team-2.md"), "# teams/team-2\n");
+	git(p.root, "add", "-A");
+	git(p.root, "commit", "-q", "-m", "group packet");
+	await publishTeams(p, [TEAM_ROUTE, TEAM_ROUTE]);
+}
+
+/**
+ * Commits in the plant `p` a feature folder `feature`, `<code>-<name>` beside the plant's own, with the group files
+ * `files` by their path in the folder and a ticket with the front matter `ticket new` writes and a typed criterion, from
+ * which a team's job records its criteria and which the ticket check of a spawn requires (R-063, R-065). The next
+ * `publishTeams` publishes the commit.
+ */
+export async function commitFeature(
+	p: Plant,
+	feature: string,
+	files: Readonly<Record<string, string>> = {},
+): Promise<void> {
+	const [code, ...name] = basename(feature).split("-");
+	const ticket = `---\nopened: 2026-12-04\n---\n\n# ${code} · ${name.join(" ")}\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n`;
+	for (const [path, text] of Object.entries({ "ticket.md": ticket, ...files })) {
+		await mkdir(dirname(join(p.root, feature, path)), { recursive: true });
+		await writeFile(join(p.root, feature, path), text);
+	}
+	git(p.root, "add", "-A");
+	git(p.root, "commit", "-q", "-m", `${code} packet`);
+}
+
+/** The ids of the jobs of a group that `ranGroup` ran: the draft's team-1 and team-2 jobs, and the final round's. */
+export type RanGroup = {
+	readonly id: string;
+	readonly team1: string;
+	readonly team2: string;
+	readonly final: string;
+};
+
+/**
+ * Commits the packet of `commitGroupPacket` in the plant `p`, whose registered coordinator this process must be, starts
+ * its group with `GROUP_SETTINGS`, and returns once the group finished: its two teams' draft jobs and its final round's
+ * job ended done, and its finish left the coordinator's wake, the last step of a finish (src/job/group-rounds.ts), so
+ * no process of the group writes in its cabinet any more. Each wait ends with an error after `WAIT_MS`.
+ */
+export async function ranGroup(p: Plant): Promise<RanGroup> {
+	await commitGroupPacket(p);
+	const feature = dirname(TICKET);
+	const started = limen(p, ["group", "start", feature, ...GROUP_SETTINGS]);
+	if (started.status !== 0) {
+		throw new Error(`group start failed (${started.status}): ${started.stdout}${started.stderr}`);
+	}
+	const [id = ""] = groupsOn(p, feature);
+	const ended = (job: string) => {
+		const state = waitJob(p, job);
+		if (state !== "done") {
+			throw new Error(`job ${job} of group ${id} ended ${state}`);
+		}
+	};
+	const [team1 = "", team2 = ""] = groupMembers(p, id).map((member) => member.id);
+	ended(team1);
+	ended(team2);
+	// The finish follows the final round's end, so its member is in the run by then.
+	await groupFinished(p, id);
+	const final = groupMembers(p, id)[2]?.id ?? "";
+	ended(final);
+	return { id, team1, team2, final };
+}
+
+/**
+ * Returns once the group `id` of the plant `p` finished: its finish left the coordinator's wake, its last step, after
+ * its result and its run's mark (src/job/group-rounds.ts). The wait ends with an error after `WAIT_MS`, so a hook's
+ * setup, whose signal never aborts, may wait here as well.
+ */
+export async function groupFinished(p: Plant, id: string): Promise<void> {
+	const wake = join(p.root, ".limen", "project-wakes", `group-${id}`);
+	if (!(await within(join(p.root, ".limen"), () => existsSync(wake), WAIT_MS))) {
+		throw new Error(`group ${id} left no wake within ${WAIT_MS} ms`);
+	}
 }
 
 /**

@@ -4678,7 +4678,7 @@ Columns:
 | R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
-| R-244 | The group story moves to the files of its commands, hook and round modules, with no fixed hold | 9 | T-29, T-31, D-270 | R-083, R-221 | M | delegated | night | — | — | — | planned |
+| R-244 | The group story moves to the files of its commands, hook and round modules, with no fixed hold | 9 | T-29, T-31, D-270 | R-083, R-221 | M | delegated | night | — | — | — | done |
 | R-245 | The housekeeping tests move to the seat sweep's and the registry's files, and every other test file is placed | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
 | R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | planned |
 | R-247 | Every registry command has its success test | 9 | T-28, D-076, D-270 | R-230, R-231, R-239, R-241, R-243, R-244 | M | delegated | night | — | — | — | planned |
@@ -5925,6 +5925,14 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `test/structure.test.ts` with another signature; and `runCoordinator` (`test/plant.ts`) bounds a coordinator
   session's run by `spawnSync`'s `timeout`, as `sleptOnce` does. R-246, which rewrites `test/plant.ts`, gives each
   name one function and settles the bound with its scan of waiting.
+- R-246 (R-244 `review.md` → Round 1, note 4, and `outcome.md` → Open points; D-092; T-31 (4)): `heldCoordinator`
+  (`test/cli/group.test.ts`) waits for the coordinator session's exit with no bound of its own, as s8's story did;
+  only the test's timeout ends it. R-246 settles it with its scan of waiting.
+- R-240 (R-244 `review.md` → Round 1, note 1; D-092; T-25): the write scan of `test/structure.test.ts`
+  (`WRITE_PRIMITIVES`) has no `appendFile`, so the appends of two job logs (`src/job/record.ts`,
+  `src/integrations/herdr.ts`) and of R-244's test-mode sign (`src/lock.ts`, `LIMEN_LOCK_WAITERS`) pass it by its gap,
+  not by an exception. R-240, which sets every ratchet's baseline in that file, decides whether an append counts and
+  lists those that stay with a reason.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6927,13 +6935,22 @@ Decision 2 put the setup two files share in `test/plant.ts` (T-25). R-243 done: 
 `hook/communication`, `hook/steering` and `cli/continue`, each on its own plant, each passing alone (two failed so at
 HEAD, N1); gate 4291/4291, tools 872/872; 2 of 94 tests fail at HEAD; review PASS in round 1, note 1 to R-246's
 notes, notes 2–5 unchanged with reasons.
+R-244's `ticket.md` (M) at `bc402291`, with N6 and N2's part; Decision 1 placed the fifteen s8 tests (`:186` in
+`cli/spawn`, `:317` in `cli/old-names`, `:227` in `cli/group`, not the inventory's `job/group-events`), Decision 2 let
+read-only tests share a `describe`'s run (§4 item 7), Decision 3 removed the 12-second hold for an order of events.
+The implementer's `BLOCKED` (Limen gives no sign that a launch waits for the launch lock) settled as Decision 4 (a),
+not asked: a test knob `LIMEN_LOCK_WAITERS` in `src/lock.ts`, read only in test mode, where a wait for a live owner
+leaves a sign (D-029's injection point across processes, T-03); (b) a sign in a ticket of its own left a
+test whose outcome depends on load (z. 17), (c) weakened an assertion. R-244 done: gate 4293/4293, tools 872/872; 4 of 121 tests fail at HEAD;
+review PASS in round 1, note 1 (the write scan's gap for `appendFile`) to R-240's notes, note 4 to R-246's, notes 2
+and 3 unchanged (3 refuted by a run). The gate takes about 25 minutes; `test/cli/group.test.ts` alone 190–211 s.
 
 Next (for `limen-rebuild-119`, the handover of `limen-rebuild-118` after R-242, by day, 2026-12-15; stage 9 goes on,
-the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 24 tickets left, 22
+the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 23 tickets left, 21
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-244, R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161

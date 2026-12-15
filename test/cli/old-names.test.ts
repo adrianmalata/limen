@@ -614,6 +614,24 @@ test("REMOVED: group start with --team exits 2, names the same start without --t
 	waitJob(p, startedTeam(p));
 });
 
+// R-136 (T-18): "publish" names only the owner channel's publication of main, so a member whose prompt still says
+// group publish gets the new form with its own words in next, which the reader of the final line parses as main would.
+test("REMOVED: group publish exits 2, says it was renamed, writes nothing and names group share with the same words in next", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "publish", "--team", "team-1", "renamed finding"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).split("\n")[0], snapshot(p.root)],
+		[
+			2,
+			{ class: "usage", code: "REMOVED", next: "limen group share 'renamed finding' --team team-1" },
+			"limen group publish was renamed to limen group share (R-136)",
+			before,
+		],
+	);
+});
+
 test("REMOVED: every removed role as spawn's first word exits 2 and names what replaced it", async (t) => {
 	await refusesAsRemoved(
 		t,

@@ -1,8 +1,8 @@
 // `limen spawn`: the job it starts, its route, task, label, criteria and engine environment, and its refusals.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { chmod, chown, mkdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, chown, mkdir, open, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -14,7 +14,7 @@ import { type Filing, writeCriteriaRun } from "../../src/job/record.ts";
 import { ticketNumberOf } from "../../src/job/rounds.ts";
 import { LEAD_HEADING } from "../../src/job/spawning.ts";
 import type { Answer } from "../../src/job/verdict.ts";
-import { withLock } from "../../src/lock.ts";
+import { lockPath, withLock } from "../../src/lock.ts";
 import { ownerRequest } from "../../src/owner/request.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
 import { platform } from "../../src/platform/platform.ts";
@@ -38,9 +38,11 @@ import {
 	FINAL,
 	folderWithPi,
 	git,
+	groupMembers,
 	type HerdrFake,
 	herdrFake,
 	installedAs,
+	installHook,
 	jobDir,
 	jobFile,
 	jobRecord,
@@ -49,12 +51,15 @@ import {
 	limen,
 	lockReleased,
 	loggedAt,
+	memberEnv,
 	moduleRequest,
 	PLANT_TASK,
 	type Plant,
 	pathWithFailingScope,
 	plant,
 	publishResearcherList,
+	ranGroup,
+	registerThisProcess,
 	release,
 	repository,
 	republish,
@@ -911,6 +916,61 @@ test("GROUP_WORKER_SPAWN: a group worker's spawn exits 1 and leaves the snapshot
 		[1, "GROUP_WORKER_SPAWN", before],
 		spawn.stderr,
 	);
+});
+
+// A group's launches take its launch lock through the lock module's wait (src/job/spawning.ts, src/lock.ts), so a launch
+// queued behind a slow sibling waits for it; it once failed after 10 seconds.
+// regression: b62b837
+test("launches queued behind a slow sibling wait for it, and one slot makes one member", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	await registerThisProcess(p.root);
+	const { id: group, team1, team2 } = await ranGroup(p);
+	// A Git hook holds the first worker's checkout, and with it the group launch lock, until one FIFO write.
+	const gate = join(p.parent, "checkout-gate"),
+		entered = join(p.parent, "checkout-entered");
+	execFileSync("mkfifo", [gate]);
+	// mkdir marks the first checkout atomically; dash exits on a failed `: >` under set -C instead of running `|| exit 0`.
+	// The hook reads one line, not up to an end of file, which the test's open of the FIFO below would hold back.
+	await installHook(p, "post-checkout", `mkdir '${entered}' 2>/dev/null || exit 0\nread -r go < '${gate}'`);
+	// A group's member gives its worker task words (R-181 Decision (4)).
+	const launch = (id: string, team: string, task: string, knobs: Readonly<Record<string, string>> = {}) =>
+		start(p, ["spawn", "worker", "--detached", task], { env: { ...memberEnv(p, group, id, team), ...knobs } }).done;
+	const slow = launch(team1, "team-1", "block");
+	await until(p.parent, () => existsSync(entered), t.signal);
+	// Team 2 has one worker slot and asks for it twice at once.
+	const waiters = join(p.parent, "lock-waiters");
+	await mkdir(waiters);
+	const racing = [0, 1].map(() => launch(team2, "team-2", "say team two", { LIMEN_LOCK_WAITERS: waiters }));
+	// R-244 Decision 4: the gate opens only once both racing launches passed their checks and wait for the launch lock
+	// the slow one holds, each with its line in its file of LIMEN_LOCK_WAITERS (src/lock.ts).
+	const launchLock = lockPath({ folder: join(p.root, ".limen/groups", group, "launch") });
+	const waiting = () =>
+		readdirSync(waiters).filter((pid) => readFileSync(join(waiters, pid), "utf8").split("\n").includes(launchLock));
+	await until(waiters, () => waiting().length === 2, t.signal);
+	// R-242: opened to read and write, the FIFO opens at once, where a write-only open waits for a reader with no bound,
+	// so a dead hook fails the test instead of holding it; kept open until the launches ended, it holds the line for a
+	// hook that opens it late.
+	const opened = await open(gate, "r+");
+	const [first, raced] = await opened
+		.write("go\n")
+		.then(() => Promise.all([slow, Promise.all(racing)]))
+		.finally(() => opened.close());
+	assert.equal(first.status, 0, first.stderr);
+	// Both found the slot free in their validate; the one that reached its apply second found it taken (T-38 (2)).
+	const outcomes = raced.map((r) => (r.status === 0 ? "ok" : readOutcome(r).code)).sort();
+	assert.deepEqual(outcomes, ["STATE_CHANGED", "ok"], raced.map((r) => r.stdout + r.stderr).join("\n"));
+	const [winner] = raced.filter((result) => result.status === 0);
+	assert.ok(winner);
+	const second = startedJob(winner);
+	// No half-claimed slot: the roster and the job records are the same five jobs, the final round's among them.
+	const roles = groupMembers(p, group).map((member) => `${member.team} ${member.role}`);
+	assert.deepEqual(roles, ["team-1 team", "team-2 team", "team-1 team", "team-1 worker", "team-2 worker"]);
+	const members = groupMembers(p, group).map((member) => member.id);
+	assert.deepEqual(new Set(readdirSync(join(p.root, ".limen/jobs"))), new Set(members));
+	assert.equal(waitJob(p, second), "done");
+	// A worker's own launch refusal (GROUP_WORKER_SPAWN) is tested on a written run above: here the first worker's
+	// wrapper still writes in .limen/, so a snapshot would race it.
 });
 
 // Before R-092 a name git refuses passed the checks, and the job failed at its worktree after its record existed.

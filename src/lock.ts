@@ -9,9 +9,10 @@
 // A caller that may not write where a lock lives reads it only: what holds it, or a wait under the same bound while a
 // live owner holds it (D-164). The coordinator's registration names its process as a lock record names its owner and
 // takes the same rule of a gone owner (src/runtime/coordinator-registration.ts). Only this file names a lock file: a
-// scan in test/structure.test.ts bans the name elsewhere.
+// scan in test/structure.test.ts bans the name elsewhere. In test mode a wait for a live owner leaves a file that a test
+// of several processes watches, the cross-process form of a test's pause (R-244, D-029).
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { type FileHandle, mkdir, open, readFile, rm } from "node:fs/promises";
+import { appendFile, type FileHandle, mkdir, open, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { atomicRename, atomicWrite } from "./atomic-write.ts";
@@ -255,6 +256,7 @@ export async function waitWhileHeld(guarded: Guarded, options: Pick<LockOptions,
 	const path = lockPath(guarded);
 	const bound = waitBound();
 	const deadline = Date.now() + bound;
+	let waits = 0;
 	for (let owned = await readLock(path); owned !== undefined; owned = await readLock(path)) {
 		if (await abandoned(owned)) {
 			return;
@@ -262,8 +264,7 @@ export async function waitWhileHeld(guarded: Guarded, options: Pick<LockOptions,
 		if (Date.now() >= deadline) {
 			throw timedOut(path, owned, bound);
 		}
-		await options.pause?.("busy", path);
-		await delay(CHECK_MS);
+		await waiting(path, waits++, options);
 	}
 }
 
@@ -290,7 +291,7 @@ async function acquire(path: string, options: LockOptions): Promise<Held | undef
 	await mkdir(dirname(path), { recursive: true });
 	const bound = waitBound();
 	const deadline = Date.now() + bound;
-	while (true) {
+	for (let waits = 0; ; waits++) {
 		const tried = await tryToTake(path, options);
 		if ("token" in tried) {
 			return tried;
@@ -301,9 +302,24 @@ async function acquire(path: string, options: LockOptions): Promise<Held | undef
 		if (Date.now() >= deadline) {
 			throw timedOut(path, tried.busy, bound);
 		}
-		await options.pause?.("busy", path);
-		await delay(CHECK_MS);
+		await waiting(path, waits, options);
 	}
+}
+
+/**
+ * One wait of a call on a live owner of the lock `path`, its `waits`th: the test's `busy` pause, then the module's
+ * interval. At its first wait the call also leaves the cross-process form of that pause (D-029, R-244 Decision 4): in
+ * test mode the test knob `LIMEN_LOCK_WAITERS` names a folder, and the call appends the lock's path to the file named
+ * by its pid there, so a test sees another process wait. Nothing else writes in that folder.
+ */
+async function waiting(path: string, waits: number, options: Pick<LockOptions, "pause">): Promise<void> {
+	const folder = waits === 0 ? testKnob("LIMEN_LOCK_WAITERS") : undefined;
+	if (folder !== undefined) {
+		await mkdir(folder, { recursive: true });
+		await appendFile(join(folder, String(process.pid)), `${path}\n`);
+	}
+	await options.pause?.("busy", path);
+	await delay(CHECK_MS);
 }
 
 /** One attempt: creates the lock when the path is free, after taking over an abandoned one; else what holds it. */

@@ -1,14 +1,11 @@
-// hook/group-peer.ts: where it loads, what its tool_call handler reads, how a member's tool results carry deliveries,
-// how a team's job holds its run open at its end while a worker of its team runs (R-207), what the hold gives (R-221),
-// and, on the fake engine, how that hold gives way to a steer the steering hook hands Pi (R-213).
+// hook/group-peer.ts: where it loads, what it blocks, what a member's tool results carry, and a team job's hold.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import groupPeer from "../../hook/group-peer.ts";
 import {
@@ -24,7 +21,28 @@ import { enqueueSteer } from "../../src/job/steer-inbox.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { hookEntry } from "../../src/runtime/hook-set.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { engineEvents, engineViews, republish, switchModules, testCopyRoot, within, writeRecord } from "../plant.ts";
+import {
+	commitFeature,
+	engineEvents,
+	engineViews,
+	groupMembers,
+	groupsOn,
+	jobDir,
+	limen,
+	plant,
+	publishTeams,
+	registerThisProcess,
+	release,
+	republish,
+	switchModules,
+	TEAM_ROUTE,
+	TICKET,
+	testCopyRoot,
+	until,
+	waitJob,
+	within,
+	writeRecord,
+} from "../plant.ts";
 
 /** The handlers that the hook registers on a fake `pi`, by the event's name. */
 function registered(): Map<string, unknown> {
@@ -147,6 +165,32 @@ const SETTLE = { type: "agent_before_settle", outcome: "completed", entries: [],
  */
 function settling(root: string, options: { readonly pending?: boolean; readonly signal?: AbortSignal } = {}) {
 	return { cwd: root, hasPendingMessages: () => options.pending ?? false, signal: options.signal };
+}
+
+/**
+ * Pi's context of `settling` with no message in Pi's queue, which the hold reads at the start of each of its looks
+ * (`givesWay`), so `look(n)` resolves once the hold began its `n`th look: a test signal, in place of a wait for time.
+ */
+function looking(root: string, signal?: AbortSignal) {
+	const looks: PromiseWithResolvers<void>[] = [];
+	const nth = (n: number) => {
+		const made = looks[n - 1] ?? Promise.withResolvers<void>();
+		looks[n - 1] = made;
+		return made;
+	};
+	let begun = 0;
+	const hasPendingMessages = () => {
+		begun++;
+		nth(begun).resolve();
+		return false;
+	};
+	const options = signal === undefined ? {} : { signal };
+	return { context: { ...settling(root, options), hasPendingMessages }, look: (n: number) => nth(n).promise };
+}
+
+/** Which comes first: the hold's `n`th look, which `look` gives, or the end of the hold `held`. */
+function firstOf(look: Promise<void>, held: Promise<unknown>): Promise<string> {
+	return Promise.race([look.then(() => "looked"), held.then(() => "ended")]);
 }
 
 /** What a hold's promise came to: its value, or the error it rejected with, so that no rejection goes unhandled. */
@@ -528,8 +572,10 @@ test("an aborted signal ends the hold at its next check, before the team job's d
 	await recordState(worker, "running");
 	await drained(own);
 	const abort = new AbortController();
-	const held = outcomeOf(handlerOf("agent_before_settle")(SETTLE, settling(root, { signal: abort.signal })));
-	await delay(250);
+	const { context, look } = looking(root, abort.signal);
+	const held = outcomeOf(handlerOf("agent_before_settle")(SETTLE, context));
+	// The hold's first look found a worker running and no batch, so it holds; the abort comes after that look.
+	assert.equal(await firstOf(look(1), held), "looked");
 	abort.abort();
 	assert.deepEqual(await held, { value: undefined });
 	assert.ok(Date.now() < deadline, "the hold ended before the deadline");
@@ -550,8 +596,11 @@ test("the hold skips the ticks at which the group's lock is held, and returns th
 		await free.promise;
 	});
 	await taken.promise;
-	const held = outcomeOf(handlerOf("agent_before_settle")(SETTLE, settling(root)));
-	await delay(300);
+	const { context, look } = looking(root);
+	const held = outcomeOf(handlerOf("agent_before_settle")(SETTLE, context));
+	// Each look begins after the one before it ended: once the second begins, the first, all of it under the lock taken
+	// above, found the worker's end behind that lock and skipped it.
+	assert.equal(await firstOf(look(2), held), "looked");
 	free.resolve();
 	await holding;
 	const { value, error } = await held;
@@ -677,5 +726,67 @@ test("a steer given while a team job's run is held at its end reaches its model 
 			endWithSteer: false,
 			endAfter: true,
 		},
+	);
+});
+
+/** The feature of a group whose one team's job spawns two workers and runs no wait (R-207). */
+const HOLD = join(dirname(dirname(TICKET)), "F003-hold");
+
+// D-042, D-254 (1), R-207 Change 6: a team's job with a worker allowance, whose task names no wait, gets each worker's
+// end, the second worker's after the job's run reached its end, where only the hold of hook/group-peer.ts keeps it open
+// and gives it the batch as a message; every batch is answered once. The workers' tasks hold the team's approach note
+// as well, so their spawns in it refuse (GROUP_WORKER_SPAWN) and the second worker blocks until the test releases it.
+test("a team's job with a worker allowance gets each worker's end once, the last after its run would have ended, and runs no wait", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	// The registered coordinator, which starts the group, is this process (R-206 Change 3).
+	await registerThisProcess(p.root);
+	const spawnWorker = (task: string) => `limen ${JSON.stringify(["spawn", "worker", "--detached", task])}`;
+	const script = [spawnWorker("say first worker done"), spawnWorker("block"), "say team one holds", ""].join("\n");
+	await commitFeature(p, HOLD, { "group/teams/team-1.md": script });
+	await publishTeams(p, [TEAM_ROUTE]);
+	const settings = ["--workers", "2", "--rounds", "draft,final", "--timeout", "30m", "--detached"];
+	const started = limen(p, ["group", "start", HOLD, ...settings]);
+	assert.equal(started.status, 0, started.stderr);
+	const [held = ""] = groupsOn(p, HOLD);
+	const rosterOf = () => groupMembers(p, held);
+	await until(join(p.root, ".limen/groups", held), () => rosterOf().length === 3, t.signal);
+	const [team = "", first = "", second = ""] = rosterOf().map((member) => member.id);
+	assert.doesNotMatch(readFileSync(join(jobDir(p, team), "task.md"), "utf8"), /group wait/);
+	// The team job's run reached its end while the second worker blocks: from here on only the hold keeps it open.
+	const settles = () => engineEvents(jobDir(p, team)).filter((entry) => entry.event === "agent_before_settle").length;
+	await until(jobDir(p, team), () => settles() > 0, t.signal);
+	await release(jobDir(p, second), t.signal);
+	assert.deepEqual([waitJob(p, team), waitJob(p, first), waitJob(p, second)], ["done", "done", "done"]);
+	// The draft's end starts team-1's final round (D-262 (7)), whose job's own lifecycle reaches the draft's job as
+	// events it never reads, since it ended: the test waits for that job to end, and reads the draft job's receipts
+	// without them.
+	// Its member is claimed in the run before its job's folder is made, which the wait for its end watches.
+	const finalJob = () => rosterOf()[3]?.id ?? "";
+	await until(join(p.root, ".limen"), () => finalJob() !== "" && existsSync(jobDir(p, finalJob())), t.signal);
+	const final = finalJob();
+	assert.equal(waitJob(p, final), "done");
+	// A call that rebuilds the bridge's session holds the earlier records again, so a delivery counts by its token.
+	const records = engineViews(jobDir(p, team)).flatMap((view) => view.messages);
+	/** The tokens of the deliveries of the end of the worker `id` that the model saw, and the roles of their records. */
+	const ends = (id: string) => {
+		const seen = records.flatMap((record) =>
+			record.text.flatMap((text) => {
+				const token = /^\[limen-group-delivery:([a-f0-9-]+)\]$/m.exec(text)?.[1];
+				return token && text.includes(`worker ${id}: state done`) ? [{ role: record.role, token }] : [];
+			}),
+		);
+		return { tokens: new Set(seen.map(({ token }) => token)).size, roles: new Set(seen.map(({ role }) => role)) };
+	};
+	const receipts = join(p.root, ".limen/groups", held, "receipts", team);
+	const answered = readdirSync(receipts)
+		.filter((name) => !name.startsWith(`lifecycle-${final}-`))
+		.map((name) => {
+			const receipt: { state: string; attempts: number } = JSON.parse(readFileSync(join(receipts, name), "utf8"));
+			return `${receipt.state} ${receipt.attempts}`;
+		});
+	assert.deepEqual(
+		[ends(first).tokens, ends(second), settles() > 1, new Set(answered)],
+		[1, { tokens: 1, roles: new Set(["user"]) }, true, new Set(["processed 1"])],
 	);
 });

@@ -1824,3 +1824,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-243
 - Rollback: git revert $(git log --format=%H --grep='^R-243:' adrian-rebuild --)
+
+## 2026-12-15 R-244 The group story moves to the files of its commands, hook and round modules, with no fixed hold
+- What: `test/s8-groups.test.ts` (removed); its tests in `test/cli/group.test.ts` (nine), `test/cli/spawn.test.ts`, `test/cli/old-names.test.ts`, `test/hook/group-peer.test.ts` and `test/hook/fixed-text.test.ts` (three), each on its own plant and group run or in a `describe` whose `before` makes one run its tests only read; the 12-second hold, the unbounded spin and the two `delay`s of `test/hook/group-peer.test.ts` give way to `until`, a test signal and an `r+` FIFO; `src/lock.ts` and `src/config.ts` (the test knob `LIMEN_LOCK_WAITERS`: a wait for a live owner leaves a sign in test mode, Decision 4), `test/lock.test.ts`, `test/config.test.ts`; `test/plant.ts` (the shared group setup), `test/structure.test.ts`, `src/limit-registry.ts`; three files open with one line
+- Why: T-29 (1), (3), (5), (6), T-31 (4), T-03, D-029, D-270 (1)–(3), N2, N6
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-244.gate` → exit 0 (4293/4293, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-244.fails test/lock.test.ts test/structure.test.ts` → exit 0 (4 of 121 tests fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-244
+- Rollback: git revert $(git log --format=%H --grep='^R-244:' adrian-rebuild --)

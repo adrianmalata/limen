@@ -109,6 +109,11 @@ export const ENVIRONMENT = {
 		carries: "how often a job's wrapper samples its scope's CPU time for the stall rule and its peak, in place of 3 s",
 	},
 	LIMEN_LOCK_WAIT_MS: { kind: "test", carries: "the lock's wait bound, in place of 60 s" },
+	LIMEN_LOCK_WAITERS: {
+		kind: "test",
+		carries:
+			"a folder where a call of the lock module that waits for a live owner writes the lock's path, once, in a file named by its pid, so a test sees another process wait (D-029)",
+	},
 	LIMEN_LEFTOVER_TABS_MS: {
 		kind: "test",
 		carries: "the bound of the seat sweep's daily close of leftover Herdr tabs, in place of 60 s",

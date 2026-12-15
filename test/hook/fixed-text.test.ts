@@ -1,18 +1,35 @@
-// hook/fixed-text.ts: the fixed text of a job's task, which a compaction summarised away, sent again from the job
-// folder's fixed.md (R-220), with the options of the one function the context message's send takes them from.
+// hook/fixed-text.ts: a job's fixed text, which a compaction summarised away, sent again from its fixed.md (R-220).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import test, { type TestContext } from "node:test";
+import { dirname, join } from "node:path";
+import test, { after, before, describe, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenFixedText from "../../hook/fixed-text.ts";
 import { LimenError } from "../../src/outcome.ts";
+import { synthesisRule } from "../../src/runtime/context-message.ts";
 import { hookEntry } from "../../src/runtime/hook-set.ts";
 import { withEnvironment } from "../environment.ts";
 import { importsOf } from "../imports.ts";
-import { engineLines, viewedAlone } from "../plant.ts";
+import {
+	commitFeature,
+	engineLines,
+	groupFinished,
+	groupMembers,
+	groupsOn,
+	jobDir,
+	limen,
+	type Plant,
+	plant,
+	publishTeams,
+	registerThisProcess,
+	TEAM_ROUTE,
+	TICKET,
+	viewedAlone,
+	waitJob,
+} from "../plant.ts";
 
 const JOB_ID = "2026-12-15-fixed-text-1a2b3c4d";
 /** The fixed text of a team's first job, in short: the group contract, its place and its round (R-220 Change 2). */
@@ -227,4 +244,102 @@ test("T-25: the fixed-text and the communication hook both send again after a co
 		}),
 	);
 	assert.deepEqual(callers, [true, true]);
+});
+
+/** The feature of a group whose one team's job and its worker each compact their session (R-220). */
+const COMPACT = join(dirname(dirname(TICKET)), "F004-compact");
+/**
+ * A script of the fake engine that compacts the session in its task's run, before its third call, so that call gets
+ * the context message again and the next one the fixed text (test/fake-engine.mjs).
+ */
+const COMPACTING = ["tool ls", "compact threshold", "tool pwd", "say compacted"];
+/** The jobs of a group of `COMPACT`: team-1's draft, its worker and team-1's final round. */
+type Compacted = { readonly team: string; readonly worker: string; readonly final: string };
+
+/**
+ * Commits `COMPACT` in the plant `p` of the group module, whose registered coordinator this process is, with the team's
+ * approach note, which every member's packet holds: it spawns the worker and then compacts, so the worker, whose spawn
+ * in it refuses, compacts too. Starts the group of its one team and returns its jobs once the group finished.
+ */
+async function compactionGroup(p: Plant): Promise<Compacted> {
+	const spawnWorker = `limen ${JSON.stringify(["spawn", "worker", "--detached", "say worker done"])}`;
+	await commitFeature(p, COMPACT, { "group/teams/team-1.md": [spawnWorker, ...COMPACTING, ""].join("\n") });
+	await publishTeams(p, [TEAM_ROUTE]);
+	const settings = ["--workers", "1", "--rounds", "draft,final", "--timeout", "30m", "--detached"];
+	const started = limen(p, ["group", "start", COMPACT, ...settings]);
+	assert.equal(started.status, 0, started.stderr);
+	const [id = ""] = groupsOn(p, COMPACT);
+	await groupFinished(p, id);
+	const [team = "", worker = "", final = ""] = groupMembers(p, id).map((member) => member.id);
+	return { team, worker, final };
+}
+
+/** The text of the file `name` of the job `id` of `p`, as its creation wrote it. */
+const jobText = (p: Plant, id: string, name: string) => readFileSync(join(jobDir(p, id), name), "utf8");
+
+// R-220, D-267 (3), A-086: a compaction summarises the task away, and with it the packet, which only the task holds, so
+// the job's session gets it again from the fixed.md its spawn wrote with the task.
+test("R-220: after a compaction a team's job gets its packet again, the group contract, its place and its round, as its fixed.md holds it", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	await registerThisProcess(p.root);
+	const compacted = await compactionGroup(p);
+	assert.deepEqual(
+		[waitJob(p, compacted.team), waitJob(p, compacted.worker), waitJob(p, compacted.final)],
+		["done", "done", "done"],
+	);
+	const fixed = jobText(p, compacted.team, "fixed.md");
+	assert.deepEqual(
+		[
+			jobText(p, compacted.team, "task.md").startsWith(`${fixed}\n\nWork the ticket as team-1 of the group. `),
+			fixed.startsWith("# Group contract\n"),
+			fixed.endsWith("\n\nYour final message is your round 1 result; Limen saves it for the next round."),
+			viewedAlone(jobDir(p, compacted.team), fixed),
+		],
+		[true, true, true, true],
+		fixed,
+	);
+});
+
+// D-270 (3), §4 item 7: the two tests below only read one run of a compaction group, which their `before` makes.
+describe("the fixed text of a compaction group's worker and final round", () => {
+	let p: Plant;
+	let compacted: Compacted;
+	before(async () => {
+		p = await plant({ modules: ["group"] });
+		await registerThisProcess(p.root);
+		compacted = await compactionGroup(p);
+		for (const id of [compacted.team, compacted.worker, compacted.final]) {
+			assert.equal(waitJob(p, id), "done", `job ${id}`);
+		}
+	});
+	after(() => p.cleanup());
+
+	// R-220 Change 2: a worker works in no round of its own, so its fixed text is its packet, the contract and its place.
+	test("R-220: after a compaction a group's worker gets its contract and place again, and no round", () => {
+		const fixed = jobText(p, compacted.worker, "fixed.md");
+		assert.deepEqual(
+			[
+				jobText(p, compacted.worker, "task.md"),
+				fixed.split("\n").filter((line) => /^Round \d+ of \d+: /.test(line) || line.startsWith("Your final message")),
+				viewedAlone(jobDir(p, compacted.worker), fixed),
+			],
+			[`${fixed}\n\nsay worker done\n`, [], true],
+			fixed,
+		);
+	});
+
+	// R-220 Change 2, Decision 1: a round's continuation is a job of its own, whose session holds its parent's packet in
+	// the transcript it copies and its round in its task, so its fixed text is its member's place and its whole task,
+	// the synthesis rule included in the final round (D-262 (3)).
+	test("R-220: the final round's continuation keeps its member's place and its whole task, the synthesis rule included, as its fixed text", () => {
+		const draft = jobText(p, compacted.team, "fixed.md");
+		const place = draft.slice(0, draft.indexOf("\n\nRound 1 of 2: draft. "));
+		const fixed = jobText(p, compacted.final, "fixed.md");
+		assert.deepEqual(
+			[fixed, fixed.includes(`\n\n${synthesisRule()}\n\n`)],
+			[`${place}\n\n${jobText(p, compacted.final, "task.md").trimEnd()}`, true],
+			fixed,
+		);
+	});
 });

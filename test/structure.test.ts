@@ -2357,10 +2357,9 @@ const REPOSITORY_TESTS: Readonly<Record<string, string>> = {
 };
 /**
  * T-29 (1), D-270 (1): the test files that no form of the placement rule places yet, each with the part that moves or
- * places it. The list may only shrink, and R-244 and R-245 bring it to zero.
+ * places it. The list may only shrink, and R-245 brings it to zero.
  */
 const UNPLACED: Readonly<Record<string, string>> = {
-	"test/s8-groups.test.ts": "R-244",
 	"test/s9-housekeeping.test.ts": "R-245",
 	"test/group-extensions.test.ts": "R-245",
 	"test/picture/serve.test.ts": "R-245",
@@ -2478,7 +2477,7 @@ test("T-29: every test file sits at its subject, except the listed ones", async 
  * T-29 (6): the files of test/ still named by a number, `s<N>-` or `u<N>-`, each also on `UNPLACED`. The list may only
  * shrink, and R-245 ends it, T-29 (6)'s condition of stage 6 (D-270 (3)).
  */
-const NUMBERED: readonly string[] = ["test/s8-groups.test.ts", "test/s9-housekeeping.test.ts"];
+const NUMBERED: readonly string[] = ["test/s9-housekeeping.test.ts"];
 
 /** The paths of `paths` whose file name starts with `s<N>-` or `u<N>-`, at any depth. */
 function numberedFiles(paths: readonly string[]): string[] {

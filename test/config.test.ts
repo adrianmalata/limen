@@ -115,7 +115,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * LIMEN_WORKER_MODEL, the last exception, ended with the routes file, and the kind of exceptions with it (R-152).
  * LIMEN_CRITERIA_MINUTE_MS is the length of a minute of a Check's time limit in the tests of Limen's runs (R-159).
  * LIMEN_SESSION, the marker of a session's processes, and LIMEN_MAIN_BY, which only the git call that moves main gets,
- * are the two names of the hook on main (R-156).
+ * are the two names of the hook on main (R-156). LIMEN_LOCK_WAITERS is the folder where a call of the lock module that
+ * waits for a live owner writes its sign, the cross-process form of the `busy` pause (R-244, Decision 4).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -152,6 +153,7 @@ const INVENTORY = {
 		"LIMEN_START_READING",
 		"LIMEN_STALL_TICK_MS",
 		"LIMEN_LOCK_WAIT_MS",
+		"LIMEN_LOCK_WAITERS",
 		"LIMEN_LEFTOVER_TABS_MS",
 		"LIMEN_CGROUP_ROOT",
 		"LIMEN_CGROUP",
