@@ -1,5 +1,7 @@
 // `limen seat sweep` (src/runtime/sweeping.ts): its steps over every project, its report, refusals and timers.
 import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
 	chmodSync,
 	existsSync,
@@ -13,7 +15,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, rm, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -34,20 +36,26 @@ import { outputText, readOutcome } from "../final-line.ts";
 import {
 	BORN,
 	editRecord,
+	engineEvents,
 	failingSystemctl,
 	fakeCgroup,
 	fakeManager,
 	git,
 	herdrFake,
 	jobDir,
+	jobFile,
 	jobRecord,
+	jobState,
 	LOST_FILER,
 	landable,
 	limen,
 	type Plant,
 	plant,
+	type Run,
 	type RunOptions,
 	recordTab,
+	registerThisProcess,
+	release,
 	republish,
 	reviewToFile,
 	SESSION,
@@ -57,7 +65,9 @@ import {
 	spawnJob,
 	TICKET,
 	treeProcess,
+	until,
 	waitJob,
+	within,
 	writeRecord,
 	writeRoutes,
 } from "../plant.ts";
@@ -1768,4 +1778,279 @@ test("REMOVED: limen sweep exits 2, says it was renamed and names limen seat swe
 		],
 	);
 	assert.deepEqual(snapshot(p.root, SEAT), before);
+});
+
+// The daily prune and retire and the reaper on a plant of each test, through the real bin/limen: a dead or finished
+// job is cleaned up; live and unlanded work stay.
+const WAKE = fileURLToPath(new URL("../../hook/wake.ts", import.meta.url));
+/** The session of the coordinator that a test starts with the real wake hook. */
+const COORDINATOR_SESSION = "sweep-coordinator";
+
+/** Alive and not a zombie: a zombie answers kill(pid, 0) but has already exited. */
+const alive = (pid: number) =>
+	/^[^Z]/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
+const wakes = (dir: string, id: string) =>
+	engineEvents(dir).filter((entry) => entry.event !== "notify" && entry.text?.includes(id)).length;
+/** How long a process that got SIGKILL may take to exit: milliseconds, so the bound only ends a wait for a live one. */
+const ORPHAN_EXIT_MS = 5_000;
+/**
+ * The processes of `pids` still alive once each is dead or `boundMs` passed. An exit raises no file event, so `within`
+ * reads them again each second, and at each file event below `dir`, a folder of the plant that the test watches.
+ */
+async function survivors(dir: string, pids: readonly number[], boundMs: number): Promise<number[]> {
+	await within(dir, () => !pids.some(alive), boundMs);
+	return pids.filter(alive);
+}
+
+/**
+ * `limen seat sweep` with the daily steps of the plant's project due, as on its first run of a day: the project's stamp
+ * of its last daily steps is removed first (R-101). The reap's confirmation is shortened to 1 ms.
+ */
+async function dailySweep(p: Plant): Promise<Run> {
+	await rm(stampOf(p), { force: true });
+	return sweep(p);
+}
+/** The lines of a sweep's daily prune and retire: each removal, move to the archive, kept worktree and retire. */
+const dailyLines = (run: Run) =>
+	run.stdout.split("\n").filter((line) => /^(?:kept|pruned|archived|retired) /.test(line));
+
+test("spawn returns before --prepare; the daily prune keeps live, nested, starting and unlanded work, drops and explains the rest", async (t) => {
+	const p = await fresh(t);
+	// Spawn returns while its job's --prepare still waits on a FIFO.
+	const gate = join(p.parent, "prepare-gate"),
+		prepared = join(p.parent, "prepared");
+	execFileSync("mkfifo", [gate]);
+	const half = spawnJob(p, "say half", ["--prepare", `pwd > ${prepared}; read -r go < ${gate}`]);
+	await until(p.parent, () => existsSync(prepared) && readFileSync(prepared, "utf8").endsWith("\n"), t.signal);
+	const halfTree = readFileSync(prepared, "utf8").trim();
+	const lost = spawnJob(p, "say lost", ["--prepare", 'rm -rf "$PWD"']);
+	assert.equal(waitJob(p, lost), "failed");
+	assert.ok(jobFile(p, lost, "log").includes(`failed: worktree ${jobRecord(p, lost)?.worktree} `));
+	const live = spawnJob(p, "block");
+	await until(jobDir(p, live), () => existsSync(join(jobDir(p, live), "fake-blocked-1")), t.signal);
+	const liveTree = jobRecord(p, live)?.worktree ?? "";
+	// Another checkout (the live job's worktree) runs its own job; its worktree nests inside this plant's worktree root.
+	assert.equal(limen(p, ["init"], { cwd: liveTree }).status, 0);
+	// That project's prompts read its own published copy (R-133).
+	await republish(liveTree, p.env.LIMEN_COPY_ROOT);
+	const nested = spawnJob(p, "block", [], { cwd: liveTree });
+	const nestedDir = join(liveTree, ".limen/jobs", nested);
+	const nestedTree = jobRecord(p, nested, { cwd: liveTree })?.worktree ?? "";
+	await until(nestedDir, () => existsSync(join(nestedDir, "fake-blocked-1")), t.signal);
+	// Two done jobs with a commit each, spawned last: a worker spawn refuses while a finished job holds unlanded work.
+	const landed = spawnJob(p, "commit");
+	assert.equal(waitJob(p, landed), "done");
+	const landedBranch = jobRecord(p, landed)?.branch ?? "";
+	git(p.root, "merge", "-q", "--no-edit", landedBranch);
+	const unmerged = spawnJob(p, "commit");
+	assert.equal(waitJob(p, unmerged), "done");
+	// Records with a worktree that never started, their spawner alive (this test) or long gone. A running job whose
+	// wrapper is gone is the sweep's reap's, which runs before the daily prune: that order has its own test
+	// above (R-101 review round 1, F2).
+	const [stale, starting] = ["2000-01-stale-aaaaaaaa", "2000-01-starting-aaaaaaaa"];
+	for (const id of [stale, starting]) {
+		await writeRecord(jobDir(p, id), {
+			state: "starting",
+			startedAt: "2000-01-01T00:00:00.000Z",
+			spawnerPid: id === starting ? process.pid : null,
+			worktree: join(halfTree, "..", id),
+		});
+		git(p.root, "worktree", "add", "-q", "--detach", join(halfTree, "..", id), "HEAD");
+	}
+	git(p.root, "worktree", "add", "-q", "--detach", join(liveTree, "tmp/scratch"), "HEAD"); // the live job's own
+
+	const pruned = await dailySweep(p);
+	assert.equal(pruned.status, 0, pruned.stderr);
+	// D-097 (4) (d): the record that never started moves to the job archive, and its clean worktree goes.
+	const archived = join(p.root, ".limen", "archive", "2000-01", stale);
+	assert.ok(
+		dailyLines(pruned).includes(
+			`archived ${jobDir(p, stale)} to ${archived} (job ${stale}): its record never started and its spawner is gone`,
+		),
+		pruned.stdout,
+	);
+	assert.match(pruned.stdout, new RegExp(`pruned .*/${stale} \\(job ${stale}\\): its record never started`));
+	for (const dropped of [jobRecord(p, landed)?.worktree ?? "", jobDir(p, stale)]) {
+		assert.ok(!existsSync(dropped), `prune kept ${dropped}`);
+	}
+	assert.ok(existsSync(join(archived, "record.json")), "the record that never started is in the job archive");
+	// A-001: the done job whose branch holds a commit outside HEAD keeps its worktree, and prune says why.
+	const unmergedTree = jobRecord(p, unmerged)?.worktree ?? "";
+	assert.ok(pruned.stdout.includes(`kept ${unmergedTree} (job ${unmerged}): unlanded work\n`), pruned.stdout);
+	const others = [join(halfTree, "..", starting), join(liveTree, "tmp/scratch")];
+	for (const kept of [liveTree, nestedTree, halfTree, jobDir(p, half), nestedDir, unmergedTree, ...others]) {
+		assert.ok(existsSync(kept), `prune removed ${kept}`);
+	}
+	// The daily retire of the same run keeps the hand-merged job, which holds no `landed` marker: that is the A-002 test
+	// of the daily retire above (R-101 review round 1, F2).
+
+	// R-242: opened to read and write, the FIFO opens at once, where a write-only open waits for a reader with no bound,
+	// so a dead --prepare fails the wait below instead of holding the test; kept open until the job ended, it holds the
+	// line for a --prepare that opens it late.
+	const opened = await open(gate, "r+");
+	try {
+		await opened.write("go\n");
+		assert.equal(waitJob(p, half), "done");
+	} finally {
+		await opened.close();
+	}
+	await release(nestedDir, t.signal);
+	assert.equal(waitJob(p, nested, { cwd: liveTree }), "done");
+	await release(jobDir(p, live), t.signal);
+	assert.equal(waitJob(p, live), "done");
+});
+
+// A-001's experiment: before R-030 prune moved this worktree out of reach and deleted it, the file with it.
+test("prune keeps the worktree of a failed job that holds an untracked file and says why", async (t) => {
+	const own = await plant();
+	t.after(() => own.cleanup());
+	const failed = spawnJob(own, "say partial\nfail 3");
+	assert.equal(waitJob(own, failed), "failed");
+	const tree = jobRecord(own, failed)?.worktree ?? "";
+	await writeFile(join(tree, "wip.txt"), "half-done edit\n");
+	const pruned = await dailySweep(own);
+	assert.equal(pruned.status, 0, pruned.stderr);
+	assert.deepEqual(
+		[dailyLines(pruned), readFileSync(join(tree, "wip.txt"), "utf8")],
+		[[`kept ${tree} (job ${failed}): unlanded work`], "half-done edit\n"],
+	);
+});
+
+// Before R-030 the retire deleted this landed branch, the worktree that held it and the job's record.
+test("the daily retire keeps the record, branch and worktree of a landed job whose worktree holds an untracked file", async (t) => {
+	const own = await plant();
+	t.after(() => own.cleanup());
+	const done = spawnJob(own, "commit");
+	assert.equal(waitJob(own, done), "done");
+	const [branch, worktree] = [jobRecord(own, done)?.branch ?? "", jobRecord(own, done)?.worktree ?? ""];
+	git(own.root, "merge", "-q", "--no-edit", branch);
+	await writeFile(join(worktree, "notes.txt"), "a note the job left\n");
+	const retired = await dailySweep(own);
+	assert.equal(retired.status, 0, retired.stderr);
+	const branches = git(own.root, "for-each-ref", "--format=%(refname:short)", `refs/heads/${branch}`);
+	assert.deepEqual(
+		[existsSync(jobDir(own, done)), branches, readFileSync(join(worktree, "notes.txt"), "utf8")],
+		[true, branch, "a note the job left\n"],
+	);
+	assert.ok(retired.stdout.includes(`kept ${worktree} (job ${done}): unlanded work\n`), retired.stdout);
+});
+
+// Review round 1, F2: before the fix prune decided parents first, so the clean worktree went with the registered
+// worktree in its ignored `.limen/` and the untracked file there.
+test("prune keeps a clean finished worktree that holds a registered worktree with an untracked file, and keeps both", async (t) => {
+	const own = await plant();
+	t.after(() => own.cleanup());
+	const done = spawnJob(own, "say clean");
+	assert.equal(waitJob(own, done), "done");
+	const worktree = jobRecord(own, done)?.worktree ?? "";
+	const inner = join(worktree, ".limen/inner");
+	git(own.root, "worktree", "add", "-q", "--detach", inner, "HEAD");
+	await writeFile(join(inner, "wip.txt"), "half-done edit\n");
+	const pruned = await dailySweep(own);
+	assert.equal(pruned.status, 0, pruned.stderr);
+	assert.deepEqual(
+		[dailyLines(pruned), readFileSync(join(inner, "wip.txt"), "utf8")],
+		[
+			[
+				`kept ${worktree} (job ${done}): it holds the registered worktree ${inner}`,
+				`kept ${inner} (job none): unlanded work`,
+			],
+			"half-done edit\n",
+		],
+	);
+});
+
+// Review round 2, G3: before the fix the line said `unlanded work` of a clean worktree kept only for the worktree below it.
+test("prune names the registered worktree below as the cause when it keeps a clean worktree only for it", async (t) => {
+	const own = await plant();
+	t.after(() => own.cleanup());
+	const done = spawnJob(own, "say clean");
+	assert.equal(waitJob(own, done), "done");
+	const worktree = jobRecord(own, done)?.worktree ?? "";
+	// A locked worktree is no candidate of prune, so it stays, and the clean one around it with it.
+	const inner = join(worktree, ".limen/inner");
+	git(own.root, "worktree", "add", "-q", "--detach", inner, "HEAD");
+	git(own.root, "worktree", "lock", inner);
+	const pruned = await dailySweep(own);
+	assert.equal(pruned.status, 0, pruned.stderr);
+	assert.deepEqual(dailyLines(pruned), [`kept ${worktree} (job ${done}): it holds the registered worktree ${inner}`]);
+});
+
+// Review round 2, G2: before the fix a held worktree inside another held one stayed without a line of its own.
+test("prune names a dirty worktree inside another dirty one with a kept line of its own", async (t) => {
+	const own = await plant();
+	t.after(() => own.cleanup());
+	const done = spawnJob(own, "say clean");
+	assert.equal(waitJob(own, done), "done");
+	const worktree = jobRecord(own, done)?.worktree ?? "";
+	await writeFile(join(worktree, "notes.txt"), "a note the job left\n");
+	const inner = join(worktree, "inner");
+	git(own.root, "worktree", "add", "-q", "--detach", inner, "HEAD");
+	await writeFile(join(inner, "wip.txt"), "half-done edit\n");
+	const pruned = await dailySweep(own);
+	assert.equal(pruned.status, 0, pruned.stderr);
+	assert.deepEqual(dailyLines(pruned), [
+		`kept ${worktree} (job ${done}): unlanded work`,
+		`kept ${inner} (job none): unlanded work`,
+	]);
+});
+
+// A-029: the fake engine's `orphan` starts a child in a process group of its own, as `setsid` does, which no signal of
+// the job's group reaches; only the end of the job's systemd user scope, at every terminal transition, does. A-005: the
+// reaper ends that scope, the engine in it, before it writes `failed`, and the failure names what it checked.
+test("a killed wrapper is reaped at once, its engine dead; the orphan of a job that ends, is stopped or is reaped is dead after its end; each wakes the coordinator once", async (t) => {
+	const p = await fresh(t);
+	// A coordinator session this test starts is this process's child, so its hook is the registered coordinator's.
+	await registerThisProcess(p.root);
+	const jobs = join(p.root, ".limen", "jobs");
+	const env = { PI_SESSION_ID: COORDINATOR_SESSION };
+	const killed = spawnJob(p, "orphan\nblock", [], { env });
+	await until(jobDir(p, killed), () => existsSync(join(jobDir(p, killed), "fake-blocked-1")), t.signal);
+	const pid = jobRecord(p, killed)?.identity?.pid ?? 0;
+	assert.ok(pid > 0, "the wrapper recorded its pid");
+	const engines = engineEvents(jobDir(p, killed)).flatMap((entry) => (entry.event === "pid" ? [entry.pid ?? 0] : []));
+	assert.equal(engines.length, 1, "the engine recorded its pid");
+	process.kill(pid, "SIGKILL");
+	// A young job: only the product's dead-pid confirmation window applies, never the startup grace. The seat sweep is the
+	// one reaper (R-032).
+	const swept = limen(p, ["seat", "sweep"], { env: { LIMEN_REAP_CONFIRM_MS: "1" } });
+	assert.deepEqual([swept.status, jobState(p, killed)], [0, "failed"], swept.stderr);
+	const scope = jobRecord(p, killed)?.scope?.unit;
+	assert.deepEqual(jobRecord(p, killed)?.failure, {
+		kind: "reaped",
+		detail: `process group gone: wrapper ${pid} is not running; scope ${scope} ended after TERM`,
+		resetAt: null,
+	});
+	assert.deepEqual(await survivors(jobs, engines, ORPHAN_EXIT_MS), [], "the reaped job's engine is dead");
+
+	const stopped = spawnJob(p, "orphan\nblock", [], { env });
+	await until(jobDir(p, stopped), () => existsSync(join(jobDir(p, stopped), "fake-blocked-1")), t.signal);
+	assert.ok(alive(Number(jobFile(p, stopped, "fake-orphan"))), "the orphan left the job's process group and runs");
+	const stop = limen(p, ["stop", stopped, "the test stops it"]);
+	assert.deepEqual([stop.status, jobState(p, stopped)], [0, "stopped"], stop.stderr);
+
+	const ended = spawnJob(p, "orphan", [], { env });
+	assert.equal(waitJob(p, ended), "done");
+	const orphans = [killed, stopped, ended].map((id) => Number(jobFile(p, id, "fake-orphan")));
+	assert.deepEqual(await survivors(jobs, orphans, ORPHAN_EXIT_MS), [], "every orphan is dead after its job's end");
+
+	const coordinator = join(p.parent, "coordinator");
+	await mkdir(coordinator);
+	await writeFile(join(coordinator, "task.md"), "block\n");
+	const session = spawn(
+		p.pi,
+		["--extension", WAKE, "--session-dir", join(coordinator, "session"), `@${join(coordinator, "task.md")}`],
+		{ cwd: p.root, env: { ...p.env, ...env }, stdio: "ignore" },
+	);
+	// A later job's wake orders the count: a duplicate for any earlier job would have arrived before it.
+	const last = spawnJob(p, "say last", [], { env });
+	assert.equal(waitJob(p, last), "done");
+	await until(coordinator, () => wakes(coordinator, last) > 0, t.signal);
+	assert.deepEqual(
+		[killed, stopped, ended].map((id) => wakes(coordinator, id)),
+		[1, 1, 1],
+	);
+	const exited = once(session, "exit", { signal: t.signal });
+	await release(coordinator, t.signal);
+	await exited;
 });

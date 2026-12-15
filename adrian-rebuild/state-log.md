@@ -10506,3 +10506,64 @@ delegated and 2 pair):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-119` (2026-12-15, by day): `close-previous` closed `limen-rebuild-118`; `log-previous` moved its entry.
+R-243's `ticket.md` by the main session (M) at `8a8359f9`, with N1; Decision 1 placed each s4 test by the subject of
+its assertions (D-270 (2) (d), as R-242 Decision 1), the steer tests in `hook/steering`, not a new `cli/steer`;
+Decision 2 put the setup two files share in `test/plant.ts` (T-25). R-243 done: the nine s4 tests in `cli/init`,
+`hook/communication`, `hook/steering` and `cli/continue`, each on its own plant, each passing alone (two failed so at
+HEAD, N1); gate 4291/4291, tools 872/872; 2 of 94 tests fail at HEAD; review PASS in round 1, note 1 to R-246's
+notes, notes 2–5 unchanged with reasons.
+R-244's `ticket.md` (M) at `bc402291`, with N6 and N2's part; Decision 1 placed the fifteen s8 tests (`:186` in
+`cli/spawn`, `:317` in `cli/old-names`, `:227` in `cli/group`, not the inventory's `job/group-events`), Decision 2 let
+read-only tests share a `describe`'s run (§4 item 7), Decision 3 removed the 12-second hold for an order of events.
+The implementer's `BLOCKED` (Limen gives no sign that a launch waits for the launch lock) settled as Decision 4 (a),
+not asked: a test knob `LIMEN_LOCK_WAITERS` in `src/lock.ts`, read only in test mode, where a wait for a live owner
+leaves a sign (D-029's injection point across processes, T-03); (b) a sign in a ticket of its own left a
+test whose outcome depends on load (z. 17), (c) weakened an assertion. R-244 done: gate 4293/4293, tools 872/872; 4 of 121 tests fail at HEAD;
+review PASS in round 1, note 1 (the write scan's gap for `appendFile`) to R-240's notes, note 4 to R-246's, notes 2
+and 3 unchanged (3 refuted by a run). The gate takes about 25 minutes; `test/cli/group.test.ts` alone 190–211 s.
+Handover to `limen-rebuild-120` after this commit, at a safe point before R-245, by the session's estimate at about
+40 % of context (two M tickets, with the R-083 inventory and the s4 and s8 files read whole).
+
+Next (for `limen-rebuild-120`, the handover of `limen-rebuild-119` after R-244, by day, 2026-12-15; stage 9 goes on,
+the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 23 tickets left, 21
+delegated and 2 pair):
+0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
+   for one in the evening, with the `ready` set and the weekly limit).
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+   parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
+   session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
+   D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
+   (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). The moves of R-243–R-245 place a test by the subject
+   of its assertions under D-270 (2) (d), as R-241–R-244 Decision 1 did, and tests that only read one run may share a
+   `describe`'s `before` (R-244 Decision 2); R-245 places s9 and the files that `UNPLACED`
+   (`test/structure.test.ts`) gives it, by D-270 (2) (b)–(e); an implementer's prompt names the gate's
+   private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. In the evening ask Adrian about a night
+   (`ticket.md` of the next `night` tickets first; a night adds hours, not speed per ticket). Then the pair tickets
+   R-085 (`day-after`; its dependencies R-080 and R-219 are `done`, so by protocol step 1 its variants sheet goes to
+   Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
+2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
+   the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
+   the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
+   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit. The coordinators were
+   asked to `/quit` (D-247 (2)); the group proof repository `limen-group-proof` and the research account stay
+   installed.
+3. `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe folder `/tmp/limen-board-probe-T9rRJX` are
+   stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-119` is
+   `limen-rebuild-120`. A new file goes into the index only after a round's `compare --git` and out of it again before
+   the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
+   parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).

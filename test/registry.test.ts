@@ -232,7 +232,7 @@ const IRREVERSIBLE = {
 	},
 	// A-045, R-066 Change 3.
 	"spec fix": {
-		file: "test/spec/board-view.test.ts",
+		file: "test/cli/spec-fix.test.ts",
 		again: "a second spec fix on a board that matches spec/features/ says so, exits 0 and changes nothing",
 		kept: "spec fix keeps every other change of the checkout uncommitted and untouched, and the old board in its parent",
 	},
@@ -743,14 +743,6 @@ test("T-28 (1): every declared code has a test named CODE: …, except the liste
  */
 const WITHOUT_SNAPSHOT: readonly string[] = [
 	"test/cli/land.test.ts: JOB_NOT_EXACT: land with a job's label exits 2, names the command with the token in next and leaves the record byte-identical",
-	"test/cli/old-names.test.ts: REMOVED: a form of limen jobs with a flag names limen status --all, a ref alone names limen show <ref>, and each next is a command main runs",
-	"test/cli/old-names.test.ts: REMOVED: every removed command and subcommand on the command line exits 2 and names what replaced it",
-	"test/cli/old-names.test.ts: REMOVED: every removed flag on the command line exits 2 and names what replaced it",
-	"test/cli/old-names.test.ts: REMOVED: every removed role as spawn's first word exits 2 and names what replaced it",
-	"test/cli/old-names.test.ts: REMOVED: group status with a group id and the removed --json names group status with that id",
-	"test/cli/old-names.test.ts: REMOVED: limen jobs <ref> names limen show <ref>, and every other form of limen jobs names limen status --all",
-	"test/cli/old-names.test.ts: REMOVED: limen queue exits 2, says it was renamed and names limen seat queue",
-	"test/cli/old-names.test.ts: REMOVED: the shared parser reads the words of limen jobs, so limen jobs -- a1b2c3d4 names limen show a1b2c3d4",
 	"test/cli/ticket.test.ts: LOCK_TIMEOUT: ticket new exits 3 and writes no ticket while the ticket-number lock is held, then takes the next number",
 	"test/help.test.ts: BAD_ARGUMENT: limen <group> alone exits 2 with the group's lines and limen <group> --help in next",
 	"test/job/reference.test.ts: JOB_NOT_EXACT: a label, a label prefix and a shorter suffix exit 2 with the candidates and the command with the token in next",
@@ -759,6 +751,14 @@ const WITHOUT_SNAPSHOT: readonly string[] = [
 	"test/job/reference.test.ts: JOB_TOKEN_SHARED: a token two ids share names neither job, and each still resolves by its full id",
 	"test/lock.test.ts: LOCK_TIMEOUT: a wait on a live owner ends after its bound as a transient error that names the lock and its owner",
 	"test/lock.test.ts: LOCK_TIMEOUT: a wait on a holder file of an older Limen names the file to remove by hand",
+	"test/old-names.test.ts: REMOVED: a form of limen jobs with a flag names limen status --all, a ref alone names limen show <ref>, and each next is a command main runs",
+	"test/old-names.test.ts: REMOVED: every removed command and subcommand on the command line exits 2 and names what replaced it",
+	"test/old-names.test.ts: REMOVED: every removed flag on the command line exits 2 and names what replaced it",
+	"test/old-names.test.ts: REMOVED: every removed role as spawn's first word exits 2 and names what replaced it",
+	"test/old-names.test.ts: REMOVED: group status with a group id and the removed --json names group status with that id",
+	"test/old-names.test.ts: REMOVED: limen jobs <ref> names limen show <ref>, and every other form of limen jobs names limen status --all",
+	"test/old-names.test.ts: REMOVED: limen queue exits 2, says it was renamed and names limen seat queue",
+	"test/old-names.test.ts: REMOVED: the shared parser reads the words of limen jobs, so limen jobs -- a1b2c3d4 names limen show a1b2c3d4",
 	"test/operation.test.ts: REFUSED_AFTER_VALIDATE: a refusal that apply throws is an internal error, never exit code 1",
 	"test/operation.test.ts: STATE_CHANGED: a held fact another process changed after validate ends the apply with exit code 3, before it writes",
 	"test/operation.test.ts: STATE_CHANGED: a held fact that refuses when it is read again ends the apply before it writes",

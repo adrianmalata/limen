@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { commandOf } from "../../src/main.ts";
-import { OLD_FLAGS, OLD_NAMES, OLD_ROLES } from "../../src/old-names.ts";
-import { LimenError } from "../../src/outcome.ts";
-import type { Module } from "../../src/project/modules.ts";
-import { checkNext, outputText, readOutcome, shellWords } from "../final-line.ts";
+import { commandOf } from "../src/main.ts";
+import { OLD_FLAGS, OLD_NAMES, OLD_ROLES } from "../src/old-names.ts";
+import { LimenError } from "../src/outcome.ts";
+import type { Module } from "../src/project/modules.ts";
+import { checkNext, outputText, readOutcome, shellWords } from "./final-line.ts";
 import {
 	editRecord,
 	engineEvents,
@@ -24,10 +24,10 @@ import {
 	spawnJob,
 	TICKET,
 	waitJob,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "./plant.ts";
+import { snapshot } from "./snapshot.ts";
 
-const WAKE = fileURLToPath(new URL("../../hook/wake.ts", import.meta.url));
+const WAKE = fileURLToPath(new URL("../hook/wake.ts", import.meta.url));
 const REFUSAL = "limen webhook was removed with finish webhooks (R-002); the coordinator gets a wake when a job ends";
 const LINEAR_REFUSAL =
 	"limen linear was removed with the Linear mirror (R-003); spec/features/ is the only record of ticket state";
@@ -325,7 +325,7 @@ test("picture build --out and picture serve --dir refuse with one removal line b
 });
 
 test("resolvePreamble throws the removal line of the role picture in a project without .agents/limen/picture.md", async (t) => {
-	const { resolvePreamble } = await import("../../src/runtime/roles.ts");
+	const { resolvePreamble } = await import("../src/runtime/roles.ts");
 	const root = mkdtempSync(join(tmpdir(), "limen-role-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	assert.throws(() => resolvePreamble(root, "picture"), { message: R007_REFUSALS["role picture"] });
@@ -333,7 +333,7 @@ test("resolvePreamble throws the removal line of the role picture in a project w
 
 // A-042: role prompts always come from the package, so a project file of a removed role's name brings it back no more.
 test("resolvePreamble throws the removal line of the role picture although the project holds .agents/limen/picture.md", async (t) => {
-	const { resolvePreamble } = await import("../../src/runtime/roles.ts");
+	const { resolvePreamble } = await import("../src/runtime/roles.ts");
 	const root = mkdtempSync(join(tmpdir(), "limen-role-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	mkdirSync(join(root, ".agents/limen"), { recursive: true });
@@ -364,7 +364,7 @@ test("continue refuses a job whose record names the role picture, and leaves .li
 });
 
 test("resolvePreamble throws the removal line of the role scout in a project without .agents/limen/scout.md", async (t) => {
-	const { resolvePreamble } = await import("../../src/runtime/roles.ts");
+	const { resolvePreamble } = await import("../src/runtime/roles.ts");
 	const root = mkdtempSync(join(tmpdir(), "limen-role-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	assert.throws(() => resolvePreamble(root, "scout"), { message: SCOUT_REFUSAL });
@@ -372,7 +372,7 @@ test("resolvePreamble throws the removal line of the role scout in a project wit
 
 // A-042: role prompts always come from the package, so a project file of a removed role's name brings it back no more.
 test("resolvePreamble throws the removal line of the role scout although the project holds .agents/limen/scout.md", async (t) => {
-	const { resolvePreamble } = await import("../../src/runtime/roles.ts");
+	const { resolvePreamble } = await import("../src/runtime/roles.ts");
 	const root = mkdtempSync(join(tmpdir(), "limen-role-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	mkdirSync(join(root, ".agents/limen"), { recursive: true });
@@ -423,7 +423,7 @@ test("/limen highlight on in a coordinator session notifies the removal line and
 });
 
 test("every old flag has a feature, a ticket and a pointer, and --detached is not an old flag", async () => {
-	const { OLD_FLAGS, removedFlag } = await import("../../src/old-names.ts");
+	const { OLD_FLAGS, removedFlag } = await import("../src/old-names.ts");
 	for (const entry of OLD_FLAGS) {
 		const empty = Object.entries({ feature: entry.feature, ticket: entry.ticket, instead: entry.instead })
 			.filter(([, value]) => value.trim() === "")
@@ -437,8 +437,8 @@ test("every old flag has a feature, a ticket and a pointer, and --detached is no
 
 test("every old name has a feature, a ticket and a pointer, and the command registry holds none of them", async () => {
 	// Imported here, so the CLI tests above fail at their own assertions before the table exists.
-	const { OLD_NAMES } = await import("../../src/old-names.ts");
-	const { COMMAND_NAMES } = await import("../../src/registry.ts");
+	const { OLD_NAMES } = await import("../src/old-names.ts");
+	const { COMMAND_NAMES } = await import("../src/registry.ts");
 	for (const entry of OLD_NAMES) {
 		const empty = Object.entries({ feature: entry.feature, ticket: entry.ticket, instead: entry.instead })
 			.filter(([, value]) => value.trim() === "")
@@ -452,8 +452,8 @@ test("every old name has a feature, a ticket and a pointer, and the command regi
 });
 
 test("every old engine has a feature, a ticket and a pointer, and engineProfile refuses each with its line", async () => {
-	const { OLD_ENGINES, removedEngine } = await import("../../src/old-names.ts");
-	const { engineProfile } = await import("../../src/runtime/engine.ts");
+	const { OLD_ENGINES, removedEngine } = await import("../src/old-names.ts");
+	const { engineProfile } = await import("../src/runtime/engine.ts");
 	for (const entry of OLD_ENGINES) {
 		const empty = Object.entries({ feature: entry.feature, ticket: entry.ticket, instead: entry.instead })
 			.filter(([, value]) => value.trim() === "")
@@ -502,7 +502,7 @@ const nextOf = (name: string): string | null => NEXTS[name]?.[0] ?? null;
 
 /** Every entry of the table of old names, by the name as its refusal line shows it. */
 async function oldEntries() {
-	const old = await import("../../src/old-names.ts");
+	const old = await import("../src/old-names.ts");
 	return [
 		...old.OLD_NAMES.map((entry) => [entry.name, entry] as const),
 		...old.OLD_FLAGS.map((entry) => [`${entry.command} ${entry.name}`, entry] as const),
@@ -513,7 +513,7 @@ async function oldEntries() {
 
 test("D-046 (1): a removed name has a next only when its successor is a fixed command or one built from its words", async () => {
 	// Imported here, so the CLI tests below fail at their own assertions before the function exists.
-	const { oldNext } = await import("../../src/parser.ts");
+	const { oldNext } = await import("../src/parser.ts");
 	const entries = await oldEntries();
 	assert.deepEqual(
 		Object.fromEntries(entries.map(([name, entry]) => [name, [oldNext(entry, []), oldNext(entry, ["a1b2c3d4"])]])),
@@ -522,7 +522,7 @@ test("D-046 (1): a removed name has a next only when its successor is a fixed co
 });
 
 test("D-046 (3): every next of the table of old names is null or a command that main runs", async () => {
-	const { oldNext } = await import("../../src/parser.ts");
+	const { oldNext } = await import("../src/parser.ts");
 	for (const [, entry] of await oldEntries()) {
 		for (const words of [[], ["a1b2c3d4"]]) {
 			checkNext(oldNext(entry, words));

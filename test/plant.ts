@@ -15,7 +15,8 @@
 // project's guidance with a marker in each source (`commitGuidance`) and a coordinator session run to its end
 // (`runCoordinator`), which the tests of what a model sees read (R-243), and the group packet of the plant's ticket, a
 // group of it run to its finish, and a feature of a group test beside the plant's own (`commitGroupPacket`,
-// `ranGroup`, `commitFeature`, R-244). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
+// `ranGroup`, `commitFeature`, R-244), and the files an old hosted job had beside a job's own (`HOSTED_FILES`,
+// `addHostedFiles`, R-245). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
 // process's exit, which raises no file event, is read again on a short interval (`waitJob`, and cleanup's listing of
 // the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
@@ -43,7 +44,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { atomicWrite, atomicWriteSync } from "../src/atomic-write.ts";
 import { type RecordedCriteria, reviewCriteria } from "../src/job/criteria.ts";
 import { dueFiling } from "../src/job/filing.ts";
-import { makeJobId, repositoryOf, TERMINAL_STATES } from "../src/job/job.ts";
+import { isTerminal, makeJobId, repositoryOf, TERMINAL_STATES } from "../src/job/job.ts";
 import { jobLabel } from "../src/job/label.ts";
 import {
 	type CriteriaRun,
@@ -1507,6 +1508,37 @@ export async function editRecord(dir: string, fields: (record: JobRecord) => Par
 	await atomicWrite(join(dir, "record.json"), serialized({ ...record, ...fields(record) }));
 }
 
+/** Writes `files`, by their path in the folder `dir`, each with the folders it lies in. */
+export async function writeFiles(dir: string, files: Readonly<Record<string, string>>): Promise<void> {
+	for (const [path, text] of Object.entries(files)) {
+		await mkdir(dirname(join(dir, path)), { recursive: true });
+		await writeFile(join(dir, path), text);
+	}
+}
+
+/**
+ * The files a hosted job had beside the ones every job has, as its supervisor and its Pi hook wrote them before R-005;
+ * every reader ignores them.
+ */
+export const HOSTED_FILES: Readonly<Record<string, string>> = {
+	hosted:
+		"Hosted job: weaker guarantees. No 90-minute timeout, no tool-call cap, no process-group containment (stop cannot kill child processes the agent started). Herdr owns the process tree. Closing the tab ends the worker.\n",
+	"agent-name": "limen-commit-1a2b3c4d\n",
+	"herdr/workspace": "w1\n",
+	"herdr/tab": "w1:t2\n",
+	"herdr/pane": "w1:p2\n",
+	"herdr/agent": "w1:p2\n",
+	"herdr/mode": "hosted\n",
+	"engine-binding": `${JSON.stringify({ pid: 4242, born: "1", boot: "boot" })}\n`,
+	"ownership-uncertainty": `${JSON.stringify({ since: 1, root: true, child: false })}\n`,
+};
+
+/** Turns a finished job's folder `dir` into an old hosted one: its files, and the receipt of an ownership wake. */
+export async function addHostedFiles(dir: string): Promise<void> {
+	await writeFiles(dir, HOSTED_FILES);
+	await mkdir(join(dir, "notify/delivered/_uncertainty.1._fallback"), { recursive: true });
+}
+
 /** The scope of a review filing's runner that no process runs in, which the tests' systemctl reads as gone (R-070). */
 export const LOST_FILER = "limen-run-0badf11e.scope";
 
@@ -1841,6 +1873,11 @@ export function treeProcess(tree: string, pid: number, argv: readonly string[], 
 /** The state of the job's record, or "" while it has none. */
 export function jobState(plant: Plant, id: string, options: RunOptions = {}): string {
 	return jobRecord(plant, id, options)?.state ?? "";
+}
+
+/** Resolves once the job's record is terminal, the commit point of its end; the wait ends with the test of `signal`. */
+export function jobEnded(plant: Plant, id: string, signal: AbortSignal): Promise<void> {
+	return until(jobDir(plant, id), () => isTerminal(jobState(plant, id)), signal);
 }
 
 /**

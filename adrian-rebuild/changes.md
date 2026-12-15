@@ -1832,3 +1832,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-244
 - Rollback: git revert $(git log --format=%H --grep='^R-244:' adrian-rebuild --)
+
+## 2026-12-15 R-245 The housekeeping tests move to the seat sweep's and the registry's files, and every other test file is placed
+- What: `test/s9-housekeeping.test.ts` (removed); seven of its tests in `test/cli/seat-sweep.test.ts` (the old `test/cli/sweep.test.ts`, by `git mv`) and `:305` in `test/project/seat.test.ts` under a name that says how it differs from A-087's test (Decision 2), each on its own plant, `survivors` through `within`, the FIFO through `r+`; the eleven other files of `UNPLACED` at their subjects: `test/cli/land-refusals.test.ts` into `test/cli/land.test.ts`, `test/group-extensions.test.ts` into `test/cli/group.test.ts`, `test/runtime/pi-stores.test.ts` into `test/seat/engine-setup.test.ts`, `test/seat/land-owner.test.ts` into `test/seat/owner-channel.test.ts`, `test/spec/imports.test.ts` into `test/structure.test.ts`, `test/cli/old-hosted.test.ts` into `test/cli/show.test.ts`, `test/hook/wake.test.ts`, the new `test/integrations/github-review.test.ts` and `test/cli/group.test.ts`, and the moves to `test/picture/picture-serve.test.ts`, `test/spec/lanes.test.ts`, `test/cli/spec-fix.test.ts` and `test/old-names.test.ts`; `UNPLACED` and `NUMBERED` gone (T-29 (6)'s stage-6 condition met); shared helpers in `test/plant.ts`; `src/limit-registry.ts`, `test/registry.test.ts`, `src/spec/map-check.ts`; every written or moved file opens with one line
+- Why: T-29 (1), (5), (6), T-25, T-31 (4), D-270 (1)–(3)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-245.gate` → exit 0 (4293/4293, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-245.fails` → exit 0 (the two T-29 scans fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-245
+- Rollback: git revert $(git log --format=%H --grep='^R-245:' adrian-rebuild --)

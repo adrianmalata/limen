@@ -126,6 +126,40 @@ test("a job's end reaches the Picture seam of the ticket checks through none of 
 	assert.deepEqual([seen.size > 1, seen.has(DYNAMIC_IMPORT)], [true, false]);
 });
 
+// A-048: tickets and the board are core without Picture: no core file imports src/picture/, and the core reaches the
+// Picture module's map check only through one import call, in the one file of src/spec/ that runs it when it is on.
+const PICTURE = "src/picture/";
+/** The files that may import the Picture module: its own, and its command. */
+const PICTURE_SIDE = (path: string) => path.startsWith(PICTURE) || path === "src/commands/picture.ts";
+
+/** Each import of a file of src/picture/ by a file of src/ or hook/, as `<file>: <form> <module>`. */
+async function pictureImports(): Promise<{ readonly file: string; readonly form: string; readonly module: string }[]> {
+	const found: { file: string; form: string; module: string }[] = [];
+	for (const path of await filesIn(["src", "hook"])) {
+		const file = relative(root, path);
+		if (!file.endsWith(".ts")) {
+			continue;
+		}
+		for (const { form, module } of importsOf(file, await readFile(path, "utf8"))) {
+			const target = module?.startsWith(".") ? relative(root, join(dirname(path), module)) : undefined;
+			if (target?.startsWith(PICTURE)) {
+				found.push({ file, form, module: target });
+			}
+		}
+	}
+	return found;
+}
+
+test("A-048: no file of src/ outside the Picture module and its command, and no file of hook/, imports src/picture/ statically", async () => {
+	const statics = (await pictureImports()).filter(({ file, form }) => form !== "call" && !PICTURE_SIDE(file));
+	assert.deepEqual(statics, []);
+});
+
+test("A-048: the one import call of a Picture file stands in src/spec/map-check.ts", async () => {
+	const calls = (await pictureImports()).filter(({ form }) => form === "call");
+	assert.deepEqual(calls, [{ file: "src/spec/map-check.ts", form: "call", module: "src/picture/ticket-map.ts" }]);
+});
+
 /** The text of each file below `folders` that git knows and the working tree holds, by its path from the root. */
 async function knownSources(
 	folders: readonly string[],
@@ -2355,25 +2389,6 @@ const REPOSITORY_TESTS: Readonly<Record<string, string>> = {
 	"test/structure.test.ts": "it scans the code and the layout of the whole repository, not one module",
 	"test/templates.test.ts": "it reads the package texts of templates/, which are text and no module",
 };
-/**
- * T-29 (1), D-270 (1): the test files that no form of the placement rule places yet, each with the part that moves or
- * places it. The list may only shrink, and R-245 brings it to zero.
- */
-const UNPLACED: Readonly<Record<string, string>> = {
-	"test/s9-housekeeping.test.ts": "R-245",
-	"test/group-extensions.test.ts": "R-245",
-	"test/picture/serve.test.ts": "R-245",
-	"test/project/lanes.test.ts": "R-245",
-	"test/runtime/pi-stores.test.ts": "R-245",
-	"test/seat/land-owner.test.ts": "R-245",
-	"test/spec/board-view.test.ts": "R-245",
-	"test/spec/imports.test.ts": "R-245",
-	"test/cli/land-refusals.test.ts": "R-245",
-	"test/cli/old-hosted.test.ts": "R-245",
-	"test/cli/old-names.test.ts": "R-245",
-	"test/cli/sweep.test.ts": "R-245",
-};
-
 /** What a test file can sit at: the files git knows, by their paths from the root, and the registry's command names. */
 type Subjects = { readonly paths: ReadonlySet<string>; readonly commands: readonly string[] };
 
@@ -2464,20 +2479,14 @@ test("the placement rule places each form of a subject and no near miss of one",
 	);
 });
 
-test("T-29: every test file sits at its subject, except the listed ones", async () => {
+test("T-29: every test file sits at its subject, but the files that test the repository", async () => {
 	const paths = (await knownFiles(root)).map((path) => relative(root, path));
 	const subjects: Subjects = { paths: new Set(paths), commands: REGISTRY.map((entry) => entry.name) };
 	const unplaced = paths.filter(
 		(path) => path.startsWith("test/") && path.endsWith(".test.ts") && !placed(path, subjects),
 	);
-	assert.deepEqual(unplaced.sort(), [...Object.keys(REPOSITORY_TESTS), ...Object.keys(UNPLACED)].sort());
+	assert.deepEqual(unplaced.sort(), Object.keys(REPOSITORY_TESTS).sort());
 });
-
-/**
- * T-29 (6): the files of test/ still named by a number, `s<N>-` or `u<N>-`, each also on `UNPLACED`. The list may only
- * shrink, and R-245 ends it, T-29 (6)'s condition of stage 6 (D-270 (3)).
- */
-const NUMBERED: readonly string[] = ["test/s9-housekeeping.test.ts"];
 
 /** The paths of `paths` whose file name starts with `s<N>-` or `u<N>-`, at any depth. */
 function numberedFiles(paths: readonly string[]): string[] {
@@ -2501,9 +2510,10 @@ test("the number scan finds an s<N>- or u<N>- file at any depth and skips a numb
 	]);
 });
 
-test("T-29: no test file is named s<N>- or u<N>-, except the listed ones", async () => {
+// T-29 (6): the condition of stage 6 (D-270 (3)).
+test("T-29: no test file is named s<N>- or u<N>-", async () => {
 	const paths = (await filesIn(["test"])).map((path) => relative(root, path));
-	assert.deepEqual(numberedFiles(paths).sort(), [...NUMBERED].sort());
+	assert.deepEqual(numberedFiles(paths), []);
 });
 
 /** The kinds of ID a test's name may hold: a rule's, a finding's, a decision's or a ticket's (T-29 (2)). */

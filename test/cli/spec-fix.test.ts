@@ -1,5 +1,4 @@
-// src/spec/board.ts and src/spec/spec-fix.ts: the board generated from the ticket folders at a commit (T-23), and
-// `limen spec fix`, which commits it (A-045).
+// `limen spec fix` and the board it generates from the ticket folders at a commit (src/spec/board.ts, T-23).
 import assert from "node:assert/strict";
 import { appendFileSync, rmSync } from "node:fs";
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

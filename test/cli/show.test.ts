@@ -11,9 +11,11 @@ import { processIdentity } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	addHostedFiles,
 	editRecord,
 	git,
 	jobDir,
+	jobEnded,
 	jobRecord,
 	landable,
 	limen,
@@ -921,4 +923,24 @@ test("show --result of a job with no result says so and names the file it looked
 		[0, `Job ${READ} has no result: ${join(jobDir(p, READ), "result")} does not exist.\n`],
 		`${run.stdout}${run.stderr}`,
 	);
+});
+
+// R-005 cut hosted jobs; the files an old one left beside a job's own are no part of what a read shows.
+test("limen status and limen show <id> show an old terminal hosted job as they show it without its hosted files", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "commit");
+	await jobEnded(p, id, t.signal);
+	const reads = () => [limen(p, ["status"]), limen(p, ["show", id])];
+	const before = reads();
+	await addHostedFiles(jobDir(p, id));
+	const after = reads();
+	assert.deepEqual(
+		after.map((run) => [run.status, run.stderr]),
+		[
+			[0, ""],
+			[0, ""],
+		],
+	);
+	assert.deepEqual(after, before);
 });

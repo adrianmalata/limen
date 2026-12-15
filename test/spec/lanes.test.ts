@@ -1,6 +1,4 @@
-// src/spec/lanes.ts: the closing commit of a ticket close, built in a temporary index from the commit validate
-// read, through the project's hooks, with the branch moved by compare-and-swap before the checkout follows (R-037);
-// and the reading of a job's land closing commit in the history of HEAD (R-103).
+// src/spec/lanes.ts: the closing commit of a ticket close (R-037), and the reading of a land's closing commit (R-103).
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -6,7 +6,7 @@
 // folder HEAD holds (`rewriteMapSources`), and land and `limen ticket check` refuse each one HEAD holds elsewhere or
 // nowhere (`mapSourceProblems`), so "fixed" and "passes land" are one check (A-072). While the module is off the core
 // checks only the syntax of `touches:` (src/spec/tickets.ts) and reads no file of `.limen/picture`. No other core file
-// imports src/picture/ (test/spec/imports.test.ts). The call is no step of a job's end, so a job runs one version of the
+// imports src/picture/ (test/structure.test.ts). The call is no step of a job's end, so a job runs one version of the
 // code (gate 2 §7 D3).
 import { existsSync } from "node:fs";
 import { join } from "node:path";

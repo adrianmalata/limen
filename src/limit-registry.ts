@@ -90,7 +90,7 @@ const ENTRIES = {
 		reason: "a seat tool's program that writes more is ended, so land-owner refuses a larger owner file",
 		source: "T-10",
 		test: {
-			file: "test/seat/land-owner.test.ts",
+			file: "test/seat/owner-channel.test.ts",
 			title: "land-owner refuses with exit 1 and writes nothing for an owner file larger than its runner's output",
 		},
 	},
@@ -411,7 +411,7 @@ const ENTRIES = {
 		source: "T-07",
 		test: [
 			{ file: "test/cli/spawn.test.ts", title: "BAD_NOTE: spawn --note of no word or of 121 words exits 1" },
-			{ file: "test/cli/land-refusals.test.ts", title: "BAD_NOTE: land --note of more than 120 words exits 1" },
+			{ file: "test/cli/land.test.ts", title: "BAD_NOTE: land --note of more than 120 words exits 1" },
 		],
 	},
 	"open-decisions": {
@@ -540,7 +540,7 @@ const ENTRIES = {
 		enforcedAt: [{ path: "src/spec/board.ts", at: "PROVEN_SHOWN" }],
 		reason: "the board's Proven names this many newest landed tickets, then one line counts the earlier ones",
 		source: "T-23",
-		test: { file: "test/spec/board-view.test.ts", title: "Proven names the 10 newest landed tickets" },
+		test: { file: "test/cli/spec-fix.test.ts", title: "Proven names the 10 newest landed tickets" },
 	},
 	"dropped-tickets": {
 		value: 3,
@@ -548,7 +548,7 @@ const ENTRIES = {
 		enforcedAt: [{ path: "src/spec/board.ts", at: "DROPPED_SHOWN" }],
 		reason: "the board's Dropped names this many newest dropped tickets",
 		source: "T-23",
-		test: { file: "test/spec/board-view.test.ts", title: "Dropped names the 3 newest dropped tickets" },
+		test: { file: "test/cli/spec-fix.test.ts", title: "Dropped names the 3 newest dropped tickets" },
 	},
 	// R-219 Decision 3: as many as the board's Proven names (T-23); the coordinator compares by topic with the latest.
 	"estimate-tickets": {
@@ -1103,7 +1103,7 @@ const ENTRIES = {
 		reason: "a refusal of land or land-owner for owner files names this many of them and counts the rest",
 		source: "T-10",
 		test: {
-			file: "test/cli/land-refusals.test.ts",
+			file: "test/cli/land.test.ts",
 			title: "OWNER_FILES: the refusal of a branch that changes 25 owner files names the first 20",
 		},
 	},
@@ -1117,7 +1117,7 @@ const ENTRIES = {
 		reason: "the failure of a git hook that rejects or of a deploy's verification holds this many last lines of output",
 		source: "T-10",
 		test: {
-			file: "test/project/lanes.test.ts",
+			file: "test/spec/lanes.test.ts",
 			title: "HOOK_REJECTED: a pre-commit hook that rejects the closing commit ends the close with the hook's last 20",
 		},
 	},

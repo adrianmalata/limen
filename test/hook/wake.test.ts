@@ -27,6 +27,7 @@ import { sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts"
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import {
+	addHostedFiles,
 	editRecord,
 	engineEvents,
 	engineViews,
@@ -35,6 +36,7 @@ import {
 	git,
 	herdrFake,
 	jobDir,
+	jobEnded,
 	jobFile,
 	jobRecord,
 	jobState,
@@ -2045,4 +2047,39 @@ test("T-34: on the fake engine a coordinator's bash sleep 240 comes back as an e
 			{ sentence: false, isError: false },
 		],
 	);
+});
+
+// R-005 cut hosted jobs; the receipt an old one left for its ownership wake is no receipt of its completion.
+test("an old hosted job's _uncertainty receipt is no completion: its pending completion wake still reaches the project's coordinator", async (t) => {
+	const p = await plant();
+	const sessions: ChildProcess[] = [];
+	t.after(async () => {
+		for (const session of sessions) {
+			session.kill();
+		}
+		await p.cleanup();
+	});
+	// The coordinator session below is this process's child, so its hook is the registered coordinator's (A-033).
+	await registerThisProcess(p.root);
+	const id = spawnJob(p, "commit");
+	await jobEnded(p, id, t.signal);
+	await addHostedFiles(jobDir(p, id));
+	// The coordinator session starts after the job ended: the fake engine with the real wake hook, held on a FIFO.
+	const coordinator = join(p.parent, "coord");
+	await mkdir(coordinator);
+	await writeFile(join(coordinator, "task.md"), "block\n");
+	const args = [
+		"--session-dir",
+		join(coordinator, "session"),
+		"--extension",
+		WAKE_HOOK,
+		`@${join(coordinator, "task.md")}`,
+	];
+	const env = { ...p.env, PI_SESSION_ID: "coord" };
+	sessions.push(spawn(p.pi, args, { cwd: p.root, env, stdio: "ignore" }));
+	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "notify/delivered/coord")), t.signal);
+	const wakes = engineEvents(coordinator).filter(
+		(event) => event.text?.startsWith("Limen job") && event.text.includes(id),
+	);
+	assert.equal(wakes.length, 1);
 });

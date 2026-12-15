@@ -1,5 +1,4 @@
-// src/project/seat.ts: the seat's project registry, here many registrations at once past a lock whose owner is dead,
-// and a rewrite that keeps the registry's ACL, with fake getfacl and setfacl.
+// src/project/seat.ts: the seat's project registry under contention past a dead lock, and a rewrite that keeps its ACL.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -15,13 +14,14 @@ import {
 	writeFileSync,
 	writeSync,
 } from "node:fs";
+import { mkdir, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { TEMPORARY_NAME } from "../../src/atomic-write.ts";
 import { type LockRecord, lockPath } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
-import { until } from "../plant.ts";
+import { plant, republish, start, switchModules, until } from "../plant.ts";
 
 const SEAT_MODULE = new URL("../../src/project/seat.ts", import.meta.url).href;
 const PROCESSES = 41;
@@ -245,4 +245,75 @@ test("A-087: 41 processes that register at once past a registry lock whose owner
 		[],
 	);
 	assert.deepEqual(readFileSync(registry, "utf8").trim().split("\n").sort(), projects.toSorted());
+});
+
+// D-029, R-019: beside A-087's test above, an older Limen's lock folder, which src/lock.ts reads as a folder lock, met
+// by CLI processes at once: 40 workspace inits and 8 seat sweeps, whose sweep drops the registered folders that are gone
+// (src/runtime/sweeping.ts).
+test("40 workspace inits and 8 seat sweeps that meet an older Limen's registry lock folder with a dead owner at once leave every workspace registered, and the sweeps drop the two gone folders", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const registry = join(p.parent, ".limen/projects"),
+		lock = `${registry}.lock`,
+		gate = join(p.parent, "registry-gate"),
+		ready = join(p.parent, "registry-ready"),
+		barrier = join(p.parent, "registry-barrier.mjs");
+	const projects = Array.from({ length: 40 }, (_, index) => join(p.parent, `seat-${index}`));
+	await Promise.all([...projects, ready].map((dir) => mkdir(dir)));
+	await Promise.all(projects.map((dir) => switchModules(dir, ["workspace"])));
+	// A workspace has no published main, so only the fixture gives each one a copy, which holds its switch (D-181 (3)).
+	await Promise.all(projects.map((dir) => republish(dir, p.env.LIMEN_COPY_ROOT)));
+	await writeFile(registry, `${p.root}\n${join(p.parent, "gone-one")}\n${join(p.parent, "gone-two")}\n`);
+	// A lock whose owner died long ago: a pid no process holds, an mtime far past any freshness window, and the marker of
+	// a reclaimer that died mid-claim inside it.
+	await mkdir(lock);
+	await writeFile(join(lock, "owner"), "999999999\n");
+	await writeFile(join(lock, "reclaimer"), "999999998.0");
+	await utimes(lock, new Date(0), new Date(0));
+	execFileSync("mkfifo", [gate]);
+	// Each process pauses at its first touch of the registry or its lock, so every one meets the dead lock together; one
+	// write releases all. The lock module (src/lock.ts) touches the lock first, through node:fs/promises.
+	await writeFile(
+		barrier,
+		`import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module";
+let waited = false;
+const pause = (path) => {
+	if (!waited && String(path).startsWith(${JSON.stringify(registry)})) {
+		waited = true;
+		fs.writeFileSync(${JSON.stringify(ready)} + "/" + process.pid, "");
+		const fd = fs.openSync(${JSON.stringify(gate)}, "r");
+		fs.readSync(fd, Buffer.alloc(1));
+		fs.closeSync(fd);
+	}
+};
+for (const [module, names] of [[fs, ["existsSync", "mkdirSync"]], [fs.promises, ["open", "mkdir", "readFile", "stat", "link"]]]) {
+	for (const name of names) {
+		const original = module[name];
+		module[name] = (path, ...rest) => {
+			pause(path);
+			return original(path, ...rest);
+		};
+	}
+}
+syncBuiltinESMExports();
+`,
+	);
+	const hold = openSync(gate, "r+");
+	const env = { NODE_OPTIONS: `${p.env.NODE_OPTIONS} --import=${barrier}` };
+	const children = [
+		...projects.map((project) => start(p, ["workspace", "init"], { cwd: project, env })),
+		...Array.from({ length: 8 }, () => start(p, ["seat", "sweep"], { env })),
+	];
+	// A child that fails before its first registry touch never reaches the barrier; count it so the wait still ends.
+	await until(
+		ready,
+		() => readdirSync(ready).length + children.filter(({ child }) => child.exitCode !== null).length >= children.length,
+		t.signal,
+	);
+	writeSync(hold, "x".repeat(children.length));
+	const results = await Promise.all(children.map((child) => child.done));
+	closeSync(hold);
+	const broken = results.filter((result) => result.status !== 0 || /ENOTEMPTY/.test(result.stdout + result.stderr));
+	assert.deepEqual(broken, []);
+	assert.deepEqual(new Set(readFileSync(registry, "utf8").trim().split("\n")), new Set([p.root, ...projects]));
 });
