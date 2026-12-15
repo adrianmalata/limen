@@ -1,7 +1,8 @@
 // src/project/project-wake.ts on fixture projects: the writer of a project's wake, once per kind and key, its
 // folders taken only as folders and its file only as a regular file (R-052 Decision 8), the reader the coordinator's
 // hook lists them with, the header of the hold wake, computed from git alone (R-134 Change 4), the header of the
-// check wake, from the check's record and the repository file beside the copy (R-122 Change 3), the header of the
+// check wake, from the check's record and the repository file beside the copy (R-122 Change 3), with the jobs commands
+// of the record's first runs and the count of the rest (R-086 Change 4), the header of the
 // escalation wake, from the question file and the records (R-178 Change 8), the header of the quality wake, from
 // main's landings since the newest findings file and the limits file of the copy (R-079 Change 4), and the header of the
 // group wake, from the run's file, its final job's record and its final result (R-206 Change 1, Decisions 6 and 7), and
@@ -30,6 +31,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { readRunSync } from "../../src/job/group-cabinet.ts";
 import type { JobRecord, QuestionResolved } from "../../src/job/record.ts";
+import { limitValue } from "../../src/limit-registry.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { PLANT_LIMITS } from "../../src/project/limits.ts";
 import {
@@ -139,9 +141,12 @@ test("the hold wake has no header once a person deleted its held branch", async 
 /** The record of `SHA` in the project at `root`, where the seat sweep's checks step writes it (R-122 Change 2). */
 const recordPath = (root: string) => join(root, ".limen", "checks", SHA);
 
-/** The record of `SHA` with two failed runs, and with `runs` as the ids of the failed runs when given (R-196). */
-const checkRecordText = (runs?: unknown) =>
-	`${JSON.stringify({ version: 1, sha: SHA, at: "2026-12-03T01:00:00.000Z", failed: 2, runs })}\n`;
+/**
+ * The record of `SHA` with `failed` failed runs, two unless given, and with `runs` as the ids of the failed runs when
+ * given (R-196).
+ */
+const checkRecordText = (runs?: unknown, failed = 2) =>
+	`${JSON.stringify({ version: 1, sha: SHA, at: "2026-12-03T01:00:00.000Z", failed, runs })}\n`;
 
 /**
  * The project at `root` as the seat sweep's checks step leaves a failed commit: the record of `SHA` with two failed
@@ -173,20 +178,73 @@ test("the check wake's header of a record without run ids, as a0.7.0 writes it, 
 	);
 });
 
+/** The jobs command the check wake's header names for the failed run `id` of `example/repo` (R-196). */
+const jobsCommand = (id: number) =>
+	`the jobs of failed run ${id}: gh api repos/example/repo/actions/runs/${id}/jobs --jq '.jobs[] | [.id, .conclusion, .name] | @tsv'`;
+
 // R-196 Change 3, A-110: the seat's gh prints no log through `gh run view`, so the header names the two `gh api` forms
 // that print a run's jobs and a job's log, built from the repository file and the record's validated ids alone.
 test("R-196: the check wake's header names the jobs command of each failed run of its record, then the command of a job's log", async (t) => {
 	const root = await project(t);
 	const { folder } = await failedCheck(t, root, [47710988965, 47710988970]);
-	const jobs = (id: number) =>
-		`the jobs of failed run ${id}: gh api repos/example/repo/actions/runs/${id}/jobs --jq '.jobs[] | [.id, .conclusion, .name] | @tsv'`;
 	assert.equal(
 		projectWakeHeader(root, { folder, kind: "check", key: SHA }),
 		[
 			`check runs failed on the published main ${SHA.slice(0, 12)}: 2 failed`,
 			`https://github.com/example/repo/commit/${SHA}/checks`,
-			jobs(47710988965),
-			jobs(47710988970),
+			jobsCommand(47710988965),
+			jobsCommand(47710988970),
+			"a job's log: gh api repos/example/repo/actions/jobs/<job id>/logs",
+			"open a fix ticket",
+		].join("; "),
+	);
+});
+
+/** `count` ascending run ids, as a record holds them, from 47710988965 on. */
+const runIds = (count: number) => Array.from({ length: count }, (_, index) => 47710988965 + index);
+
+/**
+ * The header of the check wake in a project whose record of `SHA` holds the failed runs `ids`, each of them counted in
+ * its `failed`.
+ */
+async function headerOfRuns(t: TestContext, ids: readonly number[]): Promise<string | undefined> {
+	const root = await project(t);
+	const { folder } = await failedCheck(t, root);
+	await writeFile(recordPath(root), checkRecordText(ids, ids.length));
+	return projectWakeHeader(root, { folder, kind: "check", key: SHA });
+}
+
+// R-086 Change 4, R-196 OP 1: the hook injects the header whole, and a record holds up to 100 runs, so the header names
+// the commands of the first runs and leaves the rest to the checks page it names, with their count (T-10).
+test("T-10: the check wake's header names the jobs commands of the first check-wake-runs failed runs, then how many more there are and that the checks page lists them all", async (t) => {
+	const bound = limitValue("check-wake-runs");
+	const ids = runIds(bound + 3);
+	assert.equal(
+		await headerOfRuns(t, ids),
+		[
+			`check runs failed on the published main ${SHA.slice(0, 12)}: ${bound + 3} failed`,
+			`https://github.com/example/repo/commit/${SHA}/checks`,
+			...ids.slice(0, bound).map(jobsCommand),
+			"3 more failed runs: the checks page lists them all",
+			"a job's log: gh api repos/example/repo/actions/jobs/<job id>/logs",
+			"open a fix ticket",
+		].join("; "),
+	);
+});
+
+test("the check wake's header of a record with one failed run past check-wake-runs names it as 1 more failed run", async (t) => {
+	const header = await headerOfRuns(t, runIds(limitValue("check-wake-runs") + 1));
+	assert.equal(header?.includes("; 1 more failed run: the checks page lists them all; a job's log: "), true, header);
+});
+
+test("the check wake's header of a record with exactly check-wake-runs failed runs names the jobs command of each and no count of more runs", async (t) => {
+	const ids = runIds(limitValue("check-wake-runs"));
+	assert.equal(
+		await headerOfRuns(t, ids),
+		[
+			`check runs failed on the published main ${SHA.slice(0, 12)}: ${ids.length} failed`,
+			`https://github.com/example/repo/commit/${SHA}/checks`,
+			...ids.map(jobsCommand),
 			"a job's log: gh api repos/example/repo/actions/jobs/<job id>/logs",
 			"open a fix ticket",
 		].join("; "),

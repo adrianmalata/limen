@@ -27,6 +27,7 @@ import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
 import { engineInstallRoot, until, viewedAlone } from "../plant.ts";
+import { overBudget } from "../references.ts";
 
 const PROJECT = "0123456789ab";
 const FOLDER = "2026-12-11-why-does-url-parse";
@@ -504,19 +505,19 @@ test("A-008: a report that holds a fence, a ## Report 2 line and a Sources folde
 });
 
 /**
- * The budget of each research task's fixed part, the text before its question (T-09): ≈tokens as M-01 counts them, the
- * UTF-8 bytes divided by 4 and rounded, as each role's context message budget is counted. A research run gets no
- * context message, so this part is what its role's text costs: the researcher's preamble, and the judge's preamble and
- * the synthesis rule (D-262 (4)). Each equals its size at R-078's commit, with no headroom: a text that adds tokens
- * removes as many, or records a raise in adrian-rebuild/plan.md → ## Decisions. R-086 sets the final values (M-13).
+ * Each entry is the size in ≈tokens of a research task's fixed part, the text before its question, as R-086 measured it
+ * at its tree (T-09, M-13), counted as each role's context message is. A research run gets no context message, so this
+ * part is what its role's text costs: the researcher's preamble, and the judge's preamble and the synthesis rule
+ * (D-262 (4)). Its budget is its size plus 10 %, rounded up (`overBudget`): a text that would pass the budget enters
+ * only when another leaves, or with a raise recorded in adrian-rebuild/plan.md → ## Decisions.
  */
-const TASK_BUDGETS = { researcher: 302, judge: 551 } as const;
+const TASK_SIZES = { researcher: 302, judge: 551 } as const;
 
 test("T-09: the fixed part of each research task is at most its budget", async () => {
 	const fixed = { researcher: await preambleOf("researcher"), judge: await judgeFixedPart() };
 	const over = (["researcher", "judge"] as const).flatMap((role) => {
-		const tokens = Math.round(Buffer.byteLength(fixed[role], "utf8") / 4);
-		return tokens <= TASK_BUDGETS[role] ? [] : [`${role}: ${tokens} ≈tokens, over the budget of ${TASK_BUDGETS[role]}`];
+		const fault = overBudget(fixed[role], TASK_SIZES[role]);
+		return fault === undefined ? [] : [`${role}: ${fault}`];
 	});
 	assert.deepEqual(over, []);
 });

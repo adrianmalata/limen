@@ -20,6 +20,7 @@ import { noContinuation, takeOver } from "../job/land-conditions.ts";
 import { COMMIT, folderThere, type JobRecord, QUESTION_ID, readRecordSync, startOrder } from "../job/record.ts";
 import { roundLimit, ticketRecordsSync, ticketRoundsSync } from "../job/rounds.ts";
 import { parseSynthesis } from "../job/synthesis.ts";
+import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { coordinatorQuestion } from "../owner/questions.ts";
 import { limenCommand } from "../parser.ts";
@@ -300,8 +301,10 @@ function holdHeader(root: string, sha: string): string | undefined {
  * runs from the record the checks step wrote, and the commit's checks page on GitHub, whose URL Limen builds from the
  * repository file beside the copy, which only root's entry decides; undefined while the record or the repository file
  * is missing or does not read, as for a hold whose branch is gone. With the record's run ids, it also names the
- * command that lists each failed run's jobs and the command of a job's log, since the seat's gh prints no log through
- * `gh run view` (R-196, A-110); the coordinator fills `<job id>` from the first command's output.
+ * command that lists a failed run's jobs and the command of a job's log, since the seat's gh prints no log through
+ * `gh run view` (R-196, A-110); the coordinator fills `<job id>` from the first command's output. The hook injects the
+ * header whole and a record holds up to 100 runs, so it names the jobs command of the first check-wake-runs runs only,
+ * then how many more failed, which the checks page it names lists (T-10, R-086).
  */
 function checkHeader(root: string, sha: string): string | undefined {
 	const real = realpathSync(root);
@@ -314,14 +317,18 @@ function checkHeader(root: string, sha: string): string | undefined {
 		return undefined;
 	}
 	const { repository } = file;
+	const shown = (record.runs ?? []).slice(0, limitValue("check-wake-runs"));
+	const rest = (record.runs?.length ?? 0) - shown.length;
+	const more = rest === 0 ? [] : [`${rest} more failed ${rest === 1 ? "run" : "runs"}: the checks page lists them all`];
 	const logs =
 		record.runs === undefined
 			? []
 			: [
-					...record.runs.map(
+					...shown.map(
 						(id) =>
 							`the jobs of failed run ${id}: gh api repos/${repository}/actions/runs/${id}/jobs --jq '${JOBS_FILTER}'`,
 					),
+					...more,
 					`a job's log: gh api repos/${repository}/actions/jobs/<job id>/logs`,
 				];
 	return [

@@ -132,6 +132,7 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `check-minutes` | 30 minutes | `src/spec/acceptance.ts` `CHECK_TIMEOUT_MINUTES` | a criteria run stops a Check with no [timeout] of its own, and the gate, after this, and it fails (A-031) | none |
 | `check-tail-lines` | 20 lines | `src/job/criteria-output.ts` `outputTail` | a criterion's record keeps this many last lines of its output, and its output file the whole (T-10) | none |
 | `check-tail-bytes` | 4 KiB | `src/job/criteria-output.ts` `outputTail` | a criterion's record keeps at most this many last bytes of its output, and its output file the whole (T-10) | none |
+| `check-wake-runs` | 5 runs | `src/project/project-wake.ts` `checkHeader` | the check wake's header names the jobs command of this many failed runs of a commit, then how many more failed, which its checks page lists (T-10) | none |
 | `proven-tickets` | 10 tickets | `src/spec/board.ts` `PROVEN_SHOWN` | the board's Proven names this many newest landed tickets, then one line counts the earlier ones (T-23) | none |
 | `dropped-tickets` | 3 tickets | `src/spec/board.ts` `DROPPED_SHOWN` | the board's Dropped names this many newest dropped tickets (T-23) | none |
 | `estimate-tickets` | 10 tickets | `src/spec/ticket-folders.ts` `ESTIMATE_TICKETS` | limen ticket new --estimate lists this many closed tickets with a work time, the last landed first, then one line counts the earlier ones (T-10) | none |

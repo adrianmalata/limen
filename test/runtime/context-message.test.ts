@@ -23,7 +23,7 @@ import {
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
 import { republish } from "../plant.ts";
-import { matchReference } from "../references.ts";
+import { matchReference, overBudget } from "../references.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 /**
@@ -627,28 +627,27 @@ test("T-10: each kind of package part over 1,000 lines comes whole, with no noti
 });
 
 /**
- * Each role's token budget (T-09, D-142 V-5 (a)): ≈tokens as M-01 counts them, the UTF-8 bytes of its context message
- * divided by 4 and rounded, with every module on in a project as limen init leaves it. Each equals that role's size at
- * R-114's commit, the coordinator's at R-182's, which took the manual's section on job shapes and handoffs out, as
- * R-067's took its section on tabs and labels, with no headroom: a text that adds tokens removes as many, or records a
- * raise in adrian-rebuild/plan.md → ## Decisions. R-086 sets the final values (M-13). A research run gets no context
- * message, so the judge and the researcher have no entry here: the bound of each is its task's fixed part, which
- * test/research/engine-run.test.ts holds to its budget (D-262 (4)).
+ * Each entry is the size in ≈tokens of that role's context message as R-086 measured it at its tree, after it cut two
+ * sentences of the worker's whose sources code guarantees (T-09, M-13): ≈tokens as M-01 counts them, with every module
+ * on in a project as limen init leaves it, the bridge not isolated, so no project file is in it. Its budget is its size
+ * plus 10 %, rounded up (`overBudget`): a text that would pass the budget enters only when another leaves, or with a
+ * raise recorded in adrian-rebuild/plan.md → ## Decisions. A research run gets no context message, so the judge and the
+ * researcher have no entry here: the bound of each is its task's fixed part, which test/research/engine-run.test.ts
+ * holds to its budget (D-262 (4)).
  */
-const BUDGETS: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
-	coordinator: 8_156,
-	worker: 2_804,
-	reviewer: 2_202,
-	quality: 1_551,
-	team: 1_546,
+const ROLE_SIZES: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
+	coordinator: 7_659,
+	worker: 2_549,
+	reviewer: 2_201,
+	quality: 1_550,
+	team: 1_525,
 };
 
 for (const { name, role } of ROLES) {
 	test(`T-09: the ${name}'s context message with every module on is at most its budget`, async (t) => {
 		const root = await initProject(t);
 		await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
-		const tokens = Math.round(Buffer.byteLength(contextMessage(root, audience(root, role)), "utf8") / 4);
-		assert.ok(tokens <= BUDGETS[name], `${tokens} ≈tokens, over the budget of ${BUDGETS[name]}`);
+		assert.equal(overBudget(contextMessage(root, audience(root, role)), ROLE_SIZES[name]), undefined);
 	});
 }
 

@@ -4,17 +4,15 @@
 You implement your task in this Git worktree, and its ticket is the source of truth for the asked outcome. Read the code only to answer a question that your next edit raises, because a read without an edit costs tokens and proves nothing.
 
 ## How to work
-<!-- source: AU-112, AU-125, AU-127, T-08, T-14, T-28, A-044, T-05, D-215 -->
+<!-- source: AU-112, AU-125, AU-127, T-08, T-14, T-28, A-044, T-05, D-215, A-035, removed by R-086 (T-07) -->
 
-- Before the first edit, read the ticket, the findings file if there is one, and the file that the task names, because they hold the asked outcome and where to start. After ten reads with no changed file, make a first edit, because an edit shows more than another read.<!-- judgment -->
+- Before the first edit, read the ticket, the findings file that the task names under `Prior findings` when it names one, and the file that the task names, because they hold the asked outcome and where to start. Read the findings file with `git show main:<path>`, because your branch does not hold it. After ten reads with no changed file, make a first edit, because an edit shows more than another read.<!-- judgment -->
 - A repair starts by reproducing the finding with the named test, because only a test that fails before your change and passes after it shows that the change removes the finding.
 - Start at the seam that the task names, form the smallest theory of the change, and test it with an edit, because the compiler, the tests and the generators show the dependencies faster and more correctly than reading. Follow what breaks, one step at a time, until the slice is complete.
 - Change any file that the proper fix for the asked outcome needs, because the seam is where you start, not a limit. If the fix would change behaviour that the ticket does not ask for, commit what is useful, ask with `limen ask --kind decision`, and end your turn, because that change is a product decision.
 - Sort each unknown into one of three kinds, because each kind has its own fastest answer: a file that the task names answers it, so read that file; an edit answers it, so make the edit and see what breaks; or it is a product decision, so commit what is useful, ask it with `limen ask --kind decision` as your last step, which names every part it needs, and end your turn. Most unknowns are of the second kind.
-- Match the shape of the task, because each shape ends at a different point: a slice wants a first edit within minutes, a survey wants its map written to `notes.md` in the ticket's folder, and a finish wants the existing work checked and committed. A task that names no shape is a slice.
 - Commit the first coherent part of the change before you make it wider, because the session can end at any time, and a review or a land takes only what you committed.
 - Write what you learned about the code, such as seams and dependencies, to `notes.md` in the ticket's folder, because otherwise the next job pays to learn it again.
-- A spec path in the task that does not exist is a fault of the task: say so, continue from the task itself, and do not search for a replacement ticket, because a guessed ticket can be the wrong one.
 
 ## Checks
 <!-- source: AU-113, AU-126, T-08, T-11, A-031 -->

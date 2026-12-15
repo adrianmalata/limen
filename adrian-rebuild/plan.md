@@ -4692,7 +4692,7 @@ Columns:
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146 | R-080, R-219 | M | pair | day-after | yes | — | — | planned |
-| R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | planned |
+| R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | done |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -6636,6 +6636,9 @@ The window, in order; each block is one run as root and one output that Adrian p
 - **9.1** Measurements after the rebuild on the seat, by the same method as before: M-02–M-09, M-11 and M-14. M-05's
   evaluator is E2 (D-159 (2)), written and checked by its controls before the attempts; it also evaluates the
   candidates of 4.8's `f013-4`, `f013-7` and `f013-8`.
+  M-02 also reads the raw request of one job in a project with `AGENTS.md` and no `CLAUDE.md` (R-086 Decision 1,
+  R-151 OP 1): whether Claude Code adds the file beside Limen's context message, which carries it once; a second copy
+  is a fix ticket.
 - **9.2** (D-267) In the group proof repository of 8.1 and in limen-scratch with research switched on, as at 8.1 and
   8.2: R-220, after a `/compact` in a team job's session and in a research run, the bridge's per-query log
   (`CLAUDE_BRIDGE_DEBUG=1`) shows the fixed text of the task and of the current round sent again; R-221, a worker's
@@ -6899,34 +6902,25 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-117` (2026-12-14, by day): `close-previous` closed `limen-rebuild-116`; `log-previous` moved its entry.
-R-219's `ticket.md` written by the main session (M, D-161 (b)) at `55ded854`: the estimate becomes the expected work
-time (the parts `runs`, `review` and `checks` of `LEAD_PARTS`), takes `<n>m` beside `<n>h` and `<n>d`, and needs its
-basis in `## Estimate` where it is first committed (`ticket.estimate-basis`); `limen ticket new --estimate` lists the
-latest closed tickets with their work time (limit `estimate-tickets`, 10); `limen forecast`'s estimates' error compares
-work time; a records-only read for both (R-146 OP 1). Its four Decisions settled under D-183 and D-186, none asked.
-R-219 was made `ready` and the session stopped at Adrian's request ("zatrzymaj pracę w bezpiecznym do przelogowania
-momencie", commit `022cb6c5`); on 2026-12-15 he said "działaj dalej". R-219 done: gate 4255/4255, tools 872/872, 29
-tests fail at HEAD; review PASS in round 1 with six notes, whose notes 1 and 5 went to round 2 as Decision 5 (the list
-reads the project's records, not a job's worktree; a stale comment); Decision 6 corrects Decision 5 (a)'s reading of
-`limenRoot`, which reads `LIMEN_CONTEXT_ROOT` only in a group; round 2 PASS with two notes on a job's project root
-(`outcome.md` → Round 2, Open points 1 and 2); note 2 of round 1 to R-237's notes. R-220 done (`ticket.md` by the
-main session, API `pi`, its quotes of Pi checked by the reviewer): a group member's job and a research run get their
-fixed text again after a compaction, from `fixed.md`, which the task's builders write and the new hook `fixed-text`
-reads once at its load (round 2's Decision 3, after round 1's note that a session could rewrite the file); one
-function of the send's options for both hooks (`src/runtime/compaction.ts`); gate 4274/4274, tools 872/872; review
-PASS in both rounds; Decision 4 scopes Decision 3 for continuations (G2's accepted risk); the T-29 answer to R-248's
-notes. V-6's new wording (D-267 (3)): a fresh reader checked the draft against the code; the sheet
-`.night/sheets/Q-182.md` took its findings and, as version 2, the independent check of D-250 (4) (b) (the first
-version's full wording promised more than the code does); Adrian answered "zgodnie z rekomendacją": D-272, V-6 replaced
-by (c). Handover to `limen-rebuild-118` after this commit, at 43 % of context.
+`limen-rebuild-118` (2026-12-15, by day): `close-previous` closed `limen-rebuild-117`; `log-previous` moved its entry.
+R-086's `ticket.md` written by the main session (S, D-161 (b)) at `72b253ec`, with its three notes (R-182 OP 1 and
+R-183 OP 4, R-196 OP 1, R-151 OP 1) and D-267 (7); Decisions 1–3 settled under D-183 and D-186, none asked: (1) R-151
+OP 1 is a seat check, added to `## Deployment` 9.1, since the budget test counts Limen's message with no project file;
+(2) `check-wake-runs` is 5; (3) the group entries count Limen's own texts, not a run's values. The implementer's
+`BLOCKED` before its first edit (the source comment cannot name R-182 or R-183, as T-09 and the scan of
+`test/templates.test.ts` take only A, T, AU, D and G ids) settled as Decision 4, `A-035, removed by R-086 (T-07)`, and
+its open points as Decision 5. R-086 done: each budget is the measured size plus 10 %, rounded up, from one function
+(`overBudget`, `test/references.ts`); the worker's message falls 2,637 → 2,549 ≈tokens; new budgets for the group
+contract and each round's fixed text (D-267 (7)); gate 4280/4280, tools 872/872; 6 of 136 tests fail at HEAD; review
+PASS in round 1 with three notes, note 1 fixed by the main session in `docs/commands.md` (D-053 (2)), notes 2 and 3
+unchanged with reasons. R-221 next.
 
 Next (for `limen-rebuild-118`, the handover of `limen-rebuild-117` after R-220 and D-272, by day, 2026-12-15; stage 9
 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 29 tickets left,
-27 delegated and 2 pair):
+27 delegated and 2 pair; R-086 done since, 28 left):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-086, R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-221, R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161

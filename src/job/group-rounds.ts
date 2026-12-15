@@ -37,6 +37,12 @@ import { isTerminal } from "./job.ts";
 import { type JobRecord, readRecord, TEAM_ROLE, textFile } from "./record.ts";
 
 /**
+ * The line of a round's continuation before the earlier rounds' results it names (`roundPrompt`); the budget test of a
+ * member's fixed text measures it (T-09, R-086).
+ */
+export const RESULTS_HEADING = "Team results (read them; check claims against the code):";
+
+/**
  * `F1048 team-1 gpt-6.1-sol · draft`: the feature, by the one ticket number of src/spec/ticket-number.ts, the team, its
  * model and the round; the group module's own label form, which a group start and a round give their spawn (R-077).
  */
@@ -210,7 +216,7 @@ async function startRound(run: GroupRun, team: string, round: number, out: Comma
 async function roundPrompt(run: GroupRun, team: string, round: number): Promise<string> {
 	const final = run.rounds[round] === FINAL_ROUND;
 	const lines = [await roundInstruction(run, round), "", ...(final ? [synthesisRule(), ""] : [])];
-	lines.push("Team results (read them; check claims against the code):");
+	lines.push(RESULTS_HEADING);
 	for (let earlier = final ? 0 : round - 1; earlier < round; earlier += 1) {
 		lines.push(`Round ${earlier + 1} (${run.rounds[earlier]}):`);
 		for (const peer of run.teams) {

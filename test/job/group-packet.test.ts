@@ -1,13 +1,24 @@
 // src/job/group-packet.ts: what a group member's task holds of the group contract, `templates/group-member.md`, the
-// line that ends a team's first round, and the member's place, the packet without its round.
+// line that ends a team's first round, and the member's place, the packet without its round; and the token budget of
+// the fixed text of a member's packet and of each round's continuation (T-09, R-086).
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { GroupMember, GroupRun } from "../../src/job/group-cabinet.ts";
-import { memberPacket, memberPlace, roundEnd, roundInstruction } from "../../src/job/group-packet.ts";
+import { FINAL_ROUND, type GroupMember, type GroupRun } from "../../src/job/group-cabinet.ts";
+import {
+	memberContract,
+	memberPacket,
+	memberPlace,
+	roundEnd,
+	roundInstruction,
+	roundNames,
+} from "../../src/job/group-packet.ts";
+import { RESULTS_HEADING } from "../../src/job/group-rounds.ts";
+import { synthesisRule } from "../../src/runtime/context-message.ts";
+import { overBudget } from "../references.ts";
 
 /** The package's group contract, which carries a source comment under each heading (T-09). */
 const TEMPLATE = fileURLToPath(new URL("../../templates/group-member.md", import.meta.url));
@@ -116,4 +127,64 @@ test("a team's first packet is its place, a blank line, its round's instruction 
 		},
 		{ team: `${teamPlace}\n\n${round}`, worker: workerPlace, rounds: [] },
 	);
+});
+
+// R-086 Decision 5 (1): the budget measures the contract that memberContract gives, so it is the contract every place
+// starts with.
+test("every member's place starts with the contract that memberContract gives, a blank line and the run's root", async (t) => {
+	const root = await projectFolder(t);
+	const run = groupRun(root);
+	const start = `${await memberContract()}\n\nCanonical root: ${root}\n`;
+	const places = await Promise.all(["team", "worker"].map((role) => memberPlace(run, "team-1", role)));
+	assert.deepEqual(
+		places.map((place) => place.startsWith(start)),
+		[true, true],
+	);
+});
+
+/**
+ * Each entry is the size in ≈tokens of a fixed part of a group member's task as R-086 measured it at its tree (T-09,
+ * D-267 (7)): `contract`, a worker's packet, and for each round of `templates/group-member.md` the most that a team's
+ * packet or continuation in that round holds. Each part is Limen's own text alone, with none of a run's values (its
+ * paths, ids and route, the approach note, the results' lines), so it counts the same on every machine (R-086 Decision
+ * 3). Its budget is its size plus 10 %, rounded up (`overBudget`): a text that would pass the budget enters only when
+ * another leaves, or with a raise recorded in adrian-rebuild/plan.md → ## Decisions.
+ */
+const GROUP_SIZES: Readonly<Record<string, number>> = {
+	contract: 212,
+	draft: 291,
+	critique: 340,
+	revise: 300,
+	final: 579,
+};
+
+/**
+ * The fixed text of each entry of `GROUP_SIZES`, built by the functions a packet and a continuation use: the contract;
+ * for a round, the contract, a blank line, the round's instruction, a blank line, in the final round the synthesis rule
+ * and a blank line, the results' heading line, and the round's end, in the order `roundPrompt` gives them
+ * (src/job/group-rounds.ts). A run of every round of the template numbers each instruction.
+ */
+async function groupFixedTexts(): Promise<Map<string, string>> {
+	const contract = await memberContract();
+	const names = await roundNames();
+	const run = { ...groupRun(""), rounds: names };
+	const texts = new Map([["contract", contract]]);
+	for (const [round, name] of names.entries()) {
+		const synthesis = name === FINAL_ROUND ? [synthesisRule(), ""] : [];
+		const lines = [contract, "", await roundInstruction(run, round), "", ...synthesis, RESULTS_HEADING];
+		texts.set(name, [...lines, ...roundEnd(run, round)].join("\n"));
+	}
+	return texts;
+}
+
+test("T-09: the fixed part of a group member's packet and of each round's continuation is at most its budget", async () => {
+	const over = [...(await groupFixedTexts())].flatMap(([name, text]) => {
+		const fault = overBudget(text, GROUP_SIZES[name] ?? 0);
+		return fault === undefined ? [] : [`${name}: ${fault}`];
+	});
+	assert.deepEqual(over, []);
+});
+
+test("the group's budget table holds the contract and every round of templates/group-member.md, so a new round gets a budget", async () => {
+	assert.deepEqual(Object.keys(GROUP_SIZES), ["contract", ...(await roundNames())]);
 });

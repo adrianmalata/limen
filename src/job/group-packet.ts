@@ -30,6 +30,13 @@ export async function roundNames(): Promise<string[]> {
 	return [...(await memberTemplate()).rounds.keys()];
 }
 /**
+ * The group contract, the template's text before its first round, which every member's place starts with; the budget
+ * test of a member's fixed text measures it (T-09, R-086).
+ */
+export async function memberContract(): Promise<string> {
+	return (await memberTemplate()).contract;
+}
+/**
  * The lines that end the instruction of the round `round` of `run`, counted from 0: a blank line and the line that says
  * Limen saves the team's final message for the next round; none for the final round, whose continuation holds the
  * synthesis rule, which says what its final message is (D-262 (3) and (7)).
@@ -69,10 +76,9 @@ export async function memberPacket(run: GroupRun, team: string, member: GroupMem
  * (src/job/spawning.ts), so the place names the route and no flag that would give one, which spawn refuses (R-152).
  */
 export async function memberPlace(run: GroupRun, team: string, role: string): Promise<string> {
-	const { contract } = await memberTemplate();
 	const route = teamRoute(run, team);
 	const lines = [
-		contract,
+		await memberContract(),
 		"",
 		`Canonical root: ${run.root}`,
 		`Group: ${run.id} · ${team} · feature ${run.feature}`,

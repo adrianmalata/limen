@@ -522,6 +522,18 @@ const ENTRIES = {
 			title: "the record holds the last 20 lines or 4 KiB of an ID's output",
 		},
 	},
+	"check-wake-runs": {
+		value: 5,
+		unit: "runs",
+		enforcedAt: [{ path: "src/project/project-wake.ts", at: "checkHeader" }],
+		reason:
+			"the check wake's header names the jobs command of this many failed runs of a commit, then how many more failed, which its checks page lists",
+		source: "T-10",
+		test: {
+			file: "test/project/project-wake.test.ts",
+			title: "T-10: the check wake's header names the jobs commands of the first check-wake-runs failed runs",
+		},
+	},
 	"proven-tickets": {
 		value: 10,
 		unit: "tickets",

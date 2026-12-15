@@ -1784,3 +1784,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-02)
 - Commit: R-220
 - Rollback: git revert $(git log --format=%H --grep='^R-220:' adrian-rebuild --) (a `fixed.md` left in a job folder is read by nothing then)
+
+## 2026-12-15 R-086 Context-message budgets from the final measurement
+- What: `test/references.ts` (`overBudget`: the ≈token count and the 10 % margin), `test/runtime/context-message.test.ts` (`ROLE_SIZES`), `test/research/engine-run.test.ts` (`TASK_SIZES`), `test/job/group-packet.test.ts` (`GROUP_SIZES`: the group contract and each round's fixed text, new); `templates/worker.md` (two sentences code guarantees leave, the findings line names `Prior findings`) and its goldens; `src/job/group-packet.ts` (`memberContract`), `src/job/group-rounds.ts` (`RESULTS_HEADING`); `src/limit-registry.ts` (`check-wake-runs`, 5), `src/project/project-wake.ts` (`checkHeader` names the first 5 failed runs and counts the rest), `test/project/project-wake.test.ts`; `docs/setup.md`, `docs/commands.md`
+- Why: T-09, M-13, D-142, D-143 (4), D-267 (7), D-272; notes R-182 OP 1, R-183 OP 4, R-196 OP 1, R-151 OP 1 (Decision 1)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-086.gate` → exit 0 (4280/4280, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-086.fails` → exit 0 (6 of 136 tests fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-05)
+- Commit: R-086
+- Rollback: git revert $(git log --format=%H --grep='^R-086:' adrian-rebuild --)
