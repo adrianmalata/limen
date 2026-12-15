@@ -48,6 +48,7 @@ import {
 	LOST_FILER,
 	limen,
 	lockReleased,
+	loggedAt,
 	moduleRequest,
 	PLANT_TASK,
 	type Plant,
@@ -1000,6 +1001,54 @@ test("a spawn from a shell whose Pi session and Herdr pane are not safe to route
 		[jobRecord(p, id)?.origin, existsSync(join(jobDir(p, id), "notify", "subscribers")), waitJob(p, id)],
 		[{ tab: null, pane: null, session: null }, false, "done"],
 	);
+});
+
+// A-033: spawn recorded its shell's Pi session, Herdr tab and pane as the job's wake route; no record names one now.
+test("a job spawned from another session's shell or from no session records no origin", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const ids = [
+		spawnJob(p, "r other\nsay other", ["--detached"], { env: { PI_SESSION_ID: "other" } }),
+		spawnJob(p, "r none\nsay none", ["--detached"]),
+	];
+	for (const id of ids) {
+		assert.equal(waitJob(p, id), "done");
+	}
+	assert.deepEqual(
+		ids.map((id) => jobRecord(p, id)?.origin),
+		Array(2).fill({ tab: null, pane: null, session: null }),
+	);
+});
+
+/** The seat's start readings of a plant: one holds the gate at 10% CPU idle, the other opens it at 90%. */
+const HELD = { cpuIdle: 10, memoryFree: 80 };
+const OPEN = { cpuIdle: 90, memoryFree: 80 };
+
+test("a held gate starts its queued jobs by priority, then by queue time, and a dead wrapper or a stopped job ahead holds none", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	writeStartReading(p, HELD);
+	const [dead = "", stopped = ""] = ["q dead", "q stopped"].map((label) =>
+		spawnJob(p, `${label}\nsay no`, ["--detached", "--priority", "1"]),
+	);
+	const early = spawnJob(p, "q early\nsay early", ["--detached"]);
+	const run = limen(p, ["spawn", ...spawnWords(p, "late\nsay late", ["--detached"])], {
+		env: { PI_SESSION_ID: "coord" },
+	});
+	const later = startedJob(run);
+	assert.equal(
+		outputText(run),
+		`queued ${jobRecord(p, later)?.label}: CPU 10% idle (gate 25%), memory 80% free (gate 20%), 3 ahead\n${later}\nEnd your turn; Limen wakes you when the job ends.\n`,
+	);
+	const urgent = spawnJob(p, "q urgent\nsay urgent", ["--detached", "--priority", "1"]);
+	process.kill(jobRecord(p, dead)?.identity?.pid ?? 0, "SIGKILL");
+	const stop = limen(p, ["stop", stopped, "not needed"]);
+	assert.equal(stop.status, 0, stop.stderr);
+	// The gate opens: urgent, the head by priority, starts first, then early and late by their time in the queue.
+	writeStartReading(p, OPEN);
+	assert.equal([urgent, early, later].map((id) => waitJob(p, id)).join(), "done,done,done");
+	const started = (id: string) => loggedAt(p, id, "start queue: started");
+	assert.ok(started(urgent) < started(early) && started(early) < started(later), "priority, then queue time");
 });
 
 // A-029: no job runs outside its own systemd user scope, so a scope that does not start ends the spawn and its job.

@@ -1808,3 +1808,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-241
 - Rollback: git revert $(git log --format=%H --grep='^R-241:' adrian-rebuild --)
+
+## 2026-12-15 R-242 The finish and wake story moves to `hook/wake` with a run per test
+- What: `test/s3-finish-wake.test.ts` (removed); its seven wake tests in `test/hook/wake.test.ts` and its origin and start-queue tests in `test/cli/spawn.test.ts`, each on its own plant; `test/hook/wake.test.ts` waits only through the plant's `within` or `until` (the local `until` and `settlesWithin` gone) and opens the A-089 FIFO `r+`, so a dead reader fails the test within its bound (N4); `test/plant.ts` (`endedLines`: the fake Herdr's `calls()` and `pids()` read whole lines), `test/plant.test.ts`; `test/structure.test.ts`, `src/limit-registry.ts`, and the comments of `test/fake-engine.test.ts` and `test/s8-groups.test.ts`
+- Why: T-29 (1), (3), (5), (6), T-31 (4), D-270 (1)–(3), N4
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-242.gate` → exit 0 (4291/4291, tools 872/872), after a first run's failure fixed by Decision 3; `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-242.fails test/structure.test.ts` → exit 0 (2 of 94 tests fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-242
+- Rollback: git revert $(git log --format=%H --grep='^R-242:' adrian-rebuild --)

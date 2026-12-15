@@ -618,7 +618,7 @@ async function finished(jobs: string, id: string): Promise<void> {
 }
 
 // A run that settled before the follow-up queued during its turn entered made the wake hook count that wake as
-// unconfirmed and send it again: the extra wake of test/s3-finish-wake.test.ts (R-096).
+// unconfirmed and send it again: the extra wake of test/hook/wake.test.ts (R-096).
 test("a wake sent while a coordinator's turn runs enters the same run before the run settles, so the session hears it once", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());

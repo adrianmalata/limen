@@ -122,7 +122,7 @@ const groupWakes = (id: string) => engineEvents(coordinator).filter((entry) => e
 /**
  * Resolves once the coordinator's session confirmed the wake of the group `id`: no session injects a wake again after
  * it moved its claim to `notify/delivered/<session>`, so every wake the group causes is recorded then
- * (test/s3-finish-wake.test.ts).
+ * (test/hook/wake.test.ts).
  */
 const groupWakeDelivered = (id: string, signal: AbortSignal) =>
 	until(

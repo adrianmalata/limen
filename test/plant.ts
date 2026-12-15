@@ -1875,20 +1875,22 @@ export async function herdrFake(folder: string, state: HerdrState): Promise<Herd
 	await writeFile(join(folder, "state.json"), JSON.stringify(state));
 	await writeFile(join(folder, "herdr"), HERDR_FAKE, { mode: 0o755 });
 	const calls = (): string[][] =>
-		existsSync(join(folder, "calls.jsonl"))
-			? readFileSync(join(folder, "calls.jsonl"), "utf8")
-					.trim()
-					.split("\n")
-					.map((line): string[] => {
-						const words: unknown = JSON.parse(line);
-						return Array.isArray(words) ? words.map(String) : [];
-					})
-			: [];
+		endedLines(join(folder, "calls.jsonl")).map((line): string[] => {
+			const words: unknown = JSON.parse(line);
+			return Array.isArray(words) ? words.map(String) : [];
+		});
 	const closes = () => calls().flatMap(([noun, verb, tab]) => (noun === "tab" && verb === "close" && tab ? [tab] : []));
-	const pidsFile = join(folder, "pids");
-	const pids = (): number[] =>
-		existsSync(pidsFile) ? readFileSync(pidsFile, "utf8").trim().split("\n").map(Number) : [];
+	const pids = (): number[] => endedLines(join(folder, "pids")).map(Number);
 	return { binary: join(folder, "herdr"), calls, closes, pids };
+}
+
+/**
+ * The lines of the file at `path` that a fake has ended, none when it made no such file. The fake appends while a test
+ * reads, and a wait reads again on each file event, also on the one the file's creation raises before its first write,
+ * so the text after the last line break is a line still being written and is left for the next read (R-242).
+ */
+function endedLines(path: string): string[] {
+	return existsSync(path) ? readFileSync(path, "utf8").split("\n").slice(0, -1) : [];
 }
 
 /**

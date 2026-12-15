@@ -1,7 +1,4 @@
-// The shared test helpers of test/plant.ts: `waitJob` returns only once the job's wrapper has given up its folder, a
-// record the plant writes by hand is never read in part, a plant runs the git that comes first on the runner's PATH,
-// its cleanup leaves no wrapper of the plant running, a wait of `until` ends with its test, and `landable` writes a
-// passed run and a reviewer's PASS at a done job's tip.
+// test/plant.ts: the shared helpers' waits, hand-written records, git, cleanup, fake Herdr readers and landable jobs.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -16,6 +13,7 @@ import { outputText } from "./final-line.ts";
 import {
 	editRecord,
 	git,
+	herdrFake,
 	jobDir,
 	jobRecord,
 	landable,
@@ -128,6 +126,26 @@ test("a reader running while the plant writes record.json reads only whole recor
 	const report = JSON.parse(output.trim().split("\n").at(-1) ?? "");
 	assert.ok(report.reads > 0, output);
 	assert.deepEqual(report.failed.slice(0, 3), [], `${report.failed.length} of ${report.reads} reads failed`);
+});
+
+// R-242 Decision 3: `within` reads its check again on each file event, so a check of the fake Herdr's calls met the
+// calls.jsonl that a call had made and not yet written, and its read failed in JSON.parse.
+test("the fake Herdr's calls and pids are the whole lines of their files, none of a line it has not ended", async (t) => {
+	const folder = mkdtempSync(join(tmpdir(), "limen-herdr-lines-"));
+	t.after(() => rmSync(folder, { recursive: true, force: true }));
+	const herdr = await herdrFake(folder, { tabs: {} });
+	const write = (calls: string, pids: string) => {
+		writeFileSync(join(folder, "calls.jsonl"), calls);
+		writeFileSync(join(folder, "pids"), pids);
+	};
+	write("", "");
+	const made = { calls: herdr.calls(), pids: herdr.pids() };
+	write(`${JSON.stringify(["tab", "get", "tab-1"])}\n["tab", "ren`, "4242\n42");
+	const written = { calls: herdr.calls(), pids: herdr.pids() };
+	assert.deepEqual(
+		{ made, written },
+		{ made: { calls: [], pids: [] }, written: { calls: [["tab", "get", "tab-1"]], pids: [4242] } },
+	);
 });
 
 // D-060: the laptop's first git is not the system's, and a plant's PATH is fixed, so without the link a plant would

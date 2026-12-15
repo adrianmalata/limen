@@ -4676,7 +4676,7 @@ Columns:
 | R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | planned |
 | R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | planned |
 | R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
-| R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | planned |
+| R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
 | R-244 | The group story moves to the files of its commands, hook and round modules, with no fixed hold | 9 | T-29, T-31, D-270 | R-083, R-221 | M | delegated | night | — | — | — | planned |
 | R-245 | The housekeeping tests move to the seat sweep's and the registry's files, and every other test file is placed | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
@@ -5912,6 +5912,14 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   since R-241 says it handles concurrent calls; and two other fake Herdrs remain, `TAB_HERDR` in
   `test/cli/spawn.test.ts` and the doorbell's in `test/cli/github.test.ts`. R-246, which rewrites `test/plant.ts`,
   makes the comment say what the fake does (or serializes it) and folds the two into `herdrFake`.
+- R-246 (R-242 `review.md` → Round 1, notes 4 and 5, and `outcome.md` → Open points; D-092; T-25, T-31 (4)): the plant's
+  `release()` writes `fake-gate` with a write-only open that blocks with no bound if the fake engine died (as
+  `test/fake-engine.test.ts` near line 629 does), the class of N4 that R-242 bounded for `hold-gate` by an `r+` open;
+  `HELD` and `OPEN` stand in both `test/hook/wake.test.ts` and `test/cli/spawn.test.ts`; `sleptOnce` bounds a wait by
+  `spawnSync`'s `timeout`, which §1.3's classes of the R-083 inventory do not name; and the readers of files a fake
+  appends to outside a wait (`requests()` of `fetch.jsonl`, the Herdr reader of `test/cli/spawn.test.ts`, the
+  engine's `.jsonl` readers of `test/hook/wake.test.ts`) could read through `endedLines`. R-246 settles each with its
+  scan of waiting.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6930,18 +6938,29 @@ R-241's `ticket.md` by the main session (M) at `dd3dbc5d` from `evidence/invento
 files of their commands (`cli/spawn`, new `cli/open` and `cli/diff`, `cli/github`), one fake Herdr in the plant,
 QUALITY_ROLE_TASK split by input; gate 4290/4290, tools 872/872; review PASS in round 1, notes 1 and 3 to R-246's
 notes (D-092).
+R-242's `ticket.md` (M) at `0c48c403`, with N4; Decisions 1 and 2 settled its targets and openings. R-242 done: the nine
+s3 tests in `hook/wake` and `cli/spawn`, each on its own plant; `test/hook/wake.test.ts` waits only through the
+plant's `within` or `until`, its FIFO opened `r+`; the first gate failed one test (a read of the fake Herdr's file
+before its first line ended), a fresh implementer fixed it by Decision 3 (`endedLines`); gate 4291/4291, tools
+872/872; review PASS, notes 4 and 5 to R-246's notes. Adrian asked: how stage 9 and its schedule stand (10 of 37
+done before R-241, estimate 18–19.12), whether night runs are faster per ticket (no: medians S 44 vs 50 min, M 107
+vs 91 min, from the commits and the night logs; a night adds hours, not speed), and whether `limen-adrian` has a
+feedback tool that turns his remarks into fixes (no; D-195 (2)'s first decision after a1.0.0 holds it, and he
+keeps that). Handover to `limen-rebuild-119` after this commit, at 47 % of context.
 
-Next (for `limen-rebuild-118`, the handover of `limen-rebuild-117` after R-220 and D-272, by day, 2026-12-15; stage 9
-goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 29 tickets left,
-27 delegated and 2 pair; R-086, R-221 and R-241 done since, 26 left):
+Next (for `limen-rebuild-119`, the handover of `limen-rebuild-118` after R-242, by day, 2026-12-15; stage 9 goes on,
+the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 25 tickets left, 23
+delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-242–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-243–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
-   (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). R-221 excludes both traps of the
-   sheet's Q-179 and makes the hold test of R-207 OP 4 fail without the loop (gate 5.8's note). Then the pair tickets
+   (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). The moves of R-243–R-245 place a test by the subject
+   of its assertions under D-270 (2) (d), as R-241 and R-242 Decision 1 did; an implementer's prompt names the gate's
+   private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. In the evening ask Adrian about a night
+   (`ticket.md` of the next `night` tickets first; a night adds hours, not speed per ticket). Then the pair tickets
    R-085 (`day-after`; its dependencies R-080 and R-219 are `done`, so by protocol step 1 its variants sheet goes to
    Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
 2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after

@@ -128,7 +128,7 @@ const ENTRIES = {
 			"a job is ended when it starts one more tool, kind tool-cap, so a loop of calls stops; a research run is ended at this count, since its unit hides the limits file",
 		source: "A-059",
 		ownerKey: "toolCalls",
-		test: { file: "test/s3-finish-wake.test.ts", title: "the tool cap of the project's limits file ends a job once" },
+		test: { file: "test/hook/wake.test.ts", title: "the tool cap of the project's limits file ends a job once" },
 	},
 	"tool-stall-minutes": {
 		value: 3,

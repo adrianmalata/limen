@@ -2357,10 +2357,9 @@ const REPOSITORY_TESTS: Readonly<Record<string, string>> = {
 };
 /**
  * T-29 (1), D-270 (1): the test files that no form of the placement rule places yet, each with the part that moves or
- * places it. The list may only shrink, and R-242 to R-245 bring it to zero.
+ * places it. The list may only shrink, and R-243 to R-245 bring it to zero.
  */
 const UNPLACED: Readonly<Record<string, string>> = {
-	"test/s3-finish-wake.test.ts": "R-242",
 	"test/s4-steering.test.ts": "R-243",
 	"test/s8-groups.test.ts": "R-244",
 	"test/s9-housekeeping.test.ts": "R-245",
@@ -2481,7 +2480,6 @@ test("T-29: every test file sits at its subject, except the listed ones", async 
  * shrink, and R-245 ends it, T-29 (6)'s condition of stage 6 (D-270 (3)).
  */
 const NUMBERED: readonly string[] = [
-	"test/s3-finish-wake.test.ts",
 	"test/s4-steering.test.ts",
 	"test/s8-groups.test.ts",
 	"test/s9-housekeeping.test.ts",
