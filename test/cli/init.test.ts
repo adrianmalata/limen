@@ -1,9 +1,6 @@
-// `limen init` checks the system requirements first, a systemd user scope among them, writes no file that loads Limen's
-// Pi hooks and prints no drift, writes the owner settings it proposes and keeps those there, writes the hook on main
-// where git reads it or refuses a hook of the project's own there (R-156), and `limen init --drop-leftovers` removes the
-// leftover files of cut features.
+// `limen init`: its requirements check, the files it writes, keeps and removes, and its hook on main.
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -15,11 +12,15 @@ import { coordinatorRoute, ignoredRoutes, jobRoute } from "../../src/project/rou
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	commitGuidance,
 	engineInstallRoot,
+	firstView,
 	folderWithPi,
+	GUIDANCE,
 	git,
 	installedAs,
 	limen,
+	occurrences,
 	type Plant,
 	pathWithFailingScope,
 	pathWithOldGit,
@@ -27,6 +28,7 @@ import {
 	plant,
 	repository,
 	republish,
+	runCoordinator,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -176,6 +178,33 @@ test("limen init: in a new repository it writes no .pi/extensions/limen.ts and n
 		],
 		[false, false, []],
 	);
+});
+
+/** The entry of this package's communication hook. */
+const COMMUNICATION_HOOK = fileURLToPath(new URL("../../hook/communication.ts", import.meta.url));
+/** A copy an old `limen init` planted; a Pi started without --no-extensions loads every .ts in `.pi/extensions`. */
+const OLD_HOOK_COPY = `export { default } from ${JSON.stringify(COMMUNICATION_HOOK)};\n`;
+
+// A-086: under the bridge the system prompt reaches no model, so the guidance rides the context message; the board
+// rides the run as its digest, which a session's first run gets (A-037).
+test("a second init removes old hook copies, so a coordinator's model gets each guidance source once, the package's register and not the project's", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitGuidance(p, { ".pi/extensions/limen-communication.ts": OLD_HOOK_COPY });
+	const init = limen(p, ["init"]);
+	assert.equal(init.status, 0, init.stderr);
+	// The coordinator gets every coordinator hook of the running package by its own path, as its start tool passes them
+	// (R-130), and whatever .ts the project's .pi/extensions still holds, as a Pi started by hand would load it.
+	const extensions = join(p.root, ".pi/extensions");
+	const loaded = readdirSync(extensions).map((name) => join(extensions, name));
+	const coord = runCoordinator(p, loaded);
+	const { style, register, packaged, vision, board, frame } = GUIDANCE;
+	assert.deepEqual(
+		[style, register, packaged, vision, board, frame].map((marker) => occurrences(firstView(coord), marker)),
+		[1, 0, 1, 1, 1, 1],
+		"styleguide, project register, package register, vision, board, capability frame",
+	);
+	assert.deepEqual(readdirSync(extensions), []);
 });
 
 // R-066 Change 8, T-23: before it, init copied a board of prose, TRACK and PARKED among its sections.

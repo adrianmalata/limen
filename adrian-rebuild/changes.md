@@ -1816,3 +1816,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-242
 - Rollback: git revert $(git log --format=%H --grep='^R-242:' adrian-rebuild --)
+
+## 2026-12-15 R-243 The steering story moves to the files of its hooks and commands, each test with its own run
+- What: `test/s4-steering.test.ts` (removed); its second-init test in `test/cli/init.test.ts`, its four tests of what a coordinator's and a worker's model see in `test/hook/communication.test.ts`, its three steer tests in `test/hook/steering.test.ts` and its continuation test in `test/cli/continue.test.ts`, each on its own plant and run (N1); `test/plant.ts` (`GUIDANCE`, `commitGuidance`, `runCoordinator`, `firstView`, `occurrences`); `test/structure.test.ts`; the four target files open with one line
+- Why: T-29 (1), (3), (5), (6), D-270 (1)–(3), N1
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-243.gate` → exit 0 (4291/4291, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-243.fails test/structure.test.ts` → exit 0 (2 of 94 tests fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-243
+- Rollback: git revert $(git log --format=%H --grep='^R-243:' adrian-rebuild --)

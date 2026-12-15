@@ -1,10 +1,7 @@
-// hook/steering.ts: a job's steer reaches its model at the end of its next tool result, or as a steer at the end of a
-// turn that made no tool call or while a team job's run end is held, with its origin first, once; an entry without a
-// valid envelope never does, a review job gets only Limen's notice, the job's log names a delivered steer by its start,
-// and in a coordinator's session the factory returns before it reads a switch.
+// hook/steering.ts: when and how a job's steers reach its model, which entries it rejects, and what it logs.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -12,7 +9,22 @@ import test, { type TestContext } from "node:test";
 import limenSteering from "../../hook/steering.ts";
 import { enqueueSteer } from "../../src/job/steer-inbox.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { writeRecord } from "../plant.ts";
+import {
+	engineEvents,
+	engineViews,
+	jobDir,
+	jobFile,
+	limen,
+	type Plant,
+	plant,
+	registerThisProcess,
+	release,
+	spawnJob,
+	until,
+	waitJob,
+	within,
+	writeRecord,
+} from "../plant.ts";
 
 // R-044 Decision 19 F3: steering is in no coordinator's set whatever the switches say, so the start tool's hook list
 // (`coordinatorHooks`) leaves it out, and in a coordinator that loads it all the same its factory asks git nothing,
@@ -510,3 +522,98 @@ for (const outcome of ["error", "aborted"]) {
 		assert.deepEqual({ sent: hook.sent, inbox: inboxNames(job) }, { sent: [], inbox: ["0001"] });
 	});
 }
+
+/**
+ * Registers this process as the coordinator of the plant `p`, so the `limen steer` a test runs, a child of this process,
+ * is the registered coordinator's (gate 2 §2); the plant's cleanup removes the registration with the plant.
+ */
+async function asCoordinator(p: Plant): Promise<void> {
+	await registerThisProcess(p.root);
+}
+
+/** The text of each steer the fake engine in `dir` received, in order. */
+const steers = (dir: string) => engineEvents(dir).flatMap((entry) => (entry.event === "steer" ? [entry.text] : []));
+
+// A-028: the hook names a steer's origin first, so the worker reads the coordinator's text as its correction. The fake's
+// task makes no tool call, so its one turn ends with none, where the hook sends each pending steer (R-149).
+test("a running worker gets each coordinator steer once, in order, as a coordinator correction; an ended one refuses a late steer and writes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "block", ["--detached"]);
+	const dir = jobDir(p, id);
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
+	await asCoordinator(p);
+	for (const text of ["one", "two"]) {
+		assert.equal(limen(p, ["steer", id, text]).status, 0);
+	}
+	await release(dir, t.signal);
+	assert.equal(waitJob(p, id), "done");
+	// The engine has exited, so every delivery it will ever get is recorded; each is its inbox text after its origin,
+	// since the appendix that asked to log a change in the task note is cut (A-044).
+	assert.deepEqual(steers(dir), ["Coordinator correction: one", "Coordinator correction: two"]);
+	const before = readdirSync(join(dir, "steer"), { recursive: true }).sort();
+	const late = limen(p, ["steer", id, "late"]);
+	assert.equal(late.status, 1);
+	assert.deepEqual(readdirSync(join(dir, "steer"), { recursive: true }).sort(), before);
+});
+
+// A-028, R-053 → Migration: an entry another process wrote by hand, or plain text an older run left, never reaches the
+// model; it is kept in steer/rejected with a line in the job's log, and the steers after it still arrive. The steer
+// test above owns the delivered text (T-29 (3)).
+test("an inbox entry without a valid envelope never reaches a running worker's model: it moves to steer/rejected with a log line, and the next steer arrives", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "block");
+	const dir = jobDir(p, id);
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
+	await asCoordinator(p);
+	// Written beside the inbox and moved in whole, so the hook never reads it half-written.
+	writeFileSync(join(dir, "steer", "plain"), "check the logs\n");
+	renameSync(join(dir, "steer", "plain"), join(dir, "steer", "inbox", "0001"));
+	// Bounded, so a hook that delivers the entry instead fails the test rather than holding it open.
+	const moved = await within(dir, () => existsSync(join(dir, "steer", "rejected", "0001")), 10_000);
+	assert.equal(moved, true, "the entry is in steer/rejected");
+	assert.equal(limen(p, ["steer", id, "after"]).status, 0);
+	await release(dir, t.signal);
+	assert.equal(waitJob(p, id), "done");
+	const line = 'steer rejected: steer/inbox/0001: expected JSON, got "check the logs"; moved to steer/rejected/0001';
+	// One steer reached the engine, at the end of its turn with no tool call, and the hook delivered entry 0002, the one
+	// `limen steer` wrote.
+	assert.deepEqual(
+		{
+			steers: steers(dir).length,
+			delivered: readdirSync(join(dir, "steer", "delivered")),
+			rejected: readFileSync(join(dir, "steer", "rejected", "0001"), "utf8"),
+			logged: jobFile(p, id, "log").includes(`] ${line}\n`),
+		},
+		{ steers: 1, delivered: ["0002"], rejected: "check the logs\n", logged: true },
+	);
+});
+
+// R-149, D-207 (1): the bridge 5.0.3 hands a running query only the tool results after the model's last message and
+// holds a user message to the query's end, so a steer sent while the worker works ends its next tool result, after the
+// tool's own output, and the model reads it in the same query (T-31 (1): the fake's view under the bridge).
+test("a steer sent while a worker works reaches its model at the end of its next tool result, with no message", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "tool true\nblock\ntool true");
+	const dir = jobDir(p, id);
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
+	await asCoordinator(p);
+	assert.equal(limen(p, ["steer", id, "one"]).status, 0);
+	await release(dir, t.signal);
+	assert.equal(waitJob(p, id), "done");
+	// The model's last call answers the second tool call, so its view ends with that call's result.
+	const result = engineViews(dir).at(-1)?.messages.at(-1);
+	assert.deepEqual(
+		{ result, steers: steers(dir) },
+		{
+			result: {
+				role: "tool",
+				text: ["(no output)", "Coordinator correction: one"],
+				tools: ["mcp__custom-tools__bash"],
+			},
+			steers: [],
+		},
+	);
+});

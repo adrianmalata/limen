@@ -17,7 +17,23 @@ import type { PiEntryRenderer } from "../../src/runtime/pi-api.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { startTimes } from "../../src/runtime/start-times.ts";
 import { inTemporaryProject } from "../environment.ts";
-import { repository, republish, writeRecord } from "../plant.ts";
+import {
+	commitGuidance,
+	engineViews,
+	firstView,
+	GUIDANCE,
+	jobDir,
+	jobFile,
+	occurrences,
+	type Plant,
+	plant,
+	repository,
+	republish,
+	runCoordinator,
+	spawnJob,
+	waitJob,
+	writeRecord,
+} from "../plant.ts";
 
 const JOB_ID = "2026-11-19-context-tools-1a2b3c4d";
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
@@ -2274,4 +2290,72 @@ test("a job's session registers no entry renderer and appends no entry after age
 		),
 	);
 	assert.deepEqual([hook.renderers.size, hook.entries], [0, []]);
+});
+
+/**
+ * The folder of a coordinator session run to its end, its hooks the package's coordinator hooks (`runCoordinator`),
+ * in a new plant with the project's guidance (`commitGuidance`), which goes after the test `t`.
+ */
+async function guidedCoordinator(t: TestContext): Promise<string> {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitGuidance(p);
+	return runCoordinator(p);
+}
+
+/** The board digest of the board `commitGuidance` commits: its Now under one heading, in its tag pair (A-037). */
+const GUIDED_DIGEST = `<limen-board>\n## Board digest (spec/build.md)\n## Now\n\n- ${GUIDANCE.board}\n</limen-board>`;
+
+// D-120: the digest rides the run as the cue does, so it ends the run's prompt and the frozen prefix stays.
+test("A-037: a coordinator's first model call ends with the board digest, right after the turn cue", async (t) => {
+	const coord = await guidedCoordinator(t);
+	const prompt = (engineViews(coord)[0]?.messages.at(-1)?.text ?? []).join("\n");
+	assert.equal(prompt.endsWith(`\n</limen-turn-cue>\n\n${GUIDED_DIGEST}`), true, prompt.slice(-300));
+});
+
+test("A-086: the system prompt a coordinator's hooks return holds none of the guidance sources", async (t) => {
+	const system = await readFile(join(await guidedCoordinator(t), "fake-system.txt"), "utf8");
+	assert.deepEqual(
+		[GUIDANCE.style, GUIDANCE.register, GUIDANCE.vision, GUIDANCE.board, GUIDANCE.frame].map((marker) =>
+			occurrences(system, marker),
+		),
+		[0, 0, 0, 0, 0],
+		"styleguide, register, vision, board, capability frame",
+	);
+});
+
+/**
+ * A worker's job on the fake engine's task `say hi`, ended done, in a new plant with the project's guidance
+ * (`commitGuidance`), which goes after the test `t`: the plant and the job's id.
+ */
+async function guidedWorker(t: TestContext): Promise<{ readonly p: Plant; readonly id: string }> {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitGuidance(p);
+	const id = spawnJob(p, "say hi");
+	assert.equal(waitJob(p, id), "done");
+	return { p, id };
+}
+
+// D-134 (3): the board pointer went with the cut of the job's board line; every job role's text forbids board edits.
+test("a worker's first model call carries the package's register, styleguide, frame and cue once, a vision pointer, and no board body", async (t) => {
+	const { p, id } = await guidedWorker(t);
+	const viewed = firstView(jobDir(p, id));
+	const seen = [GUIDANCE.style, GUIDANCE.register, GUIDANCE.packaged, GUIDANCE.frame, GUIDANCE.cue].map((marker) =>
+		occurrences(viewed, marker),
+	);
+	assert.deepEqual(seen, [1, 0, 1, 1, 1], "styleguide, project register, package register, capability frame and cue");
+	assert.ok(viewed.includes("`spec/vision.md`"), "vision pointer");
+	const absent = [GUIDANCE.vision, GUIDANCE.board].map((marker) => occurrences(viewed, marker));
+	assert.deepEqual(absent, [0, 0], "a worker reads the vision itself, never gets the board body");
+});
+
+test("A-086: the system prompt a worker's hooks return holds none of its guidance sources", async (t) => {
+	const { p, id } = await guidedWorker(t);
+	const system = jobFile(p, id, "fake-system.txt");
+	assert.deepEqual(
+		[GUIDANCE.style, GUIDANCE.register, GUIDANCE.frame].map((marker) => occurrences(system, marker)),
+		[0, 0, 0],
+		"styleguide, register, capability frame",
+	);
 });

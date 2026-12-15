@@ -9,11 +9,13 @@
 // seat with its start queue for the queue's tests (`queueSeat`), the writer of a plant's start reading, which writes
 // it whole (`writeStartReading`, R-212), this process's identity as a job's live owner
 // (`own`), the folder of an in-process test's copies (`testCopyRoot`), the records that make a done job
-// landable, a passed run and a reviewer's PASS at its tip (`landable`), and the words of a spawn of a worker or a
-// reviewer by its ticket's number, the plant's own F001 unless the script names another, with the test's script as its
-// lead (`spawnWords`, R-181), and a place of the plant's map whose `sources:` a test writes (`writeSeam`, R-167).
-// Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file event,
-// is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
+// landable, a passed run and a reviewer's PASS at its tip (`landable`), the words of a spawn of a worker or a reviewer
+// by its ticket's number, the plant's own F001 unless the script names another, with the test's script as its lead
+// (`spawnWords`, R-181), a place of the plant's map whose `sources:` a test writes (`writeSeam`, R-167), and the
+// project's guidance with a marker in each source (`commitGuidance`) and a coordinator session run to its end
+// (`runCoordinator`), which the tests of what a model sees read (R-243). Scenarios wait on file events and FIFOs;
+// nothing here sleeps, and only a process's exit, which raises no file event, is read again on a short interval
+// (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -64,6 +66,7 @@ import type { Module } from "../src/project/modules.ts";
 import { COPY_FOLDER, copyFolder, copyLayout, copyTrees, readCopy, treeName } from "../src/project/published-copy.ts";
 import type { BridgeView } from "../src/runtime/bridge-view.ts";
 import { registrationFile } from "../src/runtime/coordinator-registration.ts";
+import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import { runScope } from "../src/runtime/launcher.ts";
 import { worktreeRootOf } from "../src/runtime/pruning.ts";
 import { GATE_FILE, type Reading } from "../src/runtime/queue-reading.ts";
@@ -1018,6 +1021,80 @@ export async function commitWithBoard(root: string, message: string): Promise<vo
 	git(root, "commit", "-q", "-m", message);
 }
 
+/** The capability frame and its cue as a model gets them, without the source comment under each heading (T-09). */
+const [, FRAME = "", CUE = ""] = readFileSync(
+	fileURLToPath(new URL("../templates/capability.md", import.meta.url)),
+	"utf8",
+)
+	.replace(/^<!-- source: .* -->\n/gm, "")
+	.split(/\s*## \w+\s*|\s+$/);
+
+/**
+ * The texts a test of a project's guidance counts in a model's view: the marker of each guidance source that
+ * `commitGuidance` commits, among them a project register, which every Limen text that comes from the package leaves
+ * unread (A-039); the package's capability frame and its cue; and a sentence of the package's agent register
+ * (`templates/registers/agent.md`, `## Shared`), which every role gets.
+ */
+export const GUIDANCE = {
+	style: "style-marker",
+	register: "register-marker",
+	vision: "vision-marker",
+	board: "board-body-marker",
+	frame: FRAME,
+	cue: CUE,
+	packaged: "Keep what you ran apart from what you believe, because the reader acts on each in a different way.",
+} as const;
+
+/**
+ * Commits in the plant `p` the project's guidance, a styleguide, a register, a vision and a board that each hold their
+ * marker of `GUIDANCE`, with the files `files`, by path, and publishes the commit, since the prompts read a project's
+ * guidance from its published copy (R-133).
+ */
+export async function commitGuidance(p: Plant, files: Readonly<Record<string, string>> = {}): Promise<void> {
+	const guidance: Readonly<Record<string, string>> = {
+		".agents/limen/styleguide.md": `# Styleguide\n\n${GUIDANCE.style}\n`,
+		".agents/limen/communication.md": `# Communication\n\n${GUIDANCE.register}\n`,
+		"spec/vision.md": `# Vision\n\n${GUIDANCE.vision}\n`,
+		[BOARD]: `# Build\n\n## Now\n\n- ${GUIDANCE.board}\n`,
+		...files,
+	};
+	for (const [path, text] of Object.entries(guidance)) {
+		await mkdir(dirname(join(p.root, path)), { recursive: true });
+		await writeFile(join(p.root, path), text);
+	}
+	git(p.root, "add", "-A");
+	git(p.root, "commit", "-q", "-m", "project guidance");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+}
+
+/**
+ * Runs one coordinator session of the plant `p` to its end in the new folder `coord` of the plant, on the fake engine's
+ * task `say hi`, and returns the folder, which holds what the engine recorded. The engine gets every coordinator hook
+ * of the running package by its own path, as the start tool passes them (R-130), then each extension of `extensions`.
+ * It throws when the engine exits with another code than 0, or runs longer than `WAIT_MS`.
+ */
+export function runCoordinator(p: Plant, extensions: readonly string[] = []): string {
+	const coord = join(p.parent, "coord");
+	mkdirSync(coord);
+	writeFileSync(join(coord, "task.md"), "say hi\n");
+	const loaded = [...coordinatorHooks(), ...extensions].flatMap((path) => ["--extension", path]);
+	const run = spawnSync(p.pi, ["--session-dir", join(coord, "session"), ...loaded, `@${join(coord, "task.md")}`], {
+		cwd: p.root,
+		env: p.env,
+		stdio: "ignore",
+		timeout: WAIT_MS,
+	});
+	if (run.error) {
+		throw new Error(`the coordinator session in ${coord} failed within ${WAIT_MS} ms: ${run.error.message}`, {
+			cause: run.error,
+		});
+	}
+	if (run.status !== 0) {
+		throw new Error(`the coordinator session in ${coord} exited ${run.status ?? run.signal}`);
+	}
+	return coord;
+}
+
 /**
  * Stops every process of the plant `parent` and returns once none is left. Each process the plant starts inherits the
  * plant's `LIMEN_HOME` (a test knob, src/config.ts, which a job's environment carries in the plant's test mode), so the
@@ -1734,6 +1811,16 @@ export function viewedAlone(dir: string, text: string): boolean {
 			(record) => record.role === "user" && record.text.some((one) => one === text || one.endsWith(`\n\n${text}`)),
 		),
 	);
+}
+
+/** The text of every record of the model's first call in the fake engine's folder `dir`, under the bridge (T-31 (1)). */
+export function firstView(dir: string): string {
+	return (engineViews(dir)[0]?.messages ?? []).flatMap((record) => record.text).join("\n");
+}
+
+/** How many times `text` holds `part`. */
+export function occurrences(text: string, part: string): number {
+	return text.split(part).length - 1;
 }
 
 /**

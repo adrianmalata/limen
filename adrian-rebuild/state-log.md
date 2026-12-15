@@ -10433,3 +10433,76 @@ goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e73377
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-118` (2026-12-15, by day): `close-previous` closed `limen-rebuild-117`; `log-previous` moved its entry.
+R-086's `ticket.md` written by the main session (S, D-161 (b)) at `72b253ec`, with its three notes (R-182 OP 1 and
+R-183 OP 4, R-196 OP 1, R-151 OP 1) and D-267 (7); Decisions 1–3 settled under D-183 and D-186, none asked: (1) R-151
+OP 1 is a seat check, added to `## Deployment` 9.1, since the budget test counts Limen's message with no project file;
+(2) `check-wake-runs` is 5; (3) the group entries count Limen's own texts, not a run's values. The implementer's
+`BLOCKED` before its first edit (the source comment cannot name R-182 or R-183, as T-09 and the scan of
+`test/templates.test.ts` take only A, T, AU, D and G ids) settled as Decision 4, `A-035, removed by R-086 (T-07)`, and
+its open points as Decision 5. R-086 done: each budget is the measured size plus 10 %, rounded up, from one function
+(`overBudget`, `test/references.ts`); the worker's message falls 2,637 → 2,549 ≈tokens; new budgets for the group
+contract and each round's fixed text (D-267 (7)); gate 4280/4280, tools 872/872; 6 of 136 tests fail at HEAD; review
+PASS in round 1 with three notes, note 1 fixed by the main session in `docs/commands.md` (D-053 (2)), notes 2 and 3
+unchanged with reasons. R-221's `ticket.md` by the main session (S, D-161 (b)) at `88e210e3`, with D-267 (5), the sheet's two
+traps of Q-179 and the note of R-207 OP 4; the implementer's `BLOCKED` (the final round's result is the wake's
+synthesis) settled as Decision 2, every round but the final one, whose findings the group's result lists; its plan as
+Decision 3. R-221 done: the hold gives Limen's lifecycle lines and the coordinator's findings with
+`findingsForToolResult`, the count of the others, which a tool result carries; a count-only turn only for a finding
+not counted before; a round's result but the final one's ends with the findings its job did not read; gate 4289/4289,
+tools 872/872; 7 of 36 tests fail at HEAD; review PASS in round 1, note 1 (two Pi line ranges) fixed in `ticket.md`.
+R-241's `ticket.md` by the main session (M) at `dd3dbc5d` from `evidence/inventories/R-083.md` §7 and N8; Decision
+1 settled the inventory's two open targets by D-270 (2) (d). R-241 done: the 27 tests of `s1`, `s2` and `s10` in the
+files of their commands (`cli/spawn`, new `cli/open` and `cli/diff`, `cli/github`), one fake Herdr in the plant,
+QUALITY_ROLE_TASK split by input; gate 4290/4290, tools 872/872; review PASS in round 1, notes 1 and 3 to R-246's
+notes (D-092).
+R-242's `ticket.md` (M) at `0c48c403`, with N4; Decisions 1 and 2 settled its targets and openings. R-242 done: the nine
+s3 tests in `hook/wake` and `cli/spawn`, each on its own plant; `test/hook/wake.test.ts` waits only through the
+plant's `within` or `until`, its FIFO opened `r+`; the first gate failed one test (a read of the fake Herdr's file
+before its first line ended), a fresh implementer fixed it by Decision 3 (`endedLines`); gate 4291/4291, tools
+872/872; review PASS, notes 4 and 5 to R-246's notes. Adrian asked: how stage 9 and its schedule stand (10 of 37
+done before R-241, estimate 18–19.12), whether night runs are faster per ticket (no: medians S 44 vs 50 min, M 107
+vs 91 min, from the commits and the night logs; a night adds hours, not speed), and whether `limen-adrian` has a
+feedback tool that turns his remarks into fixes (no; D-195 (2)'s first decision after a1.0.0 holds it, and he
+keeps that). Handover to `limen-rebuild-119` after this commit, at 47 % of context.
+
+Next (for `limen-rebuild-119`, the handover of `limen-rebuild-118` after R-242, by day, 2026-12-15; stage 9 goes on,
+the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 25 tickets left, 23
+delegated and 2 pair):
+0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
+   for one in the evening, with the `ready` set and the weekly limit).
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-243–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+   parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
+   session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
+   D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
+   (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). The moves of R-243–R-245 place a test by the subject
+   of its assertions under D-270 (2) (d), as R-241 and R-242 Decision 1 did; an implementer's prompt names the gate's
+   private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. In the evening ask Adrian about a night
+   (`ticket.md` of the next `night` tickets first; a night adds hours, not speed per ticket). Then the pair tickets
+   R-085 (`day-after`; its dependencies R-080 and R-219 are `done`, so by protocol step 1 its variants sheet goes to
+   Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
+2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
+   the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
+   the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
+   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit. The coordinators were
+   asked to `/quit` (D-247 (2)); the group proof repository `limen-group-proof` and the research account stay
+   installed.
+3. `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe folder `/tmp/limen-board-probe-T9rRJX` are
+   stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-117` is
+   `limen-rebuild-118`. A new file goes into the index only after a round's `compare --git` and out of it again before
+   the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
+   parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).

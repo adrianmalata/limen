@@ -4677,7 +4677,7 @@ Columns:
 | R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | planned |
 | R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | done |
-| R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
+| R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-244 | The group story moves to the files of its commands, hook and round modules, with no fixed hold | 9 | T-29, T-31, D-270 | R-083, R-221 | M | delegated | night | — | — | — | planned |
 | R-245 | The housekeeping tests move to the seat sweep's and the registry's files, and every other test file is placed | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
 | R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | planned |
@@ -5920,6 +5920,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   appends to outside a wait (`requests()` of `fetch.jsonl`, the Herdr reader of `test/cli/spawn.test.ts`, the
   engine's `.jsonl` readers of `test/hook/wake.test.ts`) could read through `endedLines`. R-246 settles each with its
   scan of waiting.
+- R-246 (R-243 `review.md` → Round 1, note 1, and `outcome.md` → Open point 1; D-092; T-25, T-31 (4)): `occurrences`
+  names two functions, the export of `test/plant.ts` (a marker's count in a text) and a local one of
+  `test/structure.test.ts` with another signature; and `runCoordinator` (`test/plant.ts`) bounds a coordinator
+  session's run by `spawnSync`'s `timeout`, as `sleptOnce` does. R-246, which rewrites `test/plant.ts`, gives each
+  name one function and settles the bound with its scan of waiting.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6915,45 +6920,20 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-118` (2026-12-15, by day): `close-previous` closed `limen-rebuild-117`; `log-previous` moved its entry.
-R-086's `ticket.md` written by the main session (S, D-161 (b)) at `72b253ec`, with its three notes (R-182 OP 1 and
-R-183 OP 4, R-196 OP 1, R-151 OP 1) and D-267 (7); Decisions 1–3 settled under D-183 and D-186, none asked: (1) R-151
-OP 1 is a seat check, added to `## Deployment` 9.1, since the budget test counts Limen's message with no project file;
-(2) `check-wake-runs` is 5; (3) the group entries count Limen's own texts, not a run's values. The implementer's
-`BLOCKED` before its first edit (the source comment cannot name R-182 or R-183, as T-09 and the scan of
-`test/templates.test.ts` take only A, T, AU, D and G ids) settled as Decision 4, `A-035, removed by R-086 (T-07)`, and
-its open points as Decision 5. R-086 done: each budget is the measured size plus 10 %, rounded up, from one function
-(`overBudget`, `test/references.ts`); the worker's message falls 2,637 → 2,549 ≈tokens; new budgets for the group
-contract and each round's fixed text (D-267 (7)); gate 4280/4280, tools 872/872; 6 of 136 tests fail at HEAD; review
-PASS in round 1 with three notes, note 1 fixed by the main session in `docs/commands.md` (D-053 (2)), notes 2 and 3
-unchanged with reasons. R-221's `ticket.md` by the main session (S, D-161 (b)) at `88e210e3`, with D-267 (5), the sheet's two
-traps of Q-179 and the note of R-207 OP 4; the implementer's `BLOCKED` (the final round's result is the wake's
-synthesis) settled as Decision 2, every round but the final one, whose findings the group's result lists; its plan as
-Decision 3. R-221 done: the hold gives Limen's lifecycle lines and the coordinator's findings with
-`findingsForToolResult`, the count of the others, which a tool result carries; a count-only turn only for a finding
-not counted before; a round's result but the final one's ends with the findings its job did not read; gate 4289/4289,
-tools 872/872; 7 of 36 tests fail at HEAD; review PASS in round 1, note 1 (two Pi line ranges) fixed in `ticket.md`.
-R-241's `ticket.md` by the main session (M) at `dd3dbc5d` from `evidence/inventories/R-083.md` §7 and N8; Decision
-1 settled the inventory's two open targets by D-270 (2) (d). R-241 done: the 27 tests of `s1`, `s2` and `s10` in the
-files of their commands (`cli/spawn`, new `cli/open` and `cli/diff`, `cli/github`), one fake Herdr in the plant,
-QUALITY_ROLE_TASK split by input; gate 4290/4290, tools 872/872; review PASS in round 1, notes 1 and 3 to R-246's
-notes (D-092).
-R-242's `ticket.md` (M) at `0c48c403`, with N4; Decisions 1 and 2 settled its targets and openings. R-242 done: the nine
-s3 tests in `hook/wake` and `cli/spawn`, each on its own plant; `test/hook/wake.test.ts` waits only through the
-plant's `within` or `until`, its FIFO opened `r+`; the first gate failed one test (a read of the fake Herdr's file
-before its first line ended), a fresh implementer fixed it by Decision 3 (`endedLines`); gate 4291/4291, tools
-872/872; review PASS, notes 4 and 5 to R-246's notes. Adrian asked: how stage 9 and its schedule stand (10 of 37
-done before R-241, estimate 18–19.12), whether night runs are faster per ticket (no: medians S 44 vs 50 min, M 107
-vs 91 min, from the commits and the night logs; a night adds hours, not speed), and whether `limen-adrian` has a
-feedback tool that turns his remarks into fixes (no; D-195 (2)'s first decision after a1.0.0 holds it, and he
-keeps that). Handover to `limen-rebuild-119` after this commit, at 47 % of context.
+`limen-rebuild-119` (2026-12-15, by day): `close-previous` closed `limen-rebuild-118`; `log-previous` moved its entry.
+R-243's `ticket.md` by the main session (M) at `8a8359f9`, with N1; Decision 1 placed each s4 test by the subject of
+its assertions (D-270 (2) (d), as R-242 Decision 1), the steer tests in `hook/steering`, not a new `cli/steer`;
+Decision 2 put the setup two files share in `test/plant.ts` (T-25). R-243 done: the nine s4 tests in `cli/init`,
+`hook/communication`, `hook/steering` and `cli/continue`, each on its own plant, each passing alone (two failed so at
+HEAD, N1); gate 4291/4291, tools 872/872; 2 of 94 tests fail at HEAD; review PASS in round 1, note 1 to R-246's
+notes, notes 2–5 unchanged with reasons.
 
 Next (for `limen-rebuild-119`, the handover of `limen-rebuild-118` after R-242, by day, 2026-12-15; stage 9 goes on,
-the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 25 tickets left, 23
+the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 24 tickets left, 22
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-243–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-244, R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161

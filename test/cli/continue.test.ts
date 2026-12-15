@@ -1,12 +1,4 @@
-// `limen continue`: its start, the transcript it copies with the same mode, the context message it carries and the
-// note files it does not, its engine's environment, its refusals, the job limit among them (A-014), and the unlanded
-// work of its parent that it takes (A-001), the module check of its role (G1.10), the published copy it needs
-// (R-133), a read-only parent's start state and tools it keeps (A-081), a damaged coordinator registration that fails
-// it in its checks (R-131), the criteria of its parent's ticket, read from the published copy again (R-063), but a
-// reviewer's, which keeps its parent's candidate, criteria and carried judgments and gives a verdict (R-177), unless it
-// gave one already (R-178), and the review rounds of that ticket: the refusal once they are spent, the quota resume that
-// goes on, the round it records (R-069), and the label it records, built from its own record or its parent's, and the
-// refused --label (R-067); the filed findings of a FAIL before the instruction of a worker's continuation (R-183).
+// `limen continue`: what a continuation takes over from its parent, what it builds anew, and when it refuses.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -34,6 +26,7 @@ import {
 	engineViews,
 	git,
 	jobDir,
+	jobFile,
 	jobRecord,
 	jobState,
 	limen,
@@ -729,6 +722,40 @@ test("GROUP_GONE: continue of a job whose record names a group with no run exits
 		[1, "GROUP_GONE", before],
 		continued.stderr,
 	);
+});
+
+test("continue resumes the parent's session, linked, with its extensions or a replacement", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const [first, second] = [join(p.parent, "first.ts"), join(p.parent, "second.ts")];
+	// The mode is given, so no umask makes a selected extension group-writable, which spawn refuses (R-128).
+	for (const path of [first, second]) {
+		await writeFile(path, "export default () => {};\n", { mode: 0o644 });
+	}
+	const parent = await spawned(["--detached", "--extension", first, "--priority", "3"])(p);
+	const argv = (id: string): string[] => JSON.parse(jobFile(p, id, "fake-argv.json"));
+	const extensions = (id: string) =>
+		argv(id).flatMap((value, index, all) => (value === "--extension" ? [all[index + 1] ?? ""] : []));
+	const parentRecord = jobRecord(p, parent)?.extensions;
+	const transcript = readFileSync(join(jobDir(p, parent), "session/fake.jsonl"), "utf8");
+	const continued = (flags: readonly string[]) => {
+		const run = limen(p, ["continue", parent, "say next", "--detached", ...flags]);
+		const id = startedJob(run);
+		assert.equal(waitJob(p, id), "done");
+		return id;
+	};
+	const inherited = continued([]);
+	assert.equal(jobRecord(p, inherited)?.parent, parent);
+	// The child's first prompt names no task note, which is cut (A-044).
+	assert.equal(jobFile(p, inherited, "fake-context.txt").includes("note.md"), false);
+	const resumed = readFileSync(join(jobDir(p, inherited), "session/fake.jsonl"), "utf8");
+	assert.ok(resumed.startsWith(transcript) && resumed.length > transcript.length, "the child's transcript grows");
+	assert.deepEqual(extensions(inherited).slice(-1), [first]);
+	const replaced = continued(["--extension", second, "--priority", "1"]);
+	assert.deepEqual(extensions(replaced).slice(-1), [second]);
+	assert.equal([parent, inherited, replaced].map((id) => jobRecord(p, id)?.priority).join(), "3,3,1");
+	assert.equal(extensions(replaced).includes(first), false);
+	assert.deepEqual(jobRecord(p, parent)?.extensions, parentRecord);
 });
 
 // The parent's own recorded extensions differ from its team's: a refusal of a record, apart from the usage error of an
