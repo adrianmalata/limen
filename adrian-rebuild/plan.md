@@ -6944,8 +6944,10 @@ leaves a sign (D-029's injection point across processes, T-03); (b) a sign in a 
 test whose outcome depends on load (z. 17), (c) weakened an assertion. R-244 done: gate 4293/4293, tools 872/872; 4 of 121 tests fail at HEAD;
 review PASS in round 1, note 1 (the write scan's gap for `appendFile`) to R-240's notes, note 4 to R-246's, notes 2
 and 3 unchanged (3 refuted by a run). The gate takes about 25 minutes; `test/cli/group.test.ts` alone 190–211 s.
+Handover to `limen-rebuild-120` after this commit, at a safe point before R-245, by the session's estimate at about
+40 % of context (two M tickets, with the R-083 inventory and the s4 and s8 files read whole).
 
-Next (for `limen-rebuild-119`, the handover of `limen-rebuild-118` after R-242, by day, 2026-12-15; stage 9 goes on,
+Next (for `limen-rebuild-120`, the handover of `limen-rebuild-119` after R-244, by day, 2026-12-15; stage 9 goes on,
 the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 23 tickets left, 21
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
@@ -6955,7 +6957,9 @@ delegated and 2 pair):
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
    (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). The moves of R-243–R-245 place a test by the subject
-   of its assertions under D-270 (2) (d), as R-241 and R-242 Decision 1 did; an implementer's prompt names the gate's
+   of its assertions under D-270 (2) (d), as R-241–R-244 Decision 1 did, and tests that only read one run may share a
+   `describe`'s `before` (R-244 Decision 2); R-245 places s9 and the files that `UNPLACED`
+   (`test/structure.test.ts`) gives it, by D-270 (2) (b)–(e); an implementer's prompt names the gate's
    private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. In the evening ask Adrian about a night
    (`ticket.md` of the next `night` tickets first; a night adds hours, not speed per ticket). Then the pair tickets
    R-085 (`day-after`; its dependencies R-080 and R-219 are `done`, so by protocol step 1 its variants sheet goes to
@@ -6976,8 +6980,8 @@ delegated and 2 pair):
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-117` is
-   `limen-rebuild-118`. A new file goes into the index only after a round's `compare --git` and out of it again before
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-119` is
+   `limen-rebuild-120`. A new file goes into the index only after a round's `compare --git` and out of it again before
    the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
    parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
