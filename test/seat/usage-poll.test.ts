@@ -1,14 +1,17 @@
 // seat/usage-poll.ts: one run against a fake fetch: the request it sends, the reading it writes and its line, each
-// failure class with the reading before kept and its next step, an expired token's expiry, its usage error, and that
-// the token reaches only the request's header.
+// failure class with the reading before kept, its step and its final line, an expired token's expiry, its usage error,
+// and that the token reaches only the request's header.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import { runUsagePoll, USAGE_URL, type UsageFetch, type UsageRequest } from "../../seat/usage-poll.ts";
+import type { Outcome } from "../../src/outcome.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { type UsageReading, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
+import { outputText, readOutcome } from "../final-line.ts";
 
 /** The time of every run of these tests. */
 const NOW = Date.parse("2026-12-01T12:00:00.000Z");
@@ -148,15 +151,24 @@ type FailureCase = {
 	readonly exit: 3 | 4;
 };
 
-/** The words of a login failure's next step before Claude Code's executable, which renews the login (R-192). */
+/** The words of a login failure's step before Claude Code's executable, which renews the login (R-192). */
 const LOG_IN =
-	"next: log in to Claude Code on this account: as this account, in a login shell (bash -l, so its profile sets the proxy names), run";
+	"log in to Claude Code on this account: as this account, in a login shell (bash -l, so its profile sets the proxy names), run";
 /** The words of that step after the executable. */
 const RENEWED = "auth login and open the link it prints";
-const AGAIN = "next: nothing: the timer runs the poll again within 2 minutes";
+const AGAIN = "nothing: the timer runs the poll again within 2 minutes";
 
-/** The last line of `stderr`: the next step. */
-const nextLine = (stderr: string) => stderr.split("\n").at(-2);
+/**
+ * The final line of the poll's run `outcome` (T-02), read as every caller of Limen reads it, which checks its class
+ * against the exit code; a failure without one fails the test.
+ */
+const ended = (outcome: SeatOutcome): Outcome =>
+	readOutcome({ status: outcome.code, stdout: outcome.stdout, stderr: outcome.stderr });
+
+/** The last line of the failure's message of the run `outcome`, which ends with its step. */
+const lastLine = (outcome: SeatOutcome): string =>
+	outputText({ status: outcome.code, stdout: outcome.stdout, stderr: outcome.stderr }).trimEnd().split("\n").at(-1) ??
+	"";
 
 const FAILURES: readonly FailureCase[] = [
 	{ title: "with no login file", credentials: null, code: "NO_CREDENTIALS", exit: 4 },
@@ -213,7 +225,12 @@ for (const failure of FAILURES) {
 		);
 		assert.ok(outcome.stdout.startsWith(`usage not read (${failure.code}): `), outcome.stdout);
 		assert.ok(outcome.stdout.endsWith(`; kept the reading of ${EARLIER.readAt}, 6 minutes old\n`), outcome.stdout);
-		assert.ok(nextLine(outcome.stderr)?.startsWith(failure.exit === 4 ? LOG_IN : AGAIN), outcome.stderr);
+		assert.deepEqual(ended(outcome), {
+			class: failure.exit === 4 ? "environment" : "transient",
+			code: failure.code,
+			next: null,
+		});
+		assert.ok(lastLine(outcome).includes(`; ${failure.exit === 4 ? LOG_IN : AGAIN}`), outcome.stderr);
 	});
 }
 
@@ -224,7 +241,11 @@ for (const failure of FAILURES.filter(({ exit }) => exit === 4)) {
 		const where = await folders(t, failure.credentials === undefined ? login() : failure.credentials);
 		const outcome = await run(where, fakeFetch(failure.answer ?? answered(200, ANSWER)).fetch);
 		const executable = join(where.claudeCode, "bin", "claude.exe");
-		assert.deepEqual([outcome.code, nextLine(outcome.stderr)], [4, `${LOG_IN} ${executable} ${RENEWED}`]);
+		assert.deepEqual(
+			[outcome.code, lastLine(outcome).endsWith(`; ${LOG_IN} ${executable} ${RENEWED}`)],
+			[4, true],
+			outcome.stderr,
+		);
 	});
 }
 
@@ -232,9 +253,9 @@ test("a login failure whose Claude Code package.json does not read names it in t
 	const where = await folders(t, null);
 	await rm(join(where.claudeCode, "package.json"));
 	const outcome = await run(where, fakeFetch(answered(200, ANSWER)).fetch);
-	const next = nextLine(outcome.stderr) ?? "";
+	const next = lastLine(outcome);
 	assert.equal(outcome.code, 4, outcome.stderr);
-	assert.ok(next.startsWith(`${LOG_IN} Claude Code's executable ${RENEWED}; its path is unknown: `), next);
+	assert.ok(next.includes(`; ${LOG_IN} Claude Code's executable ${RENEWED}; its path is unknown: `), next);
 	assert.ok(next.includes(join(where.claudeCode, "package.json")), next);
 });
 
@@ -285,8 +306,11 @@ test("USAGE_UNWRITTEN: a run whose seat folder cannot hold usage.json exits 4 an
 	await mkdir(join(where.seat, ".."), { recursive: true });
 	await writeFile(where.seat, "a file where the seat folder should be");
 	const outcome = await run(where, fakeFetch(answered(200, ANSWER)).fetch);
-	assert.deepEqual([outcome.code, outcome.stdout], [4, ""]);
-	assert.ok(outcome.stderr.startsWith(`USAGE_UNWRITTEN: cannot write ${usageFile(where.seat)}: `), outcome.stderr);
+	assert.deepEqual(
+		[outcome.code, outcome.stdout, ended(outcome)],
+		[4, "", { class: "environment", code: "USAGE_UNWRITTEN", next: null }],
+	);
+	assert.ok(outcome.stderr.startsWith(`cannot write ${usageFile(where.seat)}: `), outcome.stderr);
 });
 
 test("a run with no subcommand or with extra words exits 2 with the usage, sends no request and writes no file", async (t) => {
@@ -294,8 +318,19 @@ test("a run with no subcommand or with extra words exits 2 with the usage, sends
 	const { calls, fetch } = fakeFetch(answered(200, ANSWER));
 	const outcomes = [await run(where, fetch, []), await run(where, fetch, ["run", "--now"])];
 	assert.deepEqual(
-		[outcomes.map((outcome) => outcome.code), calls.length, await readFile(usageFile(where.seat)).catch(() => "none")],
-		[[2, 2], 0, "none"],
+		[
+			outcomes.map((outcome) => [outcome.code, ended(outcome).code]),
+			calls.length,
+			await readFile(usageFile(where.seat)).catch(() => "none"),
+		],
+		[
+			[
+				[2, "BAD_ARGUMENT"],
+				[2, "BAD_ARGUMENT"],
+			],
+			0,
+			"none",
+		],
 	);
 	assert.match(outcomes[0]?.stderr ?? "", /^no subcommand\nusage: node \/opt\/limen\/seat\/usage-poll\.ts run\n/);
 });

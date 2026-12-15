@@ -1,8 +1,8 @@
 // seat/github-setup.ts on a fixture seat: a temporary folder stands for `/`, and an injected runner answers the system
 // programs, records each call and the setup's files present at that call, and makes the poller's account and group.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, symlinkSync } from "node:fs";
-import {
+import { appendFileSync, existsSync, mkdirSync, type PathLike, symlinkSync } from "node:fs";
+import fsPromises, {
 	chmod,
 	lstat,
 	mkdir,
@@ -15,13 +15,17 @@ import {
 	symlink,
 	writeFile,
 } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test, { type TestContext } from "node:test";
 import { runGithubSetup } from "../../seat/github-setup.ts";
 import type { Ran, Runner } from "../../seat/program.ts";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import { githubUnitFiles } from "../../seat/units.ts";
 import { projectState } from "../../src/integrations/github-review.ts";
+import type { Outcome } from "../../src/outcome.ts";
+import { outputText, readOutcome } from "../final-line.ts";
 
 const UID = process.getuid?.() ?? -1;
 const GID = process.getgid?.() ?? -1;
@@ -89,6 +93,17 @@ function written(seat: Seat): ReadonlyArray<readonly [string, string]> {
 }
 
 const ran = (stdout = "", status = 0): Ran => ({ status, stdout, stderr: status === 0 ? "" : "refused" });
+
+/**
+ * The final line of the setup's run `outcome` (T-02), read as every caller of Limen reads it, which checks its class
+ * against the exit code; a failure without one fails the test.
+ */
+const ended = (outcome: SeatOutcome): Outcome =>
+	readOutcome({ status: outcome.code, stdout: outcome.stdout, stderr: outcome.stderr });
+
+/** The last line of the failure's message of the run `outcome`, which ends with the step that sets it right. */
+const lastLine = (outcome: SeatOutcome): string | undefined =>
+	outputText({ status: outcome.code, stdout: outcome.stdout, stderr: outcome.stderr }).trimEnd().split("\n").at(-1);
 
 /** What a fixture's runner answers: the worker's groups, whether its own sudo succeeds, and a step run at a program. */
 type Answers = {
@@ -307,9 +322,12 @@ async function refused(
 	return { outcome, calls, changes: calls.filter((call) => !CHECKS.test(call)), before, after: await tree(seat.root) };
 }
 
-test("the install refuses a run that is not root's with exit 1 and changes nothing", async (t) => {
+test("NOT_ROOT: the install refuses a run that is not root's with exit 1 and changes nothing", async (t) => {
 	const run = await refused(t, install, {}, UID + 1);
-	assert.deepEqual([run.outcome.code, run.calls, run.after], [1, [], run.before]);
+	assert.deepEqual(
+		[run.outcome.code, ended(run.outcome), run.calls, run.after],
+		[1, { class: "refused", code: "NOT_ROOT", next: null }, [], run.before],
+	);
 	assert.match(run.outcome.stderr, /runs only as root/);
 });
 
@@ -351,7 +369,8 @@ test("the install refuses a release CLI that is missing with exit 1, names the n
 	const run = await refused(t, install, { prepare: (seat) => rm(join(seat.root, "opt/limen/bin/limen")) });
 	assert.deepEqual([run.outcome.code, run.changes, run.after], [1, [], run.before]);
 	assert.match(run.outcome.stderr, /\/opt\/limen\/bin\/limen/);
-	assert.match(run.outcome.stderr, /next: .*agent-setup\.md/);
+	assert.deepEqual(ended(run.outcome).code, "ROOT_FILE_UNSAFE");
+	assert.match(lastLine(run.outcome) ?? "", /; as root, .*agent-setup\.md/);
 });
 
 /** Root's release tree of Node, as phase 4 of docs/seat/agent-setup.md installs it below `/opt`. */
@@ -420,7 +439,10 @@ test("the install refuses a /usr/bin/node link that leads through another link i
 test("the install refuses a missing root's Node with exit 1, and its next step installs it as phase 4 of the seat setup says", async (t) => {
 	const run = await refused(t, install, { prepare: (seat) => rm(join(seat.root, "usr/bin/node")) });
 	assert.deepEqual([run.outcome.code, run.changes, run.after], [1, [], run.before]);
-	assert.match(run.outcome.stderr, /next: as root, install root's Node as docs\/seat\/agent-setup\.md phase 4 says,/);
+	assert.match(
+		lastLine(run.outcome) ?? "",
+		/; as root, install root's Node as docs\/seat\/agent-setup\.md phase 4 says, then run the setup again$/,
+	);
 });
 
 // The key's source is copied into the poller's key, so a link that another account could point elsewhere stays refused.
@@ -532,6 +554,47 @@ test("the install refuses a registry that is a symbolic link with exit 1 and gra
 	});
 	assert.deepEqual([run.outcome.code, run.changes, run.after], [1, [], run.before]);
 	assert.match(run.outcome.stderr, /only along a real path/);
+});
+
+/**
+ * Makes `realpath` of node:fs/promises, as the setup imports it, fail with EACCES for the path `denied` and pass every
+ * other path to the real one, until the test `t` ends. A path whose stat passes cannot fail realpath by its modes, so
+ * the failure is made where the setup calls it.
+ */
+function deniedRealpath(t: TestContext, denied: string): void {
+	const real = fsPromises.realpath;
+	const failure = Object.assign(new Error(`EACCES: permission denied, realpath '${denied}'`), { code: "EACCES" });
+	const mocked = t.mock.method(fsPromises, "realpath", (path: PathLike) =>
+		path === denied ? Promise.reject(failure) : real(path),
+	);
+	// The setup imports realpath by name, so it sees the mock only after the named exports are synced.
+	syncBuiltinESMExports();
+	t.after(() => {
+		mocked.mock.restore();
+		syncBuiltinESMExports();
+	});
+}
+
+// N6, T-01: a read of the validate that fails for another reason than a missing path is the environment's failure, named
+// by its path and its reason, never an internal error.
+test("PATH_UNREADABLE: the install with a registered project whose realpath fails with EACCES exits 4 naming the path, and changes nothing", async (t) => {
+	const seat = await fixtureSeat(t);
+	const { run, calls } = seatRunner(seat);
+	const before = await tree(seat.root);
+	deniedRealpath(t, seat.project);
+	const outcome = await setup(seat, install(seat), run);
+	assert.equal(outcome.code, 4, outcome.stderr);
+	assert.deepEqual(
+		[
+			outcome.code,
+			ended(outcome),
+			outcome.stderr.startsWith(`cannot read ${seat.project}: EACCES: permission denied`),
+			calls.filter((call) => !CHECKS.test(call)),
+			await tree(seat.root),
+		],
+		[4, { class: "environment", code: "PATH_UNREADABLE", next: null }, true, [], before],
+		outcome.stderr,
+	);
 });
 
 // R-055 (R-126's open point 3): `seat/deploy.ts` runs this step of the new version at each deployment.

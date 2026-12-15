@@ -1554,7 +1554,8 @@ test("install refuses with exit 1 and runs nothing when it does not run as root"
 	assert.deepEqual(calls, []);
 });
 
-test("install refuses with exit 1 and runs nothing when the account does not exist, naming it and the password file", async (t) => {
+// R-225 Decision 1: the lookup the tools share throws Limen's error type, which the alerts' entry ends with its final line.
+test("ACCOUNT_MISSING: install refuses with exit 1 and runs nothing when the account does not exist, naming it and the password file, and ends with the final line", async (t) => {
 	const f = await fixture(t);
 	const { calls, run: fake } = runner();
 	const ran = await runAlerts(input(f, ["install", "--account", "no-such-account"], { run: fake }));
@@ -1563,8 +1564,8 @@ test("install refuses with exit 1 and runs nothing when the account does not exi
 		{
 			code: 1,
 			stderr: [
-				`refused: the account no-such-account does not exist (no line of ${f.passwd} names it)`,
-				"next: as root, create the alerts account, then: node /opt/limen/seat/alerts.ts install --account no-such-account",
+				`refused: the account no-such-account does not exist (no line of ${f.passwd} names it); as root, create the alerts account, then: node /opt/limen/seat/alerts.ts install --account no-such-account`,
+				'{"class":"refused","code":"ACCOUNT_MISSING","next":null}',
 				"",
 			].join("\n"),
 			calls: [],

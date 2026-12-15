@@ -4659,7 +4659,7 @@ Columns:
 | R-222 | The group proof fixture runs on the seat as its docs say | 9 | A-115, D-268 | — | S | delegated | night | — | — | — | done |
 | R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | done |
 | R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | done |
-| R-225 | Seat tools fail with Limen's error type: the start tool, the GitHub setup and deploy | 9 | T-01, T-02, D-046, D-269 | R-240 | M | delegated | night | — | — | — | planned |
+| R-225 | Seat tools fail with Limen's error type: the start tool, the GitHub setup and deploy | 9 | T-01, T-02, D-046, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-226 | The other seat tools fail with Limen's error type, and `SeatFailure` goes | 9 | T-01, D-269 | R-225, R-240 | M | delegated | night | — | — | — | planned |
 | R-227 | One module holds Git's object-id and name patterns, `main`'s ref and root's Node path | 9 | T-25, D-196, D-269 | R-225, R-226, R-240 | M | delegated | night | — | — | — | planned |
 | R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | planned |
@@ -5942,6 +5942,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `test/structure.test.ts` leaves out a handler only when the innermost named function around it is `bestEffort`
   (`enclosingFunction`), so a named helper inside `bestEffort` of `src/side.ts` would count. R-235, which writes
   `bestEffort`, keeps no named function inside it or makes the exclusion read every enclosing function, with a fixture.
+- R-226 (R-225 `outcome.md` → Open point 1; D-092; T-01, T-02): in the start tool (`seat/coordinator.ts`), `namedRoot`'s
+  `realpathSync` and `checkAccount`'s `statSync` let a system error other than a missing path end as an internal error
+  (exit 5, with its final line since R-225), where the GitHub setup's reads end `PATH_UNREADABLE` (exit 4) naming the
+  path. R-226, which brings the seat tools' remaining failures to Limen's error type, types both reads through
+  `unreadablePath` (`seat/tool-outcome.ts`), with a test each that fails before it.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6937,34 +6942,25 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-120` (2026-12-15, by day): `close-previous` closed `limen-rebuild-119`; `log-previous` moved its entry.
-R-245's `ticket.md` by the main session (M) at `d3cb946f`; Decision 1 placed the twelve files of `UNPLACED` by the
-subject of their assertions (D-270 (2) (b)–(e)): s9's sweep tests in `test/cli/seat-sweep.test.ts`, `spec/board-view`
-in `test/cli/spec-fix.test.ts` (its mirror's basename is `test/cli/board.test.ts`'s), `land-owner` whole in
-`test/seat/owner-channel.test.ts`, `pi-stores` in `test/seat/engine-setup.test.ts`, `spec/imports` in
-`test/structure.test.ts`, `old-hosted` split four ways, `cli/old-names` to `test/old-names.test.ts`; Decision 2
-compared s9's registry test with A-087's of `test/project/seat.test.ts` (D-270 (3)'s open point 3): no duplicates (an older Limen's lock
-folder and the sweep's drop of gone projects against the current lock record), so both stay, settled under D-183 and
-D-186 with R-019's note, not asked. R-245 done: `UNPLACED` and `NUMBERED` at zero (T-29 (6)'s stage-6 condition
-met); gate 4293/4293, tools 872/872; fails-before exit 0 (the two T-29 scans; three more failures are the tool's copy
-keeping old files beside new ones); review PASS in round 1, note 1 (`ended` and `fresh` defined twice) to R-246's
-notes, notes 2 and 3 unchanged with reasons.
-R-240's `ticket.md` (S) at `c0f92729`: Decision 1 defined the handlers the new scan counts (D-269 (2)), Decision 2
-made `appendFile` a write primitive with the fourteen sites listed with a why (the R-244 note); the implementer's
-`BLOCKED` settled as Decision 3 (a), not asked: `missingPath` is an absence check (its own doc, T-01, T-25 (2)); Decision
-4 let the count ratchets name no file. R-240 done: equality ratchets at 58, 23, 35 and 6; the handler map 87 files,
-325 handlers, its failure listing each file's handler lines; `DEBT_SUPPRESSIONS` the seven debts; no fails-before (no
-mechanism of Limen changes; fixture tests first and mutation runs); gate 4300/4300, tools 872/872; review PASS in round
-2 (round 1's notes 1 and 2 fixed by Decision 5, note 3 to R-235's notes, note 4 unchanged). Handover to
-`limen-rebuild-121` after this commit at about 40 % of context, before R-225's `ticket.md` (an M ticket over the seat
-tools, whose facts would carry the session past 50 % before a safe point).
+`limen-rebuild-121` (2026-12-15, by day): `close-previous` closed `limen-rebuild-120`; `log-previous` moved its entry.
+R-225's `ticket.md` by the main session (M) at `36c80dc2`, with four decisions settled under D-183 and D-186, not
+asked: one renderer in `seat/tool-outcome.ts` for every seat tool's entry, with a `SeatFailure` branch until R-226;
+how a site becomes a `LimenError` (class, code, message with the step joined, `next` only a Limen command); the step
+of an unreadable routes file (root writes the published copy again); Pi's status 129–255 → `PI_SIGNALLED`, 126–128 →
+`SCOPE_FAILED`. The implementer's run: `compare --git` exit 0; its first gate run failed `test/cli/spawn.test.ts`
+"UNLANDED_WORK: a repair spawn on a candidate's own branch …" with `WRAPPER_NOT_READY` after 17,992 ms while
+`check.mjs` ran beside it (D-029); the main session's gate, run alone after Adrian changed the Claude account at that
+safe point, passed it. R-225 done: gate 4306/4306, tools 872/872; fails-before exit 0 (73 tests fail at HEAD, the new
+N6, N9 and N12 tests among them); 30 new codes and 7 of `src/` reused, every `next` null; review PASS in round 1, note 2 (`unreadablePath`'s
+description) fixed in `outcome.md`, notes 1, 3, 4 and 5 unchanged with reasons; Open point 1 (the start tool's
+`realpathSync` and `statSync` still exit 5) to R-226's notes.
 
 Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
-goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 21 tickets left, 19
+goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 20 tickets left, 18
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-226–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161

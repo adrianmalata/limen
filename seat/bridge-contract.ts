@@ -5,8 +5,9 @@
  * when the session's context message stands before Pi's `system` entry (D-148, E-23), else the call's prompt (E-14).
  * Both sides come from one run, so the comparison needs no rule for ids, times or paths, and the fake engine cannot
  * drift from what is compared. A line of either file that it cannot read ends it with BAD_DATA, and a call the view
- * does not declare with BRIDGE_UNMAPPED, each with its class's exit code, 4, and its code in the line (T-02, D-119),
- * never a pass. Plan step 4.1 runs it; no seat path is here.
+ * does not declare with BRIDGE_UNMAPPED, each with its class's exit code, 4, and its code in T-02's final line (D-119),
+ * never a pass; a mismatch is BRIDGE_MISMATCH, exit 1. Each failure is Limen's error type, its step at its message's
+ * end (seat/tool-outcome.ts, D-269 (4) (a)). Plan step 4.1 runs it; no seat path is here.
  *
  *   node seat/bridge-contract.ts <pi session file> <claude code session file>
  */
@@ -15,9 +16,9 @@ import { fileURLToPath } from "node:url";
 import { arrayOf, at, either, object, optional, parseJson, string } from "../src/boundary.ts";
 import { firstCallOf } from "../src/job/usage.ts";
 import { limitValue } from "../src/limit-registry.ts";
-import { EXIT_CODES, LimenError } from "../src/outcome.ts";
+import { LimenError, refused, usageError } from "../src/outcome.ts";
 import { bridgeView } from "../src/runtime/bridge-view.ts";
-import { counted, printable, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import { counted, failureOutcome, printable, requiredText, type SeatOutcome } from "./tool-outcome.ts";
 
 const USAGE = "node seat/bridge-contract.ts <pi session file> <claude code session file>";
 /** The record types whose `message.content` the contract reads: the two that the bridge's `cc-session-io` writes. */
@@ -29,48 +30,39 @@ export type ContractInput = { readonly args: readonly string[] };
 type CodeRecord = { readonly type: string; readonly text?: string };
 
 /**
- * A LimenError of one of the two files, from the readers (BAD_DATA) or the view (BRIDGE_UNMAPPED), with the contract's
- * next step for it: the contract ends with its class's exit code and its code in the line (T-02).
+ * A LimenError of one of the two files, from the readers (BAD_DATA) or the view (BRIDGE_UNMAPPED), with its class and
+ * code and the contract's step for it, `step`, at its message's end, as `countedRecord` (src/job/rounds.ts) joins its
+ * step: the contract ends with its class's exit code and its code in the final line (T-02).
  */
-class FileFailure extends Error {
-	readonly failure: LimenError;
-	readonly next: string;
-	constructor(failure: LimenError, next: string) {
-		super(failure.message, { cause: failure });
-		this.name = "FileFailure";
-		this.failure = failure;
-		this.next = next;
-	}
+function fileFailure(failure: LimenError, step: string): LimenError {
+	return new LimenError({
+		class: failure.class,
+		code: failure.code,
+		message: `bridge contract: ${failure.message}; ${step}`,
+		next: null,
+		cause: failure,
+	});
 }
 
 /**
- * The contract's exit code and its text; only the entry point sets the code. An error that is neither a SeatFailure nor
- * a FileFailure is an internal error, exit 5.
+ * The contract's exit code and its text; only the entry point sets the code. A failure ends with its message and its
+ * final line, and a value that is no Limen error is an internal error, exit 5 (seat/tool-outcome.ts).
  */
 export async function runBridgeContract(input: ContractInput): Promise<SeatOutcome> {
 	try {
 		return { code: 0, stdout: `${printable(await compare(input), "escape")}\n`, stderr: "" };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			return failed(error.exitCode, error.message, error.next);
-		}
-		if (error instanceof FileFailure) {
-			const { code, message } = error.failure;
-			return failed(EXIT_CODES[error.failure.class], `bridge contract: ${code}: ${message}`, error.next);
-		}
-		return { code: 5, stdout: "", stderr: `internal error: ${printable(String(error), "keep")}\n` };
+		return { ...failureOutcome(error), stdout: "" };
 	}
-}
-
-/** A failure's outcome: its exit code, and on stderr its line and the line of its next step. */
-function failed(code: number, line: string, next: string): SeatOutcome {
-	return { code, stdout: "", stderr: `${printable(line, "keep")}\nnext: ${printable(next, "keep")}\n` };
 }
 
 async function compare(input: ContractInput): Promise<string> {
 	const [piFile, codeFile, ...extra] = input.args;
 	if (piFile === undefined || codeFile === undefined || extra.length > 0) {
-		throw new SeatFailure(2, `bridge contract: expected two files, got ${input.args.length} arguments`, USAGE);
+		throw usageError(
+			"BAD_ARGUMENT",
+			`bridge contract: expected two files, got ${input.args.length} arguments; run ${USAGE}`,
+		);
 	}
 	const again = `node seat/bridge-contract.ts ${piFile} ${codeFile}`;
 	const expected = viewFirstRecord(piFile, await requiredText(piFile, again), again);
@@ -85,10 +77,9 @@ async function compare(input: ContractInput): Promise<string> {
 	}
 	const byte = offset ?? 0;
 	const record = first === undefined ? "none" : excerpt(found, byte);
-	throw new SeatFailure(
-		1,
-		`bridge contract: the first user record of ${codeFile} differs from the view of ${piFile} at byte ${byte}: record ${record}, view ${excerpt(wanted, byte)}`,
-		`record the mismatch as a finding and fix it before the further steps of the tag (plan.md D-119), then run ${again}`,
+	throw refused(
+		"BRIDGE_MISMATCH",
+		`bridge contract: the first user record of ${codeFile} differs from the view of ${piFile} at byte ${byte}: record ${record}, view ${excerpt(wanted, byte)}; record the mismatch as a finding and fix it before the further steps of the tag (plan.md D-119), then run ${again}`,
 	);
 }
 
@@ -104,7 +95,7 @@ function viewFirstRecord(file: string, text: string, again: string): string {
 	const call = firstCallOf(file, text);
 	const [unread] = call.unread;
 	if (unread !== undefined) {
-		throw new FileFailure(unread, `check that ${file} is a whole Pi session, then run ${again}`);
+		throw fileFailure(unread, `check that ${file} is a whole Pi session, then run ${again}`);
 	}
 	const piCall = { systemPrompt: "", messages: call.messages, agents: undefined, isolated: true, tools: [] };
 	try {
@@ -112,7 +103,7 @@ function viewFirstRecord(file: string, text: string, again: string): string {
 		return first?.text.join("") ?? "";
 	} catch (error) {
 		const next = `record the call the view does not declare as a finding (plan.md D-119), then run ${again}`;
-		throw error instanceof LimenError ? new FileFailure(error, next) : error;
+		throw error instanceof LimenError ? fileFailure(error, next) : error;
 	}
 }
 
@@ -125,7 +116,7 @@ function codeRecords(file: string, text: string, again: string): CodeRecord[] {
 		}
 		const record = parseJson(`${file}:${index + 1}`, line, codeRecordOf);
 		if (record instanceof LimenError) {
-			throw new FileFailure(record, `check that ${file} is a whole Claude Code session file, then run ${again}`);
+			throw fileFailure(record, `check that ${file} is a whole Claude Code session file, then run ${again}`);
 		}
 		records.push(record);
 	}

@@ -6,21 +6,23 @@
  * to the previous commit. Its output starts with the registries and projects the running-job check covered (D-045,
  * D-046). For each seat service root installed, the alerts (D-085), the owner channel (R-055), the GitHub module and
  * the research scan (R-201), the new version writes its units again for the account its service holds, and a failure
- * after that has the previous version write its own units again once the checkout is back (D-107).
+ * after that has the previous version write its own units again once the checkout is back (D-107). A failure is
+ * Limen's error type, its step at its message's end, and ends with T-02's final line (seat/tool-outcome.ts, D-269 (4)
+ * (a)); a failure after the checkout gets its step after the lines that say where the checkout is (`returned`).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 import { limitValue } from "../src/limit-registry.ts";
+import { environmentError, LimenError, refused, usageError } from "../src/outcome.ts";
 import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
 import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type Runner, runProgram } from "./program.ts";
 import { refuseWhileJobsRun, refuseWhileResearchRuns, unreadable } from "./running-jobs.ts";
-import { printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import { failureOutcome, printable, type SeatOutcome } from "./tool-outcome.ts";
 import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, RESEARCH_SERVICE, unitUser } from "./units.ts";
 
 const BRANCH = "adrian-rebuild";
@@ -121,11 +123,16 @@ async function outcomeOf(input: DeployInput): Promise<DeployOutcome> {
 		const next = `next: end each coordinator's Pi session and run ${COORDINATOR_START} <project root> in its pane again, since /reload keeps the code its process loaded (adrian-rebuild/plan.md, ## Deployment, step 0.3)`;
 		return { code: 0, stdout: text([...checked, done, ...services, next]), stderr: "" };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			return { code: error.exitCode, stdout: text(checked), stderr: `${error.message}\nnext: ${error.next}\n` };
-		}
-		return { code: 5, stdout: text(checked), stderr: `internal error: ${inspect(error)}\n` };
+		return { ...failureOutcome(error), stdout: text(checked) };
 	}
+}
+
+/**
+ * `text` with the step `step` at its end (D-269 (4) (a)), or as it is with none, as a failure after the checkout is
+ * made: `returned` gives it its step after the lines that say where the checkout is.
+ */
+function stepped(text: string, step: string | undefined): string {
+	return step === undefined ? text : `${text}; ${step}`;
 }
 
 /** Why a deployment waits for every running job (D-008 (1)), the end of the running-job check's refusal. */
@@ -164,10 +171,10 @@ async function deploy(input: DeployInput, checked: string[]): Promise<Deployed> 
 }
 
 /**
- * Refuses (exit 4) before the fetch when the release folder `repo` or a folder above it up to `/` is not root's alone,
- * by the one root-owned check (src/platform/root-owned.ts): every coordinator and job runs the release's code, so an
- * account that could change it could change what they run (A-025). The deployment repairs nothing: a
- * change of owner or mode is root's own step, which the refusal names.
+ * Refuses with RELEASE_UNSAFE (exit 4) before the fetch when the release folder `repo` or a folder above it up to `/` is
+ * not root's alone, by the one root-owned check (src/platform/root-owned.ts): every coordinator and job runs the
+ * release's code, so an account that could change it could change what they run (A-025). The deployment repairs
+ * nothing: a change of owner or mode is root's own step, which the refusal names.
  */
 function refuseSharedRelease(repo: string, retry: string): void {
 	const problem = rootOwnedProblem(repo, rootOwnedTop());
@@ -175,12 +182,13 @@ function refuseSharedRelease(repo: string, retry: string): void {
 		return;
 	}
 	const { part, text } = problem;
-	throw new SeatFailure(
-		4,
-		`refused: the release folder ${repo} is not root's alone, with every folder above it: ${text}; every coordinator and job runs its code, so only root may change it`,
+	const step =
 		problem.kind === "missing"
 			? `check the release folder ${repo}, then run ${retry}`
-			: `as root, make ${part} root's and writable by no one else (chown root:root ${part} && chmod go-w ${part}), then run ${retry}`,
+			: `as root, make ${part} root's and writable by no one else (chown root:root ${part} && chmod go-w ${part}), then run ${retry}`;
+	throw environmentError(
+		"RELEASE_UNSAFE",
+		`refused: the release folder ${repo} is not root's alone, with every folder above it: ${text}; every coordinator and job runs its code, so only root may change it; ${step}`,
 	);
 }
 
@@ -243,7 +251,7 @@ export function seatServices(repo: string, unitFolder: string): readonly SeatSer
 /**
  * The account of an installed seat service, from `User=` of its service file (D-085); undefined when it is not
  * installed. A service that names no account is not one the install wrote, so the deployment refuses before the
- * checkout.
+ * checkout, with SERVICE_ACCOUNT_MISSING (exit 4).
  */
 async function serviceAccount(service: SeatService, retry: string): Promise<string | undefined> {
 	const text = await optionalText(service.service, retry);
@@ -252,10 +260,9 @@ async function serviceAccount(service: SeatService, retry: string): Promise<stri
 	}
 	const account = unitUser(text);
 	if (account === undefined || !accountName(account)) {
-		throw new SeatFailure(
-			4,
-			`${service.service} names no account in User= of its [Service] section, so the deployment cannot write ${service.units} for it`,
-			`as root, install the ${service.name} again (${service.install}), then run ${retry}`,
+		throw environmentError(
+			"SERVICE_ACCOUNT_MISSING",
+			`${service.service} names no account in User= of its [Service] section, so the deployment cannot write ${service.units} for it; as root, install the ${service.name} again (${service.install}), then run ${retry}`,
 		);
 	}
 	return account;
@@ -274,10 +281,9 @@ function requestedSha({ args, repo }: DeployInput): string {
 		return sha;
 	}
 	const given = args.length === 0 ? "no argument" : args.map((arg) => JSON.stringify(arg)).join(" ");
-	throw new SeatFailure(
-		2,
-		`usage: ${command(repo, "<sha>")} takes one argument, the full 40-character commit SHA (given: ${given})`,
-		command(repo, "<the full SHA from the stage's gate summary>"),
+	throw usageError(
+		"BAD_ARGUMENT",
+		`usage: ${command(repo, "<sha>")} takes one argument, the full 40-character commit SHA (given: ${given}); run ${command(repo, "<the full SHA from the stage's gate summary>")}`,
 	);
 }
 
@@ -293,17 +299,20 @@ async function optionalText(path: string, retry: string): Promise<string | undef
 	}
 }
 
+/** Fetches the branch; a fetch that git ran and that failed is FETCH_FAILED, transient (exit 3), safe to run again. */
 function fetchBranch(checkout: Checkout): void {
 	const fetched = ran(checkout, ["fetch", "origin", BRANCH]);
 	if (fetched.status !== 0) {
-		throw new SeatFailure(
-			3,
-			`git fetch origin ${BRANCH} failed in ${checkout.repo}: ${detail(fetched)}`,
-			`the usual cause is the network, and the command is safe to run again: ${checkout.retry}`,
-		);
+		throw new LimenError({
+			class: "transient",
+			code: "FETCH_FAILED",
+			message: `git fetch origin ${BRANCH} failed in ${checkout.repo}: ${detail(fetched)}; the usual cause is the network, and the command is safe to run again: ${checkout.retry}`,
+			next: null,
+		});
 	}
 }
 
+/** Refuses with NOT_ON_BRANCH (exit 1) a commit that is not one of the fetched branch. */
 function requireOnBranch(checkout: Checkout, sha: string): void {
 	const ancestor = ran(checkout, ["merge-base", "--is-ancestor", sha, UPSTREAM]);
 	if (ancestor.status === 0) {
@@ -311,13 +320,13 @@ function requireOnBranch(checkout: Checkout, sha: string): void {
 	}
 	// `--is-ancestor` exits 1 for a commit off the branch, and fails otherwise, as for a commit the checkout lacks.
 	const why = ancestor.status === 1 ? "it is not an ancestor of the branch" : `git: ${detail(ancestor)}`;
-	throw new SeatFailure(
-		1,
-		`refused: ${sha} is not a commit of ${UPSTREAM}; ${why}`,
-		`deploy a commit of ${BRANCH}: the full SHA from the stage's gate summary`,
+	throw refused(
+		"NOT_ON_BRANCH",
+		`refused: ${sha} is not a commit of ${UPSTREAM}; ${why}; deploy a commit of ${BRANCH}: the full SHA from the stage's gate summary`,
 	);
 }
 
+/** Refuses with CHECKOUT_DIRTY (exit 1) a checkout with changes, listing each; the step ends the list's last line. */
 function requireClean(checkout: Checkout): void {
 	const { repo, retry } = checkout;
 	const look = `git -C ${repo} status`;
@@ -328,10 +337,9 @@ function requireClean(checkout: Checkout): void {
 		return;
 	}
 	const reason = `refused: the checkout ${repo} has changes, which a deployment would mix with the commit or lose:`;
-	throw new SeatFailure(
-		1,
-		[reason, ...changes].join("\n"),
-		`find where the changes come from and make the checkout clean (${look}), then run ${retry}`,
+	throw refused(
+		"CHECKOUT_DIRTY",
+		`${[reason, ...changes].join("\n")}; find where the changes come from and make the checkout clean (${look}), then run ${retry}`,
 	);
 }
 
@@ -350,26 +358,26 @@ function switchTo(
 	installed: readonly Installed[],
 ): { readonly tag: string; readonly units: ReadonlyMap<SeatService, readonly string[]> } {
 	const { sha } = commits;
-	const next = `fix the cause, then run the same command again: ${checkout.retry}`;
 	const placed: Placed[] = [];
 	try {
-		gitText(checkout, ["checkout", "--detach", sha], next);
-		const head = headOf(checkout, next);
+		// Each failure here gets its step from `returned`, after the lines that say where the checkout is.
+		gitText(checkout, ["checkout", "--detach", sha]);
+		const head = headOf(checkout);
 		if (head !== sha) {
-			throw new SeatFailure(4, `after git checkout --detach ${sha}, HEAD is ${head}`, next);
+			throw environmentError("GIT_FAILED", `after git checkout --detach ${sha}, HEAD is ${head}`);
 		}
 		for (const verification of input.verifications) {
-			verify(checkout, verification, next);
+			verify(checkout, verification);
 		}
 		const units = new Map<SeatService, readonly string[]>();
 		for (const { service, account } of installed) {
 			const step = service.step(account);
-			units.set(service, verify(checkout, step, next));
+			units.set(service, verify(checkout, step));
 			placed.push({ service, step });
 		}
 		// The tag comes last, so a failed deployment leaves no tag on a commit that is not deployed.
 		const tag = tagName(input.now());
-		gitText(checkout, ["tag", tag, sha], next);
+		gitText(checkout, ["tag", tag, sha]);
 		return { tag, units };
 	} catch (error) {
 		throw returned(checkout, { ...commits, placed }, error);
@@ -382,7 +390,9 @@ type Failed = { readonly sha: string; readonly previous: string; readonly placed
 /**
  * Puts the checkout back at `previous` after `error`, and for each units step of `placed` that wrote the new version's
  * units, runs that step again in the previous checkout; the error it gives names the commit the checkout holds now and
- * what became of the units, a units step's own failure as the deployment's second error.
+ * what became of the units, a units step's own failure as the deployment's second error, then the step: the same
+ * command again once the cause is fixed, or the return by hand when the checkout did not come back. A Limen error keeps
+ * its code with class environment (exit 4); any other value is an unexpected failure, an internal error.
  */
 function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: unknown): Error {
 	const { repo } = checkout;
@@ -397,13 +407,19 @@ function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: 
 			: `the return to the previous commit ${previous} failed (${why}); the checkout holds ${holds}, and ${sha} is not deployed`,
 		...placed.map((each) => unitsBack(checkout, each, { sha, previous, restored })),
 	].join("\n");
-	if (!(error instanceof SeatFailure)) {
+	if (!(error instanceof LimenError)) {
 		return new Error(`unexpected failure after the checkout of ${sha}; ${state}`, { cause: error });
 	}
-	const next = restored
-		? error.next
+	const step = restored
+		? `fix the cause, then run the same command again: ${checkout.retry}`
 		: `return by hand: git -C ${repo} checkout --detach ${previous}, and check that git -C ${repo} rev-parse HEAD prints it`;
-	return new SeatFailure(4, `${error.message}\n${state}`, next);
+	return new LimenError({
+		class: "environment",
+		code: error.code,
+		message: `${error.message}\n${state}; ${step}`,
+		next: null,
+		cause: error,
+	});
 }
 
 /**
@@ -420,18 +436,21 @@ function unitsBack(
 		return `${service.units} of ${sha} stay loaded, since the checkout did not return`;
 	}
 	try {
-		verify(checkout, step, "");
+		verify(checkout, step);
 		return `${service.units} of the previous commit ${previous} are in place again`;
 	} catch (failure) {
-		if (!(failure instanceof SeatFailure)) {
+		if (!(failure instanceof LimenError)) {
 			throw failure;
 		}
 		return `second error: the ${step.name} step of the previous commit failed, so the units it loaded are unknown: ${failure.message}`;
 	}
 }
 
-/** Runs one check in the checkout; its stdout lines on success, and on a failure the tail of what it printed. */
-function verify(checkout: Checkout, verification: Verification, next: string): string[] {
+/**
+ * Runs one check in the checkout; its stdout lines on success, and on a failure VERIFICATION_FAILED (exit 4) with the
+ * tail of what it printed and the step `step`, when given.
+ */
+function verify(checkout: Checkout, verification: Verification, step?: string): string[] {
 	const [program, ...args] = verification.argv;
 	const result = spawnSync(program, args, {
 		cwd: checkout.repo,
@@ -447,7 +466,10 @@ function verify(checkout: Checkout, verification: Verification, next: string): s
 	const lines = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim().split("\n").filter(Boolean);
 	const shown = lines.length > OUTPUT_TAIL_LINES ? ` (its last ${OUTPUT_TAIL_LINES} of ${lines.length} lines)` : "";
 	const output = lines.length > 0 ? `${shown}:\n${lines.slice(-OUTPUT_TAIL_LINES).join("\n")}` : "";
-	throw new SeatFailure(4, `verification "${verification.name}" failed (${cause})${output}`, next);
+	throw environmentError(
+		"VERIFICATION_FAILED",
+		stepped(`verification "${verification.name}" failed (${cause})${output}`, step),
+	);
 }
 
 /** `deployed-2026-11-19-063000`: the UTC date and time of the deployment; the stage tags stay on the laptop (D-008). */
@@ -456,27 +478,38 @@ function tagName(now: number): string {
 	return `deployed-${iso.slice(0, 10)}-${iso.slice(11, 19).replaceAll(":", "")}`;
 }
 
-const headOf = (checkout: Checkout, next: string) => gitText(checkout, ["rev-parse", "HEAD"], next).trim();
+const headOf = (checkout: Checkout, step?: string) => gitText(checkout, ["rev-parse", "HEAD"], step).trim();
 
-function gitText(checkout: Checkout, args: readonly string[], next: string): string {
-	const run = ran(checkout, args);
+/**
+ * Git's stdout of `args` in the checkout; a git that failed is GIT_FAILED (exit 4) with the step `step`, when given, as
+ * is one that cannot run (`ran`).
+ */
+function gitText(checkout: Checkout, args: readonly string[], step?: string): string {
+	const run = ran(checkout, args, step !== undefined);
 	if (run.status !== 0) {
-		throw new SeatFailure(4, `git ${args.join(" ")} failed in ${checkout.repo}: ${detail(run)}`, next);
+		throw environmentError(
+			"GIT_FAILED",
+			stepped(`git ${args.join(" ")} failed in ${checkout.repo}: ${detail(run)}`, step),
+		);
 	}
 	return run.stdout;
 }
 
 /**
  * Git's run when git ran to an exit status. A git that cannot start, or that a signal ends, says nothing about the
- * network or the commit, so it is an environment failure (T-02: class 4) in every step, `git fetch` included.
+ * network or the commit, so it is an environment failure (T-02: class 4), GIT_FAILED, in every step, `git fetch`
+ * included, with the step that checks root's git when `withStep` holds.
  */
-function ran(checkout: Checkout, args: readonly string[]): GitRun {
+function ran(checkout: Checkout, args: readonly string[], withStep = true): GitRun {
 	const run = git(checkout, args);
 	if (run.status === null) {
-		throw new SeatFailure(
-			4,
-			`cannot run git in ${checkout.repo} for git ${args.join(" ")}: ${run.stderr}`,
-			`check that root's PATH has a working git (command -v git), then run ${checkout.retry}`,
+		const step = `check that root's PATH has a working git (command -v git), then run ${checkout.retry}`;
+		throw environmentError(
+			"GIT_FAILED",
+			stepped(
+				`cannot run git in ${checkout.repo} for git ${args.join(" ")}: ${run.stderr}`,
+				withStep ? step : undefined,
+			),
 		);
 	}
 	return run;

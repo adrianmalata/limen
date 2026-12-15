@@ -18,7 +18,6 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 import { atomicWrite, makeDurableFolder } from "../src/atomic-write.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
@@ -26,7 +25,7 @@ import { placeUnitFiles, renderUnit, type UnitDefinition, unitNames } from "../s
 import { hasCode } from "../src/system-error.ts";
 import { accountEntry } from "./accounts.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
-import { printable, reason, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import { failureOutcome, printable, reason, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
 import { accountName } from "./units.ts";
 
 const SCRIPT = "/opt/limen/seat/egress.ts";
@@ -314,11 +313,7 @@ export async function runEgress(input: EgressInput): Promise<SeatOutcome> {
 		await egressCommand(input, said);
 		return { code: 0, stdout: stdout(), stderr: "" };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			const stderr = `${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
-			return { code: error.exitCode, stdout: stdout(), stderr };
-		}
-		return { code: 5, stdout: stdout(), stderr: `internal error: ${printable(inspect(error), "keep")}\n` };
+		return { ...failureOutcome(error), stdout: stdout() };
 	}
 }
 

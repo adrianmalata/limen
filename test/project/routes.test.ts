@@ -20,6 +20,7 @@ import {
 	routesFile,
 	teamRoutes,
 } from "../../src/project/routes.ts";
+import { codeOf } from "../../src/system-error.ts";
 import { withEnvironment } from "../environment.ts";
 import { republish, testCopyRoot } from "../plant.ts";
 
@@ -339,6 +340,20 @@ test("COORDINATOR_ROUTE: a routes file that cannot be read, a folder at its path
 			`${file} cannot be read: ${readFailure(file)}; the owner changes it through the owner channel's land-owner`,
 		],
 	);
+});
+
+// N12, R-225 Decision 3: the coordinator's start tool tells a file it cannot read by the read's system error, never by
+// the message's words, so both codes keep that error as their cause.
+test("the refusal of a routes file that cannot be read keeps the read's system error as its cause, for a job's route and for the coordinator's", async (t) => {
+	const root = await unreadable(t);
+	const causes = [thrown(() => jobRoute(root, "worker")), thrown(() => coordinatorRoute(root))].map((error) => [
+		error.code,
+		codeOf(error.cause),
+	]);
+	assert.deepEqual(causes, [
+		["ROUTE_MISSING", "EISDIR"],
+		["COORDINATOR_ROUTE", "EISDIR"],
+	]);
 });
 
 /** A team list of three routes, team-1's first: a Sol and two Opus, as a group of draft, critique and final runs. */

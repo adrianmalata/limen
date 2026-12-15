@@ -16,18 +16,20 @@
  * (T-24, D-179 (6)); then Pi, in the coordinator's systemd user scope (A-029) on this terminal, in the project root,
  * with the coordinator's argv (src/runtime/coordinator-session.ts) and an allow-list environment, which passes no test
  * knob (src/config.ts, D-179 (4), T-03). The tool's own process is the registered one and the parent of the scope; it
- * ends with Pi's exit code, or with a seat failure of T-02's classes when a signal ended Pi, and leaves the
- * registration, which the next start finds gone. A refusal runs nothing.
+ * ends with Pi's exit code from 0 to 125, and with a failure of T-02's classes when a signal ended Pi or the scope gave
+ * a status T-02 forbids (`piEnd`), and leaves the registration, which the next start finds gone. A refusal runs
+ * nothing. Every failure is Limen's error type, its step at its message's end, and ends with T-02's final line
+ * (seat/tool-outcome.ts, D-269 (4) (a)).
  *
  *   /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>   the agents' account, in the coordinator's pane
  */
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
+import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 import { coordinatorEnvironment, PROXY_NAMES } from "../src/config.ts";
-import { EXIT_CODES, LimenError } from "../src/outcome.ts";
+import { environmentError, LimenError, type Refusal, usageError } from "../src/outcome.ts";
 import { ENGINE_SETUP, type EngineInstall, engineInstall } from "../src/platform/engine-install.ts";
 import { storeLinks } from "../src/platform/job-agent-folder.ts";
 import { platform } from "../src/platform/platform.ts";
@@ -46,16 +48,16 @@ import {
 	coordinatorTabName,
 } from "../src/runtime/coordinator-session.ts";
 import { engineWriter, nodeWriter } from "../src/runtime/engine.ts";
-import { missingPath } from "../src/system-error.ts";
+import { codeOf, missingPath } from "../src/system-error.ts";
 import { EGRESS_RULES_FILE } from "./egress.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
-import { counted, printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import { counted, failureOutcome, printable, type SeatOutcome } from "./tool-outcome.ts";
 
 const USAGE = `${COORDINATOR_START} <project folder>`;
 /**
  * The start tool's entry for T-28 (1) (D-075): the refusal and usage codes of src/ that the start's own path throws,
  * which test/registry.test.ts declares beside the registry's entries, since the tool is a seat file and no `limen`
- * command, so no registry entry holds them. Its other refusals are its own (`SeatFailure`), outside src/.
+ * command, so no registry entry holds them. Its own codes are Limen errors thrown in seat/, outside the scans of src/.
  */
 export const START_ENTRY: { readonly name: string; readonly refuses: readonly string[] } = {
 	name: "seat/coordinator.ts start",
@@ -63,6 +65,10 @@ export const START_ENTRY: { readonly name: string; readonly refuses: readonly st
 };
 /** The permission bits of a coordinator's session folder: the account's alone, as Pi keeps its own sessions. */
 const SESSIONS_MODE = 0o700;
+/** The first exit status that T-02 forbids, the shell's "cannot run", above which a status is 128 plus a signal's. */
+const FIRST_FORBIDDEN = 126;
+/** The status a process that a signal ended exits with is this plus the signal's number (E-17). */
+const SIGNALLED = 128;
 
 export type CoordinatorInput = {
 	/** The command-line arguments: `start` and the project folder. */
@@ -84,7 +90,7 @@ export type CoordinatorInput = {
 
 /**
  * The tool's exit code, from Pi's end once Pi ran (`piEnd`), and its text, with every control character escaped; only
- * the entry point sets the code. A refusal's first line starts with its code.
+ * the entry point sets the code. A failure ends with T-02's final line, after what the tool said (seat/tool-outcome.ts).
  */
 export async function runCoordinator(input: CoordinatorInput): Promise<SeatOutcome> {
 	const said: string[] = [];
@@ -93,11 +99,8 @@ export async function runCoordinator(input: CoordinatorInput): Promise<SeatOutco
 		const code = await start(input, said);
 		return { code, stdout: "", stderr: lines() };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			const stderr = `${lines()}${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
-			return { code: error.exitCode, stdout: "", stderr };
-		}
-		return { code: 5, stdout: "", stderr: `${lines()}internal error: ${printable(inspect(error), "keep")}\n` };
+		const failure = failureOutcome(error);
+		return { code: failure.code, stdout: "", stderr: `${lines()}${failure.stderr}` };
 	}
 }
 
@@ -106,36 +109,43 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 	const [command, folder, ...rest] = input.args;
 	if (command !== "start" || folder === undefined || rest.length > 0) {
 		const given = input.args.length === 0 ? "nothing" : input.args.join(" ");
-		throw new SeatFailure(2, `usage: ${USAGE} (given: ${given})`, `in the coordinator's Herdr pane: ${USAGE}`);
+		throw usageError("BAD_ARGUMENT", `usage: ${USAGE} (given: ${given}); in the coordinator's Herdr pane: ${USAGE}`);
 	}
 	const retry = `${COORDINATOR_START} ${folder}`;
-	await asSeatFailure(input.requirements, () => `install or fix what it names, then run ${retry}`);
+	await withStep(input.requirements, () => `install or fix what it names, then run ${retry}`);
 	checkProxyNames(input, retry);
 	const root = namedRoot(folder, retry);
 	checkAccount(root, input.uid, retry);
-	await asSeatFailure(
-		() => checkOwnRoot(root),
-		() => `fix git, then run ${retry}`,
+	checkOwnRoot(
+		root,
+		await withStep(
+			() => checkoutRoot(root),
+			() => `fix git, then run ${retry}`,
+		),
 	);
-	await asSeatFailure(
+	await withStep(
 		() => promptRoot(root),
 		() => `as root: ${COPY_INSTALL} (step 5.1 of the deployment), then run ${retry}`,
 	);
-	await asSeatFailure(checkNode, () => retry);
+	await withStep(checkNode, () => `run ${retry}`);
 	const install = engineInstall();
-	await asSeatFailure(
+	await withStep(
 		() => checkEngine(install),
 		() => `as root: ${ENGINE_SETUP}, then run ${retry}`,
 	);
 	checkAgentFolder(install, retry);
 	// A-030, T-03: the project's own route, an owner file of its published copy; no flag, variable or seat file gives it.
-	const route = await asSeatFailure(
+	// N12, R-225 Decision 3: a file this account cannot read, told by the read's system error, is set right by root's
+	// new write of the copy, not by the owner's change of the entry.
+	const route = await withStep(
 		() => coordinatorRoute(root),
-		() =>
-			`the owner sets the coordinator entry of ${routesFile(root)} through the owner channel's land-owner, then run ${retry}`,
+		(error) =>
+			codeOf(error.cause) === undefined
+				? `the owner sets the coordinator entry of ${routesFile(root)} through the owner channel's land-owner, then run ${retry}`
+				: `as root, write the project's published copy again so this account can read ${routesFile(root)} (${COPY_INSTALL}, step 5.1 of the deployment), then run ${retry}`,
 	);
 	const pane = input.environment.HERDR_ENV === "1" ? input.environment.HERDR_PANE_ID || undefined : undefined;
-	await asSeatFailure(
+	await withStep(
 		() => registerCoordinator(root, pane),
 		(error) =>
 			error.code === "COORDINATOR_LIVE"
@@ -155,40 +165,66 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 }
 
 /**
- * The tool's exit code once the scope `scope` ran: Pi's own; PI_SIGNALLED (exit code 4) for a Pi that a signal ended,
- * which gave no exit code of its own, since each exit code is one of T-02's classes, never 126-255, and the next step
- * is a new start; SCOPE_FAILED (exit code 4) for a scope command that could not run, which no signal of Pi's explains.
+ * The tool's exit code once the scope `scope` ran: Pi's own from 0 to 125. Each exit code is one of T-02's classes,
+ * never 126-255, so the rest end with exit code 4 and a new start as their step (N9, R-225 Decision 4): PI_SIGNALLED for
+ * a Pi that a signal ended, which gave no exit code of its own, or that exited with 129 to 255, 128 plus a signal's
+ * number, as Pi's own handlers of TERM and HUP do (E-17); SCOPE_FAILED for 126 to 128, which no signal gives, and for a
+ * scope command that could not run, which no signal of Pi's explains.
  */
 function piEnd(ran: Ran, scope: string, retry: string): number {
-	if (ran.error === undefined && ran.status !== null) {
+	const again = `run ${retry}`;
+	if (ran.error === undefined && ran.status !== null && ran.status < FIRST_FORBIDDEN) {
 		return ran.status;
 	}
-	if (ran.error === undefined && ran.signal !== undefined) {
-		throw new SeatFailure(
-			4,
-			`PI_SIGNALLED: Pi ended by ${ran.signal} in the coordinator's scope ${scope}, with no exit code of its own`,
-			retry,
+	if (ran.error === undefined && ran.status !== null && ran.status > SIGNALLED) {
+		throw environmentError(
+			"PI_SIGNALLED",
+			`Pi exited with status ${ran.status} in the coordinator's scope ${scope}, 128 plus the number of ${signalName(ran.status - SIGNALLED)}: a signal ended it, and its status is no class of T-02; ${again}`,
 		);
 	}
-	throw new SeatFailure(
-		4,
-		`SCOPE_FAILED: the coordinator's scope ${scope} did not run Pi to its end: ${ran.error ?? "it ended with no exit code and no signal"}`,
-		`check systemd-run --user --scope true in this pane, then run ${retry}`,
+	if (ran.error === undefined && ran.status !== null) {
+		throw environmentError(
+			"SCOPE_FAILED",
+			`the coordinator's scope ${scope} did not run Pi to its end: it exited with status ${ran.status}, which no signal gives; ${again}`,
+		);
+	}
+	if (ran.error === undefined && ran.signal !== undefined) {
+		throw environmentError(
+			"PI_SIGNALLED",
+			`Pi ended by ${ran.signal} in the coordinator's scope ${scope}, with no exit code of its own; ${again}`,
+		);
+	}
+	throw environmentError(
+		"SCOPE_FAILED",
+		`the coordinator's scope ${scope} did not run Pi to its end: ${ran.error ?? "it ended with no exit code and no signal"}; check systemd-run --user --scope true in this pane, then run ${retry}`,
 	);
 }
 
+/** The name of the signal of number `number` as Node knows it, such as SIGTERM for 15, else `signal <number>`. */
+function signalName(number: number): string {
+	const known = Object.entries(constants.signals).find(([, value]) => value === number);
+	return known === undefined ? `signal ${number}` : `${known[0]} (${number})`;
+}
+
 /**
- * The value of `step`, or, for a Limen failure it throws, the seat's failure of the same class (T-02) with its code
- * first and the next command `next` gives; an internal error goes on as it is.
+ * The value of `work`, or, for a Limen failure of src/ it throws, that failure with its class and code and the start's
+ * step that `step` gives at its message's end, as `countedRecord` (src/job/rounds.ts) joins its step; the step is no
+ * Limen command, so `next` is null (D-269 (4) (a)). An internal error goes on as it is.
  */
-async function asSeatFailure<T>(step: () => T | Promise<T>, next: (error: LimenError) => string): Promise<T> {
+async function withStep<T>(work: () => T | Promise<T>, step: (error: LimenError) => string): Promise<T> {
 	try {
-		return await step();
+		return await work();
 	} catch (error) {
 		if (!(error instanceof LimenError) || error.class === "internal") {
 			throw error;
 		}
-		throw new SeatFailure(EXIT_CODES[error.class], `${error.code}: ${error.message}`, next(error));
+		throw new LimenError({
+			class: error.class,
+			code: error.code,
+			message: `${error.message}; ${step(error)}`,
+			next: null,
+			cause: error,
+		});
 	}
 }
 
@@ -208,16 +244,18 @@ function checkProxyNames(input: CoordinatorInput, retry: string): void {
 	if (missing.length === 0) {
 		return;
 	}
-	throw new SeatFailure(
-		4,
-		`PROXY_NAMES_MISSING: the egress rule is installed (${input.egressRulesFile} exists), and this shell lacks ${counted(missing.length, "proxy name")}: ${missing.join(", ")}; the rule leaves the agents' account only the proxy that the names point at, and only a login shell reads the profile that exports them, so a coordinator started here would fail every turn`,
-		`exec bash -l, then ${retry}`,
+	throw environmentError(
+		"PROXY_NAMES_MISSING",
+		`the egress rule is installed (${input.egressRulesFile} exists), and this shell lacks ${counted(missing.length, "proxy name")}: ${missing.join(", ")}; the rule leaves the agents' account only the proxy that the names point at, and only a login shell reads the profile that exports them, so a coordinator started here would fail every turn; exec bash -l, then ${retry}`,
 	);
 }
 
-/** A refusal of the folder the owner named as the project root (exit code 2: a wrong argument). */
-function badRoot(message: string, next: string): SeatFailure {
-	return new SeatFailure(2, `BAD_PROJECT_ROOT: ${message}`, next);
+/**
+ * A refusal of the folder the owner named as the project root, BAD_PROJECT_ROOT (exit code 2: a wrong argument), with
+ * the step `step` at its message's end.
+ */
+function badRoot(message: string, step: string): Refusal {
+	return usageError("BAD_PROJECT_ROOT", `${message}; ${step}`);
 }
 
 /**
@@ -249,14 +287,13 @@ function namedRoot(folder: string, retry: string): string {
 
 /**
  * Refuses with BAD_PROJECT_ROOT (exit code 2), naming the root found, unless the folder `root` is its own workspace root
- * or Git top-level: the start never moves to another root than the one the owner named (D-179 (1)).
+ * or Git top-level, `found`: the start never moves to another root than the one the owner named (D-179 (1)).
  */
-function checkOwnRoot(root: string): void {
-	const found = checkoutRoot(root);
+function checkOwnRoot(root: string, found: string | undefined): void {
 	if (found !== root) {
 		throw badRoot(
 			`${root} is not its own project root: its Git top-level is ${found}`,
-			`${COORDINATOR_START} ${found}`,
+			`run ${COORDINATOR_START} ${found}`,
 		);
 	}
 }
@@ -272,10 +309,9 @@ function checkAccount(root: string, uid: number, retry: string): void {
 	if (owner === uid) {
 		return;
 	}
-	throw new SeatFailure(
-		4,
-		`COORDINATOR_ACCOUNT: the project root ${root} belongs to uid ${owner}, and the tool runs as uid ${uid}; the coordinator runs as the account that owns its project`,
-		`as the account of uid ${owner}, run ${retry}`,
+	throw environmentError(
+		"COORDINATOR_ACCOUNT",
+		`the project root ${root} belongs to uid ${owner}, and the tool runs as uid ${uid}; the coordinator runs as the account that owns its project; as the account of uid ${owner}, run ${retry}`,
 	);
 }
 
@@ -319,10 +355,9 @@ function checkAgentFolder(install: EngineInstall, retry: string): void {
 		return;
 	}
 	const state = problem.kind === "missing" ? "is missing" : "is not root's alone with everything in it";
-	throw new SeatFailure(
-		4,
-		`COORDINATOR_AGENT_FOLDER: the coordinator agent folder ${folder} ${state}: ${problem.text}; the coordinator runs Pi with it as its agent folder, from which the bridge takes Claude Code's path and the sources of its settings`,
-		`as root: ${ENGINE_SETUP}, then run ${retry}`,
+	throw environmentError(
+		"COORDINATOR_AGENT_FOLDER",
+		`the coordinator agent folder ${folder} ${state}: ${problem.text}; the coordinator runs Pi with it as its agent folder, from which the bridge takes Claude Code's path and the sources of its settings; as root: ${ENGINE_SETUP}, then run ${retry}`,
 	);
 }
 

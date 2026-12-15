@@ -367,7 +367,8 @@ function listRequest(key: RouteList, field: string | undefined): string {
  * (ENOENT) or a folder of the path is a file (ENOTDIR), the one expected absence (T-01). Any other failure, such as a
  * folder at the path or no right to read it, refuses with `code`, naming the file, the reason and the way the owner
  * changes it, and no role or field, since such a file gives no role an entry; the limits file's read words it the same
- * way (src/project/limits.ts, R-152 Decision 9).
+ * way (src/project/limits.ts, R-152 Decision 9). The read's system error is the refusal's cause, by which the
+ * coordinator's start tool tells this case from the others, never by the message's words (N12, R-225 Decision 3).
  */
 function readRoutes(file: string, code: "ROUTE_MISSING" | "COORDINATOR_ROUTE"): string | undefined {
 	try {
@@ -382,11 +383,13 @@ function readRoutes(file: string, code: "ROUTE_MISSING" | "COORDINATOR_ROUTE"): 
 			without: "no job of this project starts",
 			question: `Do you fix ${PLANT_ROUTES} through the owner channel?`,
 		});
-		throw environmentError(
+		throw new LimenError({
+			class: "environment",
 			code,
-			`${file} cannot be read: ${reason}; the owner changes it through the owner channel's land-owner`,
-			code === "ROUTE_MISSING" ? request : null,
-		);
+			message: `${file} cannot be read: ${reason}; the owner changes it through the owner channel's land-owner`,
+			next: code === "ROUTE_MISSING" ? request : null,
+			cause: error,
+		});
 	}
 }
 

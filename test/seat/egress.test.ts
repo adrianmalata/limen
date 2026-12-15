@@ -496,7 +496,7 @@ test("install refuses with exit 1 when not root, for a missing account, the same
 	}
 });
 
-test("install refuses a missing account with exit 1, naming it and the password file, and the command to run once it exists", async (t) => {
+test("ACCOUNT_MISSING: install refuses a missing account with exit 1, naming it and the password file, and the command to run once it exists", async (t) => {
 	const f = await fixture(t);
 	const run = await runEgress(input(f, ["install", "--account", AGENTS, "--proxy-account", "nobody-here"]));
 	assert.deepEqual(
@@ -504,8 +504,8 @@ test("install refuses a missing account with exit 1, naming it and the password 
 		{
 			code: 1,
 			stderr: [
-				`refused: the account nobody-here does not exist (no line of ${f.passwd} names it)`,
-				"next: as root, create the account (step 5.16 of the seat), then node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>",
+				`refused: the account nobody-here does not exist (no line of ${f.passwd} names it); as root, create the account (step 5.16 of the seat), then node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>`,
+				'{"class":"refused","code":"ACCOUNT_MISSING","next":null}',
 				"",
 			].join("\n"),
 		},

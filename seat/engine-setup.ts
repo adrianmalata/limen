@@ -39,7 +39,6 @@ import {
 import { mkdir, readFile, rm, symlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 import { atomicLink, atomicRename, atomicWrite } from "../src/atomic-write.ts";
 import { at, object, optional, parseJson, string, type Validator } from "../src/boundary.ts";
 import { lockPath, readHolder, withLock } from "../src/lock.ts";
@@ -68,7 +67,15 @@ import { hasCode, missingPath } from "../src/system-error.ts";
 import { accountEntry } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
 import { refuseWhileJobsRun, refuseWhileResearchRuns } from "./running-jobs.ts";
-import { printable, reason, requiredText, SeatFailure, type SeatOutcome, shapeOf } from "./tool-outcome.ts";
+import {
+	failureOutcome,
+	printable,
+	reason,
+	requiredText,
+	SeatFailure,
+	type SeatOutcome,
+	shapeOf,
+} from "./tool-outcome.ts";
 import { accountName } from "./units.ts";
 
 /** npm's lockfile, which the tree keeps from its first install (D-178 (3)). */
@@ -174,11 +181,7 @@ export async function runEngine(input: EngineInput): Promise<SeatOutcome> {
 		await perform(input, said);
 		return { code: 0, stdout: stdout(), stderr: "" };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			const stderr = `${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
-			return { code: error.exitCode, stdout: stdout(), stderr };
-		}
-		return { code: 5, stdout: stdout(), stderr: `internal error: ${printable(inspect(error), "keep")}\n` };
+		return { ...failureOutcome(error), stdout: stdout() };
 	}
 }
 

@@ -1,14 +1,17 @@
 /**
- * How a seat tool ends (T-02): its failure type, with the exit class and the next command, the read of a file it
- * cannot do without, and its text: counts in words, what a file that must be root's is, and every line made safe for
- * root's terminal and the journal. `seat/deploy.ts`, `seat/alerts.ts`, `seat/main-watch.ts`, `seat/usage-poll.ts` and
- * `seat/github-setup.ts` share it, so their failures and their text follow one rule (T-25); seat code gets Limen's own
- * error type with R-082 (T-01).
+ * How a seat tool ends (T-02): the one renderer of its failure, the read of a file it cannot do without, and its text:
+ * counts in words, what a file that must be root's is, and every line made safe for root's terminal and the journal.
+ * Every seat tool's entry point shares it, so their failures and their text follow one rule (T-25). A seat tool fails
+ * with Limen's error type (T-01, D-269 (4) (a)): its class, its code, its message, which ends with the step that sets it
+ * right when that step is no Limen command, and `next`, a Limen command or null. The tools of R-226 still throw their
+ * own `SeatFailure` beside it, which the renderer shows as before until R-226 ends the type.
  */
 import type { Stats } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { inspect } from "node:util";
+import { EXIT_CODES, environmentError, finalLine, LimenError } from "../src/outcome.ts";
 
-/** A refusal or a failure with its exit class (T-02) and the next command. */
+/** A refusal or a failure with its exit class (T-02) and the next command, of the tools that R-226 moves to LimenError. */
 export class SeatFailure extends Error {
 	readonly exitCode: 1 | 2 | 3 | 4;
 	readonly next: string;
@@ -22,6 +25,35 @@ export class SeatFailure extends Error {
 
 /** A seat tool's exit code and its text; only the tool's entry point sets the code and prints the text. */
 export type SeatOutcome = { readonly code: number; readonly stdout: string; readonly stderr: string };
+
+/**
+ * The exit code and the stderr text of a seat tool's thrown value `error` (T-02, D-269 (4) (a)), which its entry point
+ * prints after what the tool said before the failure: a Limen error its message, printable with its newlines kept, then
+ * the final line of its class, code and next, with its class's exit code; a `SeatFailure` of a tool of R-226 its message
+ * and its `next:` line with its own exit code, as before; any other value an internal error, `internal error: ` and
+ * the value as `inspect` shows it, with its stack, then the final line of class internal, exit 5.
+ */
+export function failureOutcome(error: unknown): { readonly code: number; readonly stderr: string } {
+	if (error instanceof LimenError) {
+		const line = finalLine({ class: error.class, code: error.code, next: error.next });
+		return { code: EXIT_CODES[error.class], stderr: `${printable(error.message, "keep")}\n${line}\n` };
+	}
+	if (error instanceof SeatFailure) {
+		const stderr = `${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
+		return { code: error.exitCode, stderr };
+	}
+	const line = finalLine({ class: "internal", code: "INTERNAL", next: null });
+	return { code: EXIT_CODES.internal, stderr: `internal error: ${printable(inspect(error), "keep")}\n${line}\n` };
+}
+
+/**
+ * PATH_UNREADABLE (exit 4): a file or a folder the tool needs, at `path`, that a read fails on with `error` for another
+ * reason than its absence, which a tool expects only where it checks it (T-01); its message names the path and the
+ * reason, and ends with `step`, the step that sets it right.
+ */
+export function unreadablePath(path: string, error: unknown, step: string): LimenError {
+	return environmentError("PATH_UNREADABLE", `cannot read ${path}: ${reason(error)}; ${step}`);
+}
 
 /** What an error says: its message, or the value itself. */
 export const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -48,12 +80,15 @@ export function shapeOf(info: Stats, rootUid: number): string {
 	return `${kind}, ${owner}, mode ${modeOf(info)}`;
 }
 
-/** The text of a file the tool cannot do without, such as the password file; a failed read ends it with exit 4. */
+/**
+ * The text of a file the tool cannot do without, such as the password file; a failed read ends it with PATH_UNREADABLE
+ * (exit 4), whose step makes the file readable and runs `retry`.
+ */
 export async function requiredText(path: string, retry: string): Promise<string> {
 	try {
 		return await readFile(path, "utf8");
 	} catch (error) {
-		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `make ${path} readable, then run ${retry}`);
+		throw unreadablePath(path, error, `make ${path} readable, then run ${retry}`);
 	}
 }
 

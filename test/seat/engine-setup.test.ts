@@ -249,7 +249,10 @@ test("a next install while a job runs is refused with exit 1, naming the job, be
 	npm.calls.length = 0;
 	const run = await runEngine(input(f, npm));
 	assert.deepEqual([run.code, npmRuns(npm), treeOf(f.root)], [1, [], before], run.stderr);
-	assert.ok(run.stderr.split("\n").includes(`${f.project}  ${JOB}  demo job`), run.stderr);
+	assert.ok(
+		run.stderr.split("\n").some((line) => line.startsWith(`${f.project}  ${JOB}  demo job; wait until it ends`)),
+		run.stderr,
+	);
 	assert.ok(run.stdout.includes(`  ${f.project}: 1 running job`), run.stdout);
 });
 
@@ -343,7 +346,10 @@ test("a job that starts while a next install builds stops the swap with exit 1, 
 		},
 	});
 	assert.deepEqual([run.code, treeOf(f.root), existsSync(`${f.root}.new`)], [1, before, false], run.stderr);
-	assert.ok(run.stderr.split("\n").includes(`${f.project}  ${JOB}  demo job`), run.stderr);
+	assert.ok(
+		run.stderr.split("\n").some((line) => line.startsWith(`${f.project}  ${JOB}  demo job; wait until it ends`)),
+		run.stderr,
+	);
 });
 
 // A-018: a second run would remove the tree the first one builds.

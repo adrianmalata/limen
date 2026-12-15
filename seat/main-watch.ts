@@ -22,9 +22,10 @@ import { join } from "node:path";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { isIsoTime } from "../src/boundary.ts";
 import { limitValue } from "../src/limit-registry.ts";
+import { environmentError, type LimenError, refused } from "../src/outcome.ts";
 import { hasCode, missingPath } from "../src/system-error.ts";
 import { failed, type Ran, type Runner, why } from "./program.ts";
-import { counted, modeOf, reason, SeatFailure, shapeOf } from "./tool-outcome.ts";
+import { counted, modeOf, reason, shapeOf, unreadablePath } from "./tool-outcome.ts";
 import { WATCH_CREDENTIAL } from "./units.ts";
 
 /** The kinds of the watcher's events, which the alerts' one list of events names (seat/alerts.ts). */
@@ -762,12 +763,12 @@ async function startDeletion(copy: Copy, tip: string, now: Date): Promise<string
  * Root's check of the watch folder at the install (R-106 Decision 8 (1), (4)), as the topic file is checked: when it
  * is there, a folder of root's with mode 0700, whose every file is a well-formed entry file of root's with mode 0600,
  * no link and no folder (systemd skips a link and loads no folder of a folder); each project with its address and
- * its key, and the known hosts beside them. Returns the line that says what it checked; a refusal exits 1, and a read
- * that fails 4.
+ * its key, and the known hosts beside them. Returns the line that says what it checked; a refusal is
+ * WATCH_FOLDER_INVALID (exit 1), and a read that fails PATH_UNREADABLE (exit 4).
  */
 export async function checkWatchFolder(folder: string, rootUid: number, again: string): Promise<string> {
 	const fix = `as root, make ${folder} root's with mode 0700 and each entry file in it root's with mode 0600 (install -o root -g root -m 0600), then ${again}`;
-	const refuse = (what: string) => new SeatFailure(1, `refused: ${what}`, fix);
+	const refuse = (what: string) => refused("WATCH_FOLDER_INVALID", `refused: ${what}; ${fix}`);
 	const info = await installStat(folder, again);
 	if (info === undefined) {
 		return `no watch folder ${folder} yet: the install makes it, and no main is watched until root writes its entries`;
@@ -781,7 +782,10 @@ export async function checkWatchFolder(folder: string, rootUid: number, again: s
 	try {
 		found = await entryFolder(folder, "");
 	} catch (error) {
-		throw new SeatFailure(4, `cannot read the watch folder ${folder}: ${reason(error)}`, `fix it, then ${again}`);
+		throw environmentError(
+			"PATH_UNREADABLE",
+			`cannot read the watch folder ${folder}: ${reason(error)}; fix it, then ${again}`,
+		);
 	}
 	for (const path of found.paths) {
 		const file = await installStat(path, again);
@@ -800,7 +804,7 @@ export async function checkWatchFolder(folder: string, rootUid: number, again: s
 async function checkEntries(
 	found: EntryFolder,
 	folder: string,
-	refuse: (what: string) => SeatFailure,
+	refuse: (what: string) => LimenError,
 	again: string,
 ): Promise<void> {
 	const [unknown] = found.unknown;
@@ -828,7 +832,7 @@ async function checkEntries(
 		try {
 			text = await readFile(path, "utf8");
 		} catch (error) {
-			throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${again}`);
+			throw unreadablePath(path, error, `fix it, then ${again}`);
 		}
 		const wrong = malformed(kind, text);
 		if (wrong !== undefined) {
@@ -837,7 +841,10 @@ async function checkEntries(
 	}
 }
 
-/** What is at `path` for root's install, not following a link; undefined when nothing is; a failed read exits 4. */
+/**
+ * What is at `path` for root's install, not following a link; undefined when nothing is; a failed read ends with
+ * PATH_UNREADABLE (exit 4).
+ */
 async function installStat(path: string, again: string): Promise<Stats | undefined> {
 	try {
 		return await lstat(path);
@@ -845,13 +852,14 @@ async function installStat(path: string, again: string): Promise<Stats | undefin
 		if (missingPath(error)) {
 			return undefined;
 		}
-		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${again}`);
+		throw unreadablePath(path, error, `fix it, then ${again}`);
 	}
 }
 
 /**
  * Makes the watch folder, root's with mode 0700, when it is absent, so the source of the service's credential `watch`
- * exists from the first deployment on and a seat with no entries runs as before; whether it made it.
+ * exists from the first deployment on and a seat with no entries runs as before; whether it made it. A folder it
+ * cannot make is a step of the install that failed, STEP_FAILED (exit 4), as src/operation.ts names one.
  */
 export async function makeWatchFolder(folder: string, again: string): Promise<boolean> {
 	try {
@@ -861,6 +869,9 @@ export async function makeWatchFolder(folder: string, again: string): Promise<bo
 		if (hasCode(error, "EEXIST")) {
 			return false;
 		}
-		throw new SeatFailure(4, `cannot make the watch folder ${folder}: ${reason(error)}`, `fix it, then ${again}`);
+		throw environmentError(
+			"STEP_FAILED",
+			`cannot make the watch folder ${folder}: ${reason(error)}; fix it, then ${again}`,
+		);
 	}
 }

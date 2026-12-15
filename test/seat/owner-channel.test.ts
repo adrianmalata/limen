@@ -12,6 +12,7 @@ import type { Landed } from "../../src/job/record.ts";
 import { copyLayout, readCopyState, treeName } from "../../src/project/published-copy.ts";
 import { ownerStep } from "../../src/runtime/owner-step.ts";
 import { withEnvironment } from "../environment.ts";
+import { outputText, readOutcome } from "../final-line.ts";
 import { git, repository, writeRecord } from "../plant.ts";
 
 const NOW = new Date("2026-12-02T10:00:00.000Z");
@@ -969,6 +970,32 @@ test("install refuses with exit 1 and runs nothing for an account that does not 
 			return undefined;
 		},
 		/^refused: the account owner-test does not exist/m,
+	);
+});
+
+// R-225 Decision 1: the read of a file the tools need is shared and throws Limen's error type, which the owner channel's
+// entry ends with its message and its final line, not as an internal error.
+test("PATH_UNREADABLE: install with a password file it cannot read exits 4 naming the file, with its final line, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	await rootFiles(f);
+	await rm(f.passwd);
+	await mkdir(f.passwd);
+	const { calls, runner } = fakeRunner();
+	const ran = await install(f, runner);
+	assert.equal(ran.code, 4, ran.stderr);
+	const output = { status: ran.code, stdout: ran.stdout, stderr: ran.stderr };
+	const message = outputText(output);
+	assert.deepEqual(
+		[
+			readOutcome(output),
+			message.startsWith(`cannot read ${f.passwd}: EISDIR`),
+			message.endsWith(
+				`; make ${f.passwd} readable, then run node /opt/limen/seat/owner-channel.ts install --account ${ACCOUNT}\n`,
+			),
+			calls,
+		],
+		[{ class: "environment", code: "PATH_UNREADABLE", next: null }, true, true, []],
+		ran.stderr,
 	);
 });
 

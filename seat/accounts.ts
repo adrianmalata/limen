@@ -2,10 +2,10 @@
  * The seat's accounts and groups as the password and group files name them (T-25 (1)): the one lookup of an account's
  * line, which refuses an account that does not exist, and of a group's id. Root's tools that run a service on an
  * account of its own or restrict one (seat/alerts.ts, seat/egress.ts, seat/github-setup.ts, seat/owner-channel.ts,
- * seat/research-account.ts) share it, so their refusal of a missing account follows one rule; each tool gives the next
- * command of that refusal and judges the fields it reads itself.
+ * seat/research-account.ts) share it, so their refusal of a missing account follows one rule; each tool gives the step
+ * of that refusal and judges the fields it reads itself.
  */
-import { SeatFailure } from "./tool-outcome.ts";
+import { refused } from "../src/outcome.ts";
 
 /**
  * The fields of an account's line that root's tools read (passwd(5)): its uid and its primary group's id, as the line
@@ -37,12 +37,16 @@ export function foundAccount(passwd: string, account: string): AccountEntry | un
 
 /**
  * The line of `account` in the password file's text `passwd`, read from `path`, the line whose name field is exactly
- * the account; an account no line names is refused with exit 1 and `next`, the tool's way to create it and run again.
+ * the account; an account no line names is refused with ACCOUNT_MISSING (exit 1), whose message ends with `step`, the
+ * tool's way to create it and run again, which is no Limen command (D-269 (4) (a)).
  */
-export function accountEntry(passwd: string, account: string, path: string, next: string): AccountEntry {
+export function accountEntry(passwd: string, account: string, path: string, step: string): AccountEntry {
 	const entry = foundAccount(passwd, account);
 	if (entry === undefined) {
-		throw new SeatFailure(1, `refused: the account ${account} does not exist (no line of ${path} names it)`, next);
+		throw refused(
+			"ACCOUNT_MISSING",
+			`refused: the account ${account} does not exist (no line of ${path} names it); ${step}`,
+		);
 	}
 	return entry;
 }

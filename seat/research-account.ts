@@ -36,7 +36,6 @@ import { existsSync, realpathSync, type Stats } from "node:fs";
 import { lstat, readdir, readFile, realpath, rmdir, stat, unlink } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { limitMilliseconds } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
@@ -90,7 +89,15 @@ import { type AccountEntry, accountEntry } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
 import { readRegistry, registryOf, registryPaths } from "./registries.ts";
 import { unreadable } from "./running-jobs.ts";
-import { counted, printable, reason, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import {
+	counted,
+	failureOutcome,
+	printable,
+	reason,
+	requiredText,
+	SeatFailure,
+	type SeatOutcome,
+} from "./tool-outcome.ts";
 import { accountName, RESEARCH_RUN_TIMER, RESEARCH_TIMER, researchUnitFiles } from "./units.ts";
 
 const SCRIPT = "/opt/limen/seat/research-account.ts";
@@ -155,11 +162,7 @@ export async function runResearch(input: ResearchInput): Promise<SeatOutcome> {
 		await perform(input, said);
 		return { code: 0, stdout: stdout(), stderr: "" };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			const stderr = `${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
-			return { code: error.exitCode, stdout: stdout(), stderr };
-		}
-		return { code: 5, stdout: stdout(), stderr: `internal error: ${printable(inspect(error), "keep")}\n` };
+		return { ...failureOutcome(error), stdout: stdout() };
 	}
 }
 

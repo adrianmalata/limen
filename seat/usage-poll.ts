@@ -6,9 +6,10 @@
  * coordinator's Polish status line (hook/statusline.ts) only reads the file (D-174). A failed request keeps the last
  * reading that succeeded and records why, so a reader knows the reading's age. It never refreshes the login (R-059
  * Decision 2), and the token goes only into the request's header: no file, line or message holds it. A failure of the
- * login names, as its next step, the command that renews it, Claude Code's executable of root's install with `auth
- * login`, and an expired token records when it expired, so the alerts can ring a login Claude Code could not renew
- * (seat/alerts.ts, R-192).
+ * login names, as its step, the command that renews it, Claude Code's executable of root's install with `auth login`,
+ * and an expired token records when it expired, so the alerts can ring a login Claude Code could not renew
+ * (seat/alerts.ts, R-192). A failure is Limen's error type, its step at its message's end, and ends with T-02's final
+ * line (seat/tool-outcome.ts, D-269 (4) (a)), after the run's line on stdout.
  *
  *   node /opt/limen/seat/usage-poll.ts run      the user service, every 2 minutes, on the agents' account
  */
@@ -17,9 +18,8 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 import { at, nullOr, numberIn, object, optional, parseJson, shownField, string, zonedTime } from "../src/boundary.ts";
-import { LimenError } from "../src/outcome.ts";
+import { environmentError, LimenError, usageError } from "../src/outcome.ts";
 import { claudeEntry, engineInstall } from "../src/platform/engine-install.ts";
 import {
 	readUsage,
@@ -32,7 +32,7 @@ import {
 } from "../src/project/provider-usage.ts";
 import { seatDir } from "../src/project/seat.ts";
 import { hasCode } from "../src/system-error.ts";
-import { counted, printable, reason, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import { counted, failureOutcome, printable, reason, type SeatOutcome } from "./tool-outcome.ts";
 
 const SCRIPT = "/opt/limen/seat/usage-poll.ts";
 const USAGE = `usage: node ${SCRIPT} run`;
@@ -42,7 +42,7 @@ export const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 const BETA = "oauth-2025-04-20";
 /** How long the request may take, its answer read whole included. */
 const REQUEST_MS = 10_000;
-/** The next step of a transient failure: the timer runs the poll again, or a person runs it now. */
+/** The step of a transient failure: the timer runs the poll again, or a person runs it now. */
 const AGAIN = `nothing: the timer runs the poll again within 2 minutes; to read now, node ${SCRIPT} run`;
 /**
  * The codes of a failure of the account's login, exit 4 with the step that renews it, in one place, since the alerts
@@ -93,32 +93,42 @@ type Polled = { readonly windows: UsageWindows } | { readonly failure: PollFailu
 /** The token once the poll has read it, so that no text of the run can hold it. */
 type Secret = { token?: string };
 
-/** The poll's exit code and its text; only the entry point sets the code. */
+/**
+ * The poll's exit code and its text, the token hidden in both; only the entry point sets the code. The run's line goes
+ * to stdout, on a failure too, before its message and final line on stderr.
+ */
 export async function runUsagePoll(input: UsagePollInput): Promise<SeatOutcome> {
 	const secret: Secret = {};
 	const hidden = (text: string) => (secret.token ? text.split(secret.token).join("<token>") : text);
+	const said: string[] = [];
+	const stdout = () => hidden(said.map((line) => `${printable(line, "escape")}\n`).join(""));
 	try {
 		const [command, ...rest] = input.args;
 		if (command !== "run" || rest.length > 0) {
 			const given = command === undefined ? "no subcommand" : `unknown words: ${input.args.join(" ")}`;
-			throw new SeatFailure(2, `${given}\n${USAGE}`, `node ${SCRIPT} run`);
+			// The usage line is the step, so no other step follows it.
+			throw usageError("BAD_ARGUMENT", `${given}\n${USAGE}`);
 		}
-		return await pollRun(input, secret, hidden);
+		await pollRun(input, secret, hidden, said);
+		return { code: 0, stdout: stdout(), stderr: "" };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			const stderr = hidden(`${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`);
-			return { code: error.exitCode, stdout: "", stderr };
-		}
-		return { code: 5, stdout: "", stderr: hidden(`internal error: ${printable(inspect(error), "keep")}\n`) };
+		const failure = failureOutcome(error);
+		return { code: failure.code, stdout: stdout(), stderr: hidden(failure.stderr) };
 	}
 }
 
 /**
  * One run: the reading before, one request, and the file written. On success `attemptedAt` and `readAt` are the run's
  * time and the windows the answer's; on a failure `attemptedAt` is the run's time, the failure is recorded, and the
- * time and windows of the reading before stay, none when there was none or it did not read.
+ * time and windows of the reading before stay, none when there was none or it did not read. `said` gets the run's line;
+ * a failed request ends the run with its code and class, 4 for the account's login and 3 for the rest, and its step.
  */
-async function pollRun(input: UsagePollInput, secret: Secret, hidden: (text: string) => string): Promise<SeatOutcome> {
+async function pollRun(
+	input: UsagePollInput,
+	secret: Secret,
+	hidden: (text: string) => string,
+	said: string[],
+): Promise<void> {
 	const path = usageFile(input.seatFolder);
 	const earlier = await readUsage(path);
 	const before = earlier === undefined || earlier instanceof LimenError ? undefined : earlier;
@@ -139,23 +149,24 @@ async function pollRun(input: UsagePollInput, secret: Secret, hidden: (text: str
 		await writeUsage(path, reading);
 	} catch (error) {
 		const failure = "failure" in polled ? `; the request itself: ${polled.failure.detail}` : "";
-		throw new SeatFailure(
-			4,
-			`USAGE_UNWRITTEN: cannot write ${path}: ${reason(error)}${failure}`,
-			`make ${input.seatFolder} writable for this account, then run node ${SCRIPT} run`,
+		throw environmentError(
+			"USAGE_UNWRITTEN",
+			`cannot write ${path}: ${reason(error)}${failure}; make ${input.seatFolder} writable for this account, then run node ${SCRIPT} run`,
 		);
 	}
-	const line = (text: string) => hidden(`${printable(text, "escape")}\n`);
 	if ("windows" in polled) {
-		return { code: 0, stdout: line(readLine(attemptedAt, polled.windows)), stderr: "" };
+		said.push(readLine(attemptedAt, polled.windows));
+		return;
 	}
 	const { code, detail, exitCode } = polled.failure;
-	const next = exitCode === 4 ? await renewal(input.claudeCode) : AGAIN;
-	return {
-		code: exitCode,
-		stdout: line(`usage not read (${code}): ${detail}; ${keptLine(before, now)}`),
-		stderr: line(`${code}: ${detail}`) + line(`next: ${next}`),
-	};
+	said.push(`usage not read (${code}): ${detail}; ${keptLine(before, now)}`);
+	const step = exitCode === 4 ? await renewal(input.claudeCode) : AGAIN;
+	throw new LimenError({
+		class: exitCode === 4 ? "environment" : "transient",
+		code,
+		message: `${detail}; ${step}`,
+		next: null,
+	});
 }
 
 /** What `usage.json` keeps of `failure`: its code, its words with no token, and an expired token's expiry. */

@@ -8,10 +8,10 @@
  */
 import { join } from "node:path";
 import { liveJobs } from "../src/job/migration.ts";
-import { LimenError } from "../src/outcome.ts";
+import { environmentError, LimenError, refused } from "../src/outcome.ts";
 import { type Runner, why as said } from "./program.ts";
 import { type ReadLine, readRegistry, registryPaths } from "./registries.ts";
-import { counted, printable, reason, requiredText, SeatFailure } from "./tool-outcome.ts";
+import { counted, printable, requiredText, unreadablePath } from "./tool-outcome.ts";
 import { RESEARCH_RUN_SERVICE } from "./units.ts";
 
 /**
@@ -34,7 +34,7 @@ export type RunningJobCheck = {
 	/** The password file whose home directories hold the project registries, `<home>/.limen/projects`. */
 	readonly passwd: string;
 	readonly now: number;
-	/** The command that runs the tool again, which every `next` names. */
+	/** The command that runs the tool again, which the step of every refusal names. */
 	readonly retry: string;
 	/** Why the tool may not act under a running job, as the end of the refusal's first line. */
 	readonly why: string;
@@ -55,10 +55,11 @@ export async function refuseWhileJobsRun(check: RunningJobCheck): Promise<void> 
 }
 
 /**
- * Refuses (exit 1) while the research runner runs (R-210, B16, B17), `why` the end of the refusal's first line and
- * `retry` the command its `next` names: `systemctl is-active` of its unit, run by `run`, exits 0, or exits 3 or 4
- * with a state but `inactive` or `failed`, such as `activating` while its oneshot runs; 3 or 4 with `inactive` or
- * `failed` go on; any other exit, or a call that does not run, is the environment's (exit 4).
+ * Refuses with RESEARCH_RUNNING (exit 1) while the research runner runs (R-210, B16, B17), `why` the end of the
+ * refusal's reason and `retry` the command its step names: `systemctl is-active` of its unit, run by `run`, exits 0,
+ * or exits 3 or 4 with a state but `inactive` or `failed`, such as `activating` while its oneshot runs; 3 or 4 with
+ * `inactive` or `failed` go on; any other exit, or a call that does not run, is the environment's, CHECK_FAILED
+ * (exit 4), since the check cannot be made.
  */
 export function refuseWhileResearchRuns(run: Runner, retry: string, why: string): void {
 	const asked = run(["systemctl", "is-active", RESEARCH_RUN_SERVICE]);
@@ -68,16 +69,14 @@ export function refuseWhileResearchRuns(run: Runner, retry: string, why: string)
 		return;
 	}
 	if (status === 0 || (status !== null && NOT_ACTIVE.has(status))) {
-		throw new SeatFailure(
-			1,
-			`refused: ${RESEARCH_RUN_SERVICE} is ${printable(state || "active", "escape")}, so a research run runs, and ${why}`,
-			`wait until systemctl is-active ${RESEARCH_RUN_SERVICE} prints inactive, then run the same command again: ${retry}`,
+		throw refused(
+			"RESEARCH_RUNNING",
+			`refused: ${RESEARCH_RUN_SERVICE} is ${printable(state || "active", "escape")}, so a research run runs, and ${why}; wait until systemctl is-active ${RESEARCH_RUN_SERVICE} prints inactive, then run the same command again: ${retry}`,
 		);
 	}
-	throw new SeatFailure(
-		4,
-		`systemctl is-active ${RESEARCH_RUN_SERVICE} failed: ${said(asked)}, so it is not known whether a research run runs`,
-		`fix it, then run ${retry}`,
+	throw environmentError(
+		"CHECK_FAILED",
+		`systemctl is-active ${RESEARCH_RUN_SERVICE} failed: ${said(asked)}, so it is not known whether a research run runs; fix it, then run ${retry}`,
 	);
 }
 
@@ -120,20 +119,25 @@ function checkedList(found: readonly Registry[], running: ReadonlyMap<string, re
 	});
 }
 
-/** Refuses when no registry holds a project: the running-job check would then have covered nothing (§7 D3, D-046). */
+/**
+ * Refuses with NO_REGISTERED_PROJECT (exit 4) when no registry holds a project: the running-job check would then have
+ * covered nothing (§7 D3, D-046).
+ */
 function refuseNoProject(found: readonly Registry[], retry: string): void {
 	if (found.some(({ lines }) => lines.some(({ kind }) => kind === "project"))) {
 		return;
 	}
 	const paths = found.map(({ path }) => printable(path, "escape")).join(", ");
-	throw new SeatFailure(
-		4,
-		`no registered project: no root in ${paths} holds .limen/, so the running jobs cannot be checked`,
-		`check that the agents' account's ~/.limen/projects lists its project roots and that each holds .limen/, then run ${retry}`,
+	throw environmentError(
+		"NO_REGISTERED_PROJECT",
+		`no registered project: no root in ${paths} holds .limen/, so the running jobs cannot be checked; check that the agents' account's ~/.limen/projects lists its project roots and that each holds .limen/, then run ${retry}`,
 	);
 }
 
-/** Refuses while a job of any registered project runs, for the reason `why` of the check. */
+/**
+ * Refuses with JOBS_RUNNING (exit 1) while a job of any registered project runs, for the reason `why` of the check;
+ * the step ends the list's last line (D-269 (4) (a)).
+ */
 function refuseRunningJobs(running: readonly RunningJob[], { why, retry }: RunningJobCheck): void {
 	if (running.length === 0) {
 		return;
@@ -146,16 +150,15 @@ function refuseRunningJobs(running: readonly RunningJob[], { why, retry }: Runni
 			.join("  "),
 	);
 	const count = running.length === 1 ? "1 job runs" : `${running.length} jobs run`;
-	throw new SeatFailure(
-		1,
-		[`refused: ${count}, and ${why}:`, ...lines].join("\n"),
-		`wait until ${running.length === 1 ? "it ends" : "they end"}, then run the same command again: ${retry}`,
-	);
+	const list = [`refused: ${count}, and ${why}:`, ...lines].join("\n");
+	const step = `wait until ${running.length === 1 ? "it ends" : "they end"}, then run the same command again: ${retry}`;
+	throw refused("JOBS_RUNNING", `${list}; ${step}`);
 }
 
 /**
  * The registries of every home directory in the password file, each line with its kind (seat/registries.ts). Root
- * reads every file, so a registry or a registered root it cannot read refuses.
+ * reads every file, so a registry or a registered root it cannot read ends with PATH_UNREADABLE, and a password file
+ * whose homes hold no registry with NO_PROJECT_REGISTRY (exit 4 each).
  */
 async function registries(passwd: string, retry: string): Promise<readonly Registry[]> {
 	const found: Registry[] = [];
@@ -175,10 +178,9 @@ async function registries(passwd: string, retry: string): Promise<readonly Regis
 		}
 	}
 	if (found.length === 0) {
-		throw new SeatFailure(
-			4,
-			`no project registry under any home directory of ${passwd}; the running jobs cannot be checked`,
-			`check that the agents' account has its home in ${passwd} and a ~/.limen/projects there, then run ${retry}`,
+		throw environmentError(
+			"NO_PROJECT_REGISTRY",
+			`no project registry under any home directory of ${passwd}; the running jobs cannot be checked; check that the agents' account has its home in ${passwd} and a ~/.limen/projects there, then run ${retry}`,
 		);
 	}
 	return found;
@@ -198,11 +200,7 @@ async function runningJobs(root: string, now: number, retry: string): Promise<re
 	return live.map(({ id, label }) => ({ root, id, label }));
 }
 
-/** The failure of a file or folder that root cannot read: exit 4, naming it and why. */
-export function unreadable(path: string, error: unknown, retry: string): SeatFailure {
-	return new SeatFailure(
-		4,
-		`cannot read ${path}: ${reason(error)}`,
-		`make ${path} readable for root, then run ${retry}`,
-	);
+/** The failure of a file or folder that root cannot read: PATH_UNREADABLE (exit 4), naming it, why and root's step. */
+export function unreadable(path: string, error: unknown, retry: string): LimenError {
+	return unreadablePath(path, error, `make ${path} readable for root, then run ${retry}`);
 }

@@ -22,7 +22,6 @@ import { existsSync, realpathSync, type Stats } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rm, stat, symlink } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 import { atomicRename, temporaryPath } from "../src/atomic-write.ts";
 import { COMMIT, landedMarkers, QUESTION_ID, type Resolution } from "../src/job/record.ts";
 import { limitValue } from "../src/limit-registry.ts";
@@ -73,6 +72,7 @@ import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
 import { readRegistry, registryPaths } from "./registries.ts";
 import {
 	counted,
+	failureOutcome,
 	modeOf,
 	printable,
 	reason,
@@ -204,11 +204,7 @@ export async function runOwnerChannel(input: OwnerChannelInput): Promise<SeatOut
 		await perform(input, said);
 		return { code: 0, stdout: stdout(), stderr: "" };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			const stderr = `${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
-			return { code: error.exitCode, stdout: stdout(), stderr };
-		}
-		return { code: 5, stdout: stdout(), stderr: `internal error: ${printable(inspect(error), "keep")}\n` };
+		return { ...failureOutcome(error), stdout: stdout() };
 	}
 }
 

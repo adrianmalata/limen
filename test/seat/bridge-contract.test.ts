@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { runBridgeContract } from "../../seat/bridge-contract.ts";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
+import type { Outcome } from "../../src/outcome.ts";
+import { readOutcome } from "../final-line.ts";
 
 const TASK = "Do the task.";
 const CUE = "<limen-turn-cue>\ncue\n</limen-turn-cue>";
@@ -64,8 +67,14 @@ async function contract(t: TestContext, code: readonly string[], session: readon
 	return { ...(await runBridgeContract({ args: [pi, claude] })), pi, claude };
 }
 
-/** The first line of the contract's stderr: its failure, before the line with the next step. */
+/** The first line of the contract's stderr: its failure, which its step ends, before the final line. */
 const failure = (run: { readonly stderr: string }) => run.stderr.split("\n")[0];
+
+/**
+ * The final line of the contract's run `run` (T-02), read as every caller of Limen reads it, which checks its class
+ * against the exit code; a failure without one fails the test.
+ */
+const ended = (run: SeatOutcome): Outcome => readOutcome({ status: run.code, stdout: run.stdout, stderr: run.stderr });
 
 /** The contract's one line on a pass, with the two paths as placeholders. */
 const passed = (run: { readonly stdout: string; readonly claude: string }) =>
@@ -99,9 +108,12 @@ test("a record of a type the contract does not read is skipped and named by its 
 	);
 });
 
-test("a first user record with text the view lacks fails with exit 1 at the first byte that differs", async (t) => {
+test("BRIDGE_MISMATCH: a first user record with text the view lacks fails with exit 1 at the first byte that differs", async (t) => {
 	const run = await contract(t, [codeRecord("user", `${TASK}\n\nextra\n\n${CUE}`)]);
-	assert.deepEqual([run.code, /at byte (\d+):/.exec(run.stderr)?.[1]], [1, String(Buffer.byteLength(`${TASK}\n\n`))]);
+	assert.deepEqual(
+		[run.code, ended(run), /at byte (\d+):/.exec(run.stderr)?.[1]],
+		[1, { class: "refused", code: "BRIDGE_MISMATCH", next: null }, String(Buffer.byteLength(`${TASK}\n\n`))],
+	);
 });
 
 // T-10: the mismatch names the byte; an excerpt of each side from there shows the difference, not the whole prompt.
@@ -120,8 +132,8 @@ test("a first user record that lacks text the view holds fails with exit 1 where
 test("BAD_DATA: a line of the Claude Code file that is not JSON ends the contract with exit 4, naming the code and the line", async (t) => {
 	const run = await contract(t, [codeRecord("user", PROMPT), "{ not json"]);
 	assert.deepEqual(
-		[run.code, failure(run)?.startsWith(`bridge contract: BAD_DATA: ${run.claude}:2: expected JSON`)],
-		[4, true],
+		[run.code, ended(run).code, failure(run)?.startsWith(`bridge contract: ${run.claude}:2: expected JSON`)],
+		[4, "BAD_DATA", true],
 		run.stderr,
 	);
 });
@@ -129,8 +141,8 @@ test("BAD_DATA: a line of the Claude Code file that is not JSON ends the contrac
 test("BAD_DATA: a line of the Pi session file that is not JSON ends the contract with exit 4, naming the code and the line", async (t) => {
 	const run = await contract(t, [codeRecord("user", PROMPT)], [...PI_SESSION, "{ not json"]);
 	assert.deepEqual(
-		[run.code, failure(run)?.startsWith(`bridge contract: BAD_DATA: ${run.pi}:5: expected JSON`)],
-		[4, true],
+		[run.code, ended(run).code, failure(run)?.startsWith(`bridge contract: ${run.pi}:5: expected JSON`)],
+		[4, "BAD_DATA", true],
 		run.stderr,
 	);
 });
@@ -138,8 +150,12 @@ test("BAD_DATA: a line of the Pi session file that is not JSON ends the contract
 test("BAD_DATA: a Claude Code user record whose content is neither a string nor a list ends the contract with exit 4, naming the field", async (t) => {
 	const run = await contract(t, [codeRecord("user", { text: PROMPT })]);
 	assert.deepEqual(
-		[run.code, failure(run)?.startsWith(`bridge contract: BAD_DATA: ${run.claude}:1: message.content: expected`)],
-		[4, true],
+		[
+			run.code,
+			ended(run).code,
+			failure(run)?.startsWith(`bridge contract: ${run.claude}:1: message.content: expected`),
+		],
+		[4, "BAD_DATA", true],
 		run.stderr,
 	);
 });
@@ -154,10 +170,13 @@ test("BRIDGE_UNMAPPED: a Pi first call whose user message holds an image ends th
 	assert.deepEqual(
 		[
 			run.code,
-			failure(run)?.startsWith("bridge contract: BRIDGE_UNMAPPED: the bridge view: a prompt run with an image"),
-			run.stderr.split("\n")[1],
+			ended(run).code,
+			failure(run)?.startsWith("bridge contract: the bridge view: a prompt run with an image"),
+			failure(run)?.endsWith(
+				`; record the call the view does not declare as a finding (plan.md D-119), then run ${again}`,
+			),
 		],
-		[4, true, `next: record the call the view does not declare as a finding (plan.md D-119), then run ${again}`],
+		[4, "BRIDGE_UNMAPPED", true, true],
 		run.stderr,
 	);
 });

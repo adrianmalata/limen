@@ -1848,3 +1848,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-240
 - Rollback: git revert $(git log --format=%H --grep='^R-240:' adrian-rebuild --)
+
+## 2026-12-15 R-225 Seat tools fail with Limen's error type: the start tool, the GitHub setup and deploy
+- What: `seat/tool-outcome.ts`: `failureOutcome`, the one renderer of every seat tool's entry (a `LimenError` as its message and T-02's final line, a `SeatFailure` as before until R-226, any other value `INTERNAL` with its stack and the final line), and `unreadablePath` (`PATH_UNREADABLE`); `seat/coordinator.ts`, `github-setup.ts`, `deploy.ts`, `main-watch.ts`, `usage-poll.ts`, `accounts.ts`, `bridge-contract.ts`, `running-jobs.ts` throw `LimenError` with a code per failure and the step joined to the message, `next` null; the entry points of `alerts.ts`, `egress.ts`, `engine-setup.ts`, `owner-channel.ts`, `research-account.ts` use the renderer; N6: the GitHub setup's failed reads end exit 4 naming the path; N9: Pi's status 129–255 → `PI_SIGNALLED`, 126–128 → `SCOPE_FAILED`, exit 4; N12: `readRoutes` (`src/project/routes.ts`) keeps the read's error as the cause, and the start tool's step for an unreadable routes file is root's new write of the published copy; `docs/seat/README.md`, `docs/setup.md`; the seat tests read the final line through `test/final-line.ts`
+- Why: T-01, T-02, D-046, D-269 (1), (4) (a), (d), (5); notes N5 (first half), N6, N9 (start tool), N12 (`COORDINATOR_ROUTE`) of the R-082 inventory
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-225.main.gate` → exit 0 (4306/4306, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-225.main.fails` → exit 0 (73 tests fail at HEAD, the new N6, N9 and N12 tests among them); review PASS in round 1
+- Measurement: measured
+- Commit: R-225
+- Rollback: git revert $(git log --format=%H --grep='^R-225:' adrian-rebuild --)

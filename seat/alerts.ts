@@ -32,7 +32,6 @@ import { existsSync, realpathSync, type Stats } from "node:fs";
 import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { testKnob } from "../src/config.ts";
 import { quotaRings } from "../src/job/quota.ts";
@@ -71,6 +70,7 @@ import { failed, type Runner, runProgram, why } from "./program.ts";
 import { readRegistry, registryOf, registryPaths } from "./registries.ts";
 import {
 	counted,
+	failureOutcome,
 	modeOf,
 	printable,
 	reason,
@@ -383,11 +383,8 @@ export async function runAlerts(input: AlertsInput): Promise<SeatOutcome> {
 		await perform(input, said, secret);
 		return { code: 0, stdout: stdout(), stderr: "" };
 	} catch (error) {
-		if (error instanceof SeatFailure) {
-			const stderr = hidden(`${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`);
-			return { code: error.exitCode, stdout: stdout(), stderr };
-		}
-		return { code: 5, stdout: stdout(), stderr: hidden(`internal error: ${printable(inspect(error), "keep")}\n`) };
+		const failure = failureOutcome(error);
+		return { code: failure.code, stdout: stdout(), stderr: hidden(failure.stderr) };
 	}
 }
 

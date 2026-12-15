@@ -10,12 +10,15 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runDeploy, seatServices, VERIFICATIONS, type Verification } from "../../seat/deploy.ts";
 import type { Ran, Runner } from "../../seat/program.ts";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import type { JobRecord } from "../../src/job/record.ts";
+import type { Outcome } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
 import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
+import { outputText, readOutcome } from "../final-line.ts";
 import { fakeCgroup, fakeSystemd, git, writeRecord } from "../plant.ts";
 
 // The deployment's git gets this process's environment (`deployTo`), so the laptop's own git configuration must not
@@ -133,6 +136,16 @@ function deployTo(
 	return runDeploy(input);
 }
 const head = (f: Fixture) => git(f.repo, "rev-parse", "HEAD");
+/**
+ * The final line of the deployment's run `run` (T-02), read as every caller of Limen reads it, which checks its class
+ * against the exit code; a failure without one fails the test.
+ */
+const ended = (run: SeatOutcome): Outcome => readOutcome({ status: run.code, stdout: run.stdout, stderr: run.stderr });
+/** The lines of the failure's message of the run `run`, the last one without the step that ends it. */
+const listed = (run: SeatOutcome): string[] => {
+	const lines = outputText({ status: run.code, stdout: run.stdout, stderr: run.stderr }).trimEnd().split("\n");
+	return [...lines.slice(0, -1), (lines.at(-1) ?? "").replace(/; wait until .*$/, "")];
+};
 const tags = (f: Fixture) => git(f.repo, "tag", "--list");
 const fetched = (f: Fixture) => git(f.repo, "rev-parse", "origin/adrian-rebuild");
 
@@ -143,12 +156,20 @@ async function jobFolder(f: Fixture, fields: Partial<JobRecord>): Promise<void> 
 /** A job its spawner, this process, still sets up. */
 const SETTING_UP = { state: "starting", spawnerPid: process.pid } as const;
 
-test("a job its spawner still sets up refuses the deployment before the fetch, naming the job and its label", async (t) => {
+test("JOBS_RUNNING: a job its spawner still sets up refuses the deployment before the fetch, naming the job and its label, with the wait and the deployment again as its step", async (t) => {
 	const f = await fixture(t);
 	await jobFolder(f, { ...SETTING_UP, label: "demo job" });
 	const run = await deployTo(f, f.newer);
 	assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [1, f.older, "", f.older], run.stderr);
-	assert.ok(run.stderr.split("\n").includes(`${f.project}  ${JOB}  demo job`), run.stderr);
+	assert.deepEqual(ended(run), { class: "refused", code: "JOBS_RUNNING", next: null });
+	assert.ok(
+		run.stderr
+			.split("\n")
+			.includes(
+				`${f.project}  ${JOB}  demo job; wait until it ends, then run the same command again: node ${f.repo}/seat/deploy.ts ${f.newer}`,
+			),
+		run.stderr,
+	);
 });
 
 test("a job whose wrapper's process group is alive refuses the deployment before the fetch", async (t) => {
@@ -165,7 +186,7 @@ test("a job whose wrapper's process group is alive refuses the deployment before
 		await jobFolder(f, { state: "running", identity: { pid, born, bootId: platform.bootId() ?? null } });
 		const run = await deployTo(f, f.newer);
 		assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [1, f.older, "", f.older], run.stderr);
-		assert.ok(run.stderr.split("\n").includes(`${f.project}  ${JOB}`), run.stderr);
+		assert.ok(listed(run).includes(`${f.project}  ${JOB}`), run.stderr);
 	} finally {
 		wrapper.kill("SIGKILL");
 	}
@@ -191,7 +212,7 @@ test("R-032: a running job whose wrapper is dead while its scope's cgroup is pop
 	await jobFolder(f, { state: "running", label: "engine left", identity, scope });
 	const run = await deployTo(f, f.newer);
 	assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [1, f.older, "", f.older], run.stderr);
-	assert.ok(run.stderr.split("\n").includes(`${f.project}  ${JOB}  engine left`), run.stderr);
+	assert.ok(listed(run).includes(`${f.project}  ${JOB}  engine left`), run.stderr);
 });
 
 // D-057 (1): the deployment runs before the migration, so it reads a folder an older Limen wrote as that Limen did.
@@ -203,7 +224,7 @@ test("a job folder an older Limen wrote whose spawner still sets it up refuses t
 	await writeFile(join(dir, "label"), "older job\n");
 	const run = await deployTo(f, f.newer);
 	assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [1, f.older, "", f.older], run.stderr);
-	assert.ok(run.stderr.split("\n").includes(`${f.project}  ${JOB}  older job`), run.stderr);
+	assert.ok(listed(run).includes(`${f.project}  ${JOB}  older job`), run.stderr);
 });
 
 // T-25 (1): the deployment lists job folders as every other reader does, through jobFolderNames (src/job/record.ts).
@@ -245,10 +266,14 @@ test("a folder above the release folder that others can write refuses the deploy
 	assert.ok(run.stderr.includes(`${f.dir} is writable by its group or by others (mode 707)`), run.stderr);
 });
 
-test("a commit of another branch of origin is refused, naming the branch, and HEAD and the tags stay", async (t) => {
+test("NOT_ON_BRANCH: a commit of another branch of origin is refused, naming the branch, and HEAD and the tags stay", async (t) => {
 	const f = await fixture(t);
 	const run = await deployTo(f, f.side);
-	assert.deepEqual([run.code, head(f), tags(f)], [1, f.older, ""], run.stderr);
+	assert.deepEqual(
+		[run.code, ended(run), head(f), tags(f)],
+		[1, { class: "refused", code: "NOT_ON_BRANCH", next: null }, f.older, ""],
+		run.stderr,
+	);
 	assert.match(run.stderr, /origin\/adrian-rebuild/);
 });
 
@@ -304,12 +329,15 @@ test("deploying the commit the checkout already holds runs every step and tags i
 	);
 });
 
-test("a changed tracked file in the checkout refuses the deployment and lists the file", async (t) => {
+test("CHECKOUT_DIRTY: a changed tracked file in the checkout refuses the deployment and lists the file, the step ending the list", async (t) => {
 	const f = await fixture(t);
 	await writeFile(join(f.repo, "README.md"), "changed\n");
 	const run = await deployTo(f, f.newer);
-	assert.deepEqual([run.code, head(f), tags(f)], [1, f.older, ""], run.stderr);
-	assert.ok(run.stderr.split("\n").includes(" M README.md"), run.stderr);
+	assert.deepEqual([run.code, ended(run).code, head(f), tags(f)], [1, "CHECKOUT_DIRTY", f.older, ""], run.stderr);
+	assert.ok(
+		run.stderr.split("\n").some((line) => line.startsWith(" M README.md; find where the changes come from")),
+		run.stderr,
+	);
 });
 
 // R-210 B17, Decision 9: the runner is a oneshot, so while it runs systemd prints activating and exits 3; the printed
@@ -324,7 +352,8 @@ test("a research runner that is active or activating refuses the deployment with
 		const run = await deployTo(f, f.newer, [], process.env, {}, systemctl(answer, calls));
 		assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [1, f.older, "", f.older], run.stderr);
 		assert.match(run.stderr, /refused: limen-research-run\.service is activ(e|ating), so a research run runs/);
-		assert.match(run.stderr, /next: wait until systemctl is-active limen-research-run\.service prints inactive/);
+		assert.deepEqual(ended(run).code, "RESEARCH_RUNNING");
+		assert.match(run.stderr, /; wait until systemctl is-active limen-research-run\.service prints inactive/);
 		assert.deepEqual(calls, ["systemctl is-active limen-research-run.service"]);
 	}
 });
@@ -357,10 +386,11 @@ test("no project registry under any home directory refuses the deployment with e
 	assert.match(run.stderr, /no project registry/);
 });
 
-test("the entry point exits 2 and asks for the full SHA without an argument and with a short SHA", () => {
+test("the entry point exits 2 with the final line of a usage error and asks for the full SHA without an argument and with a short SHA", () => {
 	for (const args of [[], ["abc1234"]]) {
 		const run = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", timeout: BOUND_MS });
 		assert.equal(run.status, 2, `${args.join(" ")}: ${run.stderr}`);
+		assert.deepEqual(readOutcome(run), { class: "usage", code: "BAD_ARGUMENT", next: null });
 		assert.match(run.stderr, /full 40-character commit SHA/);
 	}
 });
@@ -371,7 +401,7 @@ test("a job label with control characters is printed escaped, and the refusal ho
 	const run = await deployTo(f, f.newer);
 	assert.equal(run.code, 1, run.stderr);
 	assert.doesNotMatch(run.stderr.replaceAll("\n", ""), /\p{Cc}/u);
-	assert.ok(run.stderr.split("\n").includes(`${f.project}  ${JOB}  demo \\x1b]0;owned\\x07 job`), run.stderr);
+	assert.ok(listed(run).includes(`${f.project}  ${JOB}  demo \\x1b]0;owned\\x07 job`), run.stderr);
 });
 
 test("a git that cannot start fails the deployment with exit 4, not the network's 3, and HEAD stays", async (t) => {
