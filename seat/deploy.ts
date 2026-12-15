@@ -22,7 +22,7 @@ import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type Runner, runProgram } from "./program.ts";
 import { refuseWhileJobsRun, refuseWhileResearchRuns, unreadable } from "./running-jobs.ts";
-import { failureOutcome, printable, type SeatOutcome } from "./tool-outcome.ts";
+import { failureOutcome, internalFailure, printable, type SeatOutcome } from "./tool-outcome.ts";
 import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, RESEARCH_SERVICE, unitUser } from "./units.ts";
 
 const BRANCH = "adrian-rebuild";
@@ -392,9 +392,10 @@ type Failed = { readonly sha: string; readonly previous: string; readonly placed
  * units, runs that step again in the previous checkout; the error it gives names the commit the checkout holds now and
  * what became of the units, a units step's own failure as the deployment's second error, then the step: the same
  * command again once the cause is fixed, or the return by hand when the checkout did not come back. A Limen error keeps
- * its code with class environment (exit 4); any other value is an unexpected failure, an internal error.
+ * its code with class environment (exit 4); any other value, and an internal error, is an unexpected failure, INTERNAL
+ * (exit 5), which keeps it as its cause, whose stack the tool prints (R-226 Decision 1).
  */
-function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: unknown): Error {
+function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: unknown): LimenError {
 	const { repo } = checkout;
 	const back = git(checkout, ["checkout", "--detach", previous]);
 	const head = git(checkout, ["rev-parse", "HEAD"]);
@@ -407,8 +408,8 @@ function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: 
 			: `the return to the previous commit ${previous} failed (${why}); the checkout holds ${holds}, and ${sha} is not deployed`,
 		...placed.map((each) => unitsBack(checkout, each, { sha, previous, restored })),
 	].join("\n");
-	if (!(error instanceof LimenError)) {
-		return new Error(`unexpected failure after the checkout of ${sha}; ${state}`, { cause: error });
+	if (!(error instanceof LimenError) || error.class === "internal") {
+		return internalFailure(`unexpected failure after the checkout of ${sha}; ${state}`, error);
 	}
 	const step = restored
 		? `fix the cause, then run the same command again: ${checkout.retry}`

@@ -7,8 +7,10 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { type OwnerChannelInput, runOwnerChannel } from "../../seat/owner-channel.ts";
 import { MAX_OUTPUT_BYTES, type Ran, type RunOptions, runProgram } from "../../seat/program.ts";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import { OWNER_SERVICE, OWNER_TIMER, ownerChannelUnitFiles } from "../../seat/units.ts";
 import type { Landed } from "../../src/job/record.ts";
+import type { Outcome } from "../../src/outcome.ts";
 import { copyLayout, readCopyState, treeName } from "../../src/project/published-copy.ts";
 import { ownerStep } from "../../src/runtime/owner-step.ts";
 import { withEnvironment } from "../environment.ts";
@@ -113,6 +115,16 @@ function input(f: Fixture, args: readonly string[], overrides: Partial<OwnerChan
 }
 
 const run = (f: Fixture, overrides: Partial<OwnerChannelInput> = {}) => runOwnerChannel(input(f, ["run"], overrides));
+
+/**
+ * The final line of the tool's run `ran` (T-02), read as every caller of Limen reads it, which checks its class against
+ * the exit code; a failure without one fails the test.
+ */
+const ended = (ran: SeatOutcome): Outcome => readOutcome({ status: ran.code, stdout: ran.stdout, stderr: ran.stderr });
+
+/** The last line of the failure's message of the run `ran`, which ends with the step that sets it right. */
+const lastLine = (ran: SeatOutcome): string | undefined =>
+	outputText({ status: ran.code, stdout: ran.stdout, stderr: ran.stderr }).trimEnd().split("\n").at(-1);
 
 /** How many commits the tests made, so each job and commit has a name of its own. */
 let made = 0;
@@ -290,7 +302,11 @@ test("a failed fetch counts a failed run in the project's state and exits 4, whi
 	const sha = await land(synchronizer, { "src/s.ts": "s\n" });
 	const failed = await run(f, { run: failingFetch([], ledger.remote) });
 	const later = await run(f, { run: failingFetch([], ledger.remote), now: () => new Date(NOW.getTime() + 60_000) });
-	assert.deepEqual([failed.code, later.code], [4, 4], failed.stderr);
+	assert.deepEqual(
+		[failed.code, ended(failed).code, later.code, ended(later).code],
+		[4, "RUN_INCOMPLETE", 4, "RUN_INCOMPLETE"],
+		failed.stderr,
+	);
 	assert.match(later.stderr, /cannot publish main of ledger, 2 failed runs in a row since 2026-12-02T10:00:00.000Z/);
 	assert.deepEqual(
 		[(await readCopyState(layoutOf(f, ledger).state))?.failures, githubMain(synchronizer)],
@@ -304,7 +320,8 @@ test("a failed fetch counts a failed run in the project's state and exits 4, whi
 test("a run that publishes again after failed runs ends their count", async (t) => {
 	const f = await fixture(t);
 	const project = only(f);
-	assert.equal((await run(f, { run: failingFetch([], project.remote) })).code, 4);
+	const failed = await run(f, { run: failingFetch([], project.remote) });
+	assert.deepEqual([failed.code, ended(failed).code], [4, "RUN_INCOMPLETE"], failed.stderr);
 	const ran = await run(f);
 	assert.equal(ran.code, 0, ran.stderr);
 	assert.equal((await readCopyState(layoutOf(f, project).state))?.failures, null);
@@ -339,9 +356,10 @@ test("R-122: a run writes the repository file of its entry's GitHub address besi
 	const runner = await githubRemote(f, "https://github.com/example/synchronizer.git");
 	const ran = await run(f, { run: runner });
 	assert.deepEqual(
-		[ran.code, await repositoryFileOf(f)],
+		[ran.code, ended(ran).code, await repositoryFileOf(f)],
 		[
 			4,
+			"RUN_INCOMPLETE",
 			[
 				`${JSON.stringify({ version: 1, project: "synchronizer", repository: "example/synchronizer" }, null, "\t")}\n`,
 				0o644,
@@ -575,11 +593,11 @@ test("a run without its credentials folder exits 4 naming CREDENTIALS_DIRECTORY 
 	const f = await fixture(t);
 	const calls: Call[] = [];
 	const ran = await run(f, { env: { STATE_DIRECTORY: f.state }, run: recording(calls) });
-	assert.deepEqual([ran.code, calls], [4, []]);
+	assert.deepEqual([ran.code, ended(ran).code, calls], [4, "NOT_IN_SERVICE", []], ran.stderr);
 	assert.match(ran.stderr, /CREDENTIALS_DIRECTORY is not set/);
 });
 
-test("command exits 2 on an empty and an unknown action, naming the known ones, and runs nothing", async (t) => {
+test("command exits 2 on an empty and an unknown action, naming the known ones and the code of each, and runs nothing", async (t) => {
 	const f = await fixture(t);
 	const calls: Call[] = [];
 	const asked = (words: string | undefined) =>
@@ -590,10 +608,16 @@ test("command exits 2 on an empty and an unknown action, naming the known ones, 
 			}),
 		);
 	const [empty, unknown] = [await asked(undefined), await asked("rm -rf /")];
-	assert.deepEqual([empty.code, unknown.code, calls], [2, 2, []]);
+	assert.deepEqual(
+		[empty.code, ended(empty).code, unknown.code, ended(unknown).code, calls],
+		[2, "BAD_ARGUMENT", 2, "UNKNOWN_COMMAND", []],
+	);
 	const known = "hold, land-owner, round, abandon";
-	assert.match(empty.stderr, new RegExp(`^the owner channel was asked no action; its actions: ${known}$`, "m"));
-	const named = `^the owner channel was asked the unknown action "rm"; its actions: ${known}$`;
+	assert.match(
+		empty.stderr,
+		new RegExp(`^the owner channel was asked no action; its actions: ${known}; ask for one: ${known}$`, "m"),
+	);
+	const named = `^the owner channel was asked the unknown action "rm"; its actions: ${known}; ask for one: ${known}$`;
 	assert.match(unknown.stderr, new RegExp(named, "m"));
 });
 
@@ -671,24 +695,35 @@ test("hold of another blocked commit replaces the hold record with that commit",
 });
 
 // R-134 Decision 1: the action takes only the commit that holds publication, so a mistyped one moves nothing aside.
-test("hold refuses with exit 1 and writes nothing for a commit the state does not name as blocked", async (t) => {
+test("COMMIT_NOT_BLOCKING: hold refuses with exit 1 and writes nothing for a commit the state does not name as blocked, and names the hold of the one it names", async (t) => {
 	const f = await fixture(t);
 	const { hand, record } = await heldByHand(f);
 	const other = await forced(f, "hold synchronizer 0123456789ab");
-	assert.deepEqual([other.code, existsSync(record)], [1, false]);
+	assert.deepEqual(
+		[other.code, ended(other).code, existsSync(record)],
+		[1, "COMMIT_NOT_BLOCKING", false],
+		other.stderr,
+	);
 	assert.match(
 		other.stderr,
 		new RegExp(`^refused: 0123456789ab is not ${hand.slice(0, 12)}, the commit that holds`, "m"),
 	);
+	assert.equal(lastLine(other)?.endsWith(`; run hold synchronizer ${hand.slice(0, 12)}`), true, other.stderr);
 });
 
 // R-134 Change 1: a commit is named by 12 to 40 hex digits, so a shorter prefix of the blocked commit is refused too.
-test("hold refuses with exit 1 and writes nothing for a prefix of the blocked commit shorter than 12 hex digits", async (t) => {
+test("COMMIT_ID_FORM: hold refuses with exit 1 and writes nothing for a prefix of the blocked commit shorter than 12 hex digits", async (t) => {
 	const f = await fixture(t);
 	const { hand, record } = await heldByHand(f);
 	const short = await forced(f, `hold synchronizer ${hand.slice(0, 11)}`);
-	assert.deepEqual([short.code, existsSync(record)], [1, false]);
-	assert.match(short.stderr, new RegExp(`^refused: ${hand.slice(0, 11)} is no commit of 12 to 40 hex digits$`, "m"));
+	assert.deepEqual([short.code, ended(short).code, existsSync(record)], [1, "COMMIT_ID_FORM", false], short.stderr);
+	assert.match(
+		short.stderr,
+		new RegExp(
+			`^refused: ${hand.slice(0, 11)} is no commit of 12 to 40 hex digits; usage: hold <project> <commit>$`,
+			"m",
+		),
+	);
 });
 
 // R-134 Decision 1: a diverged main is a person's matter, which a hold would not mend; R-156: the next names the
@@ -703,21 +738,27 @@ test("hold refuses with exit 1 and writes nothing for a diverged block, and name
 	await commitFiles(project.checkout, { "src/r.ts": "rewritten\n" }, "a rewritten main");
 	assert.equal((await run(f)).code, 0);
 	const refused = await forced(f, `hold synchronizer ${published}`);
-	assert.deepEqual([refused.code, existsSync(layoutOf(f, project).state.replace(/\.state$/, ".hold"))], [1, false]);
-	assert.match(refused.stderr, /\(diverged\), which a hold does not mend$/m);
+	assert.deepEqual(
+		[refused.code, ended(refused).code, existsSync(layoutOf(f, project).state.replace(/\.state$/, ".hold"))],
+		[1, "MAIN_DIVERGED", false],
+		refused.stderr,
+	);
 	assert.match(
 		refused.stderr,
-		/^next: repair the agents' main as docs\/seat\/README\.md → The owner channel → Repair of a diverged main says$/m,
+		/\(diverged\), which a hold does not mend; repair the agents' main as docs\/seat\/README\.md → The owner channel → Repair of a diverged main says$/m,
 	);
 });
 
 // R-134 Decision 6: under ssh the action reads no entry of root's, so it finds the project by its state file's name.
-test("hold refuses with exit 1 a project no state file names, and names the projects there", async (t) => {
+test("PROJECT_NOT_FOUND: hold refuses with exit 1 a project no state file names, and names the projects there", async (t) => {
 	const f = await fixture(t);
 	await heldByHand(f);
 	const refused = await forced(f, "hold ledger 0123456789ab");
-	assert.equal(refused.code, 1, refused.stderr);
-	assert.match(refused.stderr, /names the project ledger; the projects there: synchronizer$/m);
+	assert.deepEqual([refused.code, ended(refused).code], [1, "PROJECT_NOT_FOUND"], refused.stderr);
+	assert.match(
+		refused.stderr,
+		/names the project ledger; the projects there: synchronizer; name one of them: hold <project> <commit>$/m,
+	);
 });
 
 /** A project with its state file after one run, and the path of its escalation record of `id` (R-178 Change 6). */
@@ -777,7 +818,11 @@ test("abandon of a question recorded with round refuses with exit 1 and leaves t
 	assert.equal((await forced(f, "round synchronizer Q-003")).code, 0);
 	const before = await readFile(record, "utf8");
 	const other = await forced(f, "abandon synchronizer Q-003");
-	assert.deepEqual([other.code, await readFile(record, "utf8")], [1, before]);
+	assert.deepEqual(
+		[other.code, ended(other).code, await readFile(record, "utf8")],
+		[1, "QUESTION_CLOSED", before],
+		other.stderr,
+	);
 	assert.match(other.stderr, /^refused: Q-003 of synchronizer is recorded with round already/m);
 });
 
@@ -796,7 +841,11 @@ test("abandon whose question a round recorded after its check refuses with exit 
 		return NOW;
 	};
 	const other = await forced(f, "abandon synchronizer Q-003", { now });
-	assert.deepEqual([other.code, await readFile(record, "utf8"), await readdir(dirname(record))], [1, won, ["Q-003"]]);
+	assert.deepEqual(
+		[other.code, ended(other).code, await readFile(record, "utf8"), await readdir(dirname(record))],
+		[1, "QUESTION_CLOSED", won, ["Q-003"]],
+		other.stderr,
+	);
 	assert.match(other.stderr, /^refused: Q-003 of synchronizer is recorded with round already/m);
 });
 
@@ -805,8 +854,14 @@ test("round refuses with exit 1 and writes nothing for a question number of anot
 	const f = await fixture(t);
 	const record = await escalatable(f);
 	const refused = await Promise.all(["Q-3", "q-003", "../Q-003"].map((id) => forced(f, `round synchronizer ${id}`)));
-	assert.deepEqual([refused.map(({ code }) => code), existsSync(dirname(record))], [[1, 1, 1], false]);
-	assert.match(refused[0]?.stderr ?? "", /^refused: Q-3 is no question number such as Q-007$/m);
+	assert.deepEqual(
+		[refused.map((ran) => [ran.code, ended(ran).code]), existsSync(dirname(record))],
+		[refused.map(() => [1, "QUESTION_ID_FORM"]), false],
+	);
+	assert.match(
+		refused[0]?.stderr ?? "",
+		/^refused: Q-3 is no question number such as Q-007; usage: round <project> <Q-NNN>$/m,
+	);
 });
 
 // R-134 Change 2: the originals of a replay's commits must be in the clone when the rule judges their copies.
@@ -840,7 +895,7 @@ test("a run fetches the agents' limen/owner branches into the clone's proposed r
 test("the entry point exits 2 and names the subcommands without one", async (t) => {
 	const f = await fixture(t);
 	const ran = await runOwnerChannel(input(f, []));
-	assert.equal(ran.code, 2);
+	assert.deepEqual([ran.code, ended(ran).code], [2, "BAD_ARGUMENT"], ran.stderr);
 	assert.match(ran.stderr, /^no subcommand\nusage: node \/opt\/limen\/seat\/owner-channel\.ts run$/m);
 });
 
@@ -933,16 +988,20 @@ test("units writes this version's units for the account, verifies them and reloa
 	);
 });
 
-test("units refuses with exit 1 when it does not run as root", async (t) => {
+test("NOT_ROOT: units refuses with exit 1 when it does not run as root", async (t) => {
 	const f = await fixture(t);
 	const refused = await runOwnerChannel(input(f, ["units", "--account", ACCOUNT], { uid: UID + 1 }));
-	assert.equal(refused.code, 1, refused.stderr);
+	assert.deepEqual([refused.code, ended(refused).code], [1, "NOT_ROOT"], refused.stderr);
 });
 
-/** The refusal of an install whose fixture `change` made wrong: exit 1, the message's pattern, and no program run. */
+/**
+ * The refusal of an install whose fixture `change` made wrong: exit 1, the code `code` of its final line, the message's
+ * pattern, and no program run.
+ */
 async function refusedInstall(
 	t: TestContext,
 	change: (f: Fixture) => Promise<Partial<OwnerChannelInput> | undefined>,
+	code: string,
 	message: RegExp,
 ): Promise<void> {
 	const f = await fixture(t);
@@ -950,25 +1009,27 @@ async function refusedInstall(
 	const overrides = await change(f);
 	const { calls, runner } = fakeRunner();
 	const ran = await install(f, runner, overrides ?? {});
-	assert.deepEqual([ran.code, calls], [1, []], ran.stderr);
+	assert.deepEqual([ran.code, ended(ran), calls], [1, { class: "refused", code, next: null }, []], ran.stderr);
 	assert.match(ran.stderr, message);
 }
 
-test("install refuses with exit 1 and runs nothing when it does not run as root", async (t) => {
+test("NOT_ROOT: install refuses with exit 1 and runs nothing when it does not run as root, and ends with the final line", async (t) => {
 	await refusedInstall(
 		t,
 		async () => ({ uid: UID + 1 }),
-		/^refused: install writes units into .*, so it runs only as root$/m,
+		"NOT_ROOT",
+		/^refused: install writes units into .*, so it runs only as root; as root: node \/opt\/limen\/seat\/owner-channel\.ts install --account <account>$/m,
 	);
 });
 
-test("install refuses with exit 1 and runs nothing for an account that does not exist", async (t) => {
+test("ACCOUNT_MISSING: install refuses with exit 1 and runs nothing for an account that does not exist", async (t) => {
 	await refusedInstall(
 		t,
 		async (f) => {
 			await writeFile(f.passwd, `agents:x:${UID}:${UID}::${join(f.dir, "agents")}:/bin/sh\n`);
 			return undefined;
 		},
+		"ACCOUNT_MISSING",
 		/^refused: the account owner-test does not exist/m,
 	);
 });
@@ -999,19 +1060,20 @@ test("PATH_UNREADABLE: install with a password file it cannot read exits 4 namin
 	);
 });
 
-test("install refuses with exit 1 and runs nothing for an account of uid 0", async (t) => {
+test("ACCOUNT_NOT_OWN: install refuses with exit 1 and runs nothing for an account of uid 0", async (t) => {
 	await refusedInstall(
 		t,
 		async (f) => {
 			await writeFile(f.passwd, `${ACCOUNT}:x:0:0::/root:/bin/sh\n`);
 			return undefined;
 		},
+		"ACCOUNT_NOT_OWN",
 		/^refused: owner-test has uid 0, root's/m,
 	);
 });
 
 // R-134 Decision 11: OpenSSH runs a forced command through the login shell, which nologin and false refuse.
-test("install refuses with exit 1 and runs nothing for an account whose login shell is nologin or false", async (t) => {
+test("LOGIN_SHELL_REFUSES: install refuses with exit 1 and runs nothing for an account whose login shell is nologin or false", async (t) => {
 	for (const shell of ["/usr/sbin/nologin", "/bin/false"]) {
 		await refusedInstall(
 			t,
@@ -1019,33 +1081,37 @@ test("install refuses with exit 1 and runs nothing for an account whose login sh
 				await writeFile(f.passwd, `${ACCOUNT}:x:${ACCOUNT_UID}:${ACCOUNT_UID}::/nonexistent:${shell}\n`);
 				return undefined;
 			},
+			"LOGIN_SHELL_REFUSES",
 			new RegExp(`^refused: the login shell of owner-test is ${shell}, which refuses every command`, "m"),
 		);
 	}
 });
 
 // Decision 12 (6): an account that owns an entry's checkout is the agents', whose jobs would then hold the token.
-test("install refuses with exit 1 and runs nothing for an account that owns an entry's checkout", async (t) => {
+test("ACCOUNT_NOT_OWN: install refuses with exit 1 and runs nothing for an account that owns an entry's checkout", async (t) => {
 	await refusedInstall(
 		t,
 		async (f) => {
 			await writeFile(f.passwd, `${ACCOUNT}:x:${UID}:${UID}::${join(f.dir, "agents")}:/bin/sh\n`);
 			return undefined;
 		},
+		"ACCOUNT_NOT_OWN",
 		/^refused: owner-test owns the checkout .*, so it is the agents' account/m,
 	);
 });
 
-test("install refuses with exit 1 and runs nothing when the token file is missing or not mode 0600", async (t) => {
+test("ROOT_FILE_UNSAFE: install refuses with exit 1 and runs nothing when the token file is missing or not mode 0600", async (t) => {
 	await refusedInstall(
 		t,
 		async (f) => rm(f.tokenFile).then(() => undefined),
-		/^refused: the token file .* is missing$/m,
+		"ROOT_FILE_UNSAFE",
+		/^refused: the token file .* is missing; as root, write .* \(install -o root -g root -m 0600\), then /m,
 	);
 	await refusedInstall(
 		t,
 		async (f) => chmod(f.tokenFile, 0o644).then(() => undefined),
-		/^refused: the token file .* must be a regular file of root's with mode 0600; it is a file, root's, mode 0644$/m,
+		"ROOT_FILE_UNSAFE",
+		/^refused: the token file .* must be a regular file of root's with mode 0600; it is a file, root's, mode 0644; as root, write /m,
 	);
 });
 
@@ -1053,7 +1119,8 @@ test("install refuses with exit 1 and runs nothing for an entries folder that is
 	await refusedInstall(
 		t,
 		async (f) => chmod(f.entryFolder, 0o755).then(() => undefined),
-		/^refused: the entries folder .* must be a folder of root's with mode 0700; it is a folder, root's, mode 0755$/m,
+		"ROOT_FILE_UNSAFE",
+		/^refused: the entries folder .* must be a folder of root's with mode 0700; it is a folder, root's, mode 0755; as root, make /m,
 	);
 	await refusedInstall(
 		t,
@@ -1063,7 +1130,8 @@ test("install refuses with exit 1 and runs nothing for an entries folder that is
 			}
 			return undefined;
 		},
-		/^refused: .* holds no entry, so the owner channel would publish nothing$/m,
+		"ENTRIES_INVALID",
+		/^refused: .* holds no entry, so the owner channel would publish nothing; as root, write each project's /m,
 	);
 	await refusedInstall(
 		t,
@@ -1071,7 +1139,8 @@ test("install refuses with exit 1 and runs nothing for an entries folder that is
 			await writeFile(join(f.entryFolder, "synchronizer.remote"), "https://example.test/synchronizer.git\n");
 			return undefined;
 		},
-		/^refused: the entry file .*synchronizer\.remote holds no address that starts with https:\/\/github\.com\/ on one line$/m,
+		"ENTRIES_INVALID",
+		/^refused: the entry file .*synchronizer\.remote holds no address that starts with https:\/\/github\.com\/ on one line; as root, write each project's /m,
 	);
 });
 
@@ -1223,45 +1292,63 @@ test("the owner channel's next run publishes the owner step's merge of an owner 
 	);
 });
 
-/** The refusal of the action for the commit `sha` after a run: exit 1, no record, and the message's pattern. */
-async function refused(f: OwnerStepFixture, sha: string, message: RegExp): Promise<void> {
+/**
+ * The refusal of the action for the commit `sha` after a run: exit 1, the code `code` of its final line, no record, and
+ * the message's pattern.
+ */
+async function refused(f: OwnerStepFixture, sha: string, code: string, message: RegExp): Promise<void> {
 	const action = await landOwner(f, sha);
-	assert.deepEqual([action.code, existsSync(recordPath(f, sha))], [1, false], action.stderr);
+	assert.deepEqual(
+		[action.code, ended(action), existsSync(recordPath(f, sha))],
+		[1, { class: "refused", code, next: null }, false],
+		action.stderr,
+	);
 	assert.match(action.stderr, message);
 }
 
-test("land-owner refuses with exit 1 and writes nothing for a commit that also changes a file under src/", async (t) => {
+/** The step a refusal of the commit itself ends with: the coordinator prepares the change again (R-135). */
+const PREPARE = "; the coordinator prepares the change again as one commit on the current main";
+
+test("OWNER_CHANGE_INVALID: land-owner refuses with exit 1 and writes nothing for a commit that also changes a file under src/", async (t) => {
 	const f = await ownerStepFixture(t);
 	const sha = await ownerChange(f, { [LIMITS]: "{}\n", "src/a.ts": "a\n" });
 	await ranChannel(f);
 	await refused(
 		f,
 		sha,
-		/changes files that are no owner files: src\/a\.ts; an owner change changes owner files alone$/m,
+		"OWNER_CHANGE_INVALID",
+		new RegExp(
+			`changes files that are no owner files: src/a\\.ts; an owner change changes owner files alone${PREPARE}`,
+		),
 	);
 });
 
 // R-135 Decision 5: only a commit on a branch limen/owner/<name> is a proposed owner change, not one made by hand on main.
-test("land-owner refuses with exit 1 and writes nothing for a commit no limen/owner branch reaches", async (t) => {
+test("OWNER_CHANGE_INVALID: land-owner refuses with exit 1 and writes nothing for a commit no limen/owner branch reaches", async (t) => {
 	const f = await ownerStepFixture(t);
 	const sha = await commitFiles(f.checkout, { [LIMITS]: "{}\n" }, "an owner change made on main by hand");
 	await ranChannel(f);
-	await refused(f, sha, /no branch limen\/owner\/<name> of the agents' repository reaches/);
+	await refused(f, sha, "OWNER_CHANGE_INVALID", /no branch limen\/owner\/<name> of the agents' repository reaches/);
 });
 
 // R-135 Decision 1: the parent must be on main, so the commit brings nothing a job wrote.
-test("land-owner refuses with exit 1 and writes nothing for a commit whose parent is not on the agents' main", async (t) => {
+test("OWNER_CHANGE_INVALID: land-owner refuses with exit 1 and writes nothing for a commit whose parent is not on the agents' main", async (t) => {
 	const f = await ownerStepFixture(t);
 	git(f.checkout, "checkout", "-q", "-b", "limen/job-off");
 	const off = await commitFiles(f.checkout, { "src/a.ts": "a\n" }, "a job's commit main does not hold");
 	git(f.checkout, "checkout", "-q", "main");
 	const sha = await ownerChange(f, { [LIMITS]: "{}\n" }, "limen/owner/limits", off);
 	await ranChannel(f);
-	await refused(f, sha, new RegExp(`the parent ${off.slice(0, 12)} of ${sha.slice(0, 12)} is not on the agents' main`));
+	await refused(
+		f,
+		sha,
+		"OWNER_CHANGE_INVALID",
+		new RegExp(`the parent ${off.slice(0, 12)} of ${sha.slice(0, 12)} is not on the agents' main`),
+	);
 });
 
 // R-135 Decision 2: a merge is refused at the action, so the rule judges one diff.
-test("land-owner refuses with exit 1 and writes nothing for a merge commit", async (t) => {
+test("OWNER_CHANGE_INVALID: land-owner refuses with exit 1 and writes nothing for a merge commit", async (t) => {
 	const f = await ownerStepFixture(t);
 	const side = await ownerChange(f, { ".agents/limen/routes.json": "{}\n" }, "limen/owner/side");
 	git(f.checkout, "checkout", "-q", "-b", "limen/owner/limits");
@@ -1270,48 +1357,78 @@ test("land-owner refuses with exit 1 and writes nothing for a merge commit", asy
 	const merge = git(f.checkout, "rev-parse", "HEAD");
 	git(f.checkout, "checkout", "-q", "main");
 	await ranChannel(f);
-	await refused(f, merge, /has 2 parents, and an owner change is one commit that brings nothing but itself/);
+	await refused(
+		f,
+		merge,
+		"OWNER_CHANGE_INVALID",
+		/has 2 parents, and an owner change is one commit that brings nothing but itself/,
+	);
 });
 
 // T-10, R-135 Decision 3: publishing an owner file that is too large refuses, at the context message's 1,000 lines.
-test("land-owner refuses with exit 1 and writes nothing for an owner file over 1,000 lines", async (t) => {
+test("OWNER_CHANGE_INVALID: land-owner refuses with exit 1 and writes nothing for an owner file over 1,000 lines", async (t) => {
 	const f = await ownerStepFixture(t);
 	const style = "- a line\n".repeat(1001);
 	const sha = await ownerChange(f, { ".agents/limen/styleguide.md": style });
 	await ranChannel(f);
-	await refused(f, sha, /longer than 1000 lines: \.agents\/limen\/styleguide\.md \(1001 lines\)$/m);
+	await refused(
+		f,
+		sha,
+		"OWNER_CHANGE_INVALID",
+		new RegExp(`longer than 1000 lines: \\.agents/limen/styleguide\\.md \\(1001 lines\\)${PREPARE}`),
+	);
 });
 
 // T-10, R-135 Decision 12 (F2): the action reads an owner file whole, so one its runner cannot read is too large.
-test("land-owner refuses with exit 1 and writes nothing for an owner file larger than its runner's output", async (t) => {
+test("OWNER_CHANGE_INVALID: land-owner refuses with exit 1 and writes nothing for an owner file larger than its runner's output", async (t) => {
 	const f = await ownerStepFixture(t);
 	const sha = await ownerChange(f, { ".agents/limen/styleguide.md": "a".repeat(MAX_OUTPUT_BYTES + 1) });
 	await ranChannel(f);
 	const named = `\\.agents/limen/styleguide\\.md \\(${MAX_OUTPUT_BYTES + 1} bytes\\)`;
-	await refused(f, sha, new RegExp(`too large to publish, over ${MAX_OUTPUT_BYTES} bytes: ${named}$`, "m"));
+	await refused(
+		f,
+		sha,
+		"OWNER_CHANGE_INVALID",
+		new RegExp(`too large to publish, over ${MAX_OUTPUT_BYTES} bytes: ${named}${PREPARE}`),
+	);
 });
 
-test("land-owner refuses with exit 1 and writes nothing for a commit that changes no file", async (t) => {
+test("OWNER_CHANGE_INVALID: land-owner refuses with exit 1 and writes nothing for a commit that changes no file", async (t) => {
 	const f = await ownerStepFixture(t);
 	const sha = await ownerChange(f, {});
 	await ranChannel(f);
-	await refused(f, sha, /changes no file; an owner change changes owner files alone$/m);
+	await refused(
+		f,
+		sha,
+		"OWNER_CHANGE_INVALID",
+		new RegExp(`changes no file; an owner change changes owner files alone${PREPARE}`),
+	);
 });
 
 // R-135 Risk: the action reads the clone as of the last run, so a commit made since waits for the next one.
-test("land-owner refuses with exit 1 and writes nothing for a commit the owner channel's last run did not fetch", async (t) => {
+test("COMMIT_NOT_FOUND: land-owner refuses with exit 1 and writes nothing for a commit the owner channel's last run did not fetch", async (t) => {
 	const f = await ownerStepFixture(t);
 	await ranChannel(f);
 	const sha = await ownerChange(f);
-	await refused(f, sha, /names no one commit of the owner channel's clone of synchronizer, as of its last run/);
+	await refused(
+		f,
+		sha,
+		"COMMIT_NOT_FOUND",
+		/names no one commit of the owner channel's clone of synchronizer, as of its last run/,
+	);
 });
 
-test("land-owner refuses with exit 1 and writes nothing while the owner channel has no clone of the project", async (t) => {
+test("CLONE_MISSING: land-owner refuses with exit 1 and writes nothing while the owner channel has no clone of the project", async (t) => {
 	const f = await ownerStepFixture(t);
 	const sha = await ownerChange(f);
 	await ranChannel(f);
 	await rm(join(f.state, `${NAME}.git`), { recursive: true });
-	await refused(f, sha, /has no clone of synchronizer in .* yet; its next run makes it$/m);
+	await refused(
+		f,
+		sha,
+		"CLONE_MISSING",
+		/has no clone of synchronizer in .* yet; its next run makes it; after the next run of limen-owner-channel\.service: land-owner <project> <commit>$/m,
+	);
 });
 
 // T-28 (3): run again, the action changes nothing.

@@ -39,10 +39,8 @@ import { escalatedStuck, type JobRecord, jobFolderNames, readRecord, unmigratedF
 import { type JobReader, newestOnWorktree } from "../src/job/unlanded.ts";
 import { completionOwed, wakeGraceMs } from "../src/job/wake-delivery.ts";
 import { limitValue } from "../src/limit-registry.ts";
-import { LimenError } from "../src/outcome.ts";
+import { environmentError, LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
 import { openQuestions } from "../src/owner/questions.ts";
-import type { ManagerCall } from "../src/platform/platform.ts";
-import { placeUnitFiles } from "../src/platform/systemd-units.ts";
 import {
 	type CheckRecord,
 	type ChecksState,
@@ -71,15 +69,24 @@ import { readRegistry, registryOf, registryPaths } from "./registries.ts";
 import {
 	counted,
 	failureOutcome,
+	internalFailure,
 	modeOf,
 	printable,
 	reason,
 	requiredText,
-	SeatFailure,
 	type SeatOutcome,
 	shapeOf,
+	unreadablePath,
 } from "./tool-outcome.ts";
-import { ALERTS_SERVICE, ALERTS_TIMER, accountName, alertsUnitFiles, TOPIC_FILE, WATCH_FOLDER } from "./units.ts";
+import {
+	ALERTS_SERVICE,
+	ALERTS_TIMER,
+	accountName,
+	alertsUnitFiles,
+	placeSystemUnits,
+	TOPIC_FILE,
+	WATCH_FOLDER,
+} from "./units.ts";
 import { LOGIN_CODES, type LoginCode } from "./usage-poll.ts";
 
 const SCRIPT = "/opt/limen/seat/alerts.ts";
@@ -393,7 +400,7 @@ async function perform(input: AlertsInput, said: string[], secret: Secret): Prom
 	switch (command) {
 		case "run":
 			if (rest.length > 0) {
-				throw usage(`run takes no arguments (given: ${rest.join(" ")})`);
+				throw usage("BAD_ARGUMENT", `run takes no arguments (given: ${rest.join(" ")})`);
 			}
 			return alertRun(input, said, secret);
 		case "install":
@@ -401,22 +408,34 @@ async function perform(input: AlertsInput, said: string[], secret: Secret): Prom
 		case "units":
 			return refreshUnits(input, accountArgument(rest), said);
 		default:
-			throw usage(command === undefined ? "no subcommand" : `unknown subcommand ${JSON.stringify(command)}`);
+			throw command === undefined
+				? usage("BAD_ARGUMENT", "no subcommand")
+				: usage("UNKNOWN_COMMAND", `unknown subcommand ${JSON.stringify(command)}`);
 	}
 }
 
-function usage(reason: string): SeatFailure {
-	return new SeatFailure(2, `${reason}\n${USAGE}`, `node ${SCRIPT} run (the service) or ${INSTALL} (root, once)`);
+/**
+ * A usage error (exit 2) with the code `code`: what is wrong, `why`, then the usage lines, which are its step, so no
+ * other step follows them (R-225 `outcome.md`, Deviation 2).
+ */
+function usage(code: string, why: string): Refusal {
+	return usageError(code, `${why}\n${USAGE}`);
 }
 
 /** The account of `--account <name>`, the only flag of `install` and `units`. */
 function accountArgument(rest: readonly string[]): string {
 	const [flag, name] = rest;
 	if (rest.length !== 2 || flag !== "--account" || name === undefined) {
-		throw usage(`expected --account <account> (given: ${rest.length === 0 ? "nothing" : rest.join(" ")})`);
+		throw usage(
+			"BAD_ARGUMENT",
+			`expected --account <account> (given: ${rest.length === 0 ? "nothing" : rest.join(" ")})`,
+		);
 	}
 	if (!accountName(name)) {
-		throw usage(`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`);
+		throw usage(
+			"BAD_ACCOUNT_NAME",
+			`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`,
+		);
 	}
 	return name;
 }
@@ -497,7 +516,7 @@ async function reportAlerts(
 	const problems: string[] = [];
 	const report = EVENTS.find((each): each is ReportEvent => each.from === "report");
 	if (report === undefined) {
-		throw new Error("the list of events holds no event of the report of foreign work");
+		throw internalFailure("the list of events holds no event of the report of foreign work");
 	}
 	for (const path of registries.map((registry) => foreignWorkFile(dirname(registry)))) {
 		const read = await readForeignWork(path);
@@ -526,7 +545,7 @@ async function loginAlerts(scan: Scan, now: Date): Promise<{ readonly alerts: Al
 	const problems: string[] = [];
 	const login = EVENTS.find((each): each is UsageEvent => each.from === "usage");
 	if (login === undefined) {
-		throw new Error("the list of events holds no event of the usage reading");
+		throw internalFailure("the list of events holds no event of the usage reading");
 	}
 	for (const path of scan.read.map((registry) => usageFile(dirname(registry)))) {
 		const read = await readUsage(path);
@@ -665,7 +684,7 @@ async function sendUnreadAlerts(sender: Sender, unread: State | undefined, all: 
 function mainAlert(event: MainEvent): Alert {
 	const kind = EVENTS.find((each): each is WatchEvent => each.from === "main" && each.kind === event.kind);
 	if (kind === undefined) {
-		throw new Error(`the list of events holds no main:${event.kind}`);
+		throw internalFailure(`the list of events holds no main:${event.kind}`);
 	}
 	return {
 		root: event.project,
@@ -727,17 +746,24 @@ function noProjectRead(scan: Scan, passwd: string): string {
 	return `read no project: no home directory of ${passwd} holds a project registry (~/.limen/projects)`;
 }
 
-/** Exits 4 when something could not be read, else 3 when an alert could not be sent; the next run tries again. */
+/**
+ * Ends a run with RUN_INCOMPLETE (exit 4) when something could not be read, else with ALERT_UNSENT (exit 3) when an
+ * alert could not be sent; the next run tries again.
+ */
 function endRun(problems: readonly string[], unsent: readonly string[]): void {
 	if (problems.length > 0) {
-		throw new SeatFailure(
-			4,
-			[...problems, ...unsent].join("\n"),
-			`check each path above; when the alerts account lacks a read right, as root: ${INSTALL}`,
+		throw environmentError(
+			"RUN_INCOMPLETE",
+			`${[...problems, ...unsent].join("\n")}; check each path above; when the alerts account lacks a read right, as root: ${INSTALL}`,
 		);
 	}
 	if (unsent.length > 0) {
-		throw new SeatFailure(3, unsent.join("\n"), `none: the next run of ${ALERTS_SERVICE} sends them again`);
+		throw new LimenError({
+			class: "transient",
+			code: "ALERT_UNSENT",
+			message: `${unsent.join("\n")}; the next run of ${ALERTS_SERVICE} sends them again`,
+			next: null,
+		});
 	}
 }
 
@@ -746,52 +772,54 @@ const START = `as root: systemctl start ${ALERTS_SERVICE}`;
 
 /**
  * The folder where systemd gives the service its credentials, the topic (A-066) and the `main` watcher's entries
- * (D-117 (3)); no variable can name another source.
+ * (D-117 (3)); no variable can name another source, so a run outside the service ends with NOT_IN_SERVICE (exit 4).
  */
 function credentialsFolder(env: NodeJS.ProcessEnv): string {
 	const folder = env.CREDENTIALS_DIRECTORY;
 	if (!folder) {
-		throw new SeatFailure(
-			4,
-			`CREDENTIALS_DIRECTORY is not set: the alerts read their ntfy topic only from the credential topic that ${ALERTS_SERVICE} loads from ${TOPIC_FILE}`,
-			`run them as their service, ${START}`,
+		throw environmentError(
+			"NOT_IN_SERVICE",
+			`CREDENTIALS_DIRECTORY is not set: the alerts read their ntfy topic only from the credential topic that ${ALERTS_SERVICE} loads from ${TOPIC_FILE}; run them as their service, ${START}`,
 		);
 	}
 	return folder;
 }
 
-/** The topic of the credential `topic` in the credentials folder `folder` (A-066). */
+/**
+ * The topic of the credential `topic` in the credentials folder `folder` (A-066); a credential it cannot read ends with
+ * PATH_UNREADABLE, and one that holds no topic with CREDENTIAL_INVALID (exit 4 each).
+ */
 async function credentialTopic(folder: string): Promise<string> {
 	const path = join(folder, "topic");
 	let text: string;
 	try {
 		text = await readFile(path, "utf8");
 	} catch (error) {
-		throw new SeatFailure(
-			4,
-			`cannot read the credential ${path}: ${reason(error)}`,
-			`check ${TOPIC_FILE}, then ${START}`,
+		throw environmentError(
+			"PATH_UNREADABLE",
+			`cannot read the credential ${path}: ${reason(error)}; check ${TOPIC_FILE}, then ${START}`,
 		);
 	}
 	const topic = text.trim();
 	if (!TOPIC.test(topic)) {
-		throw new SeatFailure(
-			4,
-			`the credential ${path} holds no ntfy topic name (1 to 64 letters, digits, - or _)`,
-			`as root, write the topic into ${TOPIC_FILE}, then ${START}`,
+		throw environmentError(
+			"CREDENTIAL_INVALID",
+			`the credential ${path} holds no ntfy topic name (1 to 64 letters, digits, - or _); as root, write the topic into ${TOPIC_FILE}, then ${START}`,
 		);
 	}
 	return topic;
 }
 
-/** The service's own state folder, which systemd makes for `StateDirectory=` and names in `STATE_DIRECTORY`. */
+/**
+ * The service's own state folder, which systemd makes for `StateDirectory=` and names in `STATE_DIRECTORY`; a run
+ * outside the service ends with NOT_IN_SERVICE (exit 4).
+ */
 function stateFolder(env: NodeJS.ProcessEnv): string {
 	const folder = env.STATE_DIRECTORY;
 	if (!folder) {
-		throw new SeatFailure(
-			4,
-			`STATE_DIRECTORY is not set: the alerts keep the events they reported in the state folder of ${ALERTS_SERVICE}`,
-			`run them as their service, as root: systemctl start ${ALERTS_SERVICE}`,
+		throw environmentError(
+			"NOT_IN_SERVICE",
+			`STATE_DIRECTORY is not set: the alerts keep the events they reported in the state folder of ${ALERTS_SERVICE}; run them as their service, as root: systemctl start ${ALERTS_SERVICE}`,
 		);
 	}
 	return folder;
@@ -806,18 +834,21 @@ async function stateLines(folder: string, name: string): Promise<readonly string
 		if (missingPath(error)) {
 			return undefined;
 		}
-		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `check the state folder ${folder}`);
+		throw unreadablePath(path, error, `check the state folder ${folder}`);
 	}
 }
 
-/** Writes `lines`, sorted, as the state file `name`, readable by the alerts' account alone. */
+/**
+ * Writes `lines`, sorted, as the state file `name`, readable by the alerts' account alone; a write that fails ends the
+ * run with STEP_FAILED (exit 4).
+ */
 async function saveLines(folder: string, name: string, lines: ReadonlySet<string>): Promise<void> {
 	const path = join(folder, name);
 	const sorted = [...lines].sort();
 	try {
 		await atomicWrite(path, sorted.length > 0 ? `${sorted.join("\n")}\n` : "", { mode: 0o600 });
 	} catch (error) {
-		throw new SeatFailure(4, `cannot write ${path}: ${reason(error)}`, `check the state folder ${folder}`);
+		throw environmentError("STEP_FAILED", `cannot write ${path}: ${reason(error)}; check the state folder ${folder}`);
 	}
 }
 
@@ -976,7 +1007,7 @@ async function escalationAlerts(root: string, reader: JobReader, now: Date): Pro
 	const grace = wakeGraceMs(root);
 	const kind = EVENTS.find((each): each is QuestionEvent => each.from === "question");
 	if (kind === undefined) {
-		throw new Error("the list of events holds no event of a question");
+		throw internalFailure("the list of events holds no event of a question");
 	}
 	return open
 		.filter(({ question }) => now.getTime() - Date.parse(question.asked) >= grace)
@@ -1051,7 +1082,7 @@ async function noCoordinatorAlert(
 	}
 	const kind = EVENTS.find((each): each is ProjectEvent => each.from === "project");
 	if (kind === undefined) {
-		throw new Error("the list of events holds no event of a project");
+		throw internalFailure("the list of events holds no event of a project");
 	}
 	const key = `${root}/${kind.kind}/${last?.registration.startedAt ?? "none"}`;
 	return { root, kind: kind.kind, key, line: alertLine(root, kind.event, oldest.id) };
@@ -1107,7 +1138,10 @@ async function install(input: AlertsInput, account: string, said: string[]): Pro
 	for (const { probe, need } of SEAT_TOOLS) {
 		const ran = input.run(probe);
 		if (failed(ran)) {
-			throw new SeatFailure(4, `${probe[0]} cannot run (${why(ran)}); ${need}`, `install ${probe[0]}, then ${INSTALL}`);
+			throw environmentError(
+				"MISSING_TOOL",
+				`${probe[0]} cannot run (${why(ran)}); ${need}; install ${probe[0]}, then ${INSTALL}`,
+			);
 		}
 	}
 	const grants = await grantsOf(passwd, input.passwd);
@@ -1150,12 +1184,12 @@ async function watchFolder(input: AlertsInput, again: string, said: string[]): P
 	}
 }
 
+/** Refuses with NOT_ROOT (exit 1) unless the tool runs as root, since `command` writes root's units. */
 function refuseUnlessRoot(input: AlertsInput, command: string): void {
 	if (input.uid !== input.rootUid) {
-		throw new SeatFailure(
-			1,
-			`refused: ${command} writes units into ${input.unitFolder}, so it runs only as root`,
-			`as root: node ${SCRIPT} ${command} --account <account>`,
+		throw refused(
+			"NOT_ROOT",
+			`refused: ${command} writes units into ${input.unitFolder}, so it runs only as root; as root: node ${SCRIPT} ${command} --account <account>`,
 		);
 	}
 }
@@ -1168,28 +1202,30 @@ function alertsAccountEntry(passwd: string, account: string, path: string): Acco
 
 /**
  * G2: the alerts run on an account of their own, which reads the records and writes none of them. Root's account
- * writes everything, and an agents' account, whose home holds a Limen registry, writes the records it would report.
+ * writes everything, and an agents' account, whose home holds a Limen registry, writes the records it would report;
+ * either is refused with ACCOUNT_NOT_OWN (exit 1).
  */
 async function requireOwnAccount(entry: AccountEntry, account: string): Promise<void> {
 	const another = `as root, create an account for the alerts alone (useradd --system), then ${INSTALL}`;
 	if (entry.uid === "0") {
-		throw new SeatFailure(
-			1,
-			`refused: ${account} has uid 0, root's; the alerts run on an account of their own`,
-			another,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: ${account} has uid 0, root's; the alerts run on an account of their own; ${another}`,
 		);
 	}
 	const registry = isAbsolute(entry.home) ? registryOf(entry.home) : undefined;
 	if (registry !== undefined && (await entryAt(registry)) !== undefined) {
-		throw new SeatFailure(
-			1,
-			`refused: the home of ${account} holds the Limen registry ${registry}, so it is an agents' account; the alerts run on an account of their own`,
-			another,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: the home of ${account} holds the Limen registry ${registry}, so it is an agents' account; the alerts run on an account of their own; ${another}`,
 		);
 	}
 }
 
-/** The topic file must be a regular file of root's with mode 0600, since systemd hands its text to the service. */
+/**
+ * The topic file must be a regular file of root's with mode 0600, since systemd hands its text to the service, else
+ * ROOT_FILE_UNSAFE (exit 1); one it cannot read ends with PATH_UNREADABLE (exit 4).
+ */
 async function requireTopicFile(input: AlertsInput): Promise<void> {
 	const path = input.topicFile;
 	const make = `as root, write the topic into ${path} (install -o root -g root -m 0600), then ${INSTALL}`;
@@ -1198,15 +1234,14 @@ async function requireTopicFile(input: AlertsInput): Promise<void> {
 		info = await lstat(path);
 	} catch (error) {
 		if (missingPath(error)) {
-			throw new SeatFailure(1, `refused: the topic file ${path} is missing`, make);
+			throw refused("ROOT_FILE_UNSAFE", `refused: the topic file ${path} is missing; ${make}`);
 		}
-		throw new SeatFailure(4, `cannot read the topic file ${path}: ${reason(error)}`, make);
+		throw environmentError("PATH_UNREADABLE", `cannot read the topic file ${path}: ${reason(error)}; ${make}`);
 	}
 	if (!info.isFile() || info.uid !== input.rootUid || modeOf(info) !== "0600") {
-		throw new SeatFailure(
-			1,
-			`refused: the topic file ${path} must be a regular file of root's with mode 0600; it is ${shapeOf(info, input.rootUid)}`,
-			make,
+		throw refused(
+			"ROOT_FILE_UNSAFE",
+			`refused: the topic file ${path} must be a regular file of root's with mode 0600; it is ${shapeOf(info, input.rootUid)}; ${make}`,
 		);
 	}
 }
@@ -1226,16 +1261,15 @@ type Grants = {
  * would go with the next run (R-060 Decision 6, R-192); a project's `.limen/questions/`, `.limen/checks/` and
  * `.limen/research/`, which a later command may make first, are read so too, through the passage to `.limen` (R-216).
  * Root grants them only along real paths, so that no link an agent planted moves a right onto another file. With no
- * registered project the alerts would read nothing and exit 0 every minute (T-01), so the install refuses before any
- * grant.
+ * registered project the alerts would read nothing and exit 0 every minute (T-01), so the install refuses with
+ * NO_PROJECT_TO_READ (exit 1) before any grant.
  */
 async function grantsOf(passwd: string, path: string): Promise<Grants> {
 	const found = await grantsOfRegistries(passwd);
 	if (found.projects === 0) {
-		throw new SeatFailure(
-			1,
-			`refused: no registry under the home directories of ${path} names a project, so the alerts would read nothing`,
-			`run limen init in each project on the agents' account, then ${INSTALL}`,
+		throw refused(
+			"NO_PROJECT_TO_READ",
+			`refused: no registry under the home directories of ${path} names a project, so the alerts would read nothing; run limen init in each project on the agents' account, then ${INSTALL}`,
 		);
 	}
 	return found.grants;
@@ -1252,7 +1286,7 @@ async function grantsOfRegistries(passwd: string): Promise<{ readonly grants: Gr
 			continue;
 		}
 		if (read.kind !== "read") {
-			throw new SeatFailure(4, `cannot read the registry ${path}: ${reason(read.error)}`, again);
+			throw environmentError("PATH_UNREADABLE", `cannot read the registry ${path}: ${reason(read.error)}; ${again}`);
 		}
 		await requireRealPath(path, `the registry ${path}`);
 		registries.add(path);
@@ -1262,7 +1296,7 @@ async function grantsOfRegistries(passwd: string): Promise<{ readonly grants: Gr
 		}
 		for (const line of read.lines) {
 			if (line.kind === "unreadable") {
-				throw new SeatFailure(4, `cannot read ${line.path}: ${reason(line.error)}`, again);
+				throw unreadablePath(line.path, line.error, again);
 			}
 			if (line.kind !== "project") {
 				continue;
@@ -1292,7 +1326,7 @@ function parents(path: string): string[] {
 	return found;
 }
 
-/** What is at `path`, as root sees it; undefined when nothing is. */
+/** What is at `path`, as root sees it; undefined when nothing is; a failed read ends with PATH_UNREADABLE (exit 4). */
 async function entryAt(path: string): Promise<Stats | undefined> {
 	try {
 		return await stat(path);
@@ -1300,50 +1334,39 @@ async function entryAt(path: string): Promise<Stats | undefined> {
 		if (missingPath(error)) {
 			return undefined;
 		}
-		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+		throw unreadablePath(path, error, `fix it, then ${INSTALL}`);
 	}
 }
 
-/** Refuses a path that a symbolic link leads through: root would grant the right on what the link names. */
+/**
+ * Refuses with NOT_REAL_PATH (exit 1) a path that a symbolic link leads through: root would grant the right on what the
+ * link names; a path whose real path cannot be read ends with PATH_UNREADABLE (exit 4).
+ */
 async function requireRealPath(path: string, what: string): Promise<void> {
 	let real: string;
 	try {
 		real = await realpath(path);
 	} catch (error) {
-		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+		throw unreadablePath(path, error, `fix it, then ${INSTALL}`);
 	}
 	if (real !== path) {
-		throw new SeatFailure(
-			1,
-			`refused: ${what} is ${real} by its real path, and the install grants rights only along a real path`,
-			`register the project by its real path (limen init in it) and remove the other line, then ${INSTALL}`,
+		throw refused(
+			"NOT_REAL_PATH",
+			`refused: ${what} is ${real} by its real path, and the install grants rights only along a real path; register the project by its real path (limen init in it) and remove the other line, then ${INSTALL}`,
 		);
 	}
 }
 
 /**
- * Places this version's units in the system manager's folder through the one placement policy of unit files
- * (src/platform/systemd-units.ts): only a unit whose text differs is written, both are verified with `systemd-analyze
- * verify` (D-010) when one was, and a failure puts every unit back as it was. Then it reloads the manager, also when no
- * unit changed: a reload that failed before left the written units unloaded, and the next run finds them unchanged.
+ * Places this version's units in the system manager's folder through the one placement of the seat's system units
+ * (`placeSystemUnits`, seat/units.ts): only a unit whose text differs is written, both are verified with
+ * `systemd-analyze verify` (D-010) when one was, and a failure puts every unit back as it was. Then it reloads the
+ * manager, also when no unit changed: a reload that failed before left the written units unloaded, and the next run
+ * finds them unchanged.
  */
 async function placeUnits(input: AlertsInput, account: string, said: string[]): Promise<void> {
 	const files = alertsUnitFiles(account);
-	const units = files.map((unit) => ({ path: join(input.unitFolder, unit.file), text: unit.text }));
-	const verify = (paths: readonly string[]): ManagerCall => {
-		const result = input.run(["systemd-analyze", "verify", ...paths]);
-		return failed(result) ? { kind: "failed", detail: why(result) } : { kind: "done" };
-	};
-	let written: readonly string[];
-	try {
-		written = await placeUnitFiles(units, { name: "systemd-analyze verify", verify }, null);
-	} catch (error) {
-		if (!(error instanceof LimenError)) {
-			throw error;
-		}
-		const fix = error.code === "UNITS_INVALID" ? "fix the units" : "fix it";
-		throw new SeatFailure(4, error.message, `${fix}, then run the same command again`);
-	}
+	const written = await placeSystemUnits(input.run, input.unitFolder, files, "run the same command again");
 	step(input.run, ["systemctl", "daemon-reload"], "reloading the units");
 	const names = files.map((unit) => unit.file).join(" and ");
 	said.push(
@@ -1353,14 +1376,16 @@ async function placeUnits(input: AlertsInput, account: string, said: string[]): 
 	);
 }
 
-/** Runs one step of the install; a step that fails ends it with exit 4, naming the step and what the program said. */
+/**
+ * Runs one step of the install; a step that fails ends it with STEP_FAILED (exit 4), naming the step and what the
+ * program said.
+ */
 function step(run: Runner, argv: readonly [string, ...string[]], doing: string): void {
 	const result = run(argv);
 	if (failed(result)) {
-		throw new SeatFailure(
-			4,
-			`${doing} failed: ${argv.join(" ")}: ${why(result)}`,
-			"fix the cause, then run the same command again",
+		throw environmentError(
+			"STEP_FAILED",
+			`${doing} failed: ${argv.join(" ")}: ${why(result)}; fix the cause, then run the same command again`,
 		);
 	}
 }

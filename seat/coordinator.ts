@@ -51,7 +51,7 @@ import { engineWriter, nodeWriter } from "../src/runtime/engine.ts";
 import { codeOf, missingPath } from "../src/system-error.ts";
 import { EGRESS_RULES_FILE } from "./egress.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
-import { counted, failureOutcome, printable, type SeatOutcome } from "./tool-outcome.ts";
+import { counted, failureOutcome, printable, type SeatOutcome, unreadablePath } from "./tool-outcome.ts";
 
 const USAGE = `${COORDINATOR_START} <project folder>`;
 /**
@@ -260,7 +260,9 @@ function badRoot(message: string, step: string): Refusal {
 
 /**
  * The real path of the folder `folder`, which must be a folder and hold `.agents/limen`, else BAD_PROJECT_ROOT (exit
- * code 2) naming it; it runs no git, so the account check reads the folder before any git does (`checkAccount`).
+ * code 2) naming it; a real path that fails for another reason than a missing path ends with PATH_UNREADABLE (exit 4)
+ * naming the folder (R-226). It runs no git, so the account check reads the folder before any git does
+ * (`checkAccount`).
  */
 function namedRoot(folder: string, retry: string): string {
 	const named = resolve(folder);
@@ -271,7 +273,7 @@ function namedRoot(folder: string, retry: string): string {
 		if (missingPath(error)) {
 			throw badRoot(`${named} does not exist`, `name the project's folder: ${USAGE}`);
 		}
-		throw error;
+		throw unreadableRoot(named, error, retry);
 	}
 	if (!statSync(real).isDirectory()) {
 		throw badRoot(`${real} is no folder`, `name the project's folder: ${USAGE}`);
@@ -299,13 +301,27 @@ function checkOwnRoot(root: string, found: string | undefined): void {
 }
 
 /**
+ * The failure of a read of the project folder `path` that failed with `error`: PATH_UNREADABLE (exit 4), naming the
+ * folder and the reason, with the start again, once the account can read it, as its step (R-226).
+ */
+function unreadableRoot(path: string, error: unknown, retry: string): LimenError {
+	return unreadablePath(path, error, `make ${path} readable for this account, then run ${retry}`);
+}
+
+/**
  * Refuses with COORDINATOR_ACCOUNT (exit code 4) unless the account of uid `uid` owns the folder `root`, root's
  * included: the tool registers its own process and runs Pi with its caller's home, so another account would become the
  * project's coordinator, with that account's files and rights. It runs before any git call on the folder, since git
- * refuses a repository that another account owns, whose settings can name commands git runs.
+ * refuses a repository that another account owns, whose settings can name commands git runs. A folder whose owner it
+ * cannot read ends with PATH_UNREADABLE (exit 4, R-226).
  */
 function checkAccount(root: string, uid: number, retry: string): void {
-	const owner = statSync(root).uid;
+	let owner: number;
+	try {
+		owner = statSync(root).uid;
+	} catch (error) {
+		throw unreadableRoot(root, error, retry);
+	}
 	if (owner === uid) {
 		return;
 	}

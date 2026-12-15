@@ -682,12 +682,17 @@ export async function queuedNames(): Promise<string[]> {
 	}
 }
 
+/** The path of the queued request `name` of `queue/`, which a failure of the scan names (R-226). */
+export function queuedFile(name: string): string {
+	return join(researchState(), QUEUE, name);
+}
+
 /**
  * Whether `queue/` holds the request of `request`'s question, an entry of any kind not followed through a link: the
  * question the scan holds, for which a spool request writes nothing there (R-216).
  */
 export async function isQueued(request: Pick<QuestionRequest, "project" | "folder">): Promise<boolean> {
-	return entryThere(join(researchState(), QUEUE, requestName(request)));
+	return entryThere(queuedFile(requestName(request)));
 }
 
 /**
@@ -713,7 +718,7 @@ export async function entryThere(path: string): Promise<boolean> {
  * (R-210 Decision 7), so it is read whole; a request of R-210's form, with one route, is none (R-214 Migration).
  */
 export async function readQueuedRequest(name: string): Promise<QueuedRequest | NoRequest | undefined> {
-	const path = join(researchState(), QUEUE, name);
+	const path = queuedFile(name);
 	let text: string;
 	try {
 		text = await readFile(path, "utf8");
@@ -821,7 +826,7 @@ export function inSpool(project: string, folder: string): boolean {
  * failure.
  */
 export async function removeQueued(name: string): Promise<void> {
-	await rm(join(researchState(), QUEUE, name), { force: true });
+	await rm(queuedFile(name), { force: true });
 }
 
 /**

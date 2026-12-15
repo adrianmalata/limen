@@ -2,8 +2,9 @@
 // systemd-run and Herdr: Pi's argv and environment, each refusal class, the proxy names the egress rule needs, the
 // published copy it needs, Pi's end, the registration and its takeover, the tab.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import fs, { existsSync, type PathLike, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -642,6 +643,74 @@ test("COORDINATOR_ACCOUNT: a run by an account that does not own the folder is r
 	withEnvironment(t, { GIT_TRACE: trace });
 	const run = await runCoordinator({ ...input(f, recording().run), uid: UID === 0 ? 1 : 0 });
 	assert.deepEqual([run.code, ended(run).code, existsSync(trace)], [4, "COORDINATOR_ACCOUNT", false], run.stderr);
+});
+
+/**
+ * Makes the call `name` of node:fs fail with EACCES for the path `denied` from its call number `from` for that path on,
+ * the first being 0, and passes every other call to the real one, until the test `t` ends. A folder whose modes let
+ * one read pass lets the next read of it pass too, so the failure is made where the tool calls it; the tool imports
+ * the call by name, so it sees the mock only after the named exports are synced.
+ */
+function deniedSync(t: TestContext, name: "realpathSync" | "statSync", denied: string, from = 0): void {
+	const real = fs[name];
+	const failure = Object.assign(new Error(`EACCES: permission denied, ${name.slice(0, -4)} '${denied}'`), {
+		code: "EACCES",
+	});
+	let calls = 0;
+	const mocked = t.mock.method(fs, name, (path: PathLike) => {
+		if (path === denied && calls++ >= from) {
+			throw failure;
+		}
+		return real(path);
+	});
+	syncBuiltinESMExports();
+	t.after(() => {
+		mocked.mock.restore();
+		syncBuiltinESMExports();
+	});
+}
+
+// R-226, T-01: a read of the folder the owner named that fails for another reason than a missing path is the
+// environment's failure, named by its path, never an internal error.
+test("PATH_UNREADABLE: a project folder whose real path fails with EACCES exits 4 naming the folder, with the start again as its step, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	deniedSync(t, "realpathSync", f.project);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			ended(run),
+			run.stderr.startsWith(`cannot read ${f.project}: EACCES: permission denied, realpath '${f.project}'; `),
+			lastLine(run)?.endsWith(
+				`; make ${f.project} readable for this account, then run ${COORDINATOR_START} ${f.project}`,
+			),
+			runner.calls,
+		],
+		[4, { class: "environment", code: "PATH_UNREADABLE", next: null }, true, true, []],
+		run.stderr,
+	);
+});
+
+// R-226: the account check reads the folder again, after the folder check's read of it passed.
+test("PATH_UNREADABLE: a project folder whose owner the account check cannot read exits 4 naming the folder, with the start again as its step, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	deniedSync(t, "statSync", f.project, 1);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			ended(run),
+			run.stderr.startsWith(`cannot read ${f.project}: EACCES: permission denied, stat '${f.project}'; `),
+			lastLine(run)?.endsWith(
+				`; make ${f.project} readable for this account, then run ${COORDINATOR_START} ${f.project}`,
+			),
+			runner.calls,
+		],
+		[4, { class: "environment", code: "PATH_UNREADABLE", next: null }, true, true, []],
+		run.stderr,
+	);
 });
 
 test("a folder named through a link starts the project at the folder's real path", async (t) => {

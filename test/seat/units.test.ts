@@ -1,8 +1,16 @@
 // seat/units.ts: the alerts' units, the owner channel's, the GitHub poller's, and the research scan's and runner's as
-// golden texts, the refusal of an account that is no system account name, and the User= reader. The renderer itself
-// is src/platform/systemd-units.ts's (test/platform/systemd-units.test.ts).
+// golden texts, the refusal of an account that is no system account name, the User= reader, and the failures of the
+// placement of the seat's system units, whose success each tool's install tests. The renderer itself is
+// src/platform/systemd-units.ts's (test/platform/systemd-units.test.ts).
 import assert from "node:assert/strict";
-import test from "node:test";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import type { Runner } from "../../seat/program.ts";
+// The placement R-226 added is read through the namespace, so this file loads at the commit before it, and each test
+// of it fails there on its own (fails-before).
+import * as units from "../../seat/units.ts";
 import {
 	ALERTS_SERVICE,
 	ALERTS_TIMER,
@@ -24,6 +32,7 @@ import {
 	unitUser,
 } from "../../seat/units.ts";
 import { limitMilliseconds, limitValue } from "../../src/limit-registry.ts";
+import { LimenError } from "../../src/outcome.ts";
 
 const ACCOUNT = "alerts-test";
 
@@ -393,4 +402,86 @@ test("unitUser reads the account from the last User= of the [Service] section an
 	assert.equal(unitUser("[Unit]\nUser=other\n\n[Service]\nUser=first\nUser=alerts-test\n"), ACCOUNT);
 	assert.equal(unitUser("[Unit]\nUser=other\n\n[Service]\nType=oneshot\n"), undefined);
 	assert.equal(unitUser(rendered(ALERTS_SERVICE)), ACCOUNT);
+});
+
+/** The step a tool joins to a failed placement of its units, as the alerts' install does. */
+const RERUN = "run the same command again";
+
+/** An empty unit folder of its own for the test `t`, removed after it. */
+async function unitFolder(t: TestContext): Promise<string> {
+	const folder = await mkdtemp(join(tmpdir(), "limen-units-"));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	return folder;
+}
+
+/**
+ * The placement of the alerts' units in `folder`, run by `run`, which must fail: the Limen error it threw and that
+ * error's cause, each by the fields a seat tool's failure shows.
+ */
+async function placementFailure(run: Runner, folder: string) {
+	const thrown = await units.placeSystemUnits(run, folder, alertsUnitFiles(ACCOUNT), RERUN).then(
+		() => assert.fail("the placement ended"),
+		(error: unknown) => error,
+	);
+	assert.ok(thrown instanceof LimenError && thrown.cause instanceof LimenError, String(thrown));
+	const { cause } = thrown;
+	return {
+		error: { class: thrown.class, code: thrown.code, next: thrown.next, message: thrown.message },
+		cause: { class: cause.class, code: cause.code, message: cause.message },
+	};
+}
+
+// R-226 Decision 2 (4), T-25 (1): the alerts', egress's, the GitHub module's, the owner channel's and the research
+// account's installs place their system units through this one function, so each failure of it reads as one rule.
+test("UNITS_INVALID: a placement whose verification fails keeps the code with class environment and the failure as its cause, with the fix of the units and the tool's step joined to the message", async (t) => {
+	const folder = await unitFolder(t);
+	const calls: string[] = [];
+	const run: Runner = (argv) => {
+		calls.push(argv.join(" "));
+		return { status: 1, stdout: "", stderr: "limen-alerts.service: Unknown key name 'Typo'" };
+	};
+	const { error, cause } = await placementFailure(run, folder);
+	const paths = [ALERTS_SERVICE, ALERTS_TIMER].map((file) => join(folder, file));
+	assert.deepEqual(
+		[error, cause.class, cause.code, calls, await readdir(folder)],
+		[
+			{
+				class: "environment",
+				code: "UNITS_INVALID",
+				next: null,
+				message: `${cause.message}; fix the units, then ${RERUN}`,
+			},
+			"environment",
+			"UNITS_INVALID",
+			[`systemd-analyze verify ${paths.join(" ")}`],
+			[],
+		],
+	);
+	assert.match(cause.message, /^systemd-analyze verify failed for .*Unknown key name 'Typo'/);
+});
+
+test("UNIT_FILE_UNREADABLE: a placement that cannot read a unit file keeps the code with class environment and the failure as its cause, with the fix of it and the tool's step joined to the message, and runs nothing", async (t) => {
+	const folder = await unitFolder(t);
+	await mkdir(join(folder, ALERTS_SERVICE));
+	const calls: string[] = [];
+	const run: Runner = (argv) => {
+		calls.push(argv.join(" "));
+		return { status: 0, stdout: "", stderr: "" };
+	};
+	const { error, cause } = await placementFailure(run, folder);
+	assert.deepEqual(
+		[error, cause.class, cause.code, calls],
+		[
+			{
+				class: "environment",
+				code: "UNIT_FILE_UNREADABLE",
+				next: null,
+				message: `${cause.message}; fix it, then ${RERUN}`,
+			},
+			"environment",
+			"UNIT_FILE_UNREADABLE",
+			[],
+		],
+	);
+	assert.ok(cause.message.startsWith(`cannot read ${join(folder, ALERTS_SERVICE)}: EISDIR`), cause.message);
 });

@@ -19,14 +19,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite, makeDurableFolder } from "../src/atomic-write.ts";
-import { LimenError } from "../src/outcome.ts";
-import type { ManagerCall } from "../src/platform/platform.ts";
-import { placeUnitFiles, renderUnit, type UnitDefinition, unitNames } from "../src/platform/systemd-units.ts";
+import { environmentError, type LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
+import { renderUnit, type UnitDefinition, unitNames } from "../src/platform/systemd-units.ts";
 import { hasCode } from "../src/system-error.ts";
 import { accountEntry } from "./accounts.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
-import { failureOutcome, printable, reason, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
-import { accountName } from "./units.ts";
+import { failureOutcome, internalFailure, printable, reason, requiredText, type SeatOutcome } from "./tool-outcome.ts";
+import { accountName, placeSystemUnits } from "./units.ts";
 
 const SCRIPT = "/opt/limen/seat/egress.ts";
 const INSTALL = `node ${SCRIPT} install --account <agents> --proxy-account <name>`;
@@ -113,10 +112,13 @@ const HEADER = `# Written by ${SCRIPT} install, which writes it again only when 
 /** The first line of the bus policy, an XML comment; at most 100 characters, as the units' header (T-10). */
 const POLICY_HEADER = `<!-- Written by ${SCRIPT} install, which rewrites it only when its text changes. -->`;
 
-/** `uid` when it can be the agents' account's: a whole number from 1, since root's 0 is no agents' account. */
+/**
+ * `uid` when it can be the agents' account's: a whole number from 1, since root's 0 is no agents' account; the install
+ * checks the uid it reads first (`accountUid`), so another is a broken invariant, INTERNAL (R-226 Decision 1).
+ */
 function agentsUid(uid: number): number {
 	if (!Number.isSafeInteger(uid) || uid < 1 || uid > MAX_UID) {
-		throw new Error(`the uid ${uid} is no whole number from 1 to ${MAX_UID}; root's 0 is no agents' account`);
+		throw internalFailure(`the uid ${uid} is no whole number from 1 to ${MAX_UID}; root's 0 is no agents' account`);
 	}
 	return uid;
 }
@@ -153,7 +155,7 @@ export function egressRules(uid: number): string {
  */
 export function egressUnits(agents: number, proxyAccount: string): readonly UnitDefinition[] {
 	if (!accountName(proxyAccount)) {
-		throw new Error(`the proxy account ${JSON.stringify(proxyAccount)} is not a system account name`);
+		throw internalFailure(`the proxy account ${JSON.stringify(proxyAccount)} is not a system account name`);
 	}
 	return [...rulesAndProxyUnits(proxyAccount), resolverUnit(agentsUid(agents))];
 }
@@ -267,7 +269,7 @@ function resolverUnit(uid: number): UnitDefinition {
  */
 export function egressBusPolicy(agents: string): string {
 	if (!accountName(agents)) {
-		throw new Error(`the agents' account ${JSON.stringify(agents)} is not a system account name`);
+		throw internalFailure(`the agents' account ${JSON.stringify(agents)} is not a system account name`);
 	}
 	return [
 		POLICY_HEADER,
@@ -323,7 +325,7 @@ async function egressCommand(input: EgressInput, said: string[]): Promise<void> 
 		return installEgress(input, installAccounts(rest), said);
 	}
 	if ((command === "uninstall" || command === "rules") && rest.length > 0) {
-		throw egressUsage(`${command} takes no arguments (given: ${rest.join(" ")})`);
+		throw egressUsage("BAD_ARGUMENT", `${command} takes no arguments (given: ${rest.join(" ")})`);
 	}
 	if (command === "uninstall") {
 		return uninstallEgress(input, said);
@@ -331,11 +333,17 @@ async function egressCommand(input: EgressInput, said: string[]): Promise<void> 
 	if (command === "rules") {
 		return checkEgressRules(input, said);
 	}
-	throw egressUsage(command === undefined ? "no subcommand" : `unknown subcommand ${JSON.stringify(command)}`);
+	throw command === undefined
+		? egressUsage("BAD_ARGUMENT", "no subcommand")
+		: egressUsage("UNKNOWN_COMMAND", `unknown subcommand ${JSON.stringify(command)}`);
 }
 
-function egressUsage(why: string): SeatFailure {
-	return new SeatFailure(2, `${why}\n${USAGE}`, `${INSTALL} (root, once; docs/seat/README.md, Egress)`);
+/**
+ * A usage error (exit 2) with the code `code`: what is wrong, `why`, then the usage lines, which are its step, so no
+ * other step follows them (R-225 `outcome.md`, Deviation 2).
+ */
+function egressUsage(code: string, why: string): Refusal {
+	return usageError(code, `${why}\n${USAGE}`);
 }
 
 /** The two accounts of `install`: the agents', which the rule restricts, and the proxy's, which reaches the network. */
@@ -353,15 +361,27 @@ function installAccounts(rest: readonly string[]): Accounts {
 	}
 	const [agents, proxy] = [given.get("--account"), given.get("--proxy-account")];
 	if (agents === undefined || proxy === undefined || given.size * 2 !== rest.length) {
-		throw egressUsage(`expected --account <agents> --proxy-account <name> (given: ${rest.join(" ") || "nothing"})`);
+		throw egressUsage(
+			"BAD_ARGUMENT",
+			`expected --account <agents> --proxy-account <name> (given: ${rest.join(" ") || "nothing"})`,
+		);
 	}
 	for (const name of [agents, proxy]) {
 		if (!accountName(name)) {
-			throw egressUsage(`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`);
+			throw egressUsage(
+				"BAD_ACCOUNT_NAME",
+				`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`,
+			);
 		}
 	}
 	return { agents, proxy };
 }
+
+/**
+ * The failure of a step of the install or the removal (exit 4): its code, STEP_FAILED unless the step names its own,
+ * a message that names the step and its cause, and the step that sets it right at its end.
+ */
+type StepFailure = (step: string, cause: string, code?: string) => LimenError;
 
 /**
  * What an install has done so far: the lines of what it put in place, for the message of a failed step; the lines it
@@ -370,43 +390,43 @@ function installAccounts(rest: readonly string[]): Accounts {
 type Progress = {
 	readonly placed: string[];
 	readonly said: string[];
-	readonly failure: (step: string, cause: string) => SeatFailure;
+	readonly failure: StepFailure;
 };
 
 /**
  * Root's install (D-175, R-172): it refuses before any change unless it runs as root, both accounts exist, they differ
  * and neither is root's; then it checks the agents' rules with `nft -c -f`, writes them, places and verifies the three
  * units, writes the bus policy, reloads the bus and systemd, and enables the rules, the resolver unit and the proxy, in
- * this order, each at once. A failed step names what this run put in place and the command to run again; run again,
- * the install changes nothing that is in place.
+ * this order, each at once. A failed step names what this run put in place and the command to run again, but the
+ * placement of the units, which puts them back on a failure and fails as every seat tool's does (seat/units.ts), names
+ * the command alone; run again, the install changes nothing that is in place.
  */
 async function installEgress(input: EgressInput, accounts: Accounts, said: string[]): Promise<void> {
 	refuseOutsideRoot(input, "install");
 	const again = `node ${SCRIPT} install --account ${accounts.agents} --proxy-account ${accounts.proxy}`;
 	if (accounts.agents === accounts.proxy) {
-		throw new SeatFailure(
-			1,
-			`refused: --account and --proxy-account both name ${accounts.agents}; the agents and the proxy run on accounts of their own, since the rule cuts the agents' account off the network the proxy must reach`,
-			`as root, create a system account for the proxy alone (useradd --system), then ${INSTALL}`,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: --account and --proxy-account both name ${accounts.agents}; the agents and the proxy run on accounts of their own, since the rule cuts the agents' account off the network the proxy must reach; as root, create a system account for the proxy alone (useradd --system), then ${INSTALL}`,
 		);
 	}
 	const passwd = await requiredText(input.passwd, again);
 	const uid = accountUid(passwd, accounts.agents, input.passwd);
 	accountUid(passwd, accounts.proxy, input.passwd);
 	const placed: string[] = [];
-	const failure = (step: string, cause: string) =>
-		new SeatFailure(4, `${step} failed: ${cause}; ${inPlace(placed)}`, `fix the cause, then run ${again}`);
+	const failure: StepFailure = (step, cause, code = "STEP_FAILED") =>
+		environmentError(code, `${step} failed: ${cause}; ${inPlace(placed)}; fix the cause, then run ${again}`);
 	const progress: Progress = { placed, said, failure };
 	const rules = egressRules(uid);
 	const checked = await withTemporaryFile(input.temporary, "rules.nft", rules, (path) =>
 		input.run(["nft", "-c", "-f", path]),
 	);
 	if (failed(checked)) {
-		throw failure(`nft -c -f of the rules for ${accounts.agents} (uid ${uid})`, why(checked));
+		throw failure(`nft -c -f of the rules for ${accounts.agents} (uid ${uid})`, why(checked), "RULES_INVALID");
 	}
 	said.push(`checked the rules for ${accounts.agents} (uid ${uid}) with nft -c`);
 	await installFile(input.rulesFile, rules, `the rules for uid ${uid}`, progress);
-	said.push(await placeEgressUnits(input, uid, accounts.proxy, failure));
+	said.push(await placeEgressUnits(input, uid, accounts.proxy, again));
 	placed.push(`${unitNames(EGRESS_UNIT_FILES)} in ${input.unitFolder}`);
 	const policy = egressBusPolicy(accounts.agents);
 	await installFile(input.busPolicyFile, policy, `the bus policy for ${accounts.agents}`, progress);
@@ -454,33 +474,35 @@ function inPlace(placed: readonly string[]): string {
 	return placed.length === 0 ? "nothing is in place from this run" : `in place: ${placed.join(", ")}`;
 }
 
-/** Refuses unless the tool runs as root: it writes into `/etc` and loads nftables rules and system units. */
+/**
+ * Refuses with NOT_ROOT (exit 1) unless the tool runs as root: it writes into `/etc` and loads nftables rules and
+ * system units.
+ */
 function refuseOutsideRoot(input: EgressInput, command: "install" | "uninstall"): void {
 	if (input.uid !== input.rootUid) {
-		throw new SeatFailure(
-			1,
-			`refused: ${command} changes the system's nftables rules and units, so it runs only as root`,
-			`as root: ${command === "install" ? INSTALL : `node ${SCRIPT} uninstall`}`,
+		throw refused(
+			"NOT_ROOT",
+			`refused: ${command} changes the system's nftables rules and units, so it runs only as root; as root: ${command === "install" ? INSTALL : `node ${SCRIPT} uninstall`}`,
 		);
 	}
 }
 
 /**
  * The uid of `account` in the password file's text `passwd`, read from `path`, through the seat's one lookup
- * (seat/accounts.ts); a missing account or one of uid 0 is refused.
+ * (seat/accounts.ts); a missing account is refused with ACCOUNT_MISSING and one of uid 0 with ACCOUNT_NOT_OWN (exit 1),
+ * and a line with no uid ends with ACCOUNT_NO_UID (exit 4).
  */
 function accountUid(passwd: string, account: string, path: string): number {
 	const create = `as root, create the account (step 5.16 of the seat), then ${INSTALL}`;
 	const field = accountEntry(passwd, account, path, create).uid;
 	const uid = Number(field);
 	if (!/^\d+$/.test(field) || uid > MAX_UID) {
-		throw new SeatFailure(4, `the line of ${account} in ${path} holds no uid`, `check ${path}`);
+		throw environmentError("ACCOUNT_NO_UID", `the line of ${account} in ${path} holds no uid; check ${path}`);
 	}
 	if (uid === 0) {
-		throw new SeatFailure(
-			1,
-			`refused: ${account} has uid 0, root's; the agents and the proxy each run on an account of their own`,
-			`as root, create a system account (useradd --system), then ${INSTALL}`,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: ${account} has uid 0, root's; the agents and the proxy each run on an account of their own; as root, create a system account (useradd --system), then ${INSTALL}`,
 		);
 	}
 	return uid;
@@ -509,31 +531,20 @@ async function writeWhenChanged(path: string, text: string): Promise<boolean> {
 }
 
 /**
- * Places the three units in the system manager's folder through the one placement policy of unit files
- * (src/platform/systemd-units.ts): only a unit whose text differs is written, all are verified with `systemd-analyze
- * verify` when one was, and a failure puts every unit back as it was. Its line says what it did.
+ * Places the three units in the system manager's folder through the one placement of the seat's system units
+ * (`placeSystemUnits`, seat/units.ts): only a unit whose text differs is written, all are verified with
+ * `systemd-analyze verify` when one was, and a failure puts every unit back as it was and names the install's command
+ * as its step, `again`. Its line says what it did.
  */
 async function placeEgressUnits(
 	input: EgressInput,
 	agents: number,
 	proxyAccount: string,
-	failure: (step: string, cause: string) => SeatFailure,
+	again: string,
 ): Promise<string> {
 	const units = egressUnits(agents, proxyAccount);
-	const files = units.map((unit) => ({ path: join(input.unitFolder, unit.file), text: renderUnit(unit) }));
-	const verify = (paths: readonly string[]): ManagerCall => {
-		const result = input.run(["systemd-analyze", "verify", ...paths]);
-		return failed(result) ? { kind: "failed", detail: why(result) } : { kind: "done" };
-	};
-	let written: readonly string[];
-	try {
-		written = await placeUnitFiles(files, { name: "systemd-analyze verify", verify }, null);
-	} catch (error) {
-		if (!(error instanceof LimenError)) {
-			throw error;
-		}
-		throw failure("placing the units", error.message);
-	}
+	const files = units.map((unit) => ({ file: unit.file, text: renderUnit(unit) }));
+	const written = await placeSystemUnits(input.run, input.unitFolder, files, `run ${again}`);
 	// The three names leave no room for the folder within 100 characters (T-10); a later step's failure names it in place.
 	const names = unitNames(units.map((unit) => unit.file));
 	return written.length === 0 ? `${names} unchanged` : `wrote ${names}; verified`;
@@ -549,8 +560,8 @@ async function placeEgressUnits(
  */
 async function uninstallEgress(input: EgressInput, said: string[]): Promise<void> {
 	refuseOutsideRoot(input, "uninstall");
-	const failure = (step: string, cause: string) =>
-		new SeatFailure(4, `${step} failed: ${cause}`, `fix the cause, then run node ${SCRIPT} uninstall`);
+	const failure: StepFailure = (step, cause, code = "STEP_FAILED") =>
+		environmentError(code, `${step} failed: ${cause}; fix the cause, then run node ${SCRIPT} uninstall`);
 	const uid = await resolverUid(input, failure);
 	for (const unit of [EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE, EGRESS_RULES_SERVICE]) {
 		const disabled = input.run(["systemctl", "disable", "--now", unit]);
@@ -586,13 +597,11 @@ async function uninstallEgress(input: EgressInput, said: string[]): Promise<void
 
 /**
  * The agents' uid in the installed resolver unit, read before uninstall removes it; undefined when no resolver unit is
- * in place, so no install set an entry of it. A unit whose `ExecStart` names no uid leaves the entry unknown, so the
- * removal stops before it changes anything.
+ * in place, so no install set an entry of it. A unit it cannot read ends with PATH_UNREADABLE, and one whose
+ * `ExecStart` names no uid leaves the entry unknown, RESOLVER_UID_UNKNOWN (exit 4 each), so the removal stops before it
+ * changes anything.
  */
-async function resolverUid(
-	input: EgressInput,
-	failure: (step: string, cause: string) => SeatFailure,
-): Promise<number | undefined> {
+async function resolverUid(input: EgressInput, failure: StepFailure): Promise<number | undefined> {
 	const path = join(input.unitFolder, EGRESS_RESOLVER_SERVICE);
 	let text: string;
 	try {
@@ -601,7 +610,7 @@ async function resolverUid(
 		if (hasCode(error, "ENOENT")) {
 			return undefined;
 		}
-		throw failure(`reading ${path}`, reason(error));
+		throw failure(`reading ${path}`, reason(error), "PATH_UNREADABLE");
 	}
 	const exec = `ExecStart=${RESOLVER_COMMAND}`;
 	const field = text
@@ -611,10 +620,9 @@ async function resolverUid(
 		.split(":")[0];
 	const uid = Number(field);
 	if (field === undefined || !/^\d+$/.test(field) || uid < 1 || uid > MAX_UID) {
-		throw new SeatFailure(
-			4,
-			`${path} names no uid in its ExecStart line, so the entry it set on ${input.resolveSocket} is not known`,
-			`remove the entry with setfacl -x u:<uid> ${input.resolveSocket} and the file ${path}, then run node ${SCRIPT} uninstall`,
+		throw environmentError(
+			"RESOLVER_UID_UNKNOWN",
+			`${path} names no uid in its ExecStart line, so the entry it set on ${input.resolveSocket} is not known; remove the entry with setfacl -x u:<uid> ${input.resolveSocket} and the file ${path}, then run node ${SCRIPT} uninstall`,
 		);
 	}
 	return uid;
@@ -624,11 +632,7 @@ async function resolverUid(
  * Removes the entry of the agents' uid `uid` from resolved's socket with `setfacl -x`; with no resolver unit in place
  * there is none, and a failure on a socket that is not there had nothing to remove. Its line says what it did.
  */
-function removeResolverEntry(
-	input: EgressInput,
-	uid: number | undefined,
-	failure: (step: string, cause: string) => SeatFailure,
-): string {
+function removeResolverEntry(input: EgressInput, uid: number | undefined, failure: StepFailure): string {
 	if (uid === undefined) {
 		return `no ${EGRESS_RESOLVER_SERVICE} was in place, so no entry of it is on ${input.resolveSocket}`;
 	}
@@ -654,7 +658,7 @@ function unitLeft(input: EgressInput, unit: string): boolean {
 
 /**
  * Deploy's check (D-010): the rules of this checkout, rendered for nobody's uid into a temporary file and checked with
- * `nft -c -f`, which loads nothing; it writes nothing else.
+ * `nft -c -f`, which loads nothing; it writes nothing else. Rules nft refuses end with RULES_INVALID (exit 4).
  */
 async function checkEgressRules(input: EgressInput, said: string[]): Promise<void> {
 	const rules = egressRules(CHECK_UID);
@@ -662,10 +666,9 @@ async function checkEgressRules(input: EgressInput, said: string[]): Promise<voi
 		input.run(["nft", "-c", "-f", path]),
 	);
 	if (failed(checked)) {
-		throw new SeatFailure(
-			4,
-			`nft -c -f failed for the egress rules of ${input.checkout}: ${why(checked)}`,
-			"fix the rules of seat/egress.ts in a new commit, then deploy that commit",
+		throw environmentError(
+			"RULES_INVALID",
+			`nft -c -f failed for the egress rules of ${input.checkout}: ${why(checked)}; fix the rules of seat/egress.ts in a new commit, then deploy that commit`,
 		);
 	}
 	said.push(`checked the egress rules of ${input.checkout} with nft -c`);
@@ -673,7 +676,8 @@ async function checkEgressRules(input: EgressInput, said: string[]): Promise<voi
 
 /**
  * Writes `text` as the file `name` of a new folder below `temporary`, readable by root alone, gives its path to `use`,
- * and removes the folder whatever `use` did; a file that cannot be written is an environment failure (T-02).
+ * and removes the folder whatever `use` did; a file that cannot be written is an environment failure, STEP_FAILED
+ * (exit 4, T-02).
  */
 async function withTemporaryFile(
 	temporary: string,
@@ -682,10 +686,9 @@ async function withTemporaryFile(
 	use: (path: string) => Ran,
 ): Promise<Ran> {
 	const unwritten = (path: string) => (error: unknown) => {
-		throw new SeatFailure(
-			4,
-			`cannot write the temporary file ${path}: ${reason(error)}`,
-			`make ${temporary} writable for root, then run the same command again`,
+		throw environmentError(
+			"STEP_FAILED",
+			`cannot write the temporary file ${path}: ${reason(error)}; make ${temporary} writable for root, then run the same command again`,
 		);
 	};
 	const folder = await mkdtemp(join(temporary, "limen-egress-")).catch(unwritten(temporary));
@@ -699,11 +702,7 @@ async function withTemporaryFile(
 }
 
 /** Runs one step of the install or the removal; a step that fails ends it with `failure`, naming the step. */
-function systemStep(
-	run: Runner,
-	argv: readonly [string, ...string[]],
-	failure: (step: string, cause: string) => SeatFailure,
-): void {
+function systemStep(run: Runner, argv: readonly [string, ...string[]], failure: StepFailure): void {
 	const result = run(argv);
 	if (failed(result)) {
 		throw failure(argv.join(" "), why(result));

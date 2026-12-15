@@ -34,8 +34,6 @@ import {
 	writeGithubSettings,
 } from "../src/integrations/github-settings.ts";
 import { environmentError, LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
-import type { ManagerCall } from "../src/platform/platform.ts";
-import { placeUnitFiles } from "../src/platform/systemd-units.ts";
 import { hasCode, missingPath } from "../src/system-error.ts";
 import { accountEntry, foundAccount, foundGroup } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
@@ -49,13 +47,16 @@ import {
 	type SeatOutcome,
 	unreadablePath,
 } from "./tool-outcome.ts";
-import { accountName, GITHUB_SERVICE, GITHUB_TIMER, githubUnitFiles } from "./units.ts";
+import { accountName, GITHUB_SERVICE, GITHUB_TIMER, githubUnitFiles, placeSystemUnits } from "./units.ts";
 
 const SCRIPT = "/opt/limen/seat/github-setup.ts";
 const FLAGS = "--worker <account> --app-id <n> --key <absolute path> [--pin <project root> <owner/repo>]…";
 const USAGE = `usage: node ${SCRIPT} install ${FLAGS}\n       node ${SCRIPT} units`;
 const AGAIN = "fix the cause, then run the same command again";
-/** What a failure to read a seat file during the changes asks root to run once the file is readable. */
+/**
+ * What a failure during the changes asks root to run once its cause is fixed: a seat file that does not read, or a
+ * placement of the units that fails.
+ */
 const SAME = "the same command again";
 /** The flags `install` takes once each, with their values. */
 const ONCE = ["--worker", "--app-id", "--key"] as const;
@@ -749,33 +750,12 @@ async function writeSudoers(input: GithubSetupInput, worker: string, said: strin
 }
 
 /**
- * Places the poller's units from their typed definitions (seat/units.ts) through the one placement policy of unit
- * files (src/platform/systemd-units.ts): only a unit whose text differs is written, both are verified with
+ * Places the poller's units from their typed definitions through the one placement of the seat's system units
+ * (`placeSystemUnits`, seat/units.ts): only a unit whose text differs is written, both are verified with
  * `systemd-analyze verify` (D-010), and a failure puts every unit back as it was; then the manager reloads.
  */
 async function placeUnits(input: GithubSetupInput, said: string[]): Promise<void> {
-	const files = githubUnitFiles();
-	const units = files.map((unit) => ({ path: join(at(input, UNIT_FOLDER), unit.file), text: unit.text }));
-	const verify = (paths: readonly string[]): ManagerCall => {
-		const result = input.run(["systemd-analyze", "verify", ...paths]);
-		return failed(result) ? { kind: "failed", detail: why(result) } : { kind: "done" };
-	};
-	let written: readonly string[];
-	try {
-		written = await placeUnitFiles(units, { name: "systemd-analyze verify", verify }, null);
-	} catch (error) {
-		if (!(error instanceof LimenError)) {
-			throw error;
-		}
-		const fix = error.code === "UNITS_INVALID" ? "fix the units" : "fix it";
-		throw new LimenError({
-			class: "environment",
-			code: error.code,
-			message: `${error.message}; ${fix}, then ${AGAIN}`,
-			next: null,
-			cause: error,
-		});
-	}
+	const written = await placeSystemUnits(input.run, at(input, UNIT_FOLDER), githubUnitFiles(), `run ${SAME}`);
 	step(input.run, ["systemctl", "daemon-reload"], "reloading the units");
 	said.push(
 		written.length === 0

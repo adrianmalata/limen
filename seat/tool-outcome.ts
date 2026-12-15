@@ -1,49 +1,51 @@
 /**
  * How a seat tool ends (T-02): the one renderer of its failure, the read of a file it cannot do without, and its text:
  * counts in words, what a file that must be root's is, and every line made safe for root's terminal and the journal.
- * Every seat tool's entry point shares it, so their failures and their text follow one rule (T-25). A seat tool fails
- * with Limen's error type (T-01, D-269 (4) (a)): its class, its code, its message, which ends with the step that sets it
- * right when that step is no Limen command, and `next`, a Limen command or null. The tools of R-226 still throw their
- * own `SeatFailure` beside it, which the renderer shows as before until R-226 ends the type.
+ * Every seat tool's entry point shares it, so their failures and their text follow one rule (T-25). Every seat tool
+ * fails with Limen's error type (T-01, D-269 (4) (a)): its class, its code, its message, which ends with the step that
+ * sets it right when that step is no Limen command, and `next`, a Limen command or null; a broken invariant of a tool's
+ * own code is one too, of class internal, whose stack the renderer prints (R-226 Decision 1).
  */
 import type { Stats } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { inspect } from "node:util";
 import { EXIT_CODES, environmentError, finalLine, LimenError } from "../src/outcome.ts";
 
-/** A refusal or a failure with its exit class (T-02) and the next command, of the tools that R-226 moves to LimenError. */
-export class SeatFailure extends Error {
-	readonly exitCode: 1 | 2 | 3 | 4;
-	readonly next: string;
-	constructor(exitCode: 1 | 2 | 3 | 4, message: string, next: string) {
-		super(message);
-		this.name = "SeatFailure";
-		this.exitCode = exitCode;
-		this.next = next;
-	}
-}
-
 /** A seat tool's exit code and its text; only the tool's entry point sets the code and prints the text. */
 export type SeatOutcome = { readonly code: number; readonly stdout: string; readonly stderr: string };
 
 /**
  * The exit code and the stderr text of a seat tool's thrown value `error` (T-02, D-269 (4) (a)), which its entry point
- * prints after what the tool said before the failure: a Limen error its message, printable with its newlines kept, then
- * the final line of its class, code and next, with its class's exit code; a `SeatFailure` of a tool of R-226 its message
- * and its `next:` line with its own exit code, as before; any other value an internal error, `internal error: ` and
- * the value as `inspect` shows it, with its stack, then the final line of class internal, exit 5.
+ * prints after what the tool said before the failure: a Limen error its message, printable with its newlines kept, for
+ * class internal then the stack of its cause when it has one, else its own, as src/main.ts prints it, then the final
+ * line of its class, code and next, with its class's exit code; any other value an internal error, `internal error: `
+ * and the value as `inspect` shows it, with its stack, then the final line of class internal, exit 5.
  */
 export function failureOutcome(error: unknown): { readonly code: number; readonly stderr: string } {
 	if (error instanceof LimenError) {
 		const line = finalLine({ class: error.class, code: error.code, next: error.next });
-		return { code: EXIT_CODES[error.class], stderr: `${printable(error.message, "keep")}\n${line}\n` };
-	}
-	if (error instanceof SeatFailure) {
-		const stderr = `${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
-		return { code: error.exitCode, stderr };
+		const stack = error.class === "internal" ? `${printable(stackOf(error), "keep")}\n` : "";
+		return { code: EXIT_CODES[error.class], stderr: `${printable(error.message, "keep")}\n${stack}${line}\n` };
 	}
 	const line = finalLine({ class: "internal", code: "INTERNAL", next: null });
 	return { code: EXIT_CODES.internal, stderr: `internal error: ${printable(inspect(error), "keep")}\n${line}\n` };
+}
+
+/**
+ * The stack an internal error `error` ends with (T-02): its cause's, from the value that was thrown, when the cause is
+ * an error with a stack, else its own.
+ */
+function stackOf(error: LimenError): string {
+	const origin = error.cause instanceof Error && error.cause.stack ? error.cause : error;
+	return origin.stack ?? inspect(origin);
+}
+
+/**
+ * INTERNAL (exit 5, T-02): an invariant that the tool's own earlier checks guarantee does not hold, a bug of the tool,
+ * whose stack its failure keeps (R-226 Decision 1); `cause` is the value a step threw, when there is one.
+ */
+export function internalFailure(message: string, cause?: unknown): LimenError {
+	return new LimenError({ class: "internal", code: "INTERNAL", message, next: null, cause });
 }
 
 /**

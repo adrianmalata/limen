@@ -2,7 +2,8 @@
 egress, instalacja silnika, kanał właściciela, konto badań) rzucają błąd Limena według reguł R-225, a `SeatFailure`
 znika razem z gałęzią renderera, która go pokazywała. Zwykłe `Error` seata dostają klasę: dane z pliku innego konta
 to błąd środowiska, a niezmiennik kodu to błąd wewnętrzny ze stosem. Narzędzie startu typuje dwa odczyty, które
-jeszcze kończyły się wyjściem 5. Stan: napisany 15.12 przy `e2f7d7f3`. -->
+jeszcze kończyły się wyjściem 5. Stan: napisany 15.12 przy `e2f7d7f3`, zamknięty 16.12 w nocy D-273 po dwóch rundach
+recenzji (Decision 2: poprawki rundy 1). -->
 
 # R-226 The other seat tools fail with Limen's error type, and `SeatFailure` goes
 Vision: V-7
@@ -133,3 +134,31 @@ reads move from exit 5 to exit 4.
    does. Rejected: (a) the plain errors left as they are, which the renderer already ends as `INTERNAL`, but which
    keep a second way to fail in the seat files and end a damaged spool entry as a bug; (b) `TypeError` for the
    invariants, a name that says a wrong type where the code means a broken assumption.
+2. 2026-12-16 (night run of D-273; review round 1, `review.md`, findings to fix by protocol step 6): a fresh
+   implementer makes these fixes in round 2, each new or changed test failing at `e2f7d7f3` where it checks a changed
+   behaviour; no behaviour of round 1 changes but (4)'s message words.
+   - (1) Note 3: the doc comment of `refuseVisibleRoots` (`seat/research-account.ts:305`) is wrapped within 120
+     columns (T-27).
+   - (2) Note 2: a test in `test/seat/deploy.test.ts`: a Limen error of class `internal` thrown after the checkout ends
+     the deployment with exit 5 and the final line `INTERNAL`, the checkout's state lines in the message, and the error
+     kept as its cause (at `e2f7d7f3` it ends with class environment, exit 4). Through the tool's entry or the fakes the
+     deploy tests already use; if no input reaches that branch without a new seam, the smallest seam, recorded as a
+     deviation.
+   - (3) Note 5 (T-29 (1), (3)): the renderer's part of the `INTERNAL` test, `failureOutcome` of a class `internal`
+     Limen error printing the message, the stack (its cause's when it has one, else its own) and the final line with
+     exit 5, moves to a new `test/seat/tool-outcome.test.ts`, opening with one line on what it tests (T-29 (5));
+     `test/seat/egress.test.ts` keeps only that `egressRules(0)` throws an `INTERNAL` Limen error with the invariant's
+     message.
+   - (4) Note 4 (T-25 (1)): the placement of the seat's system units, the `systemd-analyze verify` verifier built from
+     the tool's runner and the rewrap of `placeUnitFiles`' failure (its code kept, class environment, the failure as
+     its cause, the tool's step joined to the message), becomes one function in one module, which the five tools call:
+     `seat/alerts.ts`, `seat/egress.ts`, `seat/github-setup.ts`, `seat/owner-channel.ts` and
+     `seat/research-account.ts`. The implementer places it by T-25 (1) (the module that owns the seat's units, or
+     beside `placeUnitFiles`) and names it; egress's message takes the shared form, its tests the new words. Its test
+     sits in the module's mirror, unless the five tools' tests already cover each of its paths.
+   - (5) The main session's finding (T-25 (2)): the choice of the worst failure by class, first among equals, in
+     `runFailure` (`src/runtime/sweeping.ts`) and `scanFailure` (`seat/research-account.ts`), becomes one function of
+     `src/outcome.ts`, beside `failureOf` and `EXIT_CODES`, which both call; no behaviour changes, so no new test is
+     required for it beyond the module's own unit test if the implementer adds one.
+   - `outcome.md` is updated: What was done, the codes table's line numbers, Deviations and Proof for round 2.
+     Unchanged with reasons in `review.md`: note 1, and note 4's `unreadRecord` and `withEngineStep`.

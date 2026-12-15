@@ -4673,7 +4673,7 @@ Columns:
 | R-223 | A job whose route's provider has no login fails with a cause that names the provider | 9 | A-116, D-268 | — | M | delegated | night | — | pi | 9.3 | done |
 | R-224 | `limen show` of a landed job shows the change it landed after its branch is deleted | 9 | A-117, D-268 | — | S | delegated | night | — | — | — | done |
 | R-225 | Seat tools fail with Limen's error type: the start tool, the GitHub setup and deploy | 9 | T-01, T-02, D-046, D-269 | R-240 | M | delegated | night | — | — | — | done |
-| R-226 | The other seat tools fail with Limen's error type, and `SeatFailure` goes | 9 | T-01, D-269 | R-225, R-240 | M | delegated | night | — | — | — | ready |
+| R-226 | The other seat tools fail with Limen's error type, and `SeatFailure` goes | 9 | T-01, D-269 | R-225, R-240 | M | delegated | night | — | — | — | done |
 | R-227 | One module holds Git's object-id and name patterns, `main`'s ref and root's Node path | 9 | T-25, D-196, D-269 | R-225, R-226, R-240 | M | delegated | night | — | — | — | planned |
 | R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | planned |
 | R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | planned |
@@ -5960,6 +5960,12 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   (exit 5, with its final line since R-225), where the GitHub setup's reads end `PATH_UNREADABLE` (exit 4) naming the
   path. R-226, which brings the seat tools' remaining failures to Limen's error type, types both reads through
   `unreadablePath` (`seat/tool-outcome.ts`), with a test each that fails before it.
+- R-238 (R-226 `outcome.md` → Open points 1 and 2; D-092; T-01): in the start tool (`seat/coordinator.ts`),
+  `namedRoot`'s `statSync` of the real path, after a `realpathSync` that passed, still lets a system error end as
+  `INTERNAL` (exit 5), which only a race reaches; and `seat/owner-channel.ts` keeps `ChannelFailure`, a private error
+  class that marks one project's failed publication for `publishProject`'s `RUN_INCOMPLETE` line and never reaches the
+  renderer. R-238, which takes the remaining sites, types the read through `unreadablePath` with a test that fails
+  before it, and ends `ChannelFailure` in Limen's error type or keeps it with a reason in its `outcome.md`.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6955,24 +6961,21 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-121` (2026-12-15, by day): `close-previous` closed `limen-rebuild-120`; `log-previous` moved its entry.
-R-225's `ticket.md` by the main session (M) at `36c80dc2`, with four decisions settled under D-183 and D-186, not
-asked: one renderer in `seat/tool-outcome.ts` for every seat tool's entry, with a `SeatFailure` branch until R-226;
-how a site becomes a `LimenError` (class, code, message with the step joined, `next` only a Limen command); the step
-of an unreadable routes file (root writes the published copy again); Pi's status 129–255 → `PI_SIGNALLED`, 126–128 →
-`SCOPE_FAILED`. The implementer's run: `compare --git` exit 0; its first gate run failed `test/cli/spawn.test.ts`
-"UNLANDED_WORK: a repair spawn on a candidate's own branch …" with `WRAPPER_NOT_READY` after 17,992 ms while
-`check.mjs` ran beside it (D-029); the main session's gate, run alone after Adrian changed the Claude account at that
-safe point, passed it. R-225 done: gate 4306/4306, tools 872/872; fails-before exit 0 (73 tests fail at HEAD, the new
-N6, N9 and N12 tests among them); 30 new codes and 7 of `src/` reused, every `next` null; review PASS in round 1, note 2 (`unreadablePath`'s
-description) fixed in `outcome.md`, notes 1, 3, 4 and 5 unchanged with reasons; Open point 1 (the start tool's
-`realpathSync` and `statSync` still exit 5) to R-226's notes.
-R-226's and R-233's `ticket.md` (M) at `e2f7d7f3`, both `ready` for the evening's question about a night: R-226 by
-R-225's Decisions 1 and 2, with its Decision 1 (the research spool's plain errors are `BAD_DATA`, the seat's
-invariants `INTERNAL` Limen errors with their stack); R-233 with its Decision 1 (the parts stay in `hook/wake.ts` or go
-to `src/` by subject, the state in one type as `hook/steering.ts`'s; no `fails-before.mjs`, behaviour unchanged).
-Q-183 (the night) asked in version 2 after D-250 (4) (b)'s check of version 1; Adrian: (a) until 08:00 (D-273). The
-night starts after this commit and D-024's preflight.
+Night run (2026-12-15/16, until 08:00, started 22:54 by `night.mjs`, D-273): `log-previous` moved 1 paragraph of the
+section to `state-log.md` (`limen-rebuild-121`'s entry). HEAD `ac61a53e` = `origin/adrian-rebuild`, a clean tree.
+The `ready` tickets R-226 and R-233, in that order (protocol step 1).
+- R-226 `done` (commit `R-226:`), started at `ac61a53e` (no change of `seat`, `src`, `test`, `docs`, `hook`, `bin` or
+  `templates` since `e2f7d7f3`, where its facts were checked). The five other seat tools throw `LimenError`,
+  `SeatFailure` is gone, the seat's plain errors are `INTERNAL` (with the stack printed) or the research spool's
+  `BAD_DATA`, and the start tool's two reads end `PATH_UNREADABLE`. Two review rounds, each `PASS`: round 1's five
+  notes; **settled by this run under D-186, Adrian's to overturn** (`ticket.md` → Decision 2): notes 2, 3, 5 and part
+  of 4 fixed in round 2 with the main session's own T-25 (2) finding (one `placeSystemUnits` in `seat/units.ts` for
+  the five tools with units, the GitHub setup's included; one `worstFailure` in `src/outcome.ts`; the renderer's tests
+  in `test/seat/tool-outcome.test.ts`; deploy's internal failure tested), notes 1 and 4's other part unchanged with
+  reasons (`review.md`); round 2 no finding. Thirteen implementer deviations (`outcome.md`), among them the spool
+  entry already exit 4 (Deviation 1), the scan's class from its worst failure (2) and egress's placement message
+  words (11). Open points 1 and 2 (`namedRoot`'s second read, `ChannelFailure`) to R-238's notes. Gate 4316/4316,
+  tools 872/872; `fails-before.mjs` 113 of 489 at HEAD. No night default.
 
 Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 20 tickets left, 18

@@ -39,12 +39,12 @@ import { advisoryFamily, receiptFamily } from "../job/wake-delivery.ts";
 import { runOperation, stepFailure } from "../operation.ts";
 import {
 	type CommandText,
-	EXIT_CODES,
 	environmentError,
 	failureOf,
 	LimenError,
 	refused,
 	usageError,
+	worstFailure,
 } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { installSweepUnits, SWEEP_TIMER, USAGE_TIMER, uninstallSweepUnits } from "../platform/systemd-units.ts";
@@ -282,8 +282,8 @@ async function reportForeignWork(projects: readonly string[], out: CommandText):
 
 /**
  * The run's failure (T-02): each step that failed on its line, by where it failed, its message and its code, once per
- * project, with the class and the code of the worst of them, which a timer reads. A step's failure has the class
- * `stepFailure` gives it, so none is a refusal.
+ * project, with the class and the code of the worst of them (`worstFailure` of src/outcome.ts), which a timer reads. A
+ * step's failure has the class `stepFailure` gives it, so none is a refusal.
  */
 function runFailure(failed: readonly Failed[]): LimenError {
 	const failures = failed.map(({ where, error, project }) => ({
@@ -291,9 +291,7 @@ function runFailure(failed: readonly Failed[]): LimenError {
 		project,
 		failure: failureOf(stepFailure(error)),
 	}));
-	const worst = failures.reduce((most, each) =>
-		EXIT_CODES[each.failure.class] > EXIT_CODES[most.failure.class] ? each : most,
-	).failure;
+	const worst = worstFailure(failures).failure;
 	// A job that fails to read in several steps of its project, the daily ones among them, is named once, where it
 	// failed first: one failure of one project, with its message and its code, is one line, and the same failure of
 	// another project is a line of its own (T-01, R-101 review round 1, F6).

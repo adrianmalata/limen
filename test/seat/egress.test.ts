@@ -25,7 +25,10 @@ import {
 	runEgress,
 } from "../../seat/egress.ts";
 import type { Ran } from "../../seat/program.ts";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
+import type { Outcome } from "../../src/outcome.ts";
 import { renderUnit } from "../../src/platform/systemd-units.ts";
+import { readOutcome } from "../final-line.ts";
 
 /** The user id the tests run with; the fixtures count it as root's. */
 const UID = process.getuid?.() ?? 1000;
@@ -36,6 +39,12 @@ const INSTALL = ["install", "--account", AGENTS, "--proxy-account", PROXY_ACCOUN
 const HEADER = "# Written by /opt/limen/seat/egress.ts install, which writes it again only when its text changes.";
 /** The highest uid, the widest the rules and the resolver unit hold. */
 const MAX_UID = 4_294_967_294;
+
+/**
+ * The final line of the tool's run `run` (T-02), read as every caller of Limen reads it, which checks its class against
+ * the exit code; a failure without one fails the test.
+ */
+const ended = (run: SeatOutcome): Outcome => readOutcome({ status: run.code, stdout: run.stdout, stderr: run.stderr });
 
 // D-223: Claude Code's network requirements name the two sign-in hosts, through which it refreshes a claude.ai login.
 // A-104: the journal at step 6.6 refused the two kinds of host GitHub serves an Actions run's logs from.
@@ -116,6 +125,17 @@ test("the rules refuse a uid that is no whole number from 1, root's 0 included",
 	for (const uid of [0, -1, 1.5, Number.NaN]) {
 		assert.throws(() => egressRules(uid), /uid/, String(uid));
 	}
+});
+
+// R-226 Decision 1, T-02: the install's checks never give uid 0, so the rules for it are a broken invariant, a bug of
+// the tool, which its renderer ends with its stack (test/seat/tool-outcome.test.ts).
+test("INTERNAL: the rules for uid 0 throw an internal Limen error with the invariant's message", () => {
+	assert.throws(() => egressRules(0), {
+		name: "LimenError",
+		class: "internal",
+		code: "INTERNAL",
+		message: `the uid 0 is no whole number from 1 to ${MAX_UID}; root's 0 is no agents' account`,
+	});
 });
 
 test("limen-egress-rules.service renders as its golden text: a oneshot load of the installed rules before network-pre.target", () => {
@@ -446,50 +466,59 @@ test("install run again writes the bus policy again when its text differs", asyn
 	);
 });
 
-/** Each refusal of install before it changes anything: its name, its words or input, and a word of its message. */
+/**
+ * Each refusal of install before it changes anything: its name, its words or input, a word of its message and the
+ * code of its final line.
+ */
 const REFUSALS: readonly {
 	readonly name: string;
 	readonly args?: readonly string[];
 	readonly root?: boolean;
 	readonly says: RegExp;
+	readonly code: string;
 }[] = [
-	{ name: "not root", root: false, says: /runs only as root/ },
+	{ name: "not root", root: false, says: /runs only as root/, code: "NOT_ROOT" },
 	{
 		name: "a missing agents' account",
 		args: ["install", "--account", "nobody-here", "--proxy-account", PROXY_ACCOUNT],
 		says: /nobody-here does not exist/,
+		code: "ACCOUNT_MISSING",
 	},
 	{
 		name: "a missing proxy account",
 		args: ["install", "--account", AGENTS, "--proxy-account", "nobody-here"],
 		says: /nobody-here does not exist/,
+		code: "ACCOUNT_MISSING",
 	},
 	{
 		name: "the same account twice",
 		args: ["install", "--account", AGENTS, "--proxy-account", AGENTS],
 		says: /accounts of their own/,
+		code: "ACCOUNT_NOT_OWN",
 	},
 	{
 		name: "an agents' account of uid 0",
 		args: ["install", "--account", "toor", "--proxy-account", PROXY_ACCOUNT],
 		says: /toor has uid 0/,
+		code: "ACCOUNT_NOT_OWN",
 	},
 	{
 		name: "a proxy account of uid 0",
 		args: ["install", "--account", AGENTS, "--proxy-account", "toor"],
 		says: /toor has uid 0/,
+		code: "ACCOUNT_NOT_OWN",
 	},
 ];
 
-test("install refuses with exit 1 when not root, for a missing account, the same account twice and uid 0, and changes nothing", async (t) => {
+test("install refuses with exit 1 and the refusal's code when not root, for a missing account, the same account twice and uid 0, and changes nothing", async (t) => {
 	for (const refusal of REFUSALS) {
 		const f = await fixture(t);
 		const fake = runner();
 		const overrides = { run: fake.run, ...(refusal.root === false ? { uid: UID + 1 } : {}) };
 		const run = await runEgress(input(f, refusal.args ?? INSTALL, overrides));
 		assert.deepEqual(
-			[run.code, fake.calls, existsSync(f.rulesFile), await readdir(f.units), existsSync(f.policyFile)],
-			[1, [], false, [], false],
+			[run.code, ended(run), fake.calls, existsSync(f.rulesFile), await readdir(f.units), existsSync(f.policyFile)],
+			[1, { class: "refused", code: refusal.code, next: null }, [], false, [], false],
 			`${refusal.name}: ${run.stderr}`,
 		);
 		assert.match(run.stderr, refusal.says, refusal.name);
@@ -512,20 +541,21 @@ test("ACCOUNT_MISSING: install refuses a missing account with exit 1, naming it 
 	);
 });
 
-test("install whose nft -c fails exits 4 with what nft said and writes no rules file, no unit and no bus policy", async (t) => {
+test("RULES_INVALID: install whose nft -c fails exits 4 with what nft said and writes no rules file, no unit and no bus policy", async (t) => {
 	const f = await fixture(t);
 	const fake = runner(() => ({ status: 1, stdout: "", stderr: "Error: syntax error, unexpected reject" }));
 	const run = await runEgress(input(f, INSTALL, { run: fake.run }));
 	assert.deepEqual(
 		[
 			run.code,
+			ended(run).code,
 			shown(fake.calls, f),
 			existsSync(f.rulesFile),
 			await readdir(f.units),
 			existsSync(f.policyFile),
 			await readdir(f.temporary),
 		],
-		[4, [STEPS[0]], false, [], false, []],
+		[4, "RULES_INVALID", [STEPS[0]], false, [], false, []],
 		run.stderr,
 	);
 	assert.match(run.stderr, /syntax error, unexpected reject/);
@@ -552,8 +582,8 @@ test("install whose enable of the proxy fails exits 4, names what is in place an
 	assert.equal(
 		run.stderr,
 		[
-			`${failing} failed: Failed to start limen-egress.service; in place: ${Object.values(inPlace(f)).join(", ")}`,
-			`next: fix the cause, then run ${AGAIN}`,
+			`${failing} failed: Failed to start limen-egress.service; in place: ${Object.values(inPlace(f)).join(", ")}; fix the cause, then run ${AGAIN}`,
+			'{"class":"environment","code":"STEP_FAILED","next":null}',
 			"",
 		].join("\n"),
 	);
@@ -573,8 +603,8 @@ test("install whose bus reload or enable of the resolver unit fails exits 4, nam
 			[
 				4,
 				[
-					`${failing} failed: Job failed; in place: ${placed.map((step) => names[step]).join(", ")}`,
-					`next: fix the cause, then run ${AGAIN}`,
+					`${failing} failed: Job failed; in place: ${placed.map((step) => names[step]).join(", ")}; fix the cause, then run ${AGAIN}`,
+					'{"class":"environment","code":"STEP_FAILED","next":null}',
 					"",
 				].join("\n"),
 			],
@@ -669,20 +699,24 @@ test("uninstall whose setfacl -x fails on a socket that is there exits 4 and rem
 	const fake = failingAt(REMOVE_ENTRY(f), `setfacl: ${f.socket}: Operation not supported`);
 	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
 	assert.deepEqual(
-		[run.code, shown(fake.calls, f), await left(f)],
-		[4, [...DISABLE_STEPS, REMOVE_ENTRY(f)], [true, true, [...UNITS].sort()]],
+		[run.code, ended(run).code, shown(fake.calls, f), await left(f)],
+		[4, "STEP_FAILED", [...DISABLE_STEPS, REMOVE_ENTRY(f)], [true, true, [...UNITS].sort()]],
 		run.stderr,
 	);
 	assert.match(run.stderr, /Operation not supported/);
-	assert.match(run.stderr, /^next: fix the cause, then run node \/opt\/limen\/seat\/egress\.ts uninstall$/m);
+	assert.match(run.stderr, /; fix the cause, then run node \/opt\/limen\/seat\/egress\.ts uninstall$/m);
 });
 
-test("uninstall of a resolver unit whose ExecStart names no uid exits 4 before it changes anything", async (t) => {
+test("RESOLVER_UID_UNKNOWN: uninstall of a resolver unit whose ExecStart names no uid exits 4 before it changes anything", async (t) => {
 	const f = await installed(t);
 	await writeFile(join(f.units, EGRESS_RESOLVER_SERVICE), "[Service]\nExecStart=/usr/bin/true\n");
 	const fake = runner();
 	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
-	assert.deepEqual([run.code, fake.calls, await left(f)], [4, [], [true, true, [...UNITS].sort()]], run.stderr);
+	assert.deepEqual(
+		[run.code, ended(run).code, fake.calls, await left(f)],
+		[4, "RESOLVER_UID_UNKNOWN", [], [true, true, [...UNITS].sort()]],
+		run.stderr,
+	);
 	assert.match(run.stderr, /names no uid in its ExecStart line/);
 });
 
@@ -695,18 +729,22 @@ test("uninstall whose disable fails while the unit's file is there exits 4 and r
 	);
 	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
 	assert.deepEqual(
-		[run.code, shown(fake.calls, f), await left(f)],
-		[4, [`systemctl disable --now ${EGRESS_SERVICE}`], [true, true, [...UNITS].sort()]],
+		[run.code, ended(run).code, shown(fake.calls, f), await left(f)],
+		[4, "STEP_FAILED", [`systemctl disable --now ${EGRESS_SERVICE}`], [true, true, [...UNITS].sort()]],
 		run.stderr,
 	);
 	assert.match(run.stderr, /Access denied/);
 });
 
-test("uninstall refuses with exit 1 when not root and changes nothing", async (t) => {
+test("NOT_ROOT: uninstall refuses with exit 1 when not root and changes nothing", async (t) => {
 	const f = await installed(t);
 	const fake = runner();
 	const run = await runEgress(input(f, ["uninstall"], { run: fake.run, uid: UID + 1 }));
-	assert.deepEqual([run.code, fake.calls, existsSync(f.rulesFile)], [1, [], true], run.stderr);
+	assert.deepEqual(
+		[run.code, ended(run).code, fake.calls, existsSync(f.rulesFile)],
+		[1, "NOT_ROOT", [], true],
+		run.stderr,
+	);
 });
 
 // D-010: deploy's check renders the new checkout's rules for nobody's uid, which every seat has, and loads nothing.
@@ -733,7 +771,7 @@ test("rules checks the rules for uid 65534 with nft -c from a temporary file, re
 	);
 });
 
-test("rules whose nft -c fails exits 4 with what nft said", async (t) => {
+test("RULES_INVALID: rules whose nft -c fails exits 4 with what nft said", async (t) => {
 	const f = await fixture(t);
 	const fake = runner(() => ({
 		status: 1,
@@ -741,21 +779,21 @@ test("rules whose nft -c fails exits 4 with what nft said", async (t) => {
 		stderr: "Error: Could not process rule: No such file or directory",
 	}));
 	const run = await runEgress(input(f, ["rules"], { run: fake.run }));
-	assert.deepEqual([run.code, await readdir(f.temporary)], [4, []], run.stderr);
+	assert.deepEqual([run.code, ended(run).code, await readdir(f.temporary)], [4, "RULES_INVALID", []], run.stderr);
 	assert.match(run.stderr, /^nft -c -f failed for the egress rules of \/opt\/limen: Error: Could not process rule/);
 });
 
-test("an unknown subcommand, a flag of install missing or given twice, and words after uninstall exit 2 with the usage", async (t) => {
+test("an unknown subcommand, a flag of install missing or given twice, and words after uninstall exit 2 with the usage and their code", async (t) => {
 	const f = await fixture(t);
-	for (const args of [
-		[],
-		["load"],
-		["install", "--account", AGENTS],
-		[...INSTALL, "--account", AGENTS],
-		["uninstall", "now"],
-	]) {
+	for (const [args, code] of [
+		[[], "BAD_ARGUMENT"],
+		[["load"], "UNKNOWN_COMMAND"],
+		[["install", "--account", AGENTS], "BAD_ARGUMENT"],
+		[[...INSTALL, "--account", AGENTS], "BAD_ARGUMENT"],
+		[["uninstall", "now"], "BAD_ARGUMENT"],
+	] as const) {
 		const run = await runEgress(input(f, args));
-		assert.equal(run.code, 2, `${args.join(" ")}: ${run.stderr}`);
+		assert.deepEqual([run.code, ended(run).code], [2, code], `${args.join(" ")}: ${run.stderr}`);
 		assert.match(
 			run.stderr,
 			/usage: node \/opt\/limen\/seat\/egress\.ts install --account <agents> --proxy-account <name>/,

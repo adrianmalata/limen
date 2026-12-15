@@ -34,13 +34,20 @@
  */
 import { existsSync, realpathSync, type Stats } from "node:fs";
 import { lstat, readdir, readFile, realpath, rmdir, stat, unlink } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { limitMilliseconds } from "../src/limit-registry.ts";
-import { LimenError } from "../src/outcome.ts";
-import type { ManagerCall } from "../src/platform/platform.ts";
-import { placeUnitFiles } from "../src/platform/systemd-units.ts";
+import { stepFailure } from "../src/operation.ts";
+import {
+	environmentError,
+	failureOf,
+	LimenError,
+	type Refusal,
+	refused,
+	usageError,
+	worstFailure,
+} from "../src/outcome.ts";
 import { moduleOnInCopy, switchPlace } from "../src/project/modules.ts";
 import { copyRootOf } from "../src/project/published-copy.ts";
 import { copyResearchRoutes, type ResearchRoutes } from "../src/project/routes.ts";
@@ -52,6 +59,7 @@ import {
 	pruneRefusals,
 	type QuestionRequest,
 	type QueuedRequest,
+	queuedFile,
 	queuedNames,
 	queueRequest,
 	type RequestRefusal,
@@ -63,8 +71,10 @@ import {
 	spoolFolder,
 } from "../src/research/requests.ts";
 import {
+	collectedPath,
 	collectRun,
 	endPath,
+	handOffFile,
 	handOffName,
 	hasSourcesIndex,
 	hasWorkFolder,
@@ -95,10 +105,10 @@ import {
 	printable,
 	reason,
 	requiredText,
-	SeatFailure,
 	type SeatOutcome,
+	unreadablePath,
 } from "./tool-outcome.ts";
-import { accountName, RESEARCH_RUN_TIMER, RESEARCH_TIMER, researchUnitFiles } from "./units.ts";
+import { accountName, placeSystemUnits, RESEARCH_RUN_TIMER, RESEARCH_TIMER, researchUnitFiles } from "./units.ts";
 
 const SCRIPT = "/opt/limen/seat/research-account.ts";
 const ACCOUNT_FLAGS = "--account <research account>";
@@ -171,12 +181,12 @@ async function perform(input: ResearchInput, said: string[]): Promise<void> {
 	switch (command) {
 		case "scan":
 			if (rest.length > 0) {
-				throw usage(`scan takes no arguments (given: ${rest.join(" ")})`);
+				throw usage("BAD_ARGUMENT", `scan takes no arguments (given: ${rest.join(" ")})`);
 			}
 			return scan(said);
 		case "run":
 			if (rest.length > 0) {
-				throw usage(`run takes no arguments (given: ${rest.join(" ")})`);
+				throw usage("BAD_ARGUMENT", `run takes no arguments (given: ${rest.join(" ")})`);
 			}
 			return runner(said);
 		case "install": {
@@ -186,16 +196,18 @@ async function perform(input: ResearchInput, said: string[]): Promise<void> {
 		case "units":
 			return refreshUnits(input, accountFlags(rest, ["--account"], ACCOUNT_FLAGS).get("--account") ?? "", said);
 		default:
-			throw usage(command === undefined ? "no subcommand" : `unknown subcommand ${JSON.stringify(command)}`);
+			throw command === undefined
+				? usage("BAD_ARGUMENT", "no subcommand")
+				: usage("UNKNOWN_COMMAND", `unknown subcommand ${JSON.stringify(command)}`);
 	}
 }
 
-function usage(problem: string): SeatFailure {
-	return new SeatFailure(
-		2,
-		`${problem}\n${USAGE}`,
-		`node ${SCRIPT} scan or node ${SCRIPT} run (the services), or ${INSTALL} (root, once)`,
-	);
+/**
+ * A usage error (exit 2) with the code `code`: what is wrong, `problem`, then the usage lines, which are its step, so
+ * no other step follows them (R-225 `outcome.md`, Deviation 2).
+ */
+function usage(code: string, problem: string): Refusal {
+	return usageError(code, `${problem}\n${USAGE}`);
 }
 
 /**
@@ -208,14 +220,18 @@ function accountFlags(
 	expected: string,
 ): ReadonlyMap<string, string> {
 	const given = new Map<string, string>();
-	const wrong = () => usage(`expected ${expected} (given: ${rest.length === 0 ? "nothing" : rest.join(" ")})`);
+	const wrong = () =>
+		usage("BAD_ARGUMENT", `expected ${expected} (given: ${rest.length === 0 ? "nothing" : rest.join(" ")})`);
 	for (let index = 0; index < rest.length; index += 2) {
 		const [flag = "", name] = [rest[index], rest[index + 1]];
 		if (!flags.includes(flag) || given.has(flag) || name === undefined) {
 			throw wrong();
 		}
 		if (!accountName(name)) {
-			throw usage(`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`);
+			throw usage(
+				"BAD_ACCOUNT_NAME",
+				`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`,
+			);
 		}
 		given.set(flag, name);
 	}
@@ -247,7 +263,10 @@ async function install(input: ResearchInput, accounts: Accounts, said: string[])
 	for (const { probe, need } of SEAT_TOOLS) {
 		const ran = input.run(probe);
 		if (failed(ran)) {
-			throw new SeatFailure(4, `${probe[0]} cannot run (${why(ran)}); ${need}`, `install ${probe[0]}, then ${again}`);
+			throw environmentError(
+				"MISSING_TOOL",
+				`${probe[0]} cannot run (${why(ran)}); ${need}; install ${probe[0]}, then ${again}`,
+			);
 		}
 	}
 	const spool = spoolFolder();
@@ -280,10 +299,10 @@ async function refreshUnits(input: ResearchInput, account: string, said: string[
 /**
  * B12: the runner's unit hides `/home` and `/root` alone (`ProtectHome=yes`), so a project root registered outside
  * both is a repository a research run could read. Root reads the registry of every home of the password file `path`,
- * whose text is `passwd`, as the running-job check does (seat/running-jobs.ts), and refuses (exit 1) the first such
- * root, naming it and its registry. A root that exists is checked by its real path too, since a run reads it through
- * any link (Decision 12 (4)), and the refusal then names both; a root that does not exist is checked by its text. A
- * registry or a root it cannot read ends the tool with exit 4, since the check could not see it.
+ * whose text is `passwd`, as the running-job check does (seat/running-jobs.ts), and refuses with PROJECT_OUTSIDE_HOMES
+ * (exit 1) the first such root, naming it and its registry. A root that exists is checked by its real path too, since
+ * a run reads it through any link (Decision 12 (4)), and the refusal then names both; a root that does not exist is
+ * checked by its text. A registry or a root it cannot read ends the tool with exit 4, since the check could not see it.
  */
 async function refuseVisibleRoots(path: string, passwd: string, again: string): Promise<void> {
 	for (const registry of registryPaths(passwd)) {
@@ -302,10 +321,9 @@ async function refuseVisibleRoots(path: string, passwd: string, again: string): 
 			if (!(hiddenByUnit(line.root) && (real === undefined || hiddenByUnit(real)))) {
 				const named =
 					real === undefined || real === line.root ? "" : `, whose real path is ${printable(real, "escape")},`;
-				throw new SeatFailure(
-					1,
-					`refused: the project root ${printable(line.root, "escape")} of ${registry}${named} lies outside ${HIDDEN_HOMES.join(" and ")}, which the research runner's unit does not hide, so a research run could read its repository (${path} names the homes)`,
-					`move the project below /home and register it there, or remove its line from ${registry}, then run ${again}`,
+				throw refused(
+					"PROJECT_OUTSIDE_HOMES",
+					`refused: the project root ${printable(line.root, "escape")} of ${registry}${named} lies outside ${HIDDEN_HOMES.join(" and ")}, which the research runner's unit does not hide, so a research run could read its repository (${path} names the homes); move the project below /home and register it there, or remove its line from ${registry}, then run ${again}`,
 				);
 			}
 		}
@@ -332,12 +350,12 @@ async function realRoot(root: string, again: string): Promise<string | undefined
 	}
 }
 
+/** Refuses with NOT_ROOT (exit 1) unless the tool runs as root, since `command` writes root's units. */
 function refuseUnlessRoot(input: ResearchInput, command: string, again: string): void {
 	if (input.uid !== input.rootUid) {
-		throw new SeatFailure(
-			1,
-			`refused: ${command} writes units into ${input.unitFolder}, so it runs only as root`,
-			`as root: ${again}`,
+		throw refused(
+			"NOT_ROOT",
+			`refused: ${command} writes units into ${input.unitFolder}, so it runs only as root; as root: ${again}`,
 		);
 	}
 }
@@ -345,36 +363,36 @@ function refuseUnlessRoot(input: ResearchInput, command: string, again: string):
 /**
  * G2 B2c: the scan runs on an account of its own, outside the agents' account, whose jobs write the spool. Root's
  * account writes everything; the agents' account, by its name or its uid, is the one the scan guards against; and an
- * account whose home holds a Limen registry is an agents' account.
+ * account whose home holds a Limen registry is an agents' account; each is refused with ACCOUNT_NOT_OWN (exit 1).
  */
 async function requireOwnAccount(research: AccountEntry, agents: AccountEntry, accounts: Accounts): Promise<void> {
 	const { account } = accounts;
 	const another = `as root, create an account for the research scan alone (useradd --system), then ${INSTALL}`;
 	if (research.uid === "0") {
-		throw new SeatFailure(
-			1,
-			`refused: ${account} has uid 0, root's; the research scan runs on an account of its own`,
-			another,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: ${account} has uid 0, root's; the research scan runs on an account of its own; ${another}`,
 		);
 	}
 	if (account === accounts.agents || research.uid === agents.uid) {
-		throw new SeatFailure(
-			1,
-			`refused: ${account} is the agents' account (${accounts.agents}, uid ${agents.uid}), whose jobs write the spool; the research scan runs outside it`,
-			another,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: ${account} is the agents' account (${accounts.agents}, uid ${agents.uid}), whose jobs write the spool; the research scan runs outside it; ${another}`,
 		);
 	}
 	const registry = isAbsolute(research.home) ? registryOf(research.home) : undefined;
 	if (registry !== undefined && (await entryAt(registry)) !== undefined) {
-		throw new SeatFailure(
-			1,
-			`refused: the home of ${account} holds the Limen registry ${registry}, so it is an agents' account; the research scan runs on an account of its own`,
-			another,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: the home of ${account} holds the Limen registry ${registry}, so it is an agents' account; the research scan runs on an account of its own; ${another}`,
 		);
 	}
 }
 
-/** What is at `path`, its links followed; undefined when nothing is; a failed read ends the install with exit 4. */
+/**
+ * What is at `path`, its links followed; undefined when nothing is; a failed read ends the install with PATH_UNREADABLE
+ * (exit 4).
+ */
 async function entryAt(path: string): Promise<Stats | undefined> {
 	try {
 		return await stat(path);
@@ -382,33 +400,20 @@ async function entryAt(path: string): Promise<Stats | undefined> {
 		if (missingPath(error)) {
 			return undefined;
 		}
-		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+		throw unreadablePath(path, error, `fix it, then ${INSTALL}`);
 	}
 }
 
 /**
- * Places this version's units in the system manager's folder through the one placement policy of unit files
- * (src/platform/systemd-units.ts): only a unit whose text differs is written, both are verified with `systemd-analyze
- * verify` (D-010) when one was, and a failure puts every unit back as it was. Then it reloads the manager, also when no
- * unit changed: a reload that failed before left the written units unloaded, and the next run finds them unchanged.
+ * Places this version's units in the system manager's folder through the one placement of the seat's system units
+ * (`placeSystemUnits`, seat/units.ts): only a unit whose text differs is written, all are verified with
+ * `systemd-analyze verify` (D-010) when one was, and a failure puts every unit back as it was. Then it reloads the
+ * manager, also when no unit changed: a reload that failed before left the written units unloaded, and the next run
+ * finds them unchanged.
  */
 async function placeUnits(input: ResearchInput, account: string, said: string[]): Promise<void> {
 	const files = researchUnitFiles(account);
-	const units = files.map((unit) => ({ path: join(input.unitFolder, unit.file), text: unit.text }));
-	const verify = (paths: readonly string[]): ManagerCall => {
-		const result = input.run(["systemd-analyze", "verify", ...paths]);
-		return failed(result) ? { kind: "failed", detail: why(result) } : { kind: "done" };
-	};
-	let written: readonly string[];
-	try {
-		written = await placeUnitFiles(units, { name: "systemd-analyze verify", verify }, null);
-	} catch (error) {
-		if (!(error instanceof LimenError)) {
-			throw error;
-		}
-		const fix = error.code === "UNITS_INVALID" ? "fix the units" : "fix it";
-		throw new SeatFailure(4, error.message, `${fix}, then run the same command again`);
-	}
+	const written = await placeSystemUnits(input.run, input.unitFolder, files, "run the same command again");
 	step(input.run, ["systemctl", "daemon-reload"], "reloading the units");
 	const names = files.map((unit) => unit.file).join(" and ");
 	said.push(
@@ -418,14 +423,16 @@ async function placeUnits(input: ResearchInput, account: string, said: string[])
 	);
 }
 
-/** Runs one step of the install; a step that fails ends it with exit 4, naming the step and what the program said. */
+/**
+ * Runs one step of the install; a step that fails ends it with STEP_FAILED (exit 4), naming the step and what the
+ * program said.
+ */
 function step(run: Runner, argv: readonly [string, ...string[]], doing: string): void {
 	const result = run(argv);
 	if (failed(result)) {
-		throw new SeatFailure(
-			4,
-			`${doing} failed: ${argv.join(" ")}: ${why(result)}`,
-			"fix the cause, then run the same command again",
+		throw environmentError(
+			"STEP_FAILED",
+			`${doing} failed: ${argv.join(" ")}: ${why(result)}; fix the cause, then run the same command again`,
 		);
 	}
 }
@@ -441,17 +448,19 @@ type FetchSlot = { free: boolean };
  * one, each on its own, with one journal line for what became of it; then each queued question in name order, which it
  * advances (`advance`), fetching the sources of at most one collected run (R-211). A file it cannot take stays in the
  * spool, and a question it cannot advance in the queue, for the next run, and each is named once every other one is
- * done, with exit 4, so one never stops the rest (z. 10).
+ * done, so one never stops the rest (z. 10), with the class and the code of the worst of them (`scanFailure`).
  */
 async function scan(said: string[]): Promise<void> {
 	const spool = spoolFolder();
 	const problems: string[] = [];
+	const thrown: unknown[] = [];
 	for (const name of (await spoolNames(spool)).filter((each) => !each.endsWith(TEMPORARY))) {
 		try {
 			const line = await takeEntry(join(spool, name), name);
 			said.push(...(line === undefined ? [] : [line]));
 		} catch (error) {
 			problems.push(printable(`${name}: ${reason(error)}`, "escape"));
+			thrown.push(error);
 		}
 	}
 	const stalled: string[] = [];
@@ -461,12 +470,14 @@ async function scan(said: string[]): Promise<void> {
 			await advance(name, said, slot);
 		} catch (error) {
 			stalled.push(printable(reason(error), "escape"));
+			thrown.push(error);
 		}
 	}
 	try {
 		await pruneOnceADay(said);
 	} catch (error) {
 		stalled.push(printable(`the prune of old results: ${reason(error)}`, "escape"));
+		thrown.push(error);
 	}
 	const failures = [
 		...(problems.length > 0
@@ -477,8 +488,26 @@ async function scan(said: string[]): Promise<void> {
 			: []),
 	];
 	if (failures.length > 0) {
-		throw new SeatFailure(4, failures.join("\n"), "fix the cause; the next run of the scan takes each again");
+		throw scanFailure(failures, thrown);
 	}
+}
+
+/**
+ * The scan's failure (T-02): the lines `failures`, then the next run as its step, with the class and the code of the
+ * worst of the values `thrown`, the first among equals (`worstFailure` of src/outcome.ts), as the seat sweep ends its
+ * run (src/runtime/sweeping.ts): a Limen error its own, such as BAD_DATA for a file of the state that does not read,
+ * an untyped error of the file system STEP_FAILED (exit 4, `stepFailure` of src/operation.ts), and any other value
+ * INTERNAL (exit 5), whose stack the tool prints from the value thrown, its cause.
+ */
+function scanFailure(failures: readonly string[], thrown: readonly unknown[]): LimenError {
+	const worst = worstFailure(thrown.map((error) => ({ error, failure: failureOf(stepFailure(error)) })));
+	return new LimenError({
+		class: worst.failure.class,
+		code: worst.failure.code,
+		message: `${failures.join("\n")}; fix the cause; the next run of the scan takes each again`,
+		next: null,
+		cause: worst.error,
+	});
 }
 
 /** How old a question's results folder and refusal are before the daily prune removes them (T-10, B10 (a)). */
@@ -523,8 +552,8 @@ const QUESTION_RUNS: readonly number[] = [...RESEARCHER_RUNS, JUDGE_RUN];
  * stopped; the hand-off of a collected run goes, one a run before this one left too. A collected
  * researcher's run whose sources are not fetched yet gets them before the question goes on, and while `slot` went to
  * another run the question waits for the next scan (`sourcesSettled`, R-211 Decision 4), so the judge is handed only
- * once both researchers' runs are collected `done` with their indexes. A question that does not read throws, naming its
- * project at most.
+ * once both researchers' runs are collected `done` with their indexes. A queued request or a collected run that does
+ * not read ends with BAD_DATA, naming its file (`unreadEntry`).
  */
 async function advance(name: string, said: string[], slot: FetchSlot): Promise<void> {
 	const queued = await readQueuedRequest(name);
@@ -532,7 +561,8 @@ async function advance(name: string, said: string[], slot: FetchSlot): Promise<v
 		return;
 	}
 	if ("why" in queued) {
-		throw new Error(`a queued request is none: ${queued.why}`);
+		const path = queuedFile(name);
+		throw unreadEntry(path, `the queued request ${path} does not read: ${queued.why}`);
 	}
 	for (const n of QUESTION_RUNS) {
 		const run: RunKey = { project: queued.project, folder: queued.folder, n };
@@ -542,7 +572,8 @@ async function advance(name: string, said: string[], slot: FetchSlot): Promise<v
 			return;
 		}
 		if ("why" in collected) {
-			throw new Error(`the collected ${runWords(run)} is none: ${collected.why}`);
+			const path = collectedPath(run);
+			throw unreadEntry(path, `the collected ${runWords(run)}, ${path}, does not read: ${collected.why}`);
 		}
 		if ((await readHandOff(handOffName(run))) !== undefined) {
 			await removeHandOff(handOffName(run));
@@ -618,11 +649,12 @@ async function advanceRun(
 	const name = handOffName(run);
 	const handOff = await readHandOff(name);
 	if (handOff === undefined) {
-		await handOver(queued, run, said);
+		await handOver(queued, queuedName, run, said);
 		return;
 	}
 	if ("why" in handOff) {
-		throw new Error(`the hand-off of ${runWords(run)} is none: ${handOff.why}`);
+		const path = handOffFile(name);
+		throw unreadEntry(path, `the hand-off of ${runWords(run)}, ${path}, does not read: ${handOff.why}`);
 	}
 	const read = await readEnd(endPath(workFolder(name)), run);
 	if (read === undefined) {
@@ -645,8 +677,16 @@ async function advanceRun(
 		return;
 	}
 	if (end.state === "done" && (await sourcesSettled(queued, end, said, slot))) {
-		await handOver(queued, { ...run, n: run.n + 1 }, said);
+		await handOver(queued, queuedName, { ...run, n: run.n + 1 }, said);
 	}
+}
+
+/**
+ * BAD_DATA (exit 4, R-226 Decision 1): the file `path` of the research account's state, which `said` names with the
+ * reader's reason, does not read; its step sets the file aside, out of its folder, so the next scan goes on without it.
+ */
+function unreadEntry(path: string, said: string): LimenError {
+	return environmentError("BAD_DATA", `${said}; as root, move ${path} out of ${dirname(path)}`);
 }
 
 /** The collected end of `run` of `role` whose end file the reader rejected for `why`: `failed`, kind `internal`. */
@@ -660,12 +700,14 @@ function rejectedEnd(run: RunKey, role: string, why: string): RunEnd {
  * Writes the hand-off of `run` of `queued` with its question and the route the queue holds for its run: role `judge`
  * for run 3 and `researcher` for runs 1 and 2 (R-214 Change 3). A run re-queued after the 5-hour limit whose work
  * folder the runner has not removed yet gets none until a later scan, since the scan would collect the end of its
- * earlier try there as the new one's, and the runner would never run it (R-216).
+ * earlier try there as the new one's, and the runner would never run it (R-216). A queued request, `queuedName`, that
+ * holds no route of the run ends with BAD_DATA, naming its file.
  */
-async function handOver(queued: QueuedRequest, run: RunKey, said: string[]): Promise<void> {
+async function handOver(queued: QueuedRequest, queuedName: string, run: RunKey, said: string[]): Promise<void> {
 	const route = queued.routes[run.n - 1];
 	if (route === undefined) {
-		throw new Error(`a queued request holds no route of ${runWords(run)}`);
+		const path = queuedFile(queuedName);
+		throw unreadEntry(path, `the queued request ${path} holds no route of ${runWords(run)}`);
 	}
 	if (await hasWorkFolder(handOffName(run))) {
 		return;
@@ -677,31 +719,34 @@ async function handOver(queued: QueuedRequest, run: RunKey, said: string[]): Pro
 
 /**
  * One run of the runner's service (R-210 Change 3): the runner settles the work folders and runs at most one engine
- * (src/research/engine-run.ts), with one journal line for each change; what it could not do ends it with exit 4, a
- * run that left another process in its cgroup among them, which the unit's end then kills (B8).
+ * (src/research/engine-run.ts), with one journal line for each change; what it could not do ends it with
+ * RUN_INCOMPLETE (exit 4), a run that left another process in its cgroup among them, which the unit's end then kills
+ * (B8).
  */
 async function runner(said: string[]): Promise<void> {
 	const report = await runResearchRun();
 	said.push(...report.lines);
 	if (report.problems.length > 0) {
-		throw new SeatFailure(
-			4,
-			report.problems.join("\n"),
-			"the next run of the runner, a minute after this one ends, records or takes each again",
+		throw environmentError(
+			"RUN_INCOMPLETE",
+			`${report.problems.join("\n")}; the next run of the runner, a minute after this one ends, records or takes each again`,
 		);
 	}
 }
 
-/** The names in the spool `spool`, in order; a spool that is missing or cannot be read ends the run with exit 4. */
+/**
+ * The names in the spool `spool`, in order; a spool that is missing ends the run with SPOOL_MISSING, and one that
+ * cannot be read with PATH_UNREADABLE (exit 4 each).
+ */
 async function spoolNames(spool: string): Promise<string[]> {
 	try {
 		return (await readdir(spool)).sort();
 	} catch (error) {
-		const what = missingPath(error) ? "is missing" : `cannot be read: ${reason(error)}`;
-		throw new SeatFailure(
-			4,
-			`the spool ${spool} ${what}, so no request reaches the research account`,
-			`as root: ${INSTALL}`,
+		const missing = missingPath(error);
+		const what = missing ? "is missing" : `cannot be read: ${reason(error)}`;
+		throw environmentError(
+			missing ? "SPOOL_MISSING" : "PATH_UNREADABLE",
+			`the spool ${spool} ${what}, so no request reaches the research account; as root: ${INSTALL}`,
 		);
 	}
 }

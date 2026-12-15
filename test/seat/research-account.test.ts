@@ -14,6 +14,7 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Ran } from "../../seat/program.ts";
 import { type ResearchInput, runResearch } from "../../seat/research-account.ts";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import {
 	RESEARCH_RUN_SERVICE,
 	RESEARCH_RUN_TIMER,
@@ -21,6 +22,7 @@ import {
 	RESEARCH_TIMER,
 	researchUnitFiles,
 } from "../../seat/units.ts";
+import type { Outcome } from "../../src/outcome.ts";
 import { PLANT_LIMITS } from "../../src/project/limits.ts";
 import { PLANT_ROUTES } from "../../src/project/routes.ts";
 import {
@@ -37,6 +39,7 @@ import {
 import { scanQuestion } from "../../src/research/scanner.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
+import { outputText, readOutcome } from "../final-line.ts";
 import { republish, writeLimits, writeRoutes } from "../plant.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../seat/research-account.ts", import.meta.url));
@@ -128,6 +131,12 @@ function runner(answer: (argv: readonly string[]) => Ran = () => ({ status: 0, s
 	return { calls, run };
 }
 
+/**
+ * The final line of the tool's run `ran` (T-02), read as every caller of Limen reads it, which checks its class against
+ * the exit code; a failure without one fails the test.
+ */
+const ended = (ran: SeatOutcome): Outcome => readOutcome({ status: ran.code, stdout: ran.stdout, stderr: ran.stderr });
+
 function input(f: Fixture, args: readonly string[], overrides: Partial<ResearchInput> = {}): ResearchInput {
 	return {
 		args,
@@ -203,54 +212,70 @@ test("install run again writes and verifies no unit, and makes the spool, sets i
 	assert.equal((await stat(join(f.units, RESEARCH_SERVICE))).ino, before.ino);
 });
 
-/** An install of `f` with `args` that must refuse with exit 1, run no program and write no unit; its stderr. */
-async function refusedInstall(f: Fixture, args: readonly string[], overrides: Partial<ResearchInput> = {}) {
+/**
+ * An install of `f` with `args` that must refuse with exit 1 and the code `code` in its final line, run no program and
+ * write no unit; its stderr.
+ */
+async function refusedInstall(
+	f: Fixture,
+	args: readonly string[],
+	code: string,
+	overrides: Partial<ResearchInput> = {},
+): Promise<string> {
 	const { calls, run } = runner();
 	const ran = await runResearch(input(f, args, { run, ...overrides }));
-	assert.equal(ran.code, 1, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran)], [1, { class: "refused", code, next: null }], ran.stderr);
 	assert.deepEqual(calls, []);
 	assert.deepEqual(await readdir(f.units), []);
 	return ran.stderr;
 }
 
-test("install refuses with exit 1 and runs nothing when it does not run as root", async (t) => {
+test("NOT_ROOT: install refuses with exit 1 and runs nothing when it does not run as root, and ends with the final line", async (t) => {
 	const f = await fixture(t);
-	const stderr = await refusedInstall(f, INSTALL, { rootUid: UID + 1 });
-	assert.match(stderr, /runs only as root/);
+	const stderr = await refusedInstall(f, INSTALL, "NOT_ROOT", { rootUid: UID + 1 });
+	assert.match(stderr, /runs only as root; as root: node /);
 });
 
-test("install refuses with exit 1 and runs nothing when the research account or the agents' account does not exist, naming it", async (t) => {
+test("ACCOUNT_MISSING: install refuses with exit 1 and runs nothing when the research account or the agents' account does not exist, naming it", async (t) => {
 	const f = await fixture(t);
-	const research = await refusedInstall(f, ["install", "--account", "nobody-here", "--agents", AGENTS]);
+	const research = await refusedInstall(
+		f,
+		["install", "--account", "nobody-here", "--agents", AGENTS],
+		"ACCOUNT_MISSING",
+	);
 	assert.match(research, /the account nobody-here does not exist/);
-	const agents = await refusedInstall(f, ["install", "--account", ACCOUNT, "--agents", "nobody-here"]);
+	const agents = await refusedInstall(
+		f,
+		["install", "--account", ACCOUNT, "--agents", "nobody-here"],
+		"ACCOUNT_MISSING",
+	);
 	assert.match(agents, /the account nobody-here does not exist/);
 });
 
 // G2 B2c: the scan runs outside the agents' account, on an account of its own.
-test("install refuses with exit 1 and runs nothing for a research account of uid 0, naming it", async (t) => {
+test("ACCOUNT_NOT_OWN: install refuses with exit 1 and runs nothing for a research account of uid 0, naming it", async (t) => {
 	const f = await fixture(t);
-	const stderr = await refusedInstall(f, ["install", "--account", "root", "--agents", AGENTS]);
+	const stderr = await refusedInstall(f, ["install", "--account", "root", "--agents", AGENTS], "ACCOUNT_NOT_OWN");
 	assert.match(stderr, /refused: root has uid 0/);
 });
 
-test("install refuses with exit 1 and runs nothing for a research account that is the agents' account by name or by uid", async (t) => {
+test("ACCOUNT_NOT_OWN: install refuses with exit 1 and runs nothing for a research account that is the agents' account by name or by uid", async (t) => {
 	const f = await fixture(t);
-	const same = await refusedInstall(f, ["install", "--account", AGENTS, "--agents", AGENTS]);
+	const same = await refusedInstall(f, ["install", "--account", AGENTS, "--agents", AGENTS], "ACCOUNT_NOT_OWN");
 	assert.match(same, /refused: agents is the agents' account/);
-	const twin = await refusedInstall(f, ["install", "--account", "agents-twin", "--agents", AGENTS]);
+	const twin = await refusedInstall(f, ["install", "--account", "agents-twin", "--agents", AGENTS], "ACCOUNT_NOT_OWN");
 	assert.match(twin, /refused: agents-twin is the agents' account/);
 });
 
-test("install refuses with exit 1 and runs nothing for a research account whose home holds a Limen registry, naming it", async (t) => {
+test("ACCOUNT_NOT_OWN: install refuses with exit 1 and runs nothing for a research account whose home holds a Limen registry, naming it", async (t) => {
 	const f = await fixture(t);
 	const passwd = (await readFile(f.passwd, "utf8")).replace(join(f.dir, "research-home"), join(f.dir, "agents"));
 	await writeFile(f.passwd, passwd);
-	const stderr = await refusedInstall(f, INSTALL);
+	const stderr = await refusedInstall(f, INSTALL, "ACCOUNT_NOT_OWN");
 	assert.ok(stderr.includes(`refused: the home of ${ACCOUNT} holds the Limen registry ${f.registry}`), stderr);
 });
 
-test("install exits 4 naming setfacl when it cannot run, before any change", async (t) => {
+test("MISSING_TOOL: install exits 4 naming setfacl when it cannot run, before any change", async (t) => {
 	const f = await fixture(t);
 	const { calls, run } = runner((argv) =>
 		argv[0] === "setfacl"
@@ -258,7 +283,7 @@ test("install exits 4 naming setfacl when it cannot run, before any change", asy
 			: { status: 0, stdout: "", stderr: "" },
 	);
 	const ran = await runResearch(input(f, INSTALL, { run }));
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "MISSING_TOOL"], ran.stderr);
 	assert.match(ran.stderr, /setfacl cannot run/);
 	assert.deepEqual(calls, ["setfacl --version"]);
 	assert.deepEqual(await readdir(f.units), []);
@@ -276,12 +301,12 @@ test("units writes the units for the account, verifies them and reloads, and mak
 // B12: the runner's unit hides /home and /root alone, so a repository outside them would be readable to a research run.
 // The root is fixed, not the fixture's: the temporary folder lies below /home when TMPDIR does, as the gate sets it.
 // It need not exist: the registry reader takes a missing root for one that is not a project, which the check refuses.
-test("install and units refuse with exit 1 and run nothing for a registered project root outside /home and /root, naming it", async (t) => {
+test("PROJECT_OUTSIDE_HOMES: install and units refuse with exit 1 and run nothing for a registered project root outside /home and /root, naming it", async (t) => {
 	const f = await fixture(t);
 	const outside = "/srv/agents/project";
 	await writeFile(f.registry, `/home/agents/project\n${outside}\n`);
 	for (const args of [INSTALL, ["units", "--account", ACCOUNT]]) {
-		const stderr = await refusedInstall(f, args);
+		const stderr = await refusedInstall(f, args, "PROJECT_OUTSIDE_HOMES");
 		assert.ok(
 			stderr.includes(`refused: the project root ${outside} of ${f.registry} lies outside /home and /root`),
 			stderr,
@@ -292,20 +317,20 @@ test("install and units refuse with exit 1 and run nothing for a registered proj
 // Decision 12 (4), B12: a run reads a repository by its real path, so a root that links outside /home and /root is
 // refused whatever its text. The link's target, /usr, lies outside both wherever the temporary folder lies; where the
 // fixture lies below /home, as under the gate, the real path alone refuses it.
-test("install and units refuse with exit 1 and run nothing for a registered project root that links outside /home and /root, naming its text and its real path", async (t) => {
+test("PROJECT_OUTSIDE_HOMES: install and units refuse with exit 1 and run nothing for a registered project root that links outside /home and /root, naming its text and its real path", async (t) => {
 	const f = await fixture(t);
 	const root = join(f.dir, "agents", "project");
 	await symlink("/usr", root);
 	const real = await realpath(root);
 	await writeFile(f.registry, `/home/agents/project\n${root}\n`);
 	for (const args of [INSTALL, ["units", "--account", ACCOUNT]]) {
-		const stderr = await refusedInstall(f, args);
+		const stderr = await refusedInstall(f, args, "PROJECT_OUTSIDE_HOMES");
 		const named = `refused: the project root ${root} of ${f.registry}, whose real path is ${real}, lies outside /home and /root`;
 		assert.ok(stderr.includes(named), stderr);
 	}
 });
 
-test("a wrong use exits 2 and names the four subcommands", async (t) => {
+test("a wrong use exits 2 with BAD_ARGUMENT and names the four subcommands", async (t) => {
 	const f = await fixture(t);
 	const wrong = [
 		[],
@@ -316,14 +341,14 @@ test("a wrong use exits 2 and names the four subcommands", async (t) => {
 	];
 	for (const args of wrong) {
 		const ran = await runResearch(input(f, args));
-		assert.equal(ran.code, 2, `${args.join(" ")}: ${ran.stderr}`);
+		assert.deepEqual([ran.code, ended(ran).code], [2, "BAD_ARGUMENT"], `${args.join(" ")}: ${ran.stderr}`);
 		assert.match(ran.stderr, /scan\n.*run\n.*install --account <research account> --agents <agents' account>\n.*units/);
 	}
 });
 
 test("the entry point runs as a program: without a subcommand it exits 2", () => {
 	const ran = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8", timeout: 60_000 });
-	assert.equal(ran.status, 2, ran.stderr);
+	assert.deepEqual([ran.status, readOutcome(ran).code], [2, "BAD_ARGUMENT"], ran.stderr);
 	assert.match(ran.stderr, /install --account/);
 });
 
@@ -554,8 +579,8 @@ test("a scan leaves a folder it cannot remove in the spool, takes the files afte
 	await spoolFile(f, after.name, JSON.stringify(after.request));
 	const ran = await scan(f);
 	assert.deepEqual(
-		[ran.code, ran.stdout],
-		[4, `queued ${after.name}\n${handed(coordinatorId(root), 1)}\n`],
+		[ran.code, ended(ran).code, ran.stdout],
+		[4, "STEP_FAILED", `queued ${after.name}\n${handed(coordinatorId(root), 1)}\n`],
 		ran.stderr,
 	);
 	assert.ok(ran.stderr.includes(full) && ran.stderr.includes("ENOTEMPTY"), ran.stderr);
@@ -563,12 +588,34 @@ test("a scan leaves a folder it cannot remove in the spool, takes the files afte
 	assert.deepEqual(await stateNames(f, "queue"), [after.name]);
 });
 
-test("a scan without a spool folder exits 4 and names the install", async (t) => {
+test("SPOOL_MISSING: a scan without a spool folder exits 4 and names the install", async (t) => {
 	const f = await fixture(t);
 	await rm(f.spool, { recursive: true });
 	const ran = await scan(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "SPOOL_MISSING"], ran.stderr);
 	assert.match(ran.stderr, /install --account <research account> --agents <agents' account>/);
+});
+
+// R-226 Decision 1: an entry of the research account's state that does not read is the environment's failure, named by
+// its file and the reader's reason, never an internal error; the scan leaves it, and the next run reads it again.
+test("BAD_DATA: a scan whose queued request does not read exits 4 naming the file and the reader's reason, and leaves the file", async (t) => {
+	const f = await fixture(t);
+	const name = `${"0".repeat(12)}.2026-12-10-damaged.json`;
+	const path = join(f.state, "queue", name);
+	await mkdir(join(f.state, "queue"));
+	await writeFile(path, "no request\n");
+	const ran = await scan(f);
+	const output = { status: ran.code, stdout: ran.stdout, stderr: ran.stderr };
+	assert.deepEqual(
+		[
+			ran.code,
+			readOutcome(output),
+			outputText(output).includes(`the queued request ${path} does not read: a text that is not JSON; `),
+			await stateNames(f, "queue"),
+		],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, [name]],
+		ran.stderr,
+	);
 });
 
 /**
@@ -1237,5 +1284,6 @@ test("run with no hand-off exits 0 and says nothing, and run with words exits 2"
 	const f = await fixture(t);
 	const ran = await runResearch(input(f, ["run"]));
 	assert.deepEqual([ran.code, ran.stdout, ran.stderr], [0, "", ""]);
-	assert.equal((await runResearch(input(f, ["run", "now"]))).code, 2);
+	const wrong = await runResearch(input(f, ["run", "now"]));
+	assert.deepEqual([wrong.code, ended(wrong).code], [2, "BAD_ARGUMENT"], wrong.stderr);
 });

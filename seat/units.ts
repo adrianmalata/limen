@@ -6,15 +6,21 @@
  * `seat/research-account.ts install` the research scan's and runner's; `seat/github-setup.ts install` writes the
  * poller's at each run; and `seat/deploy.ts` has the new version's `units` step of each write them again at each
  * deployment. Root's seat files in `/etc/limen/` are named here too: the alerts' topic, the `main` watcher's entries,
- * and the owner channel's token and entries.
+ * and the owner channel's token and entries. Each of those tools, and `seat/egress.ts install` with its own units,
+ * places its units through `placeSystemUnits`, the one placement of the seat's system units (T-25 (1)).
  */
+import { join } from "node:path";
 import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
 import { limitMilliseconds, limitValue } from "../src/limit-registry.ts";
+import { LimenError } from "../src/outcome.ts";
 import { RESEARCH_STORES } from "../src/platform/engine-install.ts";
-import { renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
+import type { ManagerCall } from "../src/platform/platform.ts";
+import { placeUnitFiles, renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
 import { COPY_FOLDER } from "../src/project/published-copy.ts";
 import { RESEARCH_SPOOL, RESEARCH_STATE_NAME } from "../src/research/requests.ts";
 import { RESEARCH_RUN_NAME } from "../src/research/runs.ts";
+import { failed, type Runner, why } from "./program.ts";
+import { internalFailure } from "./tool-outcome.ts";
 
 export const ALERTS_SERVICE = "limen-alerts.service";
 export const ALERTS_TIMER = "limen-alerts.timer";
@@ -52,7 +58,7 @@ export function accountName(name: string): boolean {
  */
 export function alertsUnits(account: string): readonly UnitDefinition[] {
 	if (!accountName(account)) {
-		throw new Error(`the alerts account ${JSON.stringify(account)} is not a system account name`);
+		throw internalFailure(`the alerts account ${JSON.stringify(account)} is not a system account name`);
 	}
 	return [
 		{
@@ -138,7 +144,7 @@ const OWNER_HEADER =
  */
 export function ownerChannelUnits(account: string): readonly UnitDefinition[] {
 	if (!accountName(account)) {
-		throw new Error(`the owner channel's account ${JSON.stringify(account)} is not a system account name`);
+		throw internalFailure(`the owner channel's account ${JSON.stringify(account)} is not a system account name`);
 	}
 	return [
 		{
@@ -294,7 +300,7 @@ const RUN_BOUND_SECONDS = limitMilliseconds("research-run-minutes") / 1000;
  */
 export function researchUnits(account: string): readonly UnitDefinition[] {
 	if (!accountName(account)) {
-		throw new Error(`the research account ${JSON.stringify(account)} is not a system account name`);
+		throw internalFailure(`the research account ${JSON.stringify(account)} is not a system account name`);
 	}
 	return [...researchScanUnits(account), ...researchRunUnits(account)];
 }
@@ -434,6 +440,42 @@ export function researchUnitFiles(account: string): readonly { readonly file: st
 /** The alerts' units for `account` as the files systemd reads: each one's name and its rendered text. */
 export function alertsUnitFiles(account: string): readonly { readonly file: string; readonly text: string }[] {
 	return alertsUnits(account).map((unit) => ({ file: unit.file, text: renderUnit(unit) }));
+}
+
+/**
+ * Places the system units `files`, each by its name and its text, in `folder`, the system manager's, through the one
+ * placement policy of unit files (src/platform/systemd-units.ts): only a unit whose text differs is written, all are
+ * verified with `systemd-analyze verify` (D-010), run by the tool's `run`, when one was, and a failure puts every unit
+ * back as it was; the paths it wrote. Every seat tool that installs system units places them here (T-25 (1)), so a
+ * failure keeps its code with class environment (exit 4) and itself as the cause, and its message ends with the fix,
+ * of the units or of the file it names, then `rerun`, the tool's step that runs it again (R-226 Decision 2 (4)).
+ */
+export async function placeSystemUnits(
+	run: Runner,
+	folder: string,
+	files: readonly { readonly file: string; readonly text: string }[],
+	rerun: string,
+): Promise<readonly string[]> {
+	const units = files.map((unit) => ({ path: join(folder, unit.file), text: unit.text }));
+	const verify = (paths: readonly string[]): ManagerCall => {
+		const result = run(["systemd-analyze", "verify", ...paths]);
+		return failed(result) ? { kind: "failed", detail: why(result) } : { kind: "done" };
+	};
+	try {
+		return await placeUnitFiles(units, { name: "systemd-analyze verify", verify }, null);
+	} catch (error) {
+		if (!(error instanceof LimenError)) {
+			throw error;
+		}
+		const fix = error.code === "UNITS_INVALID" ? "fix the units" : "fix it";
+		throw new LimenError({
+			class: "environment",
+			code: error.code,
+			message: `${error.message}; ${fix}, then ${rerun}`,
+			next: null,
+			cause: error,
+		});
+	}
 }
 
 /** The account the unit text `text` runs as: the last `User=` of its `[Service]` section, as systemd reads it. */

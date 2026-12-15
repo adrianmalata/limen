@@ -241,9 +241,14 @@ export async function writeHandOff(handOff: HandOff): Promise<void> {
 	await atomicWrite(join(folder, handOffName(handOff)), jsonText(written), { mode: 0o600, exclusive: true });
 }
 
+/** The path of the hand-off `name` in `runs/` of the scan's state, which a failure of the scan names (R-226). */
+export function handOffFile(name: string): string {
+	return join(researchState(), RUNS, name);
+}
+
 /** Removes the hand-off `name`, once the scan collected its run; one already gone is no failure. */
 export async function removeHandOff(name: string): Promise<void> {
-	await rm(join(researchState(), RUNS, name), { force: true });
+	await rm(handOffFile(name), { force: true });
 }
 
 /**
@@ -255,7 +260,7 @@ export async function readHandOff(name: string): Promise<HandOff | NoRun | undef
 	if (run === undefined) {
 		return { why: "a name that is not <project id>.<folder>.<n>.json" };
 	}
-	const path = join(researchState(), RUNS, name);
+	const path = handOffFile(name);
 	const text = await runFileText(path, "a hand-off");
 	if (text === undefined || typeof text !== "string") {
 		return text;

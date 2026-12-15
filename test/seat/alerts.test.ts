@@ -8,13 +8,16 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type AlertsInput, alertLine, runAlerts } from "../../seat/alerts.ts";
 import type { Ran } from "../../seat/program.ts";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import { ALERTS_SERVICE, ALERTS_TIMER, alertsUnitFiles } from "../../seat/units.ts";
 import type { JobRecord } from "../../src/job/record.ts";
+import type { Outcome } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { type UsageFailure, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
 import { type CopyState, copyLayout, firstCopyState, writeCopyState } from "../../src/project/published-copy.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, writeForeignWork } from "../../src/runtime/foreign-work.ts";
+import { readOutcome } from "../final-line.ts";
 import { republish, testCopyRoot, writeRecord } from "../plant.ts";
 import { type Ntfy, ntfy } from "./ntfy.ts";
 import {
@@ -139,6 +142,12 @@ function input(f: Fixture, args: readonly string[], overrides: Partial<AlertsInp
 
 const run = (f: Fixture, overrides: Partial<AlertsInput> = {}) => runAlerts(input(f, ["run"], overrides));
 const job = (project: string, id: string) => join(project, ".limen", "jobs", id);
+
+/**
+ * The final line of the tool's run `ran` (T-02), read as every caller of Limen reads it, which checks its class against
+ * the exit code; a failure without one fails the test.
+ */
+const ended = (ran: SeatOutcome): Outcome => readOutcome({ status: ran.code, stdout: ran.stdout, stderr: ran.stderr });
 
 /** The first run: it records what fails now, so the tests that send have a state file. */
 async function firstRun(f: Fixture): Promise<void> {
@@ -319,13 +328,21 @@ test("A-054: a project of migrated failed records sends nothing on the first run
 	);
 });
 
-test("a send that ntfy refuses leaves the failure unreported: the run exits 3, and the next run sends it", async (t) => {
+test("ALERT_UNSENT: a send that ntfy refuses leaves the failure unreported: the run exits 3, and the next run sends it", async (t) => {
 	const [f, server] = [await fixture(t), await ntfy(t)];
 	await firstRun(f);
 	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
 	server.answer = 503;
 	const refused = await run(f);
-	assert.equal(refused.code, 3, refused.stderr);
+	assert.deepEqual(
+		[refused.code, ended(refused), refused.stderr.split("\n").at(-3)],
+		[
+			3,
+			{ class: "transient", code: "ALERT_UNSENT", next: null },
+			`not sent: synchronizer failed:quota ${FAILED_ID} (ntfy answered 503); the next run of ${ALERTS_SERVICE} sends them again`,
+		],
+		refused.stderr,
+	);
 	assert.ok(refused.stderr.includes(`synchronizer failed:quota ${FAILED_ID}`), refused.stderr);
 	server.answer = 200;
 	const retried = await run(f);
@@ -345,7 +362,7 @@ test("A-066: a failed send names the alert and never the topic", async (t) => {
 	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
 	server.answer = 500;
 	const refused = await run(f);
-	assert.equal(refused.code, 3, refused.stderr);
+	assert.deepEqual([refused.code, ended(refused).code], [3, "ALERT_UNSENT"], refused.stderr);
 	assert.ok(refused.stderr.includes(FAILED_ID), refused.stderr);
 	assert.ok(!`${refused.stdout}${refused.stderr}`.includes(TOPIC), `${refused.stdout}${refused.stderr}`);
 });
@@ -359,7 +376,7 @@ test("a project whose jobs cannot be listed is named, the run exits 4, and the n
 	await writeFile(join(f.synchronizer, ".limen", "jobs"), "not a folder\n");
 	await writeRecord(job(f.ledger, FAILED_ID), QUOTA);
 	const ran = await run(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.ok(ran.stderr.includes(f.synchronizer), ran.stderr);
 	assert.deepEqual(
 		server.posts.map((post) => post.body),
@@ -375,7 +392,7 @@ test("a record that cannot be read is named, the run exits 4, and the other jobs
 	await writeFile(join(damaged, "record.json"), "{ damaged\n");
 	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
 	const ran = await run(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.ok(ran.stderr.includes(damaged), ran.stderr);
 	assert.deepEqual(
 		server.posts.map((post) => post.body),
@@ -397,7 +414,7 @@ test("a run that reads no project exits 4 with one line that names why, and reco
 		const [f, server] = [await fixture(t), await ntfy(t)];
 		await make(f);
 		const ran = await run(f);
-		assert.equal(ran.code, 4, `${name}: ${ran.stderr}`);
+		assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], `${name}: ${ran.stderr}`);
 		assert.match(ran.stderr, says, name);
 		assert.deepEqual(server.posts, [], name);
 		await assert.rejects(stat(join(f.state, "reported")), /ENOENT/, name);
@@ -429,7 +446,7 @@ test("a run whose every registry is in a home its account cannot enter exits 4 n
 	}
 	const [f, server] = [await fixture(t), await ntfy(t)];
 	const ran = await withMode(f.home, 0o000, () => run(f));
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.ok(
 		ran.stderr.includes(`read no project: every registry is in a home this account cannot enter (${f.registry})`),
 		ran.stderr,
@@ -437,8 +454,12 @@ test("a run whose every registry is in a home its account cannot enter exits 4 n
 	assert.deepEqual(server.posts, []);
 });
 
-/** The line of a run's stderr that says why it read no project. */
-const noProjectLine = (stderr: string) => stderr.split("\n").find((line) => line.startsWith("read no project:"));
+/** The line of a run's stderr that says why it read no project, without the step the message's last line ends with. */
+const noProjectLine = (stderr: string) =>
+	stderr
+		.split("\n")
+		.find((line) => line.startsWith("read no project:"))
+		?.split("; ")[0];
 
 // Review round 2, G1 (z. 10): on the seat `/root/.limen/projects` is always closed, so the summary must not blame a
 // closed home when the agents' registry is the one that cannot be read.
@@ -453,7 +474,7 @@ test("a run with an unreadable registry beside a closed one says it could not re
 	await writeFile(join(closed, ".limen", "projects"), `${join(closed, "project")}\n`);
 	await addAccount(f, "closed", closed);
 	const ran = await withMode(closed, 0o000, () => withMode(f.registry, 0o000, () => run(f)));
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.ok(ran.stderr.includes(`cannot read the registry ${f.registry}`), ran.stderr);
 	assert.equal(noProjectLine(ran.stderr), "read no project: could not read 1 registry (named above)");
 	assert.deepEqual(server.posts, []);
@@ -467,7 +488,7 @@ test("a run whose read registry names only projects it cannot read says it could
 	await symlink(".limen", join(loop, ".limen"));
 	await writeFile(f.registry, `${loop}\n`);
 	const ran = await run(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.ok(ran.stderr.includes(`cannot read the project ${loop}`), ran.stderr);
 	assert.equal(noProjectLine(ran.stderr), "read no project: could not read 1 registered project (named above)");
 	assert.deepEqual(server.posts, []);
@@ -486,7 +507,7 @@ test("D-090: a run that reads no project counts a root two registries list and i
 	await writeFile(join(other, ".limen", "projects"), `${loop}\n`);
 	await addAccount(f, "other", other);
 	const ran = await run(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.deepEqual(
 		{
 			lines: ran.stderr.split("\n").filter((line) => line.startsWith(`cannot read the project ${loop}`)).length,
@@ -551,7 +572,7 @@ test("a registry the alerts account can see but not read is named and fails the 
 	await firstRun(f);
 	await writeRecord(job(f.ledger, FAILED_ID), QUOTA);
 	const ran = await withMode(registry, 0o000, () => run(f));
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.ok(ran.stderr.includes(`cannot read the registry ${registry}`), ran.stderr);
 	assert.deepEqual(
 		server.posts.map((post) => post.body),
@@ -739,8 +760,13 @@ test("no-coordinator: a finished job whose notify/delivered cannot be read is na
 	await mkdir(join(delivered, "s1"), { recursive: true });
 	const ran = await withMode(delivered, 0o000, () => run(f));
 	assert.deepEqual(
-		[ran.code, ran.stderr.includes(`cannot tell whether the wakes of ${f.synchronizer} wait`), server.posts],
-		[4, true, []],
+		[
+			ran.code,
+			ended(ran).code,
+			ran.stderr.includes(`cannot tell whether the wakes of ${f.synchronizer} wait`),
+			server.posts,
+		],
+		[4, "RUN_INCOMPLETE", true, []],
 		ran.stderr,
 	);
 });
@@ -956,7 +982,7 @@ test("D-117: a main line ntfy refuses leaves it unreported: the run exits 3, and
 	setMain(remote, commitIn(remote));
 	server.answer = 503;
 	const refused = await watchedRun(f);
-	assert.equal(refused.code, 3, refused.stderr);
+	assert.deepEqual([refused.code, ended(refused).code], [3, "ALERT_UNSENT"], refused.stderr);
 	assert.ok(refused.stderr.includes(`synchronizer main:forced ${tip.slice(0, 12)}`), refused.stderr);
 	server.answer = 200;
 	for (const _ of [1, 2]) {
@@ -1007,7 +1033,7 @@ test("D-117: a run that reads no project still watches main and sends its line, 
 	await writeFile(f.registry, "");
 	setMain(remote, commitIn(remote));
 	const ran = await watchedRun(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.match(ran.stderr, /read no project/);
 	assert.deepEqual(bodies(server), [`synchronizer main:forced ${tip.slice(0, 12)}`]);
 });
@@ -1110,7 +1136,7 @@ test("R-055: an owner channel state that cannot be read is named, and the run ex
 	await writeFile(state, "not json");
 	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
 	const ran = await run(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.match(ran.stderr, new RegExp(`cannot read the owner channel's state ${state}: `));
 	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
 });
@@ -1163,8 +1189,13 @@ test("R-122: a check record that does not read is named, and the run exits 4 aft
 	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
 	const ran = await run(f);
 	assert.deepEqual(
-		[ran.code, ran.stderr.includes(`cannot read the check record ${CHECKED} of ${f.synchronizer}: `), bodies(server)],
-		[4, true, [`synchronizer failed:quota ${FAILED_ID}`]],
+		[
+			ran.code,
+			ended(ran).code,
+			ran.stderr.includes(`cannot read the check record ${CHECKED} of ${f.synchronizer}: `),
+			bodies(server),
+		],
+		[4, "RUN_INCOMPLETE", true, [`synchronizer failed:quota ${FAILED_ID}`]],
 		ran.stderr,
 	);
 });
@@ -1203,7 +1234,7 @@ test("a report of foreign work that does not read is named, and the run exits 4 
 	await writeFile(path, "not json");
 	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
 	const ran = await run(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.match(ran.stderr, new RegExp(`cannot read the report of foreign work ${path}: `));
 	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
 });
@@ -1312,7 +1343,7 @@ test("login: a coordinator registration that does not read while an expired toke
 	await writeFile(registrationFile(f.synchronizer), "not json");
 	const ran = await run(f);
 	const named = ran.stderr.includes(`cannot read the coordinator registration of ${f.synchronizer}: `);
-	assert.deepEqual([ran.code, named, bodies(server)], [4, true, []], ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code, named, bodies(server)], [4, "RUN_INCOMPLETE", true, []], ran.stderr);
 });
 
 test("login: an expired token whose reading holds no expiredAt, as the poll wrote before R-192, rings nothing", async (t) => {
@@ -1338,7 +1369,7 @@ test("login: a usage reading that does not read is named, and the run exits 4 af
 	await writeFile(path, "not json");
 	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
 	const ran = await run(f);
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "RUN_INCOMPLETE"], ran.stderr);
 	assert.match(ran.stderr, new RegExp(`cannot read the usage reading ${path}: `));
 	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
 });
@@ -1381,14 +1412,14 @@ test("A-066: a run without a credentials folder exits 4 naming CREDENTIALS_DIREC
 	await firstRun(f);
 	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
 	const ran = await run(f, { env: { STATE_DIRECTORY: f.state, NTFY_TOPIC: TOPIC } });
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "NOT_IN_SERVICE"], ran.stderr);
 	assert.match(ran.stderr, /CREDENTIALS_DIRECTORY/);
 	assert.deepEqual(server.posts, []);
 });
 
 test("the entry point runs as a program: without a subcommand it exits 2 and names the subcommands", () => {
 	const ran = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8", timeout: 60_000 });
-	assert.equal(ran.status, 2, ran.stderr);
+	assert.deepEqual([ran.status, readOutcome(ran).code], [2, "BAD_ARGUMENT"], ran.stderr);
 	assert.match(ran.stderr, /run/);
 	assert.match(ran.stderr, /install --account/);
 });
@@ -1500,7 +1531,7 @@ test("a reload that failed is done by the next install, though no unit changed",
 		return { status: 0, stdout: "", stderr: "" };
 	};
 	const first = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: runner(answer).run }));
-	assert.equal(first.code, 4, first.stderr);
+	assert.deepEqual([first.code, ended(first).code], [4, "STEP_FAILED"], first.stderr);
 	assert.match(first.stderr, /daemon-reload/);
 	const again = runner(answer);
 	const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: again.run }));
@@ -1512,31 +1543,31 @@ test("a reload that failed is done by the next install, though no unit changed",
 });
 
 // Review round 1, F4 (G2): the alerts run on an account of their own.
-test("install refuses with exit 1 and runs nothing for an account of uid 0, naming it", async (t) => {
+test("ACCOUNT_NOT_OWN: install refuses with exit 1 and runs nothing for an account of uid 0, naming it", async (t) => {
 	const f = await fixture(t);
 	const { calls, run: fake } = runner();
 	const ran = await runAlerts(input(f, ["install", "--account", "root"], { run: fake }));
-	assert.equal(ran.code, 1, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [1, "ACCOUNT_NOT_OWN"], ran.stderr);
 	assert.match(ran.stderr, /refused: root has uid 0/);
 	assert.deepEqual(calls, []);
 });
 
-test("install refuses with exit 1 and runs nothing for an account whose home holds a Limen registry, naming it", async (t) => {
+test("ACCOUNT_NOT_OWN: install refuses with exit 1 and runs nothing for an account whose home holds a Limen registry, naming it", async (t) => {
 	const f = await fixture(t);
 	const { calls, run: fake } = runner();
 	const ran = await runAlerts(input(f, ["install", "--account", "agents"], { run: fake }));
-	assert.equal(ran.code, 1, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [1, "ACCOUNT_NOT_OWN"], ran.stderr);
 	assert.ok(ran.stderr.includes(`refused: the home of agents holds the Limen registry ${f.registry}`), ran.stderr);
 	assert.deepEqual(calls, []);
 });
 
 // Review round 1, F1 (T-01): with no project, the alerts would read nothing and exit 0 every minute.
-test("install refuses with exit 1 when no registry names a project, and grants, writes and enables nothing", async (t) => {
+test("NO_PROJECT_TO_READ: install refuses with exit 1 when no registry names a project, and grants, writes and enables nothing", async (t) => {
 	const f = await fixture(t);
 	await writeFile(f.registry, `${join(f.dir, "not-a-project")}\n`);
 	const { calls, run: fake } = runner();
 	const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake }));
-	assert.equal(ran.code, 1, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [1, "NO_PROJECT_TO_READ"], ran.stderr);
 	assert.match(ran.stderr, /names a project/);
 	assert.deepEqual(
 		calls.filter((call) => !PROBES.includes(call)),
@@ -1545,13 +1576,16 @@ test("install refuses with exit 1 when no registry names a project, and grants, 
 	await assert.rejects(stat(join(f.units, ALERTS_SERVICE)), /ENOENT/);
 });
 
-test("install refuses with exit 1 and runs nothing when it does not run as root", async (t) => {
+test("NOT_ROOT: install refuses with exit 1 and runs nothing when it does not run as root, and ends with the final line", async (t) => {
 	const f = await fixture(t);
 	const { calls, run: fake } = runner();
 	const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake, uid: UID + 1 }));
-	assert.equal(ran.code, 1, ran.stderr);
-	assert.match(ran.stderr, /root/);
-	assert.deepEqual(calls, []);
+	assert.deepEqual(
+		[ran.code, ended(ran), calls],
+		[1, { class: "refused", code: "NOT_ROOT", next: null }, []],
+		ran.stderr,
+	);
+	assert.match(ran.stderr, /^refused: install writes units into .*, so it runs only as root; as root: node /);
 });
 
 // R-225 Decision 1: the lookup the tools share throws Limen's error type, which the alerts' entry ends with its final line.
@@ -1599,7 +1633,7 @@ test("install refuses with exit 1 and runs nothing when the topic file is missin
 		const f = await fixture(t);
 		const { calls, run: fake } = runner();
 		const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake, ...(await make(f)) }));
-		assert.equal(ran.code, 1, `${name}: ${ran.stderr}`);
+		assert.deepEqual([ran.code, ended(ran).code], [1, "ROOT_FILE_UNSAFE"], `${name}: ${ran.stderr}`);
 		assert.match(ran.stderr, /topic/, name);
 		assert.deepEqual(calls, [], name);
 	}
@@ -1613,7 +1647,7 @@ test("install exits 4 naming setfacl when it cannot run, before any change", asy
 			: { status: 0, stdout: "", stderr: "" },
 	);
 	const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake }));
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "MISSING_TOOL"], ran.stderr);
 	assert.match(ran.stderr, /setfacl/);
 	assert.deepEqual(calls, ["setfacl --version"]);
 	await assert.rejects(stat(join(f.units, ALERTS_SERVICE)), /ENOENT/);
@@ -1637,7 +1671,7 @@ test("install with a failed verification puts the earlier units back, exits 4 na
 				: { status: 0, stdout: "", stderr: "" },
 		);
 		const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake }));
-		assert.equal(ran.code, 4, `${name}: ${ran.stderr}`);
+		assert.deepEqual([ran.code, ended(ran).code], [4, "UNITS_INVALID"], `${name}: ${ran.stderr}`);
 		assert.match(ran.stderr, /systemd-analyze verify/, name);
 		assert.deepEqual(
 			calls.filter((call) => call.startsWith("systemctl ") && call !== "systemctl --version"),
@@ -1658,7 +1692,7 @@ test("install refuses with exit 1 a registered project whose real path is not it
 	await writeFile(f.registry, `${f.synchronizer}\n${linked}\n`);
 	const { calls, run: fake } = runner();
 	const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake }));
-	assert.equal(ran.code, 1, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [1, "NOT_REAL_PATH"], ran.stderr);
 	assert.ok(ran.stderr.includes(linked), ran.stderr);
 	assert.deepEqual(
 		calls.filter((call) => !PROBES.includes(call)),
@@ -1766,7 +1800,7 @@ test("install refuses with exit 1 and runs nothing for a watch folder or entry t
 		await make(f);
 		const { calls, run: fake } = runner();
 		const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake }));
-		assert.equal(ran.code, 1, `${name}: ${ran.stderr}`);
+		assert.deepEqual([ran.code, ended(ran).code], [1, "WATCH_FOLDER_INVALID"], `${name}: ${ran.stderr}`);
 		assert.match(ran.stderr, /watch/, name);
 		assert.deepEqual(calls, [], name);
 	}
@@ -1781,7 +1815,7 @@ test("install exits 4 naming ssh when it cannot run, before any change", async (
 			: { status: 0, stdout: "", stderr: "" },
 	);
 	const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake }));
-	assert.equal(ran.code, 4, ran.stderr);
+	assert.deepEqual([ran.code, ended(ran).code], [4, "MISSING_TOOL"], ran.stderr);
 	assert.match(ran.stderr, /ssh cannot run/);
 	assert.deepEqual(calls, PROBES);
 	await assert.rejects(stat(join(f.units, ALERTS_SERVICE)), /ENOENT/);

@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runEngine } from "../../seat/engine-setup.ts";
+import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import { atomicRename } from "../../src/atomic-write.ts";
 import { withLock } from "../../src/lock.ts";
 import {
@@ -30,6 +31,7 @@ import {
 } from "../../src/platform/engine-install.ts";
 import { AUTH_STORE, checkJobAgentFolder } from "../../src/platform/job-agent-folder.ts";
 import { withEnvironment } from "../environment.ts";
+import { readOutcome } from "../final-line.ts";
 import { writeRecord } from "../plant.ts";
 import {
 	AGENTS_UID,
@@ -99,6 +101,13 @@ const npmRuns = (npm: Npm) => npm.calls.filter((call) => call[1] !== "--version"
 
 /** npm's words for the staging tree beside the install root `root`, as every run of the tool gives them. */
 const flagsFor = (root: string) => ["--prefix", `${root}.new`, "--ignore-scripts", "--no-audit", "--no-fund"];
+
+/**
+ * The code of the final line of the tool's run `run` (T-02), read as every caller of Limen reads it, which checks its
+ * class against the exit code; a failure without one fails the test.
+ */
+const code = (run: SeatOutcome): string | null =>
+	readOutcome({ status: run.code, stdout: run.stdout, stderr: run.stderr }).code;
 
 // A-025: no install script of a package runs as root; D-178 (3), (4): Pi and the bridge at their declared versions.
 test("a first install runs npm install with --ignore-scripts and --save-exact of Pi and the bridge at their declared versions and Claude Code's latest", async (t) => {
@@ -198,7 +207,7 @@ test("an install prints the place of the tree before it", async (t) => {
 });
 
 // D-178 (3): each package's integrity is checked against a hash declared in code (src/platform/engine-install.ts).
-test("an integrity of Pi or the bridge in the lockfile other than the declared one exits 4 naming both, removes the staging tree and leaves the installed tree as it was", async (t) => {
+test("INTEGRITY_MISMATCH: an integrity of Pi or the bridge in the lockfile other than the declared one exits 4 naming both, removes the staging tree and leaves the installed tree as it was", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
 	assert.equal((await runEngine(input(f, npm))).code, 0);
@@ -208,8 +217,14 @@ test("an integrity of Pi or the bridge in the lockfile other than the declared o
 		const run = await runEngine(input(f, npm));
 		const declared = name === PI.package ? PI.integrity : BRIDGE.integrity;
 		assert.deepEqual(
-			[run.code, run.stderr.includes("sha512-other"), run.stderr.includes(declared), run.stderr.includes(name)],
-			[4, true, true, true],
+			[
+				run.code,
+				code(run),
+				run.stderr.includes("sha512-other"),
+				run.stderr.includes(declared),
+				run.stderr.includes(name),
+			],
+			[4, "INTEGRITY_MISMATCH", true, true, true],
 			run.stderr,
 		);
 		assert.deepEqual([...treeOf(f.root), ...treeOf(`${f.root}.previous`)], before);
@@ -224,7 +239,11 @@ test("a failed npm run exits 4 with what npm said, removes the staging tree and 
 	const before = treeOf(f.root);
 	npm.fails = "npm error code ETARGET";
 	const run = await runEngine(input(f, npm));
-	assert.deepEqual([run.code, run.stderr.includes("npm error code ETARGET")], [4, true], run.stderr);
+	assert.deepEqual(
+		[run.code, code(run), run.stderr.includes("npm error code ETARGET")],
+		[4, "STEP_FAILED", true],
+		run.stderr,
+	);
 	assert.deepEqual(
 		[treeOf(f.root), existsSync(`${f.root}.new`), existsSync(`${f.root}.previous`)],
 		[before, false, false],
@@ -248,7 +267,7 @@ test("a next install while a job runs is refused with exit 1, naming the job, be
 	await startJob(f);
 	npm.calls.length = 0;
 	const run = await runEngine(input(f, npm));
-	assert.deepEqual([run.code, npmRuns(npm), treeOf(f.root)], [1, [], before], run.stderr);
+	assert.deepEqual([run.code, code(run), npmRuns(npm), treeOf(f.root)], [1, "JOBS_RUNNING", [], before], run.stderr);
 	assert.ok(
 		run.stderr.split("\n").some((line) => line.startsWith(`${f.project}  ${JOB}  demo job; wait until it ends`)),
 		run.stderr,
@@ -271,7 +290,11 @@ test("a next install while the research runner is active or activating is refuse
 		npm.calls.length = 0;
 		npm.systemctl.length = 0;
 		const run = await runEngine(input(f, npm));
-		assert.deepEqual([run.code, npmRuns(npm), treeOf(f.root)], [1, [], before], run.stderr);
+		assert.deepEqual(
+			[run.code, code(run), npmRuns(npm), treeOf(f.root)],
+			[1, "RESEARCH_RUNNING", [], before],
+			run.stderr,
+		);
 		assert.match(run.stderr, /refused: limen-research-run\.service is activ(e|ating), so a research run runs/);
 		assert.deepEqual(npm.systemctl, [["systemctl", "is-active", "limen-research-run.service"]]);
 	}
@@ -301,7 +324,7 @@ test("an is-active of the research runner that exits 1 ends a next install with 
 	npm.active = { status: 1, stdout: "", stderr: "Failed to connect to bus" };
 	npm.calls.length = 0;
 	const run = await runEngine(input(f, npm));
-	assert.deepEqual([run.code, npmRuns(npm)], [4, []], run.stderr);
+	assert.deepEqual([run.code, code(run), npmRuns(npm)], [4, "CHECK_FAILED", []], run.stderr);
 	assert.match(run.stderr, /systemctl is-active limen-research-run\.service failed: Failed to connect to bus/);
 });
 
@@ -319,7 +342,7 @@ test("a next install where no project registry exists refuses with exit 4, as a 
 	assert.equal((await runEngine(input(f, npm))).code, 0);
 	const before = treeOf(f.root);
 	const run = await runEngine(input(f, npm));
-	assert.deepEqual([run.code, treeOf(f.root)], [4, before], run.stderr);
+	assert.deepEqual([run.code, code(run), treeOf(f.root)], [4, "NO_PROJECT_REGISTRY", before], run.stderr);
 	assert.match(run.stderr, /no project registry under any home directory/);
 });
 
@@ -345,7 +368,11 @@ test("a job that starts while a next install builds stops the swap with exit 1, 
 			return ran;
 		},
 	});
-	assert.deepEqual([run.code, treeOf(f.root), existsSync(`${f.root}.new`)], [1, before, false], run.stderr);
+	assert.deepEqual(
+		[run.code, code(run), treeOf(f.root), existsSync(`${f.root}.new`)],
+		[1, "JOBS_RUNNING", before, false],
+		run.stderr,
+	);
 	assert.ok(
 		run.stderr.split("\n").some((line) => line.startsWith(`${f.project}  ${JOB}  demo job; wait until it ends`)),
 		run.stderr,
@@ -353,14 +380,18 @@ test("a job that starts while a next install builds stops the swap with exit 1, 
 });
 
 // A-018: a second run would remove the tree the first one builds.
-test("a run while another run holds the install refuses with exit 4 naming it, runs no npm, and leaves the staging tree that run builds", async (t) => {
+test("LOCK_HELD: a run while another run holds the install refuses with exit 4 naming it, runs no npm, and leaves the staging tree that run builds", async (t) => {
 	const f = await fixture(t);
 	const staging = `${f.root}.new`;
 	await mkdir(staging);
 	await writeFile(join(staging, "being-built"), "another run's tree\n");
 	const npm = npmWith("2.1.0");
 	const run = await withLock({ file: f.root }, () => runEngine(input(f, npm)));
-	assert.deepEqual([run.code, npm.calls, existsSync(join(staging, "being-built"))], [4, [], true], run.stderr);
+	assert.deepEqual(
+		[run.code, code(run), npm.calls, existsSync(join(staging, "being-built"))],
+		[4, "LOCK_HELD", [], true],
+		run.stderr,
+	);
 	assert.ok(run.stderr.includes(`pid ${process.pid}`), run.stderr);
 });
 
@@ -375,7 +406,7 @@ test("a staging tree that a run which did not end left is removed when no run ho
 });
 
 // The install root is never left empty: a job started then would find no engine.
-test("a failed rename of the staging tree into the install root puts the installed tree back, exits 4 and names both trees", async (t) => {
+test("SWAP_FAILED: a failed rename of the staging tree into the install root puts the installed tree back, exits 4 and names both trees", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
 	assert.equal((await runEngine(input(f, npm))).code, 0);
@@ -387,7 +418,7 @@ test("a failed rename of the staging tree into the install root puts the install
 		...input(f, npm),
 		move: (from, to) => (from === staging && to === f.root ? Promise.reject(busy) : atomicRename(from, to)),
 	});
-	assert.deepEqual([run.code, treeOf(f.root)], [4, before], run.stderr);
+	assert.deepEqual([run.code, code(run), treeOf(f.root)], [4, "SWAP_FAILED", before], run.stderr);
 	assert.ok(
 		run.stderr.includes(staging) && run.stderr.includes(`${f.root} holds the installed tree again`),
 		run.stderr,
@@ -483,11 +514,12 @@ test("BAD_DATA: a Claude Code package whose package.json names no version ends t
 	assert.deepEqual(
 		[
 			run.code,
+			code(run),
 			run.stderr.includes(`${manifest}: version: expected a string`),
 			treeOf(f.root),
 			existsSync(`${f.root}.new`),
 		],
-		[4, true, before, false],
+		[4, "BAD_DATA", true, before, false],
 		run.stderr,
 	);
 });
@@ -514,11 +546,15 @@ test("every entry of the installed tree is owned by root, writable by neither gr
 	);
 });
 
-test("a folder above the staging tree that its group can write ends the install with exit 4 naming it, before the swap", async (t) => {
+test("ENGINE_UNSAFE: a folder above the staging tree that its group can write ends the install with exit 4 naming it, before the swap", async (t) => {
 	const f = await fixture(t);
 	await chmod(f.dir, 0o770);
 	const run = await runEngine(input(f, npmWith("2.1.0")));
-	assert.deepEqual([run.code, existsSync(f.root), existsSync(`${f.root}.new`)], [4, false, false], run.stderr);
+	assert.deepEqual(
+		[run.code, code(run), existsSync(f.root), existsSync(`${f.root}.new`)],
+		[4, "ENGINE_UNSAFE", false, false],
+		run.stderr,
+	);
 	assert.ok(run.stderr.includes(`${f.dir} is writable by its group or by others (mode 770)`), run.stderr);
 });
 
@@ -540,7 +576,11 @@ test("a Claude Code package whose package.json has no claude entry in its bin en
 		},
 	});
 	const manifest = join(engineInstallAt(`${f.root}.new`).claudeCode, "package.json");
-	assert.deepEqual([run.code, run.stderr.includes(manifest), existsSync(f.root)], [4, true, false], run.stderr);
+	assert.deepEqual(
+		[run.code, code(run), run.stderr.includes(manifest), existsSync(f.root)],
+		[4, "BAD_DATA", true, false],
+		run.stderr,
+	);
 });
 
 /** The file that Claude Code's `bin.claude` names in the installed tree: its bytes, its owner and its shared write bits. */
@@ -615,10 +655,11 @@ test("a next install whose npm left no platform package for the host, or no bina
 		assert.deepEqual(
 			[
 				run.code,
+				code(run),
 				run.stderr.includes(`${expected}, is missing`),
 				run.stderr.includes(`report it in a ticket; ${f.root} keeps the Claude Code it has`),
 			],
-			[4, true, true],
+			[4, "CLAUDE_CODE_LAYOUT", true, true],
 			run.stderr,
 		);
 		assert.deepEqual(
@@ -653,119 +694,140 @@ test("a Claude Code whose bin folder is a link out of the staging tree ends the 
 	assert.deepEqual(
 		[
 			run.code,
+			code(run),
 			run.stderr.includes(`${named}, which`),
 			readdirSync(elsewhere),
 			readFileSync(join(elsewhere, "claude.exe"), "utf8"),
 			existsSync(f.root),
 			existsSync(`${f.root}.new`),
 		],
-		[4, true, ["claude.exe"], PLACEHOLDER, false, false],
+		[4, "CLAUDE_CODE_LAYOUT", true, ["claude.exe"], PLACEHOLDER, false, false],
 		run.stderr,
 	);
 });
 
-test("an install by another account than root is refused with exit 1 before npm runs", async (t) => {
+test("NOT_ROOT: an install by another account than root is refused with exit 1 before npm runs, and ends with the final line", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
 	const run = await runEngine({ ...input(f, npm), uid: UID + 1 });
-	assert.deepEqual([run.code, npm.calls, existsSync(f.root)], [1, [], false], run.stderr);
-	assert.match(run.stderr, /runs only as root/);
+	assert.deepEqual(
+		[
+			run.code,
+			readOutcome({ status: run.code, stdout: run.stdout, stderr: run.stderr }),
+			npm.calls,
+			existsSync(f.root),
+		],
+		[1, { class: "refused", code: "NOT_ROOT", next: null }, [], false],
+		run.stderr,
+	);
+	assert.match(run.stderr, /runs only as root; as root: /);
 });
 
 // D-202: the install makes the stores of logins for the account that runs the engine, which only root names.
-test("any other words than install --account <name> exit 2 with the usage", async (t) => {
+test("any other words than install --account <name> exit 2 with the usage and their code", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
-	const words = [
-		[],
-		["install"],
-		["install", "--now"],
-		["install", "--account"],
-		["install", "--account", "agents", "--now"],
-		["install", "--account", "Agents!"],
+	const words: readonly (readonly [readonly string[], string])[] = [
+		[[], "BAD_ARGUMENT"],
+		[["install"], "BAD_ARGUMENT"],
+		[["install", "--now"], "BAD_ARGUMENT"],
+		[["install", "--account"], "BAD_ARGUMENT"],
+		[["install", "--account", "agents", "--now"], "BAD_ARGUMENT"],
+		[["install", "--account", "Agents!"], "BAD_ACCOUNT_NAME"],
 	];
-	const runs = await Promise.all(words.map((args) => runEngine(input(f, npm, args))));
+	const runs = await Promise.all(words.map(([args]) => runEngine(input(f, npm, args))));
 	assert.deepEqual(
-		runs.map((run) => [run.code, run.stderr.includes(USAGE)]),
-		words.map(() => [2, true]),
+		runs.map((run) => [run.code, code(run), run.stderr.includes(USAGE)]),
+		words.map(([, expected]) => [2, expected, true]),
 	);
 	assert.deepEqual([npm.calls, existsSync(f.root), existsSync(f.stores)], [[], false, false]);
 });
 
 // D-251 (8): the research account is the one more account root names, by the one flag after --account.
-test("--research with no name, with a name that is no system account name, before --account or with words after it exits 2 with the usage, before npm runs", async (t) => {
+test("--research with no name, with a name that is no system account name, before --account or with words after it exits 2 with the usage and its code, before npm runs", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
-	const words = [
-		["install", "--account", "agents", "--research"],
-		["install", "--account", "agents", "--research", "Research!"],
-		["install", "--research", "research", "--account", "agents"],
-		[...RESEARCH, "--now"],
+	const words: readonly (readonly [readonly string[], string])[] = [
+		[["install", "--account", "agents", "--research"], "BAD_ARGUMENT"],
+		[["install", "--account", "agents", "--research", "Research!"], "BAD_ACCOUNT_NAME"],
+		[["install", "--research", "research", "--account", "agents"], "BAD_ARGUMENT"],
+		[[...RESEARCH, "--now"], "BAD_ARGUMENT"],
 	];
-	const runs = await Promise.all(words.map((args) => runEngine(input(f, npm, args))));
+	const runs = await Promise.all(words.map(([args]) => runEngine(input(f, npm, args))));
 	assert.deepEqual(
-		runs.map((run) => [run.code, run.stderr.includes(USAGE)]),
-		words.map(() => [2, true]),
+		runs.map((run) => [run.code, code(run), run.stderr.includes(USAGE)]),
+		words.map(([, expected]) => [2, expected, true]),
 	);
 	assert.deepEqual([npm.calls, existsSync(f.root), existsSync(f.researchStores)], [[], false, false]);
 });
 
 // G2 B2c: a research run has an open network and its own Claude login and reaches neither the repos nor the agents'
 // home, so the research account is neither root's nor the agents', by its name or its uid.
-for (const { what, name, said } of [
-	{ what: "root's account", name: "root", said: "refused: root has uid 0, root's; " },
+for (const { what, name, said, refusal } of [
+	{ what: "root's account", name: "root", said: "refused: root has uid 0, root's; ", refusal: "ACCOUNT_NOT_OWN" },
 	{
 		what: "the agents' account",
 		name: "agents",
 		said: `refused: agents is the agents' account (agents, uid ${AGENTS_UID}); `,
+		refusal: "ACCOUNT_NOT_OWN",
 	},
 	{
 		what: "an account with the agents' uid",
 		name: "twin",
 		said: `refused: twin is the agents' account (agents, uid ${AGENTS_UID}); `,
+		refusal: "ACCOUNT_NOT_OWN",
 	},
 	{
 		what: "no account of the password file",
 		name: "nobody-here",
 		said: "refused: the account nobody-here does not exist",
+		refusal: "ACCOUNT_MISSING",
 	},
 ]) {
-	test(`a --research that names ${what} is refused with exit 1 before npm runs`, async (t) => {
+	test(`a --research that names ${what} is refused with exit 1 and ${refusal} before npm runs`, async (t) => {
 		const f = await fixture(t);
 		await appendFile(f.passwd, `twin:x:${AGENTS_UID}:0::${join(f.dir, "twin")}:/bin/sh\n`);
 		const npm = npmWith("2.1.0");
 		const run = await runEngine(input(f, npm, ["install", "--account", "agents", "--research", name]));
 		assert.deepEqual(
-			[run.code, npm.calls, existsSync(f.root), existsSync(f.stores), existsSync(f.researchStores)],
-			[1, [], false, false, false],
+			[run.code, code(run), npm.calls, existsSync(f.root), existsSync(f.stores), existsSync(f.researchStores)],
+			[1, refusal, [], false, false, false],
 			run.stderr,
 		);
 		assert.ok(run.stderr.includes(said), run.stderr);
 	});
 }
 
-test("a --research whose line in the password file holds no uid ends the install with exit 4 naming the file, before npm runs", async (t) => {
+test("ACCOUNT_NO_UID: a --research whose line in the password file holds no uid ends the install with exit 4 naming the file, before npm runs", async (t) => {
 	const f = await fixture(t);
 	await appendFile(f.passwd, `broken:x:none:0::${join(f.dir, "broken")}:/bin/sh\n`);
 	const npm = npmWith("2.1.0");
 	const run = await runEngine(input(f, npm, ["install", "--account", "agents", "--research", "broken"]));
-	assert.deepEqual([run.code, npm.calls, existsSync(f.root)], [4, [], false], run.stderr);
+	assert.deepEqual([run.code, code(run), npm.calls, existsSync(f.root)], [4, "ACCOUNT_NO_UID", [], false], run.stderr);
 	assert.ok(run.stderr.includes(`the line of broken in ${f.passwd} holds no uid`), run.stderr);
 });
 
-test("an --account that names no account of the password file is refused with exit 1 before npm runs", async (t) => {
+test("ACCOUNT_MISSING: an --account that names no account of the password file is refused with exit 1 before npm runs", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
 	const run = await runEngine(input(f, npm, ["install", "--account", "nobody-here"]));
-	assert.deepEqual([run.code, npm.calls, existsSync(f.root), existsSync(f.stores)], [1, [], false, false]);
+	assert.deepEqual(
+		[run.code, code(run), npm.calls, existsSync(f.root), existsSync(f.stores)],
+		[1, "ACCOUNT_MISSING", [], false, false],
+		run.stderr,
+	);
 	assert.ok(run.stderr.includes("the account nobody-here does not exist"), run.stderr);
 });
 
-test("an --account that names root's account is refused with exit 1 before npm runs", async (t) => {
+test("ACCOUNT_NOT_OWN: an --account that names root's account is refused with exit 1 before npm runs", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
 	const run = await runEngine(input(f, npm, ["install", "--account", "root"]));
-	assert.deepEqual([run.code, npm.calls, existsSync(f.root), existsSync(f.stores)], [1, [], false, false]);
+	assert.deepEqual(
+		[run.code, code(run), npm.calls, existsSync(f.root), existsSync(f.stores)],
+		[1, "ACCOUNT_NOT_OWN", [], false, false],
+		run.stderr,
+	);
 	assert.match(run.stderr, /refused: root has uid 0, root's/);
 });
 
@@ -830,35 +892,35 @@ test("a store of logins that is there already is kept as it is by the next insta
 	);
 });
 
-test("a file where the folder of the stores of logins belongs ends the install with exit 4 naming it, before the swap", async (t) => {
+test("STORES_FOLDER_INVALID: a file where the folder of the stores of logins belongs ends the install with exit 4 naming it, before the swap", async (t) => {
 	const f = await fixture(t);
 	await writeFile(f.stores, "not a folder\n");
 	const run = await runEngine(input(f, npmWith("2.1.0")));
 	assert.deepEqual(
-		[run.code, existsSync(f.root), existsSync(`${f.root}.new`), readFileSync(f.stores, "utf8")],
-		[4, false, false, "not a folder\n"],
+		[run.code, code(run), existsSync(f.root), existsSync(`${f.root}.new`), readFileSync(f.stores, "utf8")],
+		[4, "STORES_FOLDER_INVALID", false, false, "not a folder\n"],
 		run.stderr,
 	);
 	assert.ok(run.stderr.includes(`${f.stores}, the folder of the stores of logins, is a file`), run.stderr);
 });
 
-test("an --account whose line in the password file holds no uid ends the install with exit 4 naming the file, before npm runs", async (t) => {
+test("ACCOUNT_NO_UID: an --account whose line in the password file holds no uid ends the install with exit 4 naming the file, before npm runs", async (t) => {
 	const f = await fixture(t);
 	await writeFile(f.passwd, `broken:x:none:0::${join(f.dir, "broken")}:/bin/sh\n`);
 	const npm = npmWith("2.1.0");
 	const run = await runEngine(input(f, npm, ["install", "--account", "broken"]));
-	assert.deepEqual([run.code, npm.calls, existsSync(f.root)], [4, [], false], run.stderr);
+	assert.deepEqual([run.code, code(run), npm.calls, existsSync(f.root)], [4, "ACCOUNT_NO_UID", [], false], run.stderr);
 	assert.ok(run.stderr.includes(`the line of broken in ${f.passwd} holds no uid`), run.stderr);
 });
 
-test("a folder above the stores of logins that others can write ends the install with exit 4 naming it, before the swap", async (t) => {
+test("STORES_FOLDER_UNSAFE: a folder above the stores of logins that others can write ends the install with exit 4 naming it, before the swap", async (t) => {
 	const f = await fixture(t);
 	const lib = dirname(f.stores);
 	await chmod(lib, 0o777);
 	const run = await runEngine(input(f, npmWith("2.1.0")));
 	assert.deepEqual(
-		[run.code, existsSync(f.root), existsSync(`${f.root}.new`), existsSync(f.stores)],
-		[4, false, false, false],
+		[run.code, code(run), existsSync(f.root), existsSync(`${f.root}.new`), existsSync(f.stores)],
+		[4, "STORES_FOLDER_UNSAFE", false, false, false],
 		run.stderr,
 	);
 	assert.ok(run.stderr.includes(`${lib} is writable by its group or by others (mode 777)`), run.stderr);
@@ -961,8 +1023,15 @@ test("with --research, a folder above the research stores folder that others can
 	const researchStores = join(open, "limen-research-auth");
 	const run = await runEngine({ ...input(f, npmWith("2.1.0"), RESEARCH), researchStores });
 	assert.deepEqual(
-		[run.code, existsSync(f.root), existsSync(`${f.root}.new`), existsSync(f.stores), existsSync(researchStores)],
-		[4, false, false, false, false],
+		[
+			run.code,
+			code(run),
+			existsSync(f.root),
+			existsSync(`${f.root}.new`),
+			existsSync(f.stores),
+			existsSync(researchStores),
+		],
+		[4, "STORES_FOLDER_UNSAFE", false, false, false, false],
 		run.stderr,
 	);
 	assert.ok(run.stderr.includes(`${open} is writable by its group or by others (mode 777)`), run.stderr);
@@ -973,8 +1042,8 @@ test("with --research, a file where the research stores folder belongs ends the 
 	await writeFile(f.researchStores, "not a folder\n");
 	const run = await runEngine(input(f, npmWith("2.1.0"), RESEARCH));
 	assert.deepEqual(
-		[run.code, existsSync(f.root), existsSync(`${f.root}.new`), readFileSync(f.researchStores, "utf8")],
-		[4, false, false, "not a folder\n"],
+		[run.code, code(run), existsSync(f.root), existsSync(`${f.root}.new`), readFileSync(f.researchStores, "utf8")],
+		[4, "STORES_FOLDER_INVALID", false, false, "not a folder\n"],
 		run.stderr,
 	);
 	assert.ok(run.stderr.includes(`${f.researchStores}, the folder of the stores of logins, is a file`), run.stderr);

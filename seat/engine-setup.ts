@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
 import { atomicLink, atomicRename, atomicWrite } from "../src/atomic-write.ts";
 import { at, object, optional, parseJson, string, type Validator } from "../src/boundary.ts";
 import { lockPath, readHolder, withLock } from "../src/lock.ts";
-import { LimenError } from "../src/outcome.ts";
+import { environmentError, LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
 import {
 	BRIDGE,
 	CLAUDE_CODE,
@@ -67,15 +67,7 @@ import { hasCode, missingPath } from "../src/system-error.ts";
 import { accountEntry } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
 import { refuseWhileJobsRun, refuseWhileResearchRuns } from "./running-jobs.ts";
-import {
-	failureOutcome,
-	printable,
-	reason,
-	requiredText,
-	SeatFailure,
-	type SeatOutcome,
-	shapeOf,
-} from "./tool-outcome.ts";
+import { failureOutcome, printable, reason, requiredText, type SeatOutcome, shapeOf } from "./tool-outcome.ts";
 import { accountName } from "./units.ts";
 
 /** npm's lockfile, which the tree keeps from its first install (D-178 (3)). */
@@ -188,10 +180,9 @@ export async function runEngine(input: EngineInput): Promise<SeatOutcome> {
 async function perform(input: EngineInput, said: string[]): Promise<void> {
 	const names = accountArguments(input.args);
 	if (input.uid !== input.rootUid) {
-		throw new SeatFailure(
-			1,
-			`refused: install writes ${input.root} and runs npm, so it runs only as root`,
-			`as root: ${ENGINE_SETUP}`,
+		throw refused(
+			"NOT_ROOT",
+			`refused: install writes ${input.root} and runs npm, so it runs only as root; as root: ${ENGINE_SETUP}`,
 		);
 	}
 	const accounts = await namedAccounts(input, names);
@@ -202,10 +193,9 @@ async function perform(input: EngineInput, said: string[]): Promise<void> {
 	if (done === undefined) {
 		const holder = await readHolder(guarded);
 		const run = holder.kind === "free" || holder.pid === undefined ? "another run" : `another run (pid ${holder.pid})`;
-		throw new SeatFailure(
-			4,
-			`${run} of the tool holds ${lockPath(guarded)} and builds ${input.root}.new; this run changed nothing`,
-			`wait until that run ends, then run ${ENGINE_SETUP}`,
+		throw environmentError(
+			"LOCK_HELD",
+			`${run} of the tool holds ${lockPath(guarded)} and builds ${input.root}.new; this run changed nothing; wait until that run ends, then run ${ENGINE_SETUP}`,
 		);
 	}
 }
@@ -213,8 +203,8 @@ async function perform(input: EngineInput, said: string[]): Promise<void> {
 /**
  * The accounts the tool's words name, in one of their two forms, `install --account <name>` and `install --account
  * <name> --research <name>`, as the owner channel's and the egress installs take the account they serve; any other
- * words, or a name that is no system account's name, are a usage error (exit 2), since only root knows which account
- * runs the engine (D-202) and which runs research questions (D-251 (8)).
+ * words are a usage error BAD_ARGUMENT, and a name that is no system account's name BAD_ACCOUNT_NAME (exit 2 each),
+ * since only root knows which account runs the engine (D-202) and which runs research questions (D-251 (8)).
  */
 function accountArguments(args: readonly string[]): Names {
 	const [command, flag, agents, researchFlag, research, ...rest] = args;
@@ -226,18 +216,22 @@ function accountArguments(args: readonly string[]): Names {
 		rest.length === 0 &&
 		(researchFlag === undefined || (researchFlag === "--research" && research !== undefined));
 	if (!form) {
-		throw new SeatFailure(2, `usage: ${ENGINE_SETUP} (given: ${given})`, `as root: ${ENGINE_SETUP}`);
+		throw engineUsage("BAD_ARGUMENT", `usage: ${ENGINE_SETUP} (given: ${given})`);
 	}
 	for (const name of research === undefined ? [agents] : [agents, research]) {
 		if (!accountName(name)) {
-			throw new SeatFailure(
-				2,
+			throw engineUsage(
+				"BAD_ACCOUNT_NAME",
 				`usage: ${ENGINE_SETUP}: ${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`,
-				`as root: ${ENGINE_SETUP}`,
 			);
 		}
 	}
 	return { agents, research };
+}
+
+/** A usage error (exit 2) with the code `code` and the message `why`, whose step is the install by root. */
+function engineUsage(code: string, why: string): Refusal {
+	return usageError(code, `${why}; as root: ${ENGINE_SETUP}`);
 }
 
 /** The accounts `names` gives, each by its line of the password file, all checked before npm runs. */
@@ -254,51 +248,49 @@ async function namedAccounts(input: EngineInput, names: Names): Promise<Accounts
 
 /**
  * The uid of the account `name` in the text `passwd` of the password file `path`, by the seat's one lookup
- * (seat/accounts.ts): one that does not exist is refused (exit 1) with `next`, and a line with no uid ends the install
- * with exit 4.
+ * (seat/accounts.ts): one that does not exist is refused with ACCOUNT_MISSING (exit 1), its message ending with
+ * `step`, and a line with no uid ends the install with ACCOUNT_NO_UID (exit 4).
  */
-function accountUid(path: string, passwd: string, name: string, next: string): number {
-	const field = accountEntry(passwd, name, path, next).uid;
+function accountUid(path: string, passwd: string, name: string, step: string): number {
+	const field = accountEntry(passwd, name, path, step).uid;
 	const uid = Number(field);
 	if (!/^\d+$/.test(field) || !Number.isSafeInteger(uid)) {
-		throw new SeatFailure(4, `the line of ${name} in ${path} holds no uid`, `check ${path}`);
+		throw environmentError("ACCOUNT_NO_UID", `the line of ${name} in ${path} holds no uid; check ${path}`);
 	}
 	return uid;
 }
 
 /**
- * The agents' account `name`: one that does not exist, or root's, is refused (exit 1), since its stores of logins are
- * the account's to write and a job's to lock, never root's.
+ * The agents' account `name`: one that does not exist, or root's, ACCOUNT_NOT_OWN, is refused (exit 1), since its
+ * stores of logins are the account's to write and a job's to lock, never root's.
  */
 function agentsAccount(path: string, passwd: string, name: string): Account {
-	const next = `as root, name the account that runs the engine, the owner of the project checkouts: ${ENGINE_SETUP}`;
-	const uid = accountUid(path, passwd, name, next);
+	const step = `as root, name the account that runs the engine, the owner of the project checkouts: ${ENGINE_SETUP}`;
+	const uid = accountUid(path, passwd, name, step);
 	if (uid === 0) {
-		throw new SeatFailure(
-			1,
-			`refused: ${name} has uid 0, root's; the stores of logins are written by the account that runs the engine`,
-			next,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: ${name} has uid 0, root's; the stores of logins are written by the account that runs the engine; ${step}`,
 		);
 	}
 	return { name, uid };
 }
 
 /**
- * The research account `name` (D-251 (8)): one that does not exist, root's, or the agents' account `agents` by its name
- * or its uid is refused (exit 1), since a research run reaches the open network with a login of its own and must reach
- * neither the repos nor the agents' home (G2 B2c).
+ * The research account `name` (D-251 (8)): one that does not exist, or root's or the agents' account `agents` by its
+ * name or its uid, ACCOUNT_NOT_OWN, is refused (exit 1), since a research run reaches the open network with a login of
+ * its own and must reach neither the repos nor the agents' home (G2 B2c).
  */
 function researchAccount(path: string, passwd: string, name: string, agents: Account): Account {
-	const next = `as root, create an account for research runs alone (useradd --system), then node /opt/limen/seat/engine-setup.ts install --account ${agents.name} --research <research>`;
-	const uid = accountUid(path, passwd, name, next);
+	const step = `as root, create an account for research runs alone (useradd --system), then node /opt/limen/seat/engine-setup.ts install --account ${agents.name} --research <research>`;
+	const uid = accountUid(path, passwd, name, step);
 	if (uid === 0) {
-		throw new SeatFailure(1, `refused: ${name} has uid 0, root's; ${APART}`, next);
+		throw refused("ACCOUNT_NOT_OWN", `refused: ${name} has uid 0, root's; ${APART}; ${step}`);
 	}
 	if (name === agents.name || uid === agents.uid) {
-		throw new SeatFailure(
-			1,
-			`refused: ${name} is the agents' account (${agents.name}, uid ${agents.uid}); ${APART}`,
-			next,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: ${name} is the agents' account (${agents.name}, uid ${agents.uid}); ${APART}; ${step}`,
 		);
 	}
 	return { name, uid };
@@ -332,10 +324,9 @@ async function install(input: EngineInput, accounts: Accounts, said: string[]): 
 	}
 	const probe = input.run(["npm", "--version"]);
 	if (failed(probe)) {
-		throw new SeatFailure(
-			4,
-			`npm cannot run (${why(probe)}); root installs the engine with it`,
-			`install npm, then ${ENGINE_SETUP}`,
+		throw environmentError(
+			"MISSING_TOOL",
+			`npm cannot run (${why(probe)}); root installs the engine with it; install npm, then ${ENGINE_SETUP}`,
 		);
 	}
 	if (existsSync(trees.staging)) {
@@ -395,10 +386,9 @@ async function build(input: EngineInput, trees: Trees, said: string[]): Promise<
 	makeRootsAlone(staging, input.rootUid, input.rootGid);
 	const problem = rootOwnedTreeProblem(staging, rootOwnedTop(), storeLinks(laidOut));
 	if (problem !== undefined) {
-		throw new SeatFailure(
-			4,
-			`the staging tree ${staging} is not root's alone, with every folder above it: ${problem.text}; ${root} stays as it was`,
-			`make the folders above ${staging} root's and writable by no one else, then run ${ENGINE_SETUP}`,
+		throw environmentError(
+			"ENGINE_UNSAFE",
+			`the staging tree ${staging} is not root's alone, with every folder above it: ${problem.text}; ${root} stays as it was; make the folders above ${staging} root's and writable by no one else, then run ${ENGINE_SETUP}`,
 		);
 	}
 }
@@ -415,8 +405,8 @@ function manifest(): string {
 
 /**
  * The installed tree's package.json and lockfile, which npm wrote as a pair and a next install takes whole; undefined
- * when the tree holds neither, as before a first install. One without the other ends the install with exit 4, since
- * `npm ci` needs both.
+ * when the tree holds neither, as before a first install. One without the other ends the install with NPM_PAIR_MISSING
+ * (exit 4), since `npm ci` needs both.
  */
 async function installedPair(root: string): Promise<{ manifest: Buffer; lockfile: Buffer } | undefined> {
 	const [manifestFile, lockFile] = [join(root, MANIFEST), join(root, LOCKFILE)];
@@ -429,23 +419,21 @@ async function installedPair(root: string): Promise<{ manifest: Buffer; lockfile
 	}
 	if (manifest === undefined || lockfile === undefined) {
 		const [held, lacked] = manifest === undefined ? [lockFile, manifestFile] : [manifestFile, lockFile];
-		throw new SeatFailure(
-			4,
-			`${root} holds ${held} without ${lacked}, which npm writes as a pair, so npm ci cannot install from it`,
-			`as root, move ${root} aside (mv ${root} ${root}.broken), then run ${ENGINE_SETUP} for a first install`,
+		throw environmentError(
+			"NPM_PAIR_MISSING",
+			`${root} holds ${held} without ${lacked}, which npm writes as a pair, so npm ci cannot install from it; as root, move ${root} aside (mv ${root} ${root}.broken), then run ${ENGINE_SETUP} for a first install`,
 		);
 	}
 	return { manifest, lockfile };
 }
 
-/** Runs npm with `args`; a failure ends the install with exit 4 and what npm said. */
+/** Runs npm with `args`; a failure ends the install with STEP_FAILED (exit 4) and what npm said. */
 function npm(run: Runner, args: readonly string[], root: string): void {
 	const result = run(["npm", ...args], { timeoutMs: NPM_TIMEOUT_MS });
 	if (failed(result)) {
-		throw new SeatFailure(
-			4,
-			`npm ${args.join(" ")} failed: ${why(result)}; ${root} stays as it was`,
-			`fix the cause, then run ${ENGINE_SETUP}`,
+		throw environmentError(
+			"STEP_FAILED",
+			`npm ${args.join(" ")} failed: ${why(result)}; ${root} stays as it was; fix the cause, then run ${ENGINE_SETUP}`,
 		);
 	}
 }
@@ -470,19 +458,36 @@ function lockedEntry(name: string): Validator<Locked | undefined> {
 	};
 }
 
-/** The entry of `name` in the lockfile `file`, whose text is `text`; a lockfile npm did not write ends the install. */
+/**
+ * The entry of `name` in the lockfile `file`, whose text is `text`; a lockfile npm did not write ends the install with
+ * the reader's BAD_DATA (exit 4).
+ */
 function locked(file: string, text: string, name: string): Locked | undefined {
 	const read = parseJson(file, text, lockedEntry(name));
 	if (read instanceof LimenError) {
-		throw new SeatFailure(4, read.message, `remove ${file} for a first install, then run ${ENGINE_SETUP}`);
+		throw withEngineStep(read, `remove ${file} for a first install, then run ${ENGINE_SETUP}`);
 	}
 	return read;
 }
 
 /**
+ * The reader's failure `error` of a file npm wrote, with its code, BAD_DATA, as class environment (exit 4), and the
+ * step `step` at its message's end; `said` replaces the reader's message when it is given.
+ */
+function withEngineStep(error: LimenError, step: string, said = error.message): LimenError {
+	return new LimenError({
+		class: "environment",
+		code: error.code,
+		message: `${said}; ${step}`,
+		next: null,
+		cause: error,
+	});
+}
+
+/**
  * Checks the staging tree's lockfile: npm checked each tarball against its entry's integrity, so Pi and the bridge
  * must stand there at their declared versions with their declared integrity (D-178 (3)); another one ends the install
- * with exit 4, naming both, and the installed tree `root` stays as it was.
+ * with INTEGRITY_MISMATCH (exit 4), naming both, and the installed tree `root` stays as it was.
  */
 function checkIntegrity(staging: string, root: string): void {
 	const file = join(staging, LOCKFILE);
@@ -493,10 +498,9 @@ function checkIntegrity(staging: string, root: string): void {
 			continue;
 		}
 		const found = entry === undefined ? "no entry" : `${entry.version} with integrity ${entry.integrity ?? "none"}`;
-		throw new SeatFailure(
-			4,
-			`the ${LOCKFILE} npm wrote holds ${declared.package} ${found}, and Limen declares ${declared.version} with integrity ${declared.integrity}; ${root} stays as it was`,
-			`check which registry npm used (npm config get registry), then run ${ENGINE_SETUP}`,
+		throw environmentError(
+			"INTEGRITY_MISMATCH",
+			`the ${LOCKFILE} npm wrote holds ${declared.package} ${found}, and Limen declares ${declared.version} with integrity ${declared.integrity}; ${root} stays as it was; check which registry npm used (npm config get registry), then run ${ENGINE_SETUP}`,
 		);
 	}
 }
@@ -511,32 +515,38 @@ type Executable = { readonly entry: string; readonly staged: string; readonly in
  * Claude Code's executable: the `claude` entry of the `bin` of its installed package.json, inside its package, so the
  * tool follows the package's own layout rather than a fixed path in it (D-017). npm leaves there a placeholder that the
  * native binary's link replaces by its name (D-199), so the entry must name a file of the staging tree at its own real
- * path. A package without that entry, or whose entry names a file that is missing, of another kind or reached through a
- * link, ends the install with exit 4, naming it.
+ * path. A package without that entry ends the install with the reader's BAD_DATA, and one whose entry names a file
+ * outside the package, missing, of another kind or reached through a link with CLAUDE_CODE_LAYOUT (exit 4 each),
+ * naming it.
  */
 function claudeCodeExecutable(staging: string, root: string, rootUid: number): Executable {
 	const folder = engineInstallAt(staging).claudeCode;
 	const file = join(folder, "package.json");
 	const read = parseJson(file, readText(file, root), claudeEntry);
-	const next = `report it in a ticket; ${root} keeps the Claude Code it has`;
+	const step = reportStep(root);
 	if (read instanceof LimenError) {
-		throw new SeatFailure(4, `${read.message}, so the tool cannot name Claude Code's executable`, next);
+		throw withEngineStep(read, step, `${read.message}, so the tool cannot name Claude Code's executable`);
 	}
 	const inside = relative(folder, join(folder, read));
 	if (inside.startsWith("..") || isAbsolute(inside)) {
-		throw new SeatFailure(4, `${file}: bin.claude names ${read}, outside the package ${folder}`, next);
+		throw environmentError(
+			"CLAUDE_CODE_LAYOUT",
+			`${file}: bin.claude names ${read}, outside the package ${folder}; ${step}`,
+		);
 	}
 	const staged = join(folder, inside);
 	const problem = notTreeFile(staging, staged, rootUid);
 	if (problem !== undefined) {
-		throw new SeatFailure(
-			4,
-			`Claude Code's executable ${staged}, which ${file} names, ${problem}; ${root} stays as it was`,
-			next,
+		throw environmentError(
+			"CLAUDE_CODE_LAYOUT",
+			`Claude Code's executable ${staged}, which ${file} names, ${problem}; ${root} stays as it was; ${step}`,
 		);
 	}
 	return { entry: inside, staged, installed: join(engineInstallAt(root).claudeCode, inside) };
 }
+
+/** The step of a Claude Code package of a layout the tool does not know, which a new release of the tool reads. */
+const reportStep = (root: string) => `report it in a ticket; ${root} keeps the Claude Code it has`;
 
 /**
  * Why `path`, below the staging tree `staging`, is no file of the tree at its own real path, as the end of a sentence:
@@ -567,8 +577,9 @@ function notTreeFile(staging: string, path: string, rootUid: number): string | u
  * Claude Code's install script replaces (D-199): the binary of the host's platform package below the staging tree's
  * `node_modules` takes the placeholder's name as well, a hard link made at a temp beside it and renamed onto it, so the
  * name never names nothing (src/atomic-write.ts). It runs no program, so no code of a package runs as root (A-025). A
- * platform package or binary that is missing, or no file of the tree at its own real path, ends the install with exit 4
- * naming the path it expected, before the swap, so the installed tree keeps the Claude Code it has (T-01).
+ * platform package or binary that is missing, or no file of the tree at its own real path, ends the install with
+ * CLAUDE_CODE_LAYOUT (exit 4) naming the path it expected, before the swap, so the installed tree keeps the Claude Code
+ * it has (T-01).
  */
 async function placeNativeBinary(
 	staging: string,
@@ -580,10 +591,9 @@ async function placeNativeBinary(
 	const binary = join(staging, "node_modules", NATIVE_PACKAGE, NATIVE_BINARY);
 	const problem = notTreeFile(staging, binary, rootUid);
 	if (problem !== undefined) {
-		throw new SeatFailure(
-			4,
-			`after npm ran, Claude Code's native binary for this host (${process.platform} ${process.arch}), ${binary}, ${problem}, so ${executable.staged} would stay the placeholder that only Claude Code's install script replaces; ${root} stays as it was`,
-			`report it in a ticket; ${root} keeps the Claude Code it has`,
+		throw environmentError(
+			"CLAUDE_CODE_LAYOUT",
+			`after npm ran, Claude Code's native binary for this host (${process.platform} ${process.arch}), ${binary}, ${problem}, so ${executable.staged} would stay the placeholder that only Claude Code's install script replaces; ${root} stays as it was; ${reportStep(root)}`,
 		);
 	}
 	await atomicLink(binary, executable.staged);
@@ -594,9 +604,9 @@ async function placeNativeBinary(
 
 /**
  * Checks that Claude Code's installed package.json names its version as a string, which each job's record keeps, since
- * Claude Code has no declared version (D-178 (4)): another one ends the install with exit 4 as bad data, naming the
- * file, before the swap, as a missing `claude` entry does, or every job would record its version as unavailable (R-049
- * review round 2, note 2).
+ * Claude Code has no declared version (D-178 (4)): another one ends the install with the reader's BAD_DATA (exit 4),
+ * naming the file, before the swap, as a missing `claude` entry does, or every job would record its version as
+ * unavailable (R-049 review round 2, note 2); a package.json that is missing ends it with CLAUDE_CODE_LAYOUT.
  */
 function checkClaudeCodeVersion(staging: string, root: string): void {
 	const folder = engineInstallAt(staging).claudeCode;
@@ -604,24 +614,28 @@ function checkClaudeCodeVersion(staging: string, root: string): void {
 	if (typeof version === "string") {
 		return;
 	}
-	const said = version === undefined ? `${join(folder, "package.json")} is missing after npm ran` : version.message;
-	throw new SeatFailure(
-		4,
-		`${said}, so no job could record which Claude Code it ran; ${root} stays as it was`,
-		`report it in a ticket; ${root} keeps the Claude Code it has`,
-	);
+	const why = "so no job could record which Claude Code it ran";
+	if (version === undefined) {
+		throw environmentError(
+			"CLAUDE_CODE_LAYOUT",
+			`${join(folder, "package.json")} is missing after npm ran, ${why}; ${root} stays as it was; ${reportStep(root)}`,
+		);
+	}
+	throw withEngineStep(version, reportStep(root), `${version.message}, ${why}; ${root} stays as it was`);
 }
 
-/** The text of the file `file` that npm made; a missing one ends the install with exit 4. */
+/**
+ * The text of the file `file` that npm made; a missing one ends the install with CLAUDE_CODE_LAYOUT (exit 4), since
+ * the tool reads only Claude Code's package.json so.
+ */
 function readText(file: string, root: string): string {
 	try {
 		return readFileSync(file, "utf8");
 	} catch (error) {
 		if (missingPath(error)) {
-			throw new SeatFailure(
-				4,
-				`${file} is missing after npm ran; ${root} stays as it was`,
-				`run ${ENGINE_SETUP} again`,
+			throw environmentError(
+				"CLAUDE_CODE_LAYOUT",
+				`${file} is missing after npm ran; ${root} stays as it was; run ${ENGINE_SETUP} again`,
 			);
 		}
 		throw error;
@@ -695,24 +709,23 @@ async function makeStores(input: EngineInput, folders: readonly Stores[], said: 
 }
 
 /**
- * Ends the install with exit 4 while a folder above the folder of stores `folder` is not root's alone, or while
- * something other than a folder has its name, which root moves aside by hand.
+ * Ends the install with STORES_FOLDER_UNSAFE (exit 4) while a folder above the folder of stores `folder` is not root's
+ * alone, or with STORES_FOLDER_INVALID (exit 4) while something other than a folder has its name, which root moves
+ * aside by hand.
  */
 function refuseStoresFolder(input: EngineInput, folder: string): void {
 	const above = rootOwnedProblem(dirname(folder), rootOwnedTop());
 	if (above !== undefined) {
-		throw new SeatFailure(
-			4,
-			`the folder above the stores of logins ${folder} is not root's alone: ${above.text}; ${input.root} stays as it was`,
-			`make the folders above ${folder} root's and writable by no one else, then run ${ENGINE_SETUP}`,
+		throw environmentError(
+			"STORES_FOLDER_UNSAFE",
+			`the folder above the stores of logins ${folder} is not root's alone: ${above.text}; ${input.root} stays as it was; make the folders above ${folder} root's and writable by no one else, then run ${ENGINE_SETUP}`,
 		);
 	}
 	const found = lstatSync(folder, { throwIfNoEntry: false });
 	if (found !== undefined && !found.isDirectory()) {
-		throw new SeatFailure(
-			4,
-			`${folder}, the folder of the stores of logins, is ${shapeOf(found, input.rootUid)}; ${input.root} stays as it was`,
-			`as root, move ${folder} aside, then run ${ENGINE_SETUP}`,
+		throw environmentError(
+			"STORES_FOLDER_INVALID",
+			`${folder}, the folder of the stores of logins, is ${shapeOf(found, input.rootUid)}; ${input.root} stays as it was; as root, move ${folder} aside, then run ${ENGINE_SETUP}`,
 		);
 	}
 }
@@ -774,36 +787,29 @@ async function swap(trees: Trees, move: EngineInput["move"]): Promise<boolean> {
 
 /**
  * The failure of a swap whose rename of the staging tree into the install root failed with `error`, after the tree
- * before, if `had`, went back to the install root's name; it names both trees and what each holds now.
+ * before, if `had`, went back to the install root's name: SWAP_FAILED (exit 4), naming both trees and what each holds
+ * now.
  */
-async function swapFailure(
-	trees: Trees,
-	had: boolean,
-	move: EngineInput["move"],
-	error: unknown,
-): Promise<SeatFailure> {
+async function swapFailure(trees: Trees, had: boolean, move: EngineInput["move"], error: unknown): Promise<LimenError> {
 	const { root, staging, previous } = trees;
 	const cause = `the new tree ${staging} could not take the name ${root}: ${reason(error)}`;
 	if (!had) {
-		return new SeatFailure(
-			4,
-			`${cause}; no tree was installed, and the new one stays at ${staging}`,
-			`as root, mv ${staging} ${root}, or run ${ENGINE_SETUP} again`,
+		return environmentError(
+			"SWAP_FAILED",
+			`${cause}; no tree was installed, and the new one stays at ${staging}; as root, mv ${staging} ${root}, or run ${ENGINE_SETUP} again`,
 		);
 	}
 	try {
 		await move(previous, root);
 	} catch (back) {
-		return new SeatFailure(
-			4,
-			`${cause}, and the installed tree could not go back from ${previous}: ${reason(back)}; ${root} is missing`,
-			`as root, mv ${previous} ${root}, then run ${ENGINE_SETUP} again`,
+		return environmentError(
+			"SWAP_FAILED",
+			`${cause}, and the installed tree could not go back from ${previous}: ${reason(back)}; ${root} is missing; as root, mv ${previous} ${root}, then run ${ENGINE_SETUP} again`,
 		);
 	}
-	return new SeatFailure(
-		4,
-		`${cause}; ${root} holds the installed tree again, with no previous tree beside it, and the new tree stays at ${staging} until the next run removes it`,
-		`find why the rename failed, then run ${ENGINE_SETUP} again`,
+	return environmentError(
+		"SWAP_FAILED",
+		`${cause}; ${root} holds the installed tree again, with no previous tree beside it, and the new tree stays at ${staging} until the next run removes it; find why the rename failed, then run ${ENGINE_SETUP} again`,
 	);
 }
 

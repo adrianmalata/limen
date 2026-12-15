@@ -2,8 +2,8 @@
 // user units on the agents' account (A-024, R-032) with the usage poll's (R-059). A unit is its header line and a list
 // of sections, each a list of directives; a value that would start a line of its own is refused. The placement of unit
 // files is one policy here (T-25 (1)): read every file, write atomically only what differs, verify, and put the old
-// files back on a failure, so a second placement changes nothing that is in place. The seat's alerts (seat/units.ts,
-// seat/alerts.ts) render and place their system units through it; the sweep's install places its user units and the
+// files back on a failure, so a second placement changes nothing that is in place. The seat's tools render and place
+// their system units through it (`placeSystemUnits`, seat/units.ts); the sweep's install places its user units and the
 // usage poll's in the folder the user manager reads, then reloads the manager and enables both timers, so the install
 // the seat already runs also starts the one poller of the usage endpoint (D-165). The sweep's service carries the
 // declared PATH of root's folders, where a job the sweep resumes after the subscription limit finds its tools, never
@@ -231,11 +231,12 @@ export type UnitVerifier = { readonly name: string; readonly verify: (paths: rea
 type Placed = { readonly path: string; readonly earlier: string | undefined };
 
 /**
- * The one policy that places unit files (T-25 (1), D-010), for the sweep's user units and the alerts' system units
- * (seat/alerts.ts): it reads the text of every file first, writes each one whose text differs, atomically, and when it
- * wrote one verifies them all with `verifier`; a failed write or a failed verification puts each file it wrote back as
- * it was. Returns the paths it wrote, none when every text was in place. Each failure is an environment failure (exit
- * 4) with `again` as its next: UNIT_FILE_UNREADABLE before any write, UNIT_FILE_UNWRITTEN and UNITS_INVALID after one.
+ * The one policy that places unit files (T-25 (1), D-010), for the sweep's user units and the seat's system units
+ * (`placeSystemUnits`, seat/units.ts): it reads the text of every file first, writes each one whose text differs,
+ * atomically, and when it wrote one verifies them all with `verifier`; a failed write or a failed verification puts
+ * each file it wrote back as it was. Returns the paths it wrote, none when every text was in place. Each failure is an
+ * environment failure (exit 4) with `again` as its next: UNIT_FILE_UNREADABLE before any write, UNIT_FILE_UNWRITTEN and
+ * UNITS_INVALID after one.
  */
 export async function placeUnitFiles(
 	files: readonly UnitFile[],

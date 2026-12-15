@@ -25,9 +25,7 @@ import { fileURLToPath } from "node:url";
 import { atomicRename, temporaryPath } from "../src/atomic-write.ts";
 import { COMMIT, landedMarkers, QUESTION_ID, type Resolution } from "../src/job/record.ts";
 import { limitValue } from "../src/limit-registry.ts";
-import { LimenError } from "../src/outcome.ts";
-import type { ManagerCall } from "../src/platform/platform.ts";
-import { placeUnitFiles } from "../src/platform/systemd-units.ts";
+import { environmentError, LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
 import { type GitReader, type Judgment, judgeTips } from "../src/project/coverage-rule.ts";
 import { isOwnerPath } from "../src/project/owner-files.ts";
 import {
@@ -77,9 +75,9 @@ import {
 	printable,
 	reason,
 	requiredText,
-	SeatFailure,
 	type SeatOutcome,
 	shapeOf,
+	unreadablePath,
 } from "./tool-outcome.ts";
 import {
 	accountName,
@@ -90,6 +88,7 @@ import {
 	OWNER_TIMER,
 	OWNER_TOKEN_FILE,
 	ownerChannelUnitFiles,
+	placeSystemUnits,
 } from "./units.ts";
 
 const SCRIPT = "/opt/limen/seat/owner-channel.ts";
@@ -224,17 +223,23 @@ async function perform(input: OwnerChannelInput, said: string[]): Promise<void> 
 		case "units":
 			return refreshUnits(input, accountArgument(rest), said);
 		default:
-			throw usage(command === undefined ? "no subcommand" : `unknown subcommand ${JSON.stringify(command)}`);
+			throw command === undefined
+				? usage("BAD_ARGUMENT", "no subcommand")
+				: usage("UNKNOWN_COMMAND", `unknown subcommand ${JSON.stringify(command)}`);
 	}
 }
 
-function usage(why: string): SeatFailure {
-	return new SeatFailure(2, `${why}\n${USAGE}`, `node ${SCRIPT} run (the service) or ${INSTALL} (root, once)`);
+/**
+ * A usage error (exit 2) with the code `code`: what is wrong, `why`, then the usage lines, which are its step, so no
+ * other step follows them (R-225 `outcome.md`, Deviation 2).
+ */
+function usage(code: string, why: string): Refusal {
+	return usageError(code, `${why}\n${USAGE}`);
 }
 
 function noArguments(command: string, rest: readonly string[]): void {
 	if (rest.length > 0) {
-		throw usage(`${command} takes no arguments (given: ${rest.join(" ")})`);
+		throw usage("BAD_ARGUMENT", `${command} takes no arguments (given: ${rest.join(" ")})`);
 	}
 }
 
@@ -242,12 +247,32 @@ function noArguments(command: string, rest: readonly string[]): void {
 function accountArgument(rest: readonly string[]): string {
 	const [flag, name] = rest;
 	if (rest.length !== 2 || flag !== "--account" || name === undefined) {
-		throw usage(`expected --account <account> (given: ${rest.length === 0 ? "nothing" : rest.join(" ")})`);
+		throw usage(
+			"BAD_ARGUMENT",
+			`expected --account <account> (given: ${rest.length === 0 ? "nothing" : rest.join(" ")})`,
+		);
 	}
 	if (!accountName(name)) {
-		throw usage(`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`);
+		throw usage(
+			"BAD_ACCOUNT_NAME",
+			`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`,
+		);
 	}
 	return name;
+}
+
+/**
+ * The failure of a read of `what`, a record of the owner channel's own, that failed with `error`: the reader's code,
+ * BAD_DATA for a record that does not read, else PATH_UNREADABLE (exit 4 each), with `step` at its message's end.
+ */
+function unreadRecord(what: string, error: unknown, step: string): LimenError {
+	return new LimenError({
+		class: "environment",
+		code: error instanceof LimenError ? error.code : "PATH_UNREADABLE",
+		message: `cannot read ${what}: ${reason(error)}; ${step}`,
+		next: null,
+		cause: error,
+	});
 }
 
 /** An action of the forced command: its arguments, the words after its name, and the lines of its output. */
@@ -278,25 +303,27 @@ const ASKED_SHA = /^[0-9a-f]{12,40}$/;
 async function holdCommit(input: OwnerChannelInput, args: readonly string[], said: string[]): Promise<void> {
 	const [project, asked, ...more] = args;
 	if (project === undefined || asked === undefined || more.length > 0) {
-		throw new SeatFailure(2, `hold takes a project and a commit (given: ${args.join(" ") || "nothing"})`, HOLD_USAGE);
+		throw usageError(
+			"BAD_ARGUMENT",
+			`hold takes a project and a commit (given: ${args.join(" ") || "nothing"}); usage: ${HOLD_USAGE}`,
+		);
 	}
 	const { state, path } = await projectState(input.copyFolder, project, HOLD_USAGE);
 	const blocked = heldCommitOf(project, asked, state);
 	const record = holdRecordPath(path);
 	const branch = heldBranch(blocked.sha);
 	const earlier = await readHoldRecord(record).catch((error: unknown) => {
-		throw new SeatFailure(
-			4,
-			`cannot read the hold record ${record}: ${reason(error)}`,
-			`remove ${record}, then hold again`,
-		);
+		throw unreadRecord(`the hold record ${record}`, error, `remove ${record}, then hold again`);
 	});
 	if (earlier?.sha === blocked.sha) {
 		said.push(`${project}: ${short(blocked.sha)} is held already; the next sweep with no job running moves it`);
 		return;
 	}
 	await writeHoldRecord(record, holdRecord(project, blocked.sha, input.now().toISOString())).catch((error: unknown) => {
-		throw new SeatFailure(4, `cannot write the hold record ${record}: ${reason(error)}`, `fix it, then hold again`);
+		throw environmentError(
+			"STEP_FAILED",
+			`cannot write the hold record ${record}: ${reason(error)}; fix it, then hold again`,
+		);
 	});
 	said.push(
 		`${project}: held ${short(blocked.sha)} (${blocked.reason}); the next sweep with no job running moves it and every commit after it onto ${branch}`,
@@ -304,8 +331,9 @@ async function holdCommit(input: OwnerChannelInput, args: readonly string[], sai
 }
 
 /**
- * The state file of the project named `project` among the state files of `folder`; exit 1 naming the found ones, with
- * `usage`, the words of the action asked, in `next`.
+ * The state file of the project named `project` among the state files of `folder`; PROJECT_AMBIGUOUS (exit 1) when
+ * several name it, and PROJECT_NOT_FOUND (exit 1) naming the found ones when none does, with `usage`, the words of the
+ * action asked, in its step.
  */
 async function projectState(
 	folder: string,
@@ -330,42 +358,45 @@ async function projectState(
 	}
 	if (matching.length > 1) {
 		const paths = matching.map(({ path }) => path).join(", ");
-		throw new SeatFailure(1, `refused: the state files ${paths} all name ${project}`, `remove the stale ones as root`);
+		throw refused(
+			"PROJECT_AMBIGUOUS",
+			`refused: the state files ${paths} all name ${project}; remove the stale ones as root`,
+		);
 	}
 	const names = found.map(({ state }) => state.project).join(", ") || "none";
 	const damaged = unread.length === 0 ? "" : `; these state files do not read: ${unread.join(", ")}`;
-	throw new SeatFailure(
-		1,
-		`refused: no state file of ${folder} names the project ${project}; the projects there: ${names}${damaged}`,
-		`name one of them: ${usage}`,
+	throw refused(
+		"PROJECT_NOT_FOUND",
+		`refused: no state file of ${folder} names the project ${project}; the projects there: ${names}${damaged}; name one of them: ${usage}`,
 	);
 }
 
 /**
- * The block of `state` that `asked`, the commit the owner named, holds: refused with exit 1 unless `asked` is 12 to 40
- * hex digits that the blocked commit's id starts with and the block's reason is `uncovered` or `owner-files`.
+ * The block of `state` that `asked`, the commit the owner named, holds; refused (exit 1) with COMMIT_ID_FORM unless
+ * `asked` is 12 to 40 hex digits, with NOTHING_TO_HOLD when no commit holds, with COMMIT_NOT_BLOCKING unless the
+ * blocked commit's id starts with it, and with MAIN_DIVERGED unless the block's reason is `uncovered` or `owner-files`.
  */
 function heldCommitOf(project: string, asked: string, state: CopyState): CopyBlock {
 	const { blocked } = state;
 	if (!ASKED_SHA.test(asked)) {
-		throw new SeatFailure(1, `refused: ${asked} is no commit of 12 to 40 hex digits`, HOLD_USAGE);
+		throw refused("COMMIT_ID_FORM", `refused: ${asked} is no commit of 12 to 40 hex digits; usage: ${HOLD_USAGE}`);
 	}
 	if (blocked === null) {
-		throw new SeatFailure(
-			1,
-			`refused: no commit holds the publication of ${project}, so there is nothing to hold`,
-			`wait for the alert ${project} uncovered-commit <commit>, then hold that commit`,
+		throw refused(
+			"NOTHING_TO_HOLD",
+			`refused: no commit holds the publication of ${project}, so there is nothing to hold; wait for the alert ${project} uncovered-commit <commit>, then hold that commit`,
 		);
 	}
-	const at = `hold ${project} ${short(blocked.sha)}`;
 	if (!blocked.sha.startsWith(asked)) {
-		throw new SeatFailure(1, `refused: ${asked} is not ${short(blocked.sha)}, the commit that holds ${project}`, at);
+		throw refused(
+			"COMMIT_NOT_BLOCKING",
+			`refused: ${asked} is not ${short(blocked.sha)}, the commit that holds ${project}; run hold ${project} ${short(blocked.sha)}`,
+		);
 	}
 	if (blocked.reason === "diverged") {
-		throw new SeatFailure(
-			1,
-			`refused: ${short(blocked.sha)} holds ${project} because GitHub's main left the agents' main (diverged), which a hold does not mend`,
-			"repair the agents' main as docs/seat/README.md → The owner channel → Repair of a diverged main says",
+		throw refused(
+			"MAIN_DIVERGED",
+			`refused: ${short(blocked.sha)} holds ${project} because GitHub's main left the agents' main (diverged), which a hold does not mend; repair the agents' main as docs/seat/README.md → The owner channel → Repair of a diverged main says`,
 		);
 	}
 	return blocked;
@@ -388,11 +419,17 @@ async function landOwner(input: OwnerChannelInput, args: readonly string[], said
 	const [project, asked, ...more] = args;
 	if (project === undefined || asked === undefined || more.length > 0) {
 		const given = args.join(" ") || "nothing";
-		throw new SeatFailure(2, `land-owner takes a project and a commit (given: ${given})`, LAND_OWNER_USAGE);
+		throw usageError(
+			"BAD_ARGUMENT",
+			`land-owner takes a project and a commit (given: ${given}); usage: ${LAND_OWNER_USAGE}`,
+		);
 	}
 	const { path } = await projectState(input.copyFolder, project, LAND_OWNER_USAGE);
 	if (!ASKED_SHA.test(asked)) {
-		throw new SeatFailure(1, `refused: ${asked} is no commit of 12 to 40 hex digits`, LAND_OWNER_USAGE);
+		throw refused(
+			"COMMIT_ID_FORM",
+			`refused: ${asked} is no commit of 12 to 40 hex digits; usage: ${LAND_OWNER_USAGE}`,
+		);
 	}
 	const clone = await actionClone(input, project);
 	const sha = askedCommit(clone, project, asked);
@@ -413,19 +450,23 @@ async function landOwner(input: OwnerChannelInput, args: readonly string[], said
 	}
 	await writeOwnerRecord(path, ownerRecord(project, sha, input.now().toISOString())).catch((error: unknown) => {
 		const what = `the land-owner record of ${short(sha)} beside ${path}`;
-		throw new SeatFailure(4, `cannot write ${what}: ${reason(error)}`, `fix it, then ${LAND_OWNER_USAGE} again`);
+		throw environmentError(
+			"STEP_FAILED",
+			`cannot write ${what}: ${reason(error)}; fix it, then ${LAND_OWNER_USAGE} again`,
+		);
 	});
 	said.push(
 		`${project}: recorded the owner change ${short(sha)}; the next sweep with no job running brings it into main, and the owner channel's next run after that publishes it`,
 	);
 }
 
-/** The next of a refusal of the commit itself: the coordinator's remedy, then the owner's action again. */
+/** The step of a refusal of the commit itself: the coordinator's remedy, then the owner's action again. */
 const PREPARE_AGAIN = `the coordinator prepares the change again as one commit on the current main, on a branch limen/owner/<name>; after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`;
 
 /**
- * The clone of `project` in the service's state folder, as the forced command reads it: a folder, never a link; exit
- * 1 while the first run has not made it, which the next run does.
+ * The clone of `project` in the service's state folder, as the forced command reads it: a folder, never a link;
+ * CLONE_MISSING (exit 1) while the first run has not made it, which the next run does, CLONE_INVALID (exit 4) for
+ * another kind of entry, and PATH_UNREADABLE (exit 4) for one it cannot read.
  */
 async function actionClone(input: OwnerChannelInput, project: string): Promise<Clone> {
 	const clone = cloneOf(project, input.stateFolder, input, undefined);
@@ -433,34 +474,37 @@ async function actionClone(input: OwnerChannelInput, project: string): Promise<C
 		if (missingPath(error)) {
 			return undefined;
 		}
-		throw new SeatFailure(
-			4,
-			`cannot read the clone ${clone.bare}: ${reason(error)}`,
-			`fix it, then ${LAND_OWNER_USAGE}`,
+		throw environmentError(
+			"PATH_UNREADABLE",
+			`cannot read the clone ${clone.bare}: ${reason(error)}; fix it, then ${LAND_OWNER_USAGE}`,
 		);
 	});
 	if (info === undefined) {
-		throw new SeatFailure(
-			1,
-			`refused: the owner channel has no clone of ${project} in ${input.stateFolder} yet; its next run makes it`,
-			`after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`,
+		throw refused(
+			"CLONE_MISSING",
+			`refused: the owner channel has no clone of ${project} in ${input.stateFolder} yet; its next run makes it; after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`,
 		);
 	}
 	if (!info.isDirectory()) {
-		throw new SeatFailure(4, `the clone ${clone.bare} is no folder`, `as root, move it aside; the next run makes it`);
+		throw environmentError(
+			"CLONE_INVALID",
+			`the clone ${clone.bare} is no folder; as root, move it aside; the next run makes it`,
+		);
 	}
 	return clone;
 }
 
-/** A git call of the forced command on `clone`, whose exit status must be one of `accepted`; else exit 4. */
+/**
+ * A git call of the forced command on `clone`, whose exit status must be one of `accepted`; else GIT_FAILED (exit 4),
+ * as src/ names a git that fails.
+ */
 function cloneGit(clone: Clone, args: readonly string[], accepted: readonly number[] = [0]): Ran {
 	const ran = clone.call(args);
 	if (ran.error !== undefined || ran.status === null || !accepted.includes(ran.status)) {
 		const command = args.find((word) => !word.startsWith("-")) ?? args[0];
-		throw new SeatFailure(
-			4,
-			`git ${command} failed in the clone ${clone.bare}: ${why(ran)}`,
-			`check the clone, then ${LAND_OWNER_USAGE}`,
+		throw environmentError(
+			"GIT_FAILED",
+			`git ${command} failed in the clone ${clone.bare}: ${why(ran)}; check the clone, then ${LAND_OWNER_USAGE}`,
 		);
 	}
 	return ran;
@@ -471,15 +515,17 @@ function ancestorIn(clone: Clone, ancestor: string, commit: string): boolean {
 	return cloneGit(clone, ["merge-base", "--is-ancestor", ancestor, commit], [0, 1]).status === 0;
 }
 
-/** The full id of the commit `asked` names in `clone`; exit 1 when it names none there, as of the last run. */
+/**
+ * The full id of the commit `asked` names in `clone`; COMMIT_NOT_FOUND (exit 1) when it names none there, as of the
+ * last run.
+ */
 function askedCommit(clone: Clone, project: string, asked: string): string {
 	const ran = cloneGit(clone, ["rev-parse", "--verify", "--quiet", `${asked}^{commit}`], [0, 1]);
 	const sha = ran.stdout.trim();
 	if (ran.status === 1 || !COMMIT.test(sha)) {
-		throw new SeatFailure(
-			1,
-			`refused: ${asked} names no one commit of the owner channel's clone of ${project}, as of its last run, which fetches the agents' branches limen/owner/<name>`,
-			`after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`,
+		throw refused(
+			"COMMIT_NOT_FOUND",
+			`refused: ${asked} names no one commit of the owner channel's clone of ${project}, as of its last run, which fetches the agents' branches limen/owner/<name>; after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`,
 		);
 	}
 	return sha;
@@ -493,55 +539,61 @@ const TEXT_MODES: ReadonlySet<string> = new Set(["100644", "100755", "120000"]);
 const NAMED_FILES = limitValue("named-files");
 
 /**
- * Refuses with exit 1, writing nothing, a commit `sha` that no branch `limen/owner/<name>` of the clone reaches, as a
- * commit made by hand on the agents' `main` or on another branch, since only a proposed owner change is one.
+ * Refuses with OWNER_CHANGE_INVALID (exit 1), writing nothing, a commit `sha` that no branch `limen/owner/<name>` of
+ * the clone reaches, as a commit made by hand on the agents' `main` or on another branch, since only a proposed owner
+ * change is one.
  */
 function refuseUnproposed(clone: Clone, sha: string): void {
 	const proposed = ["for-each-ref", `--contains=${sha}`, "--format=%(refname)", PROPOSED_FOLDER];
 	if (cloneGit(clone, proposed).stdout.trim() === "") {
 		const what = `no branch limen/owner/<name> of the agents' repository reaches ${short(sha)} as of the owner channel's last run`;
-		throw new SeatFailure(1, `refused: ${what}`, PREPARE_AGAIN);
+		throw invalidChange(what);
 	}
 }
 
 /**
- * Refuses with exit 1, writing nothing, an owner change `sha` that brings more than itself or more than owner files:
- * it has no parent or more than one, its parent is not on the agents' `main` (Decisions 1 and 2), it changes no file,
- * it changes a file that is no owner file (`--no-renames`, so a rename counts at both ends), or it makes an owner file
- * larger than the runner's output, which the line count reads whole, or longer than `MAX_CONTEXT_LINES` lines (T-10,
- * Decisions 3 and 12).
+ * OWNER_CHANGE_INVALID (exit 1): the commit the owner named is no owner change the action takes, for the reason
+ * `what`, with the coordinator's preparation again as its step.
+ */
+function invalidChange(what: string): Refusal {
+	return refused("OWNER_CHANGE_INVALID", `refused: ${what}; ${PREPARE_AGAIN}`);
+}
+
+/**
+ * Refuses with OWNER_CHANGE_INVALID (exit 1), writing nothing, an owner change `sha` that brings more than itself or
+ * more than owner files: it has no parent or more than one, its parent is not on the agents' `main` (Decisions 1 and
+ * 2), it changes no file, it changes a file that is no owner file (`--no-renames`, so a rename counts at both ends), or
+ * it makes an owner file larger than the runner's output, which the line count reads whole, or longer than
+ * `MAX_CONTEXT_LINES` lines (T-10, Decisions 3 and 12).
  */
 function judgeOwnerChange(clone: Clone, sha: string): void {
 	const [, ...parents] = cloneGit(clone, ["rev-list", "--parents", "--max-count=1", sha]).stdout.trim().split(" ");
 	const [parent] = parents;
 	if (parent === undefined || parents.length !== 1) {
 		const what = `${short(sha)} has ${counted(parents.length, "parent")}, and an owner change is one commit`;
-		throw new SeatFailure(1, `refused: ${what} that brings nothing but itself`, PREPARE_AGAIN);
+		throw invalidChange(`${what} that brings nothing but itself`);
 	}
 	if (!ancestorIn(clone, parent, AGENTS_REF)) {
-		const what = `the parent ${short(parent)} of ${short(sha)} is not on the agents' main, so it would bring more than itself`;
-		throw new SeatFailure(1, `refused: ${what}`, PREPARE_AGAIN);
+		throw invalidChange(
+			`the parent ${short(parent)} of ${short(sha)} is not on the agents' main, so it would bring more than itself`,
+		);
 	}
 	const changes = changesOf(clone, parent, sha);
 	const others = changes.map(({ path }) => path).filter((path) => !isOwnerPath(path));
 	if (changes.length === 0 || others.length > 0) {
 		const what = changes.length === 0 ? "changes no file" : `changes files that are no owner files: ${named(others)}`;
-		throw new SeatFailure(
-			1,
-			`refused: ${short(sha)} ${what}; an owner change changes owner files alone`,
-			PREPARE_AGAIN,
-		);
+		throw invalidChange(`${short(sha)} ${what}; an owner change changes owner files alone`);
 	}
 	const texts = changes.filter(({ mode, status }) => status !== "D" && TEXT_MODES.has(mode));
 	const large = largeFiles(clone, texts);
 	if (large.length > 0) {
-		const what = `${short(sha)} makes owner files too large to publish, over ${MAX_OUTPUT_BYTES} bytes: ${named(large)}`;
-		throw new SeatFailure(1, `refused: ${what}`, PREPARE_AGAIN);
+		throw invalidChange(
+			`${short(sha)} makes owner files too large to publish, over ${MAX_OUTPUT_BYTES} bytes: ${named(large)}`,
+		);
 	}
 	const long = longFiles(clone, texts);
 	if (long.length > 0) {
-		const what = `${short(sha)} makes owner files longer than ${MAX_CONTEXT_LINES} lines: ${named(long)}`;
-		throw new SeatFailure(1, `refused: ${what}`, PREPARE_AGAIN);
+		throw invalidChange(`${short(sha)} makes owner files longer than ${MAX_CONTEXT_LINES} lines: ${named(long)}`);
 	}
 }
 
@@ -567,7 +619,7 @@ function largeFiles(clone: Clone, texts: readonly Change[]): readonly string[] {
 		const size = cloneGit(clone, ["cat-file", "-s", oid]).stdout.trim();
 		if (!/^\d+$/.test(size)) {
 			const what = `git cat-file gave no size for ${path} in the clone ${clone.bare}`;
-			throw new SeatFailure(4, what, `check the clone, then ${LAND_OWNER_USAGE}`);
+			throw environmentError("GIT_FAILED", `${what}; check the clone, then ${LAND_OWNER_USAGE}`);
 		}
 		if (Number(size) > MAX_OUTPUT_BYTES) {
 			large.push(`${path} (${size} bytes)`);
@@ -613,11 +665,14 @@ function escalationAction(action: Resolution): Action {
 		const [project, asked, ...more] = args;
 		if (project === undefined || asked === undefined || more.length > 0) {
 			const given = args.join(" ") || "nothing";
-			throw new SeatFailure(2, `${action} takes a project and a question number (given: ${given})`, usage);
+			throw usageError(
+				"BAD_ARGUMENT",
+				`${action} takes a project and a question number (given: ${given}); usage: ${usage}`,
+			);
 		}
 		const { path } = await projectState(input.copyFolder, project, usage);
 		if (!QUESTION_ID.test(asked)) {
-			throw new SeatFailure(1, `refused: ${asked} is no question number such as Q-007`, usage);
+			throw refused("QUESTION_ID_FORM", `refused: ${asked} is no question number such as Q-007; usage: ${usage}`);
 		}
 		const recorded = () => escalationRecordsBeside(path, usage).find(({ question }) => question === asked);
 		const earlier = recorded();
@@ -633,7 +688,7 @@ function escalationAction(action: Resolution): Action {
 			if (won === undefined) {
 				const what = `the escalation record of ${asked} beside ${path}`;
 				const again = `fix it, then ${action} ${project} ${asked} again`;
-				throw new SeatFailure(4, `cannot write ${what}: ${reason(error)}`, again);
+				throw environmentError("STEP_FAILED", `cannot write ${what}: ${reason(error)}; ${again}`);
 			}
 			recordedAlready(won, action, project, said);
 			return;
@@ -648,42 +703,44 @@ function escalationAction(action: Resolution): Action {
 
 /**
  * The answer of the owner's `action` on the escalation of `project` that `earlier` records already: the same action
- * changes nothing and says so in `said`; the other one refuses with exit 1, since one owner action resolves one
- * escalation.
+ * changes nothing and says so in `said`; the other one refuses with QUESTION_CLOSED (exit 1), as src/ names a question
+ * answered already, since one owner action resolves one escalation.
  */
 function recordedAlready(earlier: EscalationRecord, action: Resolution, project: string, said: string[]): void {
 	const asked = earlier.question;
 	if (earlier.action !== action) {
-		throw new SeatFailure(
-			1,
-			`refused: ${asked} of ${project} is recorded with ${earlier.action} already, and one owner action resolves one escalation`,
-			`limen status in ${project} names the escalations that still wait for the owner`,
+		throw refused(
+			"QUESTION_CLOSED",
+			`refused: ${asked} of ${project} is recorded with ${earlier.action} already, and one owner action resolves one escalation; limen status in ${project} names the escalations that still wait for the owner`,
 		);
 	}
 	said.push(`${project}: ${action} of ${asked} is recorded already; the next sweep with no job running applies it`);
 }
 
-/** The escalation records beside the state file `state`; exit 4 naming a damaged one, with `usage` to run again. */
+/**
+ * The escalation records beside the state file `state`; a damaged one ends with the reader's BAD_DATA (exit 4), naming
+ * it, with `usage` to run again.
+ */
 function escalationRecordsBeside(state: string, usage: string): readonly EscalationRecord[] {
 	try {
 		return readEscalationRecords(state);
 	} catch (error) {
-		throw new SeatFailure(
-			4,
-			`cannot read the escalation records beside ${state}: ${reason(error)}`,
+		throw unreadRecord(
+			`the escalation records beside ${state}`,
+			error,
 			`as root, move the damaged record aside, to a name that is no question number, then ${usage} again`,
 		);
 	}
 }
 
-/** The land-owner records beside the state file `state`; exit 4 naming a damaged one. */
+/** The land-owner records beside the state file `state`; a damaged one ends with the reader's BAD_DATA (exit 4). */
 function ownerRecordsBeside(state: string): readonly OwnerRecord[] {
 	try {
 		return readOwnerRecords(state);
 	} catch (error) {
-		throw new SeatFailure(
-			4,
-			`cannot read the land-owner records beside ${state}: ${reason(error)}`,
+		throw unreadRecord(
+			`the land-owner records beside ${state}`,
+			error,
 			`as root, move the damaged record aside, to a name that is no commit id, then ${LAND_OWNER_USAGE} again`,
 		);
 	}
@@ -691,8 +748,8 @@ function ownerRecordsBeside(state: string): readonly OwnerRecord[] {
 
 /**
  * The forced command of the account's key: the words ssh was asked to run (`SSH_ORIGINAL_COMMAND`), split on spaces
- * with no shell, name an action of `ACTIONS` and its arguments; no action, or an unknown one, exits 2 naming the known
- * ones, so a key that reaches the account runs nothing else.
+ * with no shell, name an action of `ACTIONS` and its arguments; no action (BAD_ARGUMENT), or an unknown one
+ * (UNKNOWN_COMMAND), exits 2 naming the known ones, so a key that reaches the account runs nothing else.
  */
 async function forcedCommand(input: OwnerChannelInput, said: string[]): Promise<void> {
 	const [name, ...args] = (input.env.SSH_ORIGINAL_COMMAND ?? "").split(" ").filter(Boolean);
@@ -700,7 +757,10 @@ async function forcedCommand(input: OwnerChannelInput, said: string[]): Promise<
 	if (action === undefined) {
 		const known = [...ACTIONS.keys()].join(", ");
 		const asked = name === undefined ? "no action" : `the unknown action ${JSON.stringify(name)}`;
-		throw new SeatFailure(2, `the owner channel was asked ${asked}; its actions: ${known}`, `ask for one: ${known}`);
+		throw usageError(
+			name === undefined ? "BAD_ARGUMENT" : "UNKNOWN_COMMAND",
+			`the owner channel was asked ${asked}; its actions: ${known}; ask for one: ${known}`,
+		);
 	}
 	return action(input, args, said);
 }
@@ -712,7 +772,10 @@ async function forcedCommand(input: OwnerChannelInput, said: string[]): Promise<
 async function credential(input: OwnerChannelInput, rest: readonly string[], said: string[]): Promise<void> {
 	const [operation, ...more] = rest;
 	if (operation === undefined || more.length > 0) {
-		throw usage(`credential takes one operation, get, store or erase (given: ${rest.join(" ") || "nothing"})`);
+		throw usage(
+			"BAD_ARGUMENT",
+			`credential takes one operation, get, store or erase (given: ${rest.join(" ") || "nothing"})`,
+		);
 	}
 	if (operation !== "get") {
 		return;
@@ -732,29 +795,40 @@ async function credential(input: OwnerChannelInput, rest: readonly string[], sai
 	);
 }
 
-/** The token of the credential `token` in `credentials`; no failure names its text. */
+/**
+ * The token of the credential `token` in `credentials`; no failure names its text: one it cannot read ends with
+ * PATH_UNREADABLE, and one that holds no token with CREDENTIAL_INVALID (exit 4 each).
+ */
 async function tokenText(credentials: string): Promise<string> {
 	const path = join(credentials, TOKEN);
 	let text: string;
 	try {
 		text = (await readFile(path, "utf8")).trim();
 	} catch (error) {
-		throw new SeatFailure(4, `cannot read the credential ${path}: ${reason(error)}`, `check ${OWNER_TOKEN_FILE}`);
+		throw environmentError(
+			"PATH_UNREADABLE",
+			`cannot read the credential ${path}: ${reason(error)}; check ${OWNER_TOKEN_FILE}`,
+		);
 	}
 	if (!TOKEN_TEXT.test(text)) {
-		throw new SeatFailure(4, `the credential ${path} holds no token on one line`, `check ${OWNER_TOKEN_FILE}`);
+		throw environmentError(
+			"CREDENTIAL_INVALID",
+			`the credential ${path} holds no token on one line; check ${OWNER_TOKEN_FILE}`,
+		);
 	}
 	return text;
 }
 
-/** The folder systemd names in `variable` for the service, its credentials or its state; no other source counts. */
+/**
+ * The folder systemd names in `variable` for the service, its credentials or its state; no other source counts, so a
+ * run outside the service ends with NOT_IN_SERVICE (exit 4).
+ */
 function serviceFolder(env: NodeJS.ProcessEnv, variable: "CREDENTIALS_DIRECTORY" | "STATE_DIRECTORY"): string {
 	const folder = env[variable];
 	if (!folder) {
-		throw new SeatFailure(
-			4,
-			`${variable} is not set: the owner channel runs only as ${OWNER_SERVICE}, which systemd gives its credentials and its state folder`,
-			`as root: systemctl start ${OWNER_SERVICE}`,
+		throw environmentError(
+			"NOT_IN_SERVICE",
+			`${variable} is not set: the owner channel runs only as ${OWNER_SERVICE}, which systemd gives its credentials and its state folder; as root: systemctl start ${OWNER_SERVICE}`,
 		);
 	}
 	return folder;
@@ -783,8 +857,9 @@ type RunContext = {
 /**
  * One run of the service: every entry, each in turn, its repository file kept and then its `main` published, so a
  * project whose run fails counts one more failed run in its state file and the next one still publishes; a commit the
- * rule holds is no failure (T-02). The run exits 4 when any project failed, its repository file could not be kept, or an
- * entry is malformed, 0 otherwise. A registered project with no entry is named, never published.
+ * rule holds is no failure (T-02). The run ends with RUN_INCOMPLETE (exit 4) when any project failed, its repository
+ * file could not be kept, or an entry is malformed, and exits 0 otherwise. A registered project with no entry is named,
+ * never published.
  */
 async function channelRun(input: OwnerChannelInput, said: string[]): Promise<void> {
 	const credentials = serviceFolder(input.env, "CREDENTIALS_DIRECTORY");
@@ -800,22 +875,30 @@ async function channelRun(input: OwnerChannelInput, said: string[]): Promise<voi
 		problems.push(...[kept, failure].filter((problem) => problem !== undefined));
 	}
 	if (problems.length > 0) {
-		throw new SeatFailure(
-			4,
-			problems.join("\n"),
-			`check each cause above; the next run of ${OWNER_SERVICE} tries again`,
+		throw environmentError(
+			"RUN_INCOMPLETE",
+			`${problems.join("\n")}; check each cause above; the next run of ${OWNER_SERVICE} tries again`,
 		);
 	}
 }
 
-/** The credential of the token must be there, a file, which only git's helper reads; this run never reads it. */
+/**
+ * The credential of the token must be there, a file, which only git's helper reads; this run never reads it. One it
+ * cannot find ends with PATH_UNREADABLE, and one that is no file with a token with CREDENTIAL_INVALID (exit 4 each).
+ */
 async function requireToken(credentials: string): Promise<void> {
 	const path = join(credentials, TOKEN);
 	const info = await lstat(path).catch((error: unknown) => {
-		throw new SeatFailure(4, `cannot find the credential ${path}: ${reason(error)}`, `check ${OWNER_TOKEN_FILE}`);
+		throw environmentError(
+			"PATH_UNREADABLE",
+			`cannot find the credential ${path}: ${reason(error)}; check ${OWNER_TOKEN_FILE}`,
+		);
 	});
 	if (!info.isFile() || info.size === 0) {
-		throw new SeatFailure(4, `the credential ${path} is no file with a token`, `check ${OWNER_TOKEN_FILE}`);
+		throw environmentError(
+			"CREDENTIAL_INVALID",
+			`the credential ${path} is no file with a token; check ${OWNER_TOKEN_FILE}`,
+		);
 	}
 }
 
@@ -1257,7 +1340,10 @@ async function install(input: OwnerChannelInput, account: string, said: string[]
 	for (const { probe, need } of SEAT_TOOLS) {
 		const ran = input.run(probe);
 		if (failed(ran)) {
-			throw new SeatFailure(4, `${probe[0]} cannot run (${why(ran)}); ${need}`, `install ${probe[0]}, then ${again}`);
+			throw environmentError(
+				"MISSING_TOOL",
+				`${probe[0]} cannot run (${why(ran)}); ${need}; install ${probe[0]}, then ${again}`,
+			);
 		}
 	}
 	const grants = await grantsOf(passwd, entries, said);
@@ -1280,17 +1366,20 @@ async function refreshUnits(input: OwnerChannelInput, account: string, said: str
 	await placeUnits(input, account, said);
 }
 
+/** Refuses with NOT_ROOT (exit 1) unless the tool runs as root, since `command` writes root's units. */
 function refuseUnlessRoot(input: OwnerChannelInput, command: string): void {
 	if (input.uid !== input.rootUid) {
-		throw new SeatFailure(
-			1,
-			`refused: ${command} writes units into ${input.unitFolder}, so it runs only as root`,
-			`as root: node ${SCRIPT} ${command} --account <account>`,
+		throw refused(
+			"NOT_ROOT",
+			`refused: ${command} writes units into ${input.unitFolder}, so it runs only as root; as root: node ${SCRIPT} ${command} --account <account>`,
 		);
 	}
 }
 
-/** What is at `path` for root's install, not following a link; undefined when nothing is; a failed read exits 4. */
+/**
+ * What is at `path` for root's install, not following a link; undefined when nothing is; a failed read ends with
+ * PATH_UNREADABLE (exit 4).
+ */
 async function installStat(path: string): Promise<Stats | undefined> {
 	try {
 		return await lstat(path);
@@ -1298,11 +1387,14 @@ async function installStat(path: string): Promise<Stats | undefined> {
 		if (missingPath(error)) {
 			return undefined;
 		}
-		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+		throw unreadablePath(path, error, `fix it, then ${INSTALL}`);
 	}
 }
 
-/** The file or folder at `path` must be root's with `mode`, a regular file unless `folder`, since systemd hands it over. */
+/**
+ * The file or folder at `path` must be root's with `mode`, a regular file unless `folder`, since systemd hands it over,
+ * else ROOT_FILE_UNSAFE (exit 1).
+ */
 async function requireRootFile(
 	input: OwnerChannelInput,
 	path: string,
@@ -1315,34 +1407,44 @@ async function requireRootFile(
 		: `as root, write ${path} (install -o root -g root -m 0600), then ${INSTALL}`;
 	const info = await installStat(path);
 	if (info === undefined) {
-		throw new SeatFailure(1, `refused: ${what} ${path} is missing`, make);
+		throw refused("ROOT_FILE_UNSAFE", `refused: ${what} ${path} is missing; ${make}`);
 	}
 	const kind = folder ? info.isDirectory() : info.isFile();
 	if (!kind || info.uid !== input.rootUid || modeOf(info) !== mode) {
 		const shape = `${folder ? "a folder" : "a regular file"} of root's with mode ${mode}`;
-		throw new SeatFailure(1, `refused: ${what} ${path} must be ${shape}; it is ${shapeOf(info, input.rootUid)}`, make);
+		throw refused(
+			"ROOT_FILE_UNSAFE",
+			`refused: ${what} ${path} must be ${shape}; it is ${shapeOf(info, input.rootUid)}; ${make}`,
+		);
 	}
 }
 
 /**
  * Root's entries (D-117 (3)): the folder, root's with mode 0700, whose every file is root's with mode 0600, no link
  * and no folder, and names `<project>.checkout`, an absolute path, or `<project>.remote`, an `https://github.com/`
- * address; each project with both, and one project at least, or the owner channel would publish nothing.
+ * address; each project with both, and one project at least, or the owner channel would publish nothing, else
+ * ENTRIES_INVALID (exit 1).
  */
 async function checkEntryFolder(input: OwnerChannelInput, again: string): Promise<Entry[]> {
 	const folder = input.entryFolder;
 	const fix = `as root, write each project's ${folder}/<project>.checkout and .remote, root's with mode 0600, then ${again}`;
 	await requireRootFile(input, folder, "the entries folder", "0700", true);
 	const names = await readdir(folder).catch((error: unknown) => {
-		throw new SeatFailure(4, `cannot read the entries folder ${folder}: ${reason(error)}`, `fix it, then ${again}`);
+		throw environmentError(
+			"PATH_UNREADABLE",
+			`cannot read the entries folder ${folder}: ${reason(error)}; fix it, then ${again}`,
+		);
 	});
 	const files = entryNames(names);
 	const [unknown] = files.unknown;
 	if (unknown !== undefined) {
-		throw new SeatFailure(1, `refused: ${join(folder, unknown)} is no <project>.checkout or .remote`, fix);
+		throw refused("ENTRIES_INVALID", `refused: ${join(folder, unknown)} is no <project>.checkout or .remote; ${fix}`);
 	}
 	if (files.projects.length === 0) {
-		throw new SeatFailure(1, `refused: ${folder} holds no entry, so the owner channel would publish nothing`, fix);
+		throw refused(
+			"ENTRIES_INVALID",
+			`refused: ${folder} holds no entry, so the owner channel would publish nothing; ${fix}`,
+		);
 	}
 	const entries: Entry[] = [];
 	for (const project of files.projects) {
@@ -1352,7 +1454,7 @@ async function checkEntryFolder(input: OwnerChannelInput, again: string): Promis
 			const text = entryLine(kind, await requiredText(path, again));
 			if (text === undefined || (kind === "remote" && !text.startsWith(GITHUB_ADDRESS))) {
 				const holds = kind === "checkout" ? "absolute path" : `address that starts with ${GITHUB_ADDRESS}`;
-				throw new SeatFailure(1, `refused: the entry file ${path} holds no ${holds} on one line`, fix);
+				throw refused("ENTRIES_INVALID", `refused: the entry file ${path} holds no ${holds} on one line; ${fix}`);
 			}
 			return text;
 		};
@@ -1368,40 +1470,41 @@ const REFUSING_SHELLS: ReadonlySet<string> = new Set(["nologin", "false"]);
  * The account's login shell must run commands (R-134 Decision 11): OpenSSH runs every command of a key, its forced one
  * too, as `<login shell> -c <command>`, so under `nologin` or `false` no action of the forced command could ever run.
  * The key's `restrict` option drops what a real shell would add (a pty, forwarding, the user's rc), and the forced
- * command is all the key runs.
+ * command is all the key runs. A shell that refuses every command is refused with LOGIN_SHELL_REFUSES (exit 1).
  */
 function requireLoginShell(owner: AccountEntry, account: string, again: string): void {
 	if (REFUSING_SHELLS.has(basename(owner.shell))) {
-		throw new SeatFailure(
-			1,
-			`refused: the login shell of ${account} is ${owner.shell}, which refuses every command, so the forced command of its key could never run`,
-			`as root: usermod --shell /bin/sh ${account}, then ${again}`,
+		throw refused(
+			"LOGIN_SHELL_REFUSES",
+			`refused: the login shell of ${account} is ${owner.shell}, which refuses every command, so the forced command of its key could never run; as root: usermod --shell /bin/sh ${account}, then ${again}`,
 		);
 	}
 }
 
 /**
  * G2: the owner channel runs on an account of its own. Root's account writes everything, and an account that owns an
- * entry's checkout is the agents' (Decision 12 (6)), whose jobs would then hold the write token.
+ * entry's checkout is the agents' (Decision 12 (6)), whose jobs would then hold the write token; either is refused with
+ * ACCOUNT_NOT_OWN (exit 1).
  */
 async function requireOwnAccount(owner: AccountEntry, account: string, entries: readonly Entry[]): Promise<void> {
 	const another = `as root, create an account for the owner channel alone (useradd --system), then ${INSTALL}`;
 	if (owner.uid === "0") {
-		throw new SeatFailure(
-			1,
-			`refused: ${account} has uid 0, root's; the owner channel runs on its own account`,
-			another,
+		throw refused(
+			"ACCOUNT_NOT_OWN",
+			`refused: ${account} has uid 0, root's; the owner channel runs on its own account; ${another}`,
 		);
 	}
 	for (const { checkout } of entries) {
 		const info = await stat(checkout).catch((error: unknown) => {
-			throw new SeatFailure(4, `cannot read the checkout ${checkout}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+			throw environmentError(
+				"PATH_UNREADABLE",
+				`cannot read the checkout ${checkout}: ${reason(error)}; fix it, then ${INSTALL}`,
+			);
 		});
 		if (String(info.uid) === owner.uid) {
-			throw new SeatFailure(
-				1,
-				`refused: ${account} owns the checkout ${checkout}, so it is the agents' account; the owner channel runs on its own account`,
-				another,
+			throw refused(
+				"ACCOUNT_NOT_OWN",
+				`refused: ${account} owns the checkout ${checkout}, so it is the agents' account; the owner channel runs on its own account; ${another}`,
 			);
 		}
 	}
@@ -1425,10 +1528,9 @@ async function grantsOf(passwd: string, entries: readonly Entry[], said: string[
 	for (const { checkout } of entries) {
 		await requireRealPath(checkout, `the checkout ${checkout}`);
 		if (!(await installStat(join(checkout, ".git")))?.isDirectory()) {
-			throw new SeatFailure(
-				1,
-				`refused: the checkout ${checkout} has no .git folder`,
-				`fix the entry, then ${INSTALL}`,
+			throw refused(
+				"NO_GIT_FOLDER",
+				`refused: the checkout ${checkout} has no .git folder; fix the entry, then ${INSTALL}`,
 			);
 		}
 		for (const folder of [...parents(checkout), checkout]) {
@@ -1484,42 +1586,30 @@ function parents(path: string): string[] {
 	return found;
 }
 
-/** Refuses a path that a symbolic link leads through: root would grant the right on what the link names. */
+/**
+ * Refuses with NOT_REAL_PATH (exit 1) a path that a symbolic link leads through: root would grant the right on what the
+ * link names; a path whose real path cannot be read ends with PATH_UNREADABLE (exit 4).
+ */
 async function requireRealPath(path: string, what: string): Promise<void> {
 	const real = await realpath(path).catch((error: unknown) => {
-		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+		throw unreadablePath(path, error, `fix it, then ${INSTALL}`);
 	});
 	if (real !== path) {
-		throw new SeatFailure(
-			1,
-			`refused: ${what} is ${real} by its real path, and the install grants rights only along a real path`,
-			`name the real path in the entry or the registry, then ${INSTALL}`,
+		throw refused(
+			"NOT_REAL_PATH",
+			`refused: ${what} is ${real} by its real path, and the install grants rights only along a real path; name the real path in the entry or the registry, then ${INSTALL}`,
 		);
 	}
 }
 
 /**
- * Places this version's units through the one placement policy of unit files (src/platform/systemd-units.ts): only a
- * unit whose text differs is written, both are verified with `systemd-analyze verify` (D-010) when one was, and a
- * failure puts every unit back as it was; then the manager reloads, also when no unit changed.
+ * Places this version's units through the one placement of the seat's system units (`placeSystemUnits`,
+ * seat/units.ts): only a unit whose text differs is written, both are verified with `systemd-analyze verify` (D-010)
+ * when one was, and a failure puts every unit back as it was; then the manager reloads, also when no unit changed.
  */
 async function placeUnits(input: OwnerChannelInput, account: string, said: string[]): Promise<void> {
 	const files = ownerChannelUnitFiles(account);
-	const units = files.map((unit) => ({ path: join(input.unitFolder, unit.file), text: unit.text }));
-	const verify = (paths: readonly string[]): ManagerCall => {
-		const result = input.run(["systemd-analyze", "verify", ...paths]);
-		return failed(result) ? { kind: "failed", detail: why(result) } : { kind: "done" };
-	};
-	let written: readonly string[];
-	try {
-		written = await placeUnitFiles(units, { name: "systemd-analyze verify", verify }, null);
-	} catch (error) {
-		if (!(error instanceof LimenError)) {
-			throw error;
-		}
-		const fix = error.code === "UNITS_INVALID" ? "fix the units" : "fix it";
-		throw new SeatFailure(4, error.message, `${fix}, then run the same command again`);
-	}
+	const written = await placeSystemUnits(input.run, input.unitFolder, files, "run the same command again");
 	step(input.run, ["systemctl", "daemon-reload"], "reloading the units");
 	said.push(
 		written.length === 0
@@ -1528,14 +1618,16 @@ async function placeUnits(input: OwnerChannelInput, account: string, said: strin
 	);
 }
 
-/** Runs one step of the install; a step that fails ends it with exit 4, naming the step and what the program said. */
+/**
+ * Runs one step of the install; a step that fails ends it with STEP_FAILED (exit 4), naming the step and what the
+ * program said.
+ */
 function step(run: Runner, argv: readonly [string, ...string[]], doing: string): void {
 	const result = run(argv);
 	if (failed(result)) {
-		throw new SeatFailure(
-			4,
-			`${doing} failed: ${argv.join(" ")}: ${why(result)}`,
-			"fix the cause, then run the same command again",
+		throw environmentError(
+			"STEP_FAILED",
+			`${doing} failed: ${argv.join(" ")}: ${why(result)}; fix the cause, then run the same command again`,
 		);
 	}
 }

@@ -3,7 +3,19 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { EXIT_CODES, failureOf, finalLine, LimenError, type Output, outputText, readOutcome } from "../src/outcome.ts";
+// The choice R-226 moved here is read through the namespace, so this file loads at the commit before it, and its test
+// fails there on its own (fails-before).
+import * as outcome from "../src/outcome.ts";
+import {
+	EXIT_CODES,
+	type FailureClass,
+	failureOf,
+	finalLine,
+	LimenError,
+	type Output,
+	outputText,
+	readOutcome,
+} from "../src/outcome.ts";
 import { readOutcome as readChecked, outputText as textChecked } from "./final-line.ts";
 import { limen, type Plant, plant } from "./plant.ts";
 
@@ -74,6 +86,25 @@ test("failureOf makes a TypeError an internal error with exit code 5 and a null 
 test("failureOf makes a thrown string an internal error", () => {
 	const failure = failureOf("broken");
 	assert.deepEqual([failure.class, failure.code, failure.message], ["internal", "INTERNAL", "broken"]);
+});
+
+// R-226 Decision 2 (5), T-25 (2): the seat sweep's run and the research account's scan each end with the worst of
+// several failures, which timers read by its class.
+test("worstFailure takes the failure of the highest exit code among several, the first of those with the same", () => {
+	const named = (name: string, failureClass: FailureClass) => ({
+		name,
+		failure: new LimenError({ class: failureClass, code: "STEP_FAILED", message: name, next: null }),
+	});
+	const failures = [
+		named("a refusal", "refused"),
+		named("the first environment failure", "environment"),
+		named("a transient failure", "transient"),
+		named("the second environment failure", "environment"),
+	];
+	assert.deepEqual(
+		[outcome.worstFailure(failures).name, outcome.worstFailure([...failures, named("a bug", "internal")]).name],
+		["the first environment failure", "a bug"],
+	);
 });
 
 test("LimenError refuses a code that is not an upper-case identifier", () => {

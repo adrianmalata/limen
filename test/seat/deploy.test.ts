@@ -12,7 +12,7 @@ import { runDeploy, seatServices, VERIFICATIONS, type Verification } from "../..
 import type { Ran, Runner } from "../../seat/program.ts";
 import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import type { JobRecord } from "../../src/job/record.ts";
-import type { Outcome } from "../../src/outcome.ts";
+import { LimenError, type Outcome } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
 import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
@@ -562,6 +562,35 @@ test("D-085: a failed alerts units step returns the checkout to the previous com
 	assert.deepEqual([run.code, head(f), tags(f)], [4, f.older, ""], run.stderr);
 	assert.ok(run.stderr.includes('verification "alerts units" failed'), run.stderr);
 	assert.ok(run.stderr.includes(`back at the previous commit ${f.older}`), run.stderr);
+});
+
+// R-226 Decision 1 (review round 1, note 2): an internal error after the checkout is a bug of the tool, not a failure
+// of the environment, so it keeps class internal, and the tool prints the stack of the error it wraps.
+test("INTERNAL: an internal Limen error after the checkout ends the deployment with exit 5, the checkout back in its message and the error as its cause", async (t) => {
+	const f = await fixture(t);
+	await installAlerts(f, "User=alerts-test");
+	const broken = new LimenError({
+		class: "internal",
+		code: "INTERNAL",
+		message: "the alerts units step holds no account",
+		next: null,
+	});
+	const throws = (): Verification => {
+		throw broken;
+	};
+	const run = await deployTo(f, f.newer, [], process.env, { alerts: throws });
+	assert.deepEqual(
+		[run.code, ended(run), head(f), tags(f), run.stderr.split("\n")[0], run.stderr.includes(`\n${broken.stack}\n`)],
+		[
+			5,
+			{ class: "internal", code: "INTERNAL", next: null },
+			f.older,
+			"",
+			`unexpected failure after the checkout of ${f.newer}; the checkout is back at the previous commit ${f.older}`,
+			true,
+		],
+		run.stderr,
+	);
 });
 
 /**

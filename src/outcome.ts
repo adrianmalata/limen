@@ -153,6 +153,17 @@ export function failureOf(error: unknown): LimenError {
 	return new LimenError({ class: "internal", code: "INTERNAL", message, next: null, cause: error });
 }
 
+/**
+ * Of several failures, at least one, each with what its caller keeps beside it, the one whose class has the highest
+ * exit code, the first of those with the same (T-02): a run that names each of its failures ends with that one's class
+ * and code, which a timer reads, as the seat sweep's run and the research account's scan end (T-25 (2)).
+ */
+export function worstFailure<T extends { readonly failure: LimenError }>(failures: readonly T[]): T {
+	return failures.reduce((most, each) =>
+		EXIT_CODES[each.failure.class] > EXIT_CODES[most.failure.class] ? each : most,
+	);
+}
+
 /** The final line for `outcome`: `class`, `code`, `next`, then `ids` when given; an invalid outcome throws. */
 export function finalLine(outcome: Outcome): string {
 	const valid = checkValue("the final line", outcome, finalLineOf, { uncut: true });

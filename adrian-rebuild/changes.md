@@ -1856,3 +1856,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-225
 - Rollback: git revert $(git log --format=%H --grep='^R-225:' adrian-rebuild --)
+
+## 2026-12-16 R-226 The other seat tools fail with Limen's error type, and `SeatFailure` goes
+- What: `seat/alerts.ts`, `egress.ts`, `engine-setup.ts`, `owner-channel.ts`, `research-account.ts` throw `LimenError` by R-225's Decision 2 (a code per failure, the step joined to the message, `next` null); `seat/tool-outcome.ts` loses `SeatFailure` and gains `internalFailure` (`INTERNAL`), and `failureOutcome` prints an internal error's stack (its cause's, else its own) before the final line; the invariants of `alerts.ts`, `egress.ts`, `units.ts` and deploy's wrap after the checkout are `INTERNAL` (deploy: an internal Limen error stays exit 5); the research spool's unreadable entries are `BAD_DATA` naming the file (`queuedFile`, `handOffFile` of `src/research/`); the start tool's two reads end `PATH_UNREADABLE` (exit 4); one placement of the seat's system units, `placeSystemUnits` (`seat/units.ts`), for the five tools with units (the GitHub setup's included); one choice of the worst failure, `worstFailure` (`src/outcome.ts`), for the seat sweep and the research scan; `docs/seat/README.md`, `docs/setup.md`; the seat tests read the final line, and `test/seat/tool-outcome.test.ts` tests the renderer
+- Why: T-01, T-02, T-25, T-29, D-269 (1), (4) (a), (5); note N5 (second half) of the R-082 inventory; R-226's note (R-225 Open point 1)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-226.r2.gate` → exit 0 (4316/4316, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-226.r2.fails` → exit 0 (113 tests fail at HEAD, each new test among them); review PASS in round 2
+- Measurement: measured
+- Commit: R-226
+- Rollback: git revert $(git log --format=%H --grep='^R-226:' adrian-rebuild --)
