@@ -4675,7 +4675,7 @@ Columns:
 | R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
 | R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | planned |
 | R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | planned |
-| R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
+| R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | planned |
 | R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | planned |
 | R-244 | The group story moves to the files of its commands, hook and round modules, with no fixed hold | 9 | T-29, T-31, D-270 | R-083, R-221 | M | delegated | night | — | — | — | planned |
@@ -5907,6 +5907,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   each job's label (`src/spec/series.ts`, lines 156-157 at `022cb6c5`), while the closed tickets' list of `ticket new
   --estimate` names such a record of the archive on `Not read:` and writes the ticket; R-237, whose `ticket.md` words
   the step for a damaged record from the commands that read one, counts the numbering among them.
+- R-246 (R-241 `review.md` → Round 1, notes 1 and 3; D-092; T-25): the plant's fake Herdr (`HERDR_FAKE`,
+  `test/plant.ts`) writes its state file through a rename but does not serialize a read-modify-write, while its comment
+  since R-241 says it handles concurrent calls; and two other fake Herdrs remain, `TAB_HERDR` in
+  `test/cli/spawn.test.ts` and the doorbell's in `test/cli/github.test.ts`. R-246, which rewrites `test/plant.ts`,
+  makes the comment say what the fake does (or serializes it) and folds the two into `herdrFake`.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6920,13 +6925,18 @@ Decision 3. R-221 done: the hold gives Limen's lifecycle lines and the coordinat
 `findingsForToolResult`, the count of the others, which a tool result carries; a count-only turn only for a finding
 not counted before; a round's result but the final one's ends with the findings its job did not read; gate 4289/4289,
 tools 872/872; 7 of 36 tests fail at HEAD; review PASS in round 1, note 1 (two Pi line ranges) fixed in `ticket.md`.
+R-241's `ticket.md` by the main session (M) at `dd3dbc5d` from `evidence/inventories/R-083.md` §7 and N8; Decision
+1 settled the inventory's two open targets by D-270 (2) (d). R-241 done: the 27 tests of `s1`, `s2` and `s10` in the
+files of their commands (`cli/spawn`, new `cli/open` and `cli/diff`, `cli/github`), one fake Herdr in the plant,
+QUALITY_ROLE_TASK split by input; gate 4290/4290, tools 872/872; review PASS in round 1, notes 1 and 3 to R-246's
+notes (D-092).
 
 Next (for `limen-rebuild-118`, the handover of `limen-rebuild-117` after R-220 and D-272, by day, 2026-12-15; stage 9
 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 29 tickets left,
-27 delegated and 2 pair; R-086 and R-221 done since, 27 left):
+27 delegated and 2 pair; R-086, R-221 and R-241 done since, 26 left):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-241–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-242–R-245, R-240, R-225–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
    D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161

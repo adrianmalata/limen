@@ -1801,34 +1801,52 @@ export async function installHook(p: Plant, name: string, body: string): Promise
 }
 
 /**
- * A fake Herdr: `tab get <tab>` answers the tab and its label from the state file, or `tab_not_found` once it is
- * closed or unknown, or fails with the state's `unread` text for the tab; `tab close <tab>` closes it, or refuses with
- * `busy` while the state's `refuse` holds it; with `hang` set every call waits until it is killed, and with `hang` set
- * to "ignoring SIGTERM" no SIGTERM ends it, only SIGKILL does, and it adds its pid as a line of `pids` beside it. Every
- * call is a line of `calls.jsonl` beside it.
+ * A fake Herdr: `workspace list` lists the role spaces of the state file, none at first, and `workspace create` adds
+ * one, `w<N>`; `tab create` opens the tab `t<N>` with its pane `p<N>`; `tab get <tab>` answers the tab and its label
+ * from the state file, or `tab_not_found` once it is closed or unknown, or fails with the state's `unread` text for
+ * the tab; `tab close <tab>` closes it, or refuses with `busy` while the state's `refuse` holds it; `status --json`
+ * names the socket `h.sock` beside it, which a test may serve; with `hang` set every call waits until it is killed,
+ * and with `hang` set to "ignoring SIGTERM" no SIGTERM ends it, only SIGKILL does, and it adds its pid as a line of
+ * `pids` beside it. Every call is a line of `calls.jsonl` beside it. A call writes the state file whole, by a rename,
+ * since a job's start and the closer of another job's tab may call it at once.
  */
 const HERDR_FAKE = `#!/usr/bin/env node
 const fs = require("node:fs"), path = require("node:path");
 const args = process.argv.slice(2), file = path.join(__dirname, "state.json");
 fs.appendFileSync(path.join(__dirname, "calls.jsonl"), JSON.stringify(args) + "\\n");
 const state = JSON.parse(fs.readFileSync(file, "utf8"));
+const save = () => { fs.writeFileSync(file + process.pid, JSON.stringify(state)); fs.renameSync(file + process.pid, file); };
 const ok = (result) => { console.log(JSON.stringify({ result })); process.exit(0); };
 const fail = (code, message = code) => { console.log(JSON.stringify({ error: { code, message } })); process.exit(1); };
+const flag = (name) => args[args.indexOf(name) + 1];
 const [noun, verb, tab] = args;
-const row = state.tabs[tab], unread = (state.unread ?? {})[tab];
+const row = state.tabs[tab], unread = (state.unread ?? {})[tab], workspaces = state.workspaces ?? [];
 if (state.hang === "ignoring SIGTERM") {
 	process.on("SIGTERM", () => {});
 	fs.appendFileSync(path.join(__dirname, "pids"), process.pid + "\\n");
 }
 if (state.hang) setInterval(() => {}, 1000);
-else if (noun + " " + verb === "tab get" && unread !== undefined) fail("unavailable", unread);
+else if (noun + " " + verb === "workspace list") ok({ workspaces });
+else if (noun + " " + verb === "workspace create") {
+	state.workspaces = [...workspaces, { workspace_id: "w" + (workspaces.length + 1), label: flag("--label") }];
+	save();
+	ok({ workspace: state.workspaces.at(-1) });
+} else if (noun + " " + verb === "tab create") {
+	const n = Object.keys(state.tabs).length + 1;
+	state.tabs["t" + n] = { pane: "p" + n, cwd: flag("--cwd"), label: flag("--label") };
+	save();
+	ok({ tab: { tab_id: "t" + n }, root_pane: { pane_id: "p" + n } });
+} else if (noun + " " + verb === "tab get" && unread !== undefined) fail("unavailable", unread);
 else if (noun + " " + verb === "tab get") row && !row.closed ? ok({ tab: { tab_id: tab, label: row.label } }) : fail("tab_not_found");
 else if (noun + " " + verb === "tab close") {
 	if (!row || row.closed) fail("tab_not_found");
 	if ((state.refuse ?? []).includes(tab)) fail("busy");
 	row.closed = true;
-	fs.writeFileSync(file, JSON.stringify(state));
+	save();
 	ok({});
+} else if (noun + " " + verb === "status --json") {
+	console.log(JSON.stringify({ server: { running: true, socket: path.join(__dirname, "h.sock") } }));
+	process.exit(0);
 } else ok({});
 `;
 
@@ -1841,7 +1859,7 @@ export type HerdrState = {
 };
 
 /** The fake Herdr of `herdrFake`: its binary, the calls it got, the tabs it was asked to close, and its pids. */
-type HerdrFake = {
+export type HerdrFake = {
 	readonly binary: string;
 	readonly calls: () => string[][];
 	readonly closes: () => string[];

@@ -1800,3 +1800,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-02)
 - Commit: R-221
 - Rollback: git revert $(git log --format=%H --grep='^R-221:' adrian-rebuild --)
+
+## 2026-12-15 R-241 The spawn, Herdr and doorbell scenarios move to the files of their commands and modules
+- What: `test/s1-spawn.test.ts`, `test/s2-herdr.test.ts`, `test/s10-doorbell.test.ts` (removed); their 27 tests in `test/cli/spawn.test.ts`, `test/cli/open.test.ts` (new), `test/cli/diff.test.ts` (new) and `test/cli/github.test.ts`, by the command each runs; `test/plant.ts` (one fake Herdr serves them); the QUALITY_ROLE_TASK test split by its input; `test/structure.test.ts` (`UNPLACED` and `NUMBERED` lose the three files)
+- Why: T-29 (1), (3), (5), (6), D-270 (1), (2), N8
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-241.gate` → exit 0 (4290/4290, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-241.fails test/structure.test.ts` → exit 0 (2 of 94 tests fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-241
+- Rollback: git revert $(git log --format=%H --grep='^R-241:' adrian-rebuild --)
