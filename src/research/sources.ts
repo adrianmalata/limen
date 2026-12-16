@@ -10,6 +10,7 @@
 // this module gives it, the form the check compared, and splits a repository's file by this module's rule
 // (`repositoryFile`), so a source is never fetched by the text a model wrote (R-199 Decision 14). A cited URL with a
 // user name or a password gets no form, since its form would carry what the model wrote to the named host (R-211 B15).
+import { SHORT_ID_TEXT } from "../git-names.ts";
 import type { Synthesis } from "../job/synthesis.ts";
 import type { CERTAINTIES } from "../job/verdict.ts";
 import { quoteStands } from "../quote.ts";
@@ -45,12 +46,15 @@ type SourceCoverage = { readonly form: string } | { readonly reason: string };
 const URL_TEXT = /https?:\/\/\S*/g;
 /** The marks taken off a URL's end, which close a sentence, a bracket or a quote around it. */
 const CLOSING = [...".,;:!?)]>\"'`“”‘’"];
-/** A repository at a revision: what stands before the last `@`, and 7 to 40 lower-case hexadecimal digits after it. */
-const REPOSITORY_AT = /^(.+)@([0-9a-f]{7,40})$/;
+/**
+ * A repository at a revision: what stands before the last `@`, and 7 to 40 lower-case hexadecimal digits after it, a
+ * short id.
+ */
+const REPOSITORY_AT = new RegExp(`^(.+)@(${SHORT_ID_TEXT})$`);
 /** A citation: a source with no blank or `"`, one blank, and a quote between two `"` that holds none. */
 const CITATION = /(https?:\/\/[^\s"]+) "([^"]*)"/g;
 /** A repository's file as a citation names it: the repository's URL, `@`, the revision, `:` and the path. */
-const REPOSITORY_FILE = /^(.+?)@([0-9a-f]{7,40}):(.*)$/;
+const REPOSITORY_FILE = new RegExp(`^(.+?)@(${SHORT_ID_TEXT}):(.*)$`);
 /** The marks a repository's file path may not hold: `%`, which a URL's reader decodes, and `\`, which it reads as `/`. */
 const PATH_MARK = /[%\\]/;
 /** The segments a repository's file path may not hold: an empty one, and the two that name a folder or its parent. */

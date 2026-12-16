@@ -5,6 +5,7 @@ import { chmod, mkdir, readdir, readFile, realpath, stat } from "node:fs/promise
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
+import { SHA1_ID } from "../git-names.ts";
 import { readJobFile } from "../job/record.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { lockPath, withLock } from "../lock.ts";
@@ -593,11 +594,7 @@ async function threadOf(binding: GithubBinding, pr: number, token: string): Prom
 		if (!sameRepo(pull.base.repo.full_name, binding.repo)) {
 			return undefined;
 		}
-		if (
-			!/^[0-9a-f]{40}$/.test(pull.head.sha) ||
-			!/^[0-9a-f]{40}$/.test(pull.base.sha) ||
-			!/^[\w./-]+$/.test(pull.base.ref)
-		) {
+		if (!SHA1_ID.test(pull.head.sha) || !SHA1_ID.test(pull.base.sha) || !/^[\w./-]+$/.test(pull.base.ref)) {
 			throw new Error("GitHub returned invalid PR refs");
 		}
 		return pull;

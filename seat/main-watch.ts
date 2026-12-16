@@ -21,6 +21,7 @@ import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { isIsoTime } from "../src/boundary.ts";
+import { MAIN_REF, OBJECT_ID, PROJECT_NAME } from "../src/git-names.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { environmentError, type LimenError, refused } from "../src/outcome.ts";
 import { hasCode, missingPath } from "../src/system-error.ts";
@@ -77,15 +78,10 @@ export const UNWATCHED_AFTER = limitValue("failed-runs");
 /** A credential of the watch folder is named after the credential, `_`, and the file (R-106 Decision 8 (1)). */
 const PREFIX = `${WATCH_CREDENTIAL}_`;
 const KNOWN_HOSTS = "known_hosts";
-/** A project's name, its folder's base name: the name of its entry files and of its copy and its count. */
-const PROJECT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-/** A commit id of a SHA-1 or a SHA-256 repository. */
-const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** The last word of a state's file once a run that saw `main` or reached the remote ended it, its line unsent (D-168). */
 const ENDED = "ended";
 const HELD = "refs/watch/main";
 const KEPT = "refs/watch/forced/";
-const REMOTE_MAIN = "refs/heads/main";
 /** Each git call's own bound (R-106 Decision 8 (5)): a read of the remote's refs, a fetch, a call on the copy alone. */
 const LIST_TIMEOUT_MS = 20_000;
 const FETCH_TIMEOUT_MS = 60_000;
@@ -194,7 +190,7 @@ function entryName(
 	}
 	const dot = name.lastIndexOf(".");
 	const [project, suffix] = [name.slice(0, dot), name.slice(dot + 1)];
-	return dot > 0 && PROJECT.test(project) && (suffix === "address" || suffix === "key")
+	return dot > 0 && PROJECT_NAME.test(project) && (suffix === "address" || suffix === "key")
 		? { kind: suffix, project }
 		: undefined;
 }
@@ -570,7 +566,7 @@ function heldTip(copy: Copy): string | undefined {
 		return undefined;
 	}
 	const tip = ran.stdout.trim();
-	if (failed(ran) || !OID.test(tip)) {
+	if (failed(ran) || !OBJECT_ID.test(tip)) {
 		throw new WatchFailure(`git rev-parse ${HELD} failed: ${lastLine(why(ran))}`);
 	}
 	return tip;
@@ -581,7 +577,7 @@ function keptTips(copy: Copy): Kept[] {
 	const lines = gitOutput(copy, ["for-each-ref", "--format=%(objectname) %(refname)", KEPT]).split("\n");
 	return lines.filter(Boolean).map((line) => {
 		const [tip = "", ref = ""] = line.split(" ");
-		if (!OID.test(tip) || !ref.startsWith(KEPT)) {
+		if (!OBJECT_ID.test(tip) || !ref.startsWith(KEPT)) {
 			throw new WatchFailure(`git for-each-ref ${KEPT} named no kept commit: ${line}`);
 		}
 		return { at: ref.slice(KEPT.length), tip };
@@ -594,20 +590,20 @@ function keptTips(copy: Copy): Kept[] {
  * tag and no FETCH_HEAD written, so no fetch can move the held tip; a fetch that fails is out of reach too.
  */
 function reach(copy: Copy, held: string | undefined): Reach {
-	const listed = git(copy, ["ls-remote", "--exit-code", copy.address, REMOTE_MAIN], LIST_TIMEOUT_MS);
+	const listed = git(copy, ["ls-remote", "--exit-code", copy.address, MAIN_REF], LIST_TIMEOUT_MS);
 	if (listed.error === undefined && listed.status === 2) {
 		return { kind: "gone" };
 	}
 	if (failed(listed)) {
 		return { kind: "unreachable", why: lastLine(why(listed)) };
 	}
-	const line = listed.stdout.split("\n").find((each) => each.endsWith(`\t${REMOTE_MAIN}`));
+	const line = listed.stdout.split("\n").find((each) => each.endsWith(`\t${MAIN_REF}`));
 	const tip = line?.slice(0, line.indexOf("\t"));
 	if (tip === undefined) {
 		return { kind: "gone" };
 	}
-	if (!OID.test(tip)) {
-		return { kind: "unreachable", why: `ls-remote named no commit for ${REMOTE_MAIN}` };
+	if (!OBJECT_ID.test(tip)) {
+		return { kind: "unreachable", why: `ls-remote named no commit for ${MAIN_REF}` };
 	}
 	if (tip === held) {
 		return { kind: "tip", tip };
@@ -739,7 +735,7 @@ async function readDeletion(path: string): Promise<Deletion | undefined> {
 		rest.length > 0 ||
 		(mark !== undefined && mark !== ENDED) ||
 		!isIsoTime(since) ||
-		(tip !== undefined && !OID.test(tip))
+		(tip !== undefined && !OBJECT_ID.test(tip))
 	) {
 		throw new WatchFailure(
 			`${path} holds no start and tip of a deletion; remove it, and a deletion still seen rings again`,

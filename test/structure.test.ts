@@ -2310,6 +2310,118 @@ test("the 429 scan finds a copy of the rule's pattern outside its module and ski
 	assert.deepEqual(rateLimitCopies(files), [`src/job/listing.ts:2: ${copy}`, `hook/wake.ts:1: ${copy}`]);
 });
 
+/** The one module of Git's object ids, the project's name and `main`'s ref (T-25 (1), R-227 Decision 1). */
+const GIT_NAMES_MODULE = "src/git-names.ts";
+/** The one module of root's Node, where the engine's install declares it (R-227 Change 3). */
+const ROOT_NODE_MODULE = "src/platform/engine-install.ts";
+/**
+ * What the Git-name scan looks for in a literal, each with the one module that may hold it: a class of hex digits, in
+ * lower case or either case, whose count ends at 40 or 64, as long as an object id, which the SHA-1 id, the id of
+ * either hash and the short id share; the project name's pattern; `main`'s ref; and root's Node.
+ */
+const GIT_NAME_FORMS: ReadonlyArray<{ readonly form: RegExp; readonly module: string }> = [
+	{ form: /\[0-9a-f(?:A-F)?\]\{(?:\d+,)?(?:40|64)\}/, module: GIT_NAMES_MODULE },
+	{ form: /\[A-Za-z0-9\]\[A-Za-z0-9._-\]\{0,63\}/, module: GIT_NAMES_MODULE },
+	{ form: /refs\/heads\/main/, module: GIT_NAMES_MODULE },
+	{ form: /\/usr\/bin\/node/, module: ROOT_NODE_MODULE },
+];
+/** A literal of a form of `GIT_NAME_FORMS` that stays outside its module: its file, its text, and why it stays. */
+type GitNameException = { readonly path: string; readonly literal: string; readonly reason: string };
+/** The literals that stay outside their module, each with why; the scan compares the list both ways. */
+const GIT_NAME_EXCEPTIONS: readonly GitNameException[] = [
+	{
+		path: "seat/owner-channel.ts",
+		literal: "/^[0-9a-f]{12,40}$/",
+		reason:
+			"the commit the owner names to hold or to land, the alert's 12 hex digits or the whole id: a range no other caller takes",
+	},
+];
+
+/**
+ * The string, template and regular-expression literals of the code `text` at `path`, each with the line it starts on,
+ * read through its syntax tree as `visionAndDigits` reads them, so a comment holds none; a regular expression's escaped
+ * slashes read as slashes, so `\/usr\/bin\/node` is root's Node too.
+ */
+function literalsOf(path: string, text: string): HeldLine[] {
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+	const found: HeldLine[] = [];
+	const visit = (node: ts.Node): void => {
+		if (ts.isStringLiteral(node) || ts.isTemplateLiteralToken(node) || ts.isRegularExpressionLiteral(node)) {
+			const said = ts.isRegularExpressionLiteral(node) ? node.text.replaceAll("\\/", "/") : node.text;
+			found.push({ path, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, text: said });
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+
+/**
+ * Each literal of `files` that holds a form of `GIT_NAME_FORMS` outside that form's module and is not listed in
+ * `exceptions`, as `<path>:<line>: <literal>`, and each listed literal that no file holds any more, as `<path>:
+ * <literal>`.
+ */
+function gitNameCopies(
+	files: readonly Code[],
+	exceptions: readonly GitNameException[],
+): { readonly added: string[]; readonly gone: string[] } {
+	const held = files.flatMap(({ path, text }) =>
+		literalsOf(path, text).filter((literal) =>
+			GIT_NAME_FORMS.some(({ form, module }) => path !== module && form.test(literal.text)),
+		),
+	);
+	const listed = (literal: HeldLine) =>
+		exceptions.some((entry) => entry.path === literal.path && entry.literal === literal.text);
+	return {
+		added: held.filter((literal) => !listed(literal)).map(heldText),
+		gone: exceptions
+			.filter((entry) => !held.some((literal) => entry.path === literal.path && entry.literal === literal.text))
+			.map((entry) => `${entry.path}: ${entry.literal}`),
+	};
+}
+
+// T-25 (1): the copies of a Git id's pattern had drifted apart (40, 40 or 64, 7 to 40), and root's Node was written in
+// eight places, so a move of it was eight changes; one module holds each, and each caller reads it there.
+test("T-25: outside src/git-names.ts no file of src/, hook/, bin/ or seat/ holds Git's id, project name or main ref patterns, nor root's Node outside the engine's install, but the listed literals", async () => {
+	assert.deepEqual(gitNameCopies(await knownSources(RUNTIME), GIT_NAME_EXCEPTIONS), { added: [], gone: [] });
+});
+
+test("the Git-name scan finds each form in a regular expression, a string and a template, skips each module, a comment and a listed literal, and names a listed literal no file holds", () => {
+	const forms = ["[0-9a-f]{40}", "[0-9a-f]{64}", "[0-9a-f]{7,40}", "[A-Za-z0-9][A-Za-z0-9._-]{0,63}"];
+	const code = [
+		...forms.map((form) => `const a = /^${form}$/;`),
+		...forms.map((form) => `const b = "^${form}$";`),
+		...forms.map((form) => `const c = \`^\${x}${form}$\`;`),
+		`const d = /^refs\\/heads\\/main$/, e = "refs/heads/main", f = \`\${x}refs/heads/main\`;`,
+		`const g = /^\\/usr\\/bin\\/node$/, h = "/usr/bin/node", i = \`/usr/bin/node \${x}\`;`,
+		"// [0-9a-f]{40}, refs/heads/main and /usr/bin/node in a comment",
+		'const j = /^[0-9a-f]{32}$/, k = "[0-9a-f]{12}", l = /^[0-9a-fA-F]{40}$/;',
+	].join("\n");
+	const files = [
+		{ path: "src/job/a.ts", text: code },
+		{ path: GIT_NAMES_MODULE, text: 'const m = /^[0-9a-f]{40}$/, n = "refs/heads/main", o = "/usr/bin/node";' },
+		{ path: ROOT_NODE_MODULE, text: 'const p = "/usr/bin/node", q = "refs/heads/main";' },
+	];
+	const exceptions = [
+		{ path: "src/job/a.ts", literal: "/^[0-9a-fA-F]{40}$/", reason: "a fixture" },
+		{ path: "seat/gone.ts", literal: "/^[0-9a-f]{12,40}$/", reason: "a fixture" },
+	];
+	const at = (line: number, literals: readonly string[]) =>
+		literals.map((literal) => `src/job/a.ts:${line}: ${literal}`);
+	assert.deepEqual(gitNameCopies(files, exceptions), {
+		added: [
+			...forms.flatMap((form, index) => at(index + 1, [`/^${form}$/`])),
+			...forms.flatMap((form, index) => at(index + 5, [`^${form}$`])),
+			...forms.flatMap((form, index) => at(index + 9, [`${form}$`])),
+			...at(13, ["/^refs/heads/main$/", "refs/heads/main", "refs/heads/main"]),
+			...at(14, ["/^/usr/bin/node$/", "/usr/bin/node", "/usr/bin/node "]),
+			`${GIT_NAMES_MODULE}:1: /usr/bin/node`,
+			`${ROOT_NODE_MODULE}:1: refs/heads/main`,
+		],
+		gone: ["seat/gone.ts: /^[0-9a-f]{12,40}$/"],
+	});
+});
+
 /** The one check of the code of a thrown object (T-25 (1)): `hasCode`, the only reader of an error's `code`. */
 const SYSTEM_ERROR = "src/system-error.ts";
 /** A check of an error's code by hand, and the type that lets a line read one. */

@@ -90,7 +90,11 @@ export const ENGINE_SETUP = "node /opt/limen/seat/engine-setup.ts install --acco
 /**
  * Root's Node on the seat, which the seat's units run and the seat's setup installs (docs/seat/agent-setup.md): the Node
  * a refusal of the Node that runs Limen names (src/runtime/engine.ts), and the one the coordinator's start tool is run
- * with (D-201).
+ * with (D-201). It is the one constant of that path (T-25 (1), R-227 Change 3): the units of the sweep and the usage
+ * poll (src/platform/systemd-units.ts), of the alerts, the owner channel, the GitHub poller and the research account
+ * (seat/units.ts) and of the egress proxy (seat/egress.ts), the owner channel's credential helper, the GitHub setup's
+ * check and the GitHub doctor's seat read it here, so a move of root's Node is one change; a scan of
+ * test/structure.test.ts finds a copy elsewhere.
  */
 export const ROOT_NODE = "/usr/bin/node";
 

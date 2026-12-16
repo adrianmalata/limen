@@ -15,6 +15,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SHA1_ID } from "../src/git-names.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { environmentError, LimenError, refused, usageError } from "../src/outcome.ts";
 import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
@@ -27,7 +28,6 @@ import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, RESEARCH_SE
 
 const BRANCH = "adrian-rebuild";
 const UPSTREAM = `origin/${BRANCH}`;
-const FULL_SHA = /^[0-9a-f]{40}$/;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 /** The lines of a failed verification's output that its failure holds: the end, where a command says why. */
 const OUTPUT_TAIL_LINES = limitValue("failure-tail-lines");
@@ -277,7 +277,7 @@ function withoutRepositoryLocation(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 function requestedSha({ args, repo }: DeployInput): string {
 	const [sha] = args;
-	if (args.length === 1 && sha !== undefined && FULL_SHA.test(sha)) {
+	if (args.length === 1 && sha !== undefined && SHA1_ID.test(sha)) {
 		return sha;
 	}
 	const given = args.length === 0 ? "no argument" : args.map((arg) => JSON.stringify(arg)).join(" ");

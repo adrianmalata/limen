@@ -36,6 +36,7 @@ import {
 	string,
 	type Validator,
 } from "../boundary.ts";
+import { SHA1_ID, SHORT_ID } from "../git-names.ts";
 import { limitValue } from "../limit-registry.ts";
 import { withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
@@ -658,11 +659,6 @@ const RECORD_FIELDS = [
 	"landsGroup",
 ] as const;
 
-/**
- * A full commit SHA, as `git rev-parse` gives it; the owner channel's tips and its state's commits take it too, since
- * they meet the `landed` markers it validates (R-055, Decision 14, F6).
- */
-export const COMMIT = /^[0-9a-f]{40}$/;
 /** A branch name as one word of one line; Git checks the rest of its form when the branch is made. */
 const BRANCH = /^\S+$/;
 /** The folder of the job archive below `.limen/` (A-002), and the form of the name of each of its month folders. */
@@ -1850,8 +1846,12 @@ function migratedOf(value: unknown, field: string): { readonly at: string } {
 	const fields = object(["at"])(value, field);
 	return { at: isoTime(fields.get("at"), at(field, "at")) };
 }
+/**
+ * A full commit SHA, as `git rev-parse` gives it (src/git-names.ts); the owner channel's tips and its state's commits
+ * take it too, since they meet the `landed` markers it validates (R-055, Decision 14, F6).
+ */
 function commitOf(value: unknown, field: string): string {
-	return matching(COMMIT, "a full commit SHA")(value, field);
+	return matching(SHA1_ID, "a full commit SHA")(value, field);
 }
 /** The validator of the `landed` marker: `from` came with R-055, so a marker written before it reads without one. */
 function landedOf(value: unknown, field: string): Landed {
@@ -2009,8 +2009,6 @@ function carriedOf(criterionId: Validator<string>): Validator<Carried> {
 	};
 }
 
-/** A sha that line 1 of a reviewer's reply names (src/job/verdict.ts). */
-const REVIEW_SHA = /^[0-9a-f]{7,40}$/;
 function recordedAnswer(value: unknown, field: string): Answer {
 	const fields = object(["id", "answer", "evidence"])(value, field);
 	return {
@@ -2043,7 +2041,8 @@ function recordedReview(value: unknown, field: string): Review {
 	if (verdict === null) {
 		return { verdict, sha: read("sha", oneOf([null])), reason: read("reason", string), ...parts };
 	}
-	const sha = read("sha", matching(REVIEW_SHA, "7 to 40 lower-case hex digits"));
+	// The sha that line 1 of the reviewer's reply names (src/job/verdict.ts), a short id or a whole SHA-1 id.
+	const sha = read("sha", matching(SHORT_ID, "7 to 40 lower-case hex digits"));
 	return { verdict, sha, reason: read("reason", oneOf([null])), ...parts };
 }
 

@@ -13,6 +13,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, relative, sep } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import type { MainMover } from "../config.ts";
+import { MAIN_REF } from "../git-names.ts";
 import { type Refusal, refused } from "../outcome.ts";
 import { gitCommonDir, gitHookPath, repoRoot } from "./git.ts";
 import { ANY_DEPTH, OWNER_FOLDERS, ROOT_FILES } from "./owner-files.ts";
@@ -163,7 +164,7 @@ export function mainGuardText(): string {
 		"# makes outside a Limen command (LIMEN_MAIN_BY), and a move of main back but the seat sweep's hold step; a person's",
 		"# shell passes. The owner channel's coverage rule holds whatever it lets through. limen init and limen migrate",
 		"# write this file, and replace it when its text differs from theirs.",
-		"# It judges only the lines of refs/heads/main: git gives one to every move of main through HEAD, so a line",
+		`# It judges only the lines of ${MAIN_REF}: git gives one to every move of main through HEAD, so a line`,
 		"# of HEAD alone moves no main; it writes another worktree's HEAD (git worktree add --detach) or a detached HEAD.",
 		"input=$(cat)",
 		'[ "$1" = prepared ] || exit 0',
@@ -176,7 +177,7 @@ export function mainGuardText(): string {
 		"while read -r old new ref; do",
 		// A line of HEAD is skipped, as a move of main has its own line of refs/heads/main: from the hook, `git
 		// symbolic-ref HEAD` reads the HEAD of the process's checkout, not the HEAD the line writes (A-101).
-		'\t[ "$ref" = refs/heads/main ] || continue',
+		`\t[ "$ref" = ${MAIN_REF} ] || continue`,
 		"\tcase $old$new in '' | *[!0-9a-f]*) continue ;; esac",
 		// Git gives the zero id as the old value of an update whose caller named none (githooks(5)), as `git update-ref -d`
 		// does, so the ref's value before the transaction stands in for it; a ref that does not exist yet keeps it.

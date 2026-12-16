@@ -11,6 +11,7 @@
 // fast-forward alone, so it stops before the first commit no rule covers, which it names with its reason. The
 // repository the rule reads holds both tips; it reads it through the caller's git, so the owner channel's own clone
 // and environment serve it, and so does the agents' checkout for `limen replay`.
+import { SHA1_ID_TEXT } from "../git-names.ts";
 import { TOKEN } from "../job/id.ts";
 import type { Landed } from "../job/record.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "../spec/ticket-number.ts";
@@ -23,12 +24,12 @@ const TRAILER_KEY = "Limen-Command";
  * The value of the one trailer of a commit `limen replay` recreates: `replay` and the full id of the original, which
  * replaces any trailer the original held, so rule (2)'s test of one trailer stands (R-134 Decision 10).
  */
-const REPLAYED = /^replay ([0-9a-f]{40})$/;
+const REPLAYED = new RegExp(`^replay (${SHA1_ID_TEXT})$`);
 /**
  * The value of the one trailer of the merge the seat sweep's owner step builds for the commit of a land-owner record:
  * `land-owner` and that commit's full id (R-135 Change 3).
  */
-const LANDED_OWNER = /^land-owner ([0-9a-f]{40})$/;
+const LANDED_OWNER = new RegExp(`^land-owner (${SHA1_ID_TEXT})$`);
 /**
  * How many replays deep the rule follows a recreated commit to the original that covers it, a replay of a replay
  * included; a deeper chain is covered by no replay, so a cycle of forged trailers ends (R-134 Change 6).

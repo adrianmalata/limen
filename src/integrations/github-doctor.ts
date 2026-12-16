@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { testKnob } from "../config.ts";
 import { type LockHolder, readHolder } from "../lock.ts";
 import { type CommandText, LimenError } from "../outcome.ts";
+import { ROOT_NODE } from "../platform/engine-install.ts";
 import { platform } from "../platform/platform.ts";
 import { NODE_MAJOR, nodeFailure } from "../platform/requirements.ts";
 import { COORDINATOR_START, liveRegistration, type Registration } from "../runtime/coordinator-registration.ts";
@@ -58,7 +59,7 @@ const seatDefaults = (): Seat => ({
 	registry: join(testKnob("LIMEN_HOME") || homedir(), ".limen/projects"),
 	timer: "limen-github.timer",
 	poller: POLLER,
-	node: "/usr/bin/node",
+	node: ROOT_NODE,
 	herdr: "/usr/local/bin/herdr",
 	cli: "/usr/local/bin/limen",
 	service: "/etc/systemd/system/limen-github.service",

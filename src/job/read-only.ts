@@ -20,6 +20,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { arrayOf, at, matching, nullOr, object, optional, parseJson, shownField, string } from "../boundary.ts";
+import { OBJECT_ID } from "../git-names.ts";
 import { limitValue } from "../limit-registry.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { branchTip, headCommit, type StatusEntry, statusEntries } from "../project/git.ts";
@@ -31,8 +32,6 @@ import type { JobRecord } from "./record.ts";
 export const START_STATE_FILE = "start-state.json";
 /** At most this many changed paths a difference names; it counts them all. */
 const SHOWN_PATHS = limitValue("changed-paths");
-/** A commit id as git prints it: SHA-1, or SHA-256 in a repository that uses it. */
-const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** The two-letter code of a `git status --porcelain` entry. */
 const STATUS_CODE = /^[ MTADRCU?!]{2}$/;
 /** A read of a listed path that follows no symlink and does not wait on a pipe (the record's guarded read, too). */
@@ -263,12 +262,12 @@ function statusChanges(start: readonly ListedPath[], now: readonly ListedPath[])
 }
 
 // The validators of the start state (src/boundary.ts), functions so that the order in which the modules load does not
-// matter.
+// matter. A commit id is one as git prints it, SHA-1, or SHA-256 in a repository that uses it (`OBJECT_ID`).
 
 function startStateOf(value: unknown, field: string): StartState {
 	const fields = object(["head", "branch", "status"])(value, field);
 	return {
-		head: matching(COMMIT, "a commit id")(fields.get("head"), at(field, "head")),
+		head: matching(OBJECT_ID, "a commit id")(fields.get("head"), at(field, "head")),
 		branch: nullOr(branchOf)(fields.get("branch"), at(field, "branch")),
 		status: arrayOf(statusEntryOf)(fields.get("status"), at(field, "status")),
 	};
@@ -277,7 +276,7 @@ function branchOf(value: unknown, field: string): { readonly name: string; reado
 	const fields = object(["name", "tip"])(value, field);
 	return {
 		name: string(fields.get("name"), at(field, "name")),
-		tip: nullOr(matching(COMMIT, "a commit id"))(fields.get("tip"), at(field, "tip")),
+		tip: nullOr(matching(OBJECT_ID, "a commit id"))(fields.get("tip"), at(field, "tip")),
 	};
 }
 function statusEntryOf(value: unknown, field: string): ListedPath {

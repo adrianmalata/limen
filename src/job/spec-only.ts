@@ -5,6 +5,7 @@
 // only its own and would let it land its parent's code unreviewed (R-157 Decision (6), D-230). An empty change is no
 // change of `spec/` alone, and neither is a tip with no merge base git gives, so the gate runs and the review is due,
 // the side on which no change escapes either (R-157 Decisions (4) and (6)).
+import { MAIN_REF } from "../git-names.ts";
 import { changedPaths, mergeBase } from "../project/git.ts";
 import { GATE_ID } from "../spec/acceptance.ts";
 import { resultFailed } from "./criteria-output.ts";
@@ -12,8 +13,6 @@ import type { CriteriaRun } from "./record.ts";
 
 /** The folder whose changes alone need no gate and no review. */
 const SPEC = "spec/";
-/** The branch land merges a job's branch into, whose merge base with a tip starts the change the rule reads. */
-const MAIN = "refs/heads/main";
 /** Why the gate does not run for such a change, the words after `AC-gate not run: ` in a run's reason. */
 export const ONLY_SPEC = "the change touches only spec/";
 /**
@@ -46,11 +45,11 @@ export function countsAsPassed(run: CriteriaRun): boolean {
 
 /**
  * The change of the branch at the commit `tip` in `repository`: the paths `git diff --name-only <merge base> <tip>`
- * names, from the merge base of the tip and `main`; undefined when git gives no merge base, as in a repository with no
- * `main`, which has no change to read.
+ * names, from the merge base of the tip and `main`, the branch land merges a job's branch into; undefined when git
+ * gives no merge base, as in a repository with no `main`, which has no change to read.
  */
 export function branchChange(repository: string, tip: string): readonly string[] | undefined {
-	const base = mergeBase(repository, tip, MAIN);
+	const base = mergeBase(repository, tip, MAIN_REF);
 	return base === undefined ? undefined : changedPaths(repository, base, tip);
 }
 

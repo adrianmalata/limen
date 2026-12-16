@@ -395,6 +395,17 @@ test("the entry point exits 2 with the final line of a usage error and asks for 
 	}
 });
 
+// The deployment takes a commit of Limen's own SHA-1 repository alone, SHA1_ID of src/git-names.ts.
+test("the entry point refuses a 64-digit SHA-256 id as it refuses a short SHA: exit 2 with the final line of a usage error", () => {
+	const run = spawnSync(process.execPath, [SCRIPT, "0123456789abcdef".repeat(4)], {
+		encoding: "utf8",
+		timeout: BOUND_MS,
+	});
+	assert.equal(run.status, 2, run.stderr);
+	assert.deepEqual(readOutcome(run), { class: "usage", code: "BAD_ARGUMENT", next: null });
+	assert.match(run.stderr, /full 40-character commit SHA/);
+});
+
 test("a job label with control characters is printed escaped, and the refusal holds no raw control character", async (t) => {
 	const f = await fixture(t);
 	await jobFolder(f, { ...SETTING_UP, label: "demo \u001b]0;owned\u0007 job" });

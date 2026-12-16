@@ -143,6 +143,52 @@ test("a fast-forward of main sends nothing, and the held tip follows it", async 
 	);
 });
 
+// R-055 Open point 6: the watcher takes a commit id of either hash, OBJECT_ID of src/git-names.ts.
+test("a SHA-256 remote's main, a tip of 64 hex digits, is held and followed in a copy of the same hash, and sends nothing", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	const remote = join(f.dir, "remote-sha256.git");
+	git(f.dir, "init", "--bare", "-q", "--object-format=sha256", remote);
+	await writeWatchEntry(f.credentials, PROJECT, remote);
+	// The watcher makes its copy with git's default hash, so a copy of the remote's hash stands in its place before the
+	// first run, and the 64-digit tips reach the watcher's checks with no fetch across two hashes.
+	await mkdir(join(f.state, "main"), { recursive: true });
+	git(f.dir, "init", "--bare", "-q", "--object-format=sha256", "--template=", copy(f));
+	const first = commitIn(remote);
+	setMain(remote, first);
+	await runOk(f);
+	const next = commitIn(remote, first);
+	setMain(remote, next);
+	const said = await runOk(f);
+	assert.deepEqual(
+		{ posts: bodies(server), digits: next.length, held: heldTip(copy(f)), kept: keptTips(copy(f)) },
+		{ posts: [], digits: 64, held: next, kept: [] },
+	);
+	assert.ok(said.split("\n").includes(`main of ${PROJECT}: followed from ${short(first)} to ${short(next)}`), said);
+});
+
+test("a tip of main that ls-remote names in no form of a commit id, upper case or 63 hex digits, is out of reach and never fetched", async (t) => {
+	const f = await fixture(t);
+	await ntfy(t);
+	const tip = firstMain(f);
+	const runs: string[] = [];
+	for (const named of [tip.toUpperCase(), `${tip}${tip}`.slice(0, 63)]) {
+		const calls: Call[] = [];
+		const listing: Runner = (argv, options) =>
+			argv.includes("ls-remote")
+				? { status: 0, stdout: `${named}\trefs/heads/main\n`, stderr: "" }
+				: recordingRunner(calls)(argv, options);
+		const ran = await run(f, listing);
+		assert.equal(ran.code, 0, ran.stderr);
+		const line = ran.stdout.split("\n").find((each) => each.startsWith(`main of ${PROJECT}: `)) ?? ran.stdout;
+		runs.push(`${line} fetched:${calls.some((call) => call.argv.includes("fetch"))}`);
+	}
+	const why = "(ls-remote named no commit for refs/heads/main)";
+	assert.deepEqual(runs, [
+		`main of ${PROJECT}: the remote cannot be reached, 1 run in a row ${why} fetched:false`,
+		`main of ${PROJECT}: the remote cannot be reached, 2 runs in a row ${why} fetched:false`,
+	]);
+});
+
 test("T-28: a forced update of main sends main:forced with the old tip once, keeps the old tip, and follows the new main", async (t) => {
 	const [f, server] = [await fixture(t), await ntfy(t)];
 	const old = firstMain(f);

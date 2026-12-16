@@ -1896,3 +1896,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-235
 - Rollback: git revert $(git log --format=%H --grep='^R-235:' adrian-rebuild --)
+
+## 2026-12-16 R-227 One module holds Git's object-id and name patterns, `main`'s ref and root's Node path
+- What: new `src/git-names.ts` (`SHA1_ID_TEXT`, `SHORT_ID_TEXT`, `SHA1_ID`, `OBJECT_ID` (40 or 64), `SHORT_ID`, `PROJECT_NAME` moved from `src/project/published-copy.ts`, `MAIN_REF`; no I/O); the callers read it, each taking what it took at `e683ea81`: `seat/main-watch.ts`, `deploy.ts`, `owner-channel.ts`; `src/job/read-only.ts`, `record.ts` (its exported `COMMIT` goes), `verdict.ts`, `prior-findings.ts`, `spec-only.ts`; `src/project/main-move.ts`, `project-wake.ts`, `owner-view.ts`, `published-copy.ts`, `git.ts`, `coverage-rule.ts`, `check-records.ts`, `main-guard.ts` (the hook's text byte for byte the same); `src/integrations/github-poller.ts`, `github-review.ts`; `src/research/sources.ts`, `requests.ts`; `src/picture/picture-model.ts` (lower-cased, then `SHA1_ID`); `ROOT_NODE` of `src/platform/engine-install.ts` is read by `src/platform/systemd-units.ts`, `seat/github-setup.ts`, `src/integrations/github-doctor.ts`, `seat/units.ts`, `seat/egress.ts` and `owner-channel.ts`'s `HELPER`; `src/project/planning.ts` tests `JOB_ID`; `adrian-rebuild/tools/seat-check.mjs` reads `SHA1_ID`, `PROJECT_NAME` and `ROOT_NODE` (Decisions 2–4); a T-25 scan in `test/structure.test.ts` (literals through the syntax tree, one exception `ASKED_SHA`) with its self-test; tests `test/git-names.test.ts`, `test/project/planning.test.ts` (new), `test/seat/main-watch.test.ts`, `test/job/read-only.test.ts`, `test/seat/deploy.test.ts`
+- Why: T-25 (1), (3), D-196, D-269 (1), (5); row R-227 of the R-082 inventory; notes N10, N12; open point 8
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-227.gate` → exit 0 (4369/4369, tools 872/872) after the gate fix of Decisions 2–4; `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-227.fails` → exit 0 (4 of 202 fail at HEAD: `test/git-names.test.ts`, the planning refusal, the T-25 scan, T-29's placement); review PASS in round 1
+- Measurement: measured
+- Commit: R-227
+- Rollback: git revert $(git log --format=%H --grep='^R-227:' adrian-rebuild --)

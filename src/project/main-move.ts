@@ -9,6 +9,7 @@
 // it meanwhile is never dropped, and the checkout follows by the two-way read-tree that keeps every other uncommitted
 // file.
 import type { MainMover } from "../config.ts";
+import { MAIN_REF } from "../git-names.ts";
 import { environmentError, failureOf, type LimenError } from "../outcome.ts";
 import {
 	changedInCheckout,
@@ -21,19 +22,14 @@ import {
 } from "./git.ts";
 
 /**
- * The branch the owner channel publishes and the hold step, `replay` and the owner step move (R-055, Decision 12
- * (8)).
- */
-const MAIN = "refs/heads/main";
-
-/**
  * Why the checkout at `root` is no place to move `main` in, or undefined when its HEAD is `refs/heads/main` with no
- * merge in progress: a move of `main` moves HEAD, so HEAD must be `main` (R-134 Decision 7).
+ * merge in progress: a move of `main` moves HEAD, so HEAD must be `main` (R-134 Decision 7). `main` is the branch the
+ * owner channel publishes and the hold step, `replay` and the owner step move (R-055, Decision 12 (8)).
  */
 export function notOnMain(root: string): string | undefined {
 	const head = headRef(root);
-	if (head !== MAIN) {
-		return `HEAD of ${root} is ${head === undefined ? "detached" : head}, not ${MAIN}`;
+	if (head !== MAIN_REF) {
+		return `HEAD of ${root} is ${head === undefined ? "detached" : head}, not ${MAIN_REF}`;
 	}
 	return mergeInProgress(root) ? `a merge is in progress in ${root} (MERGE_HEAD)` : undefined;
 }

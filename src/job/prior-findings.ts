@@ -12,6 +12,7 @@
 // message in the same form (`filedOnMain`, R-185 Decision (4)).
 import { resolve } from "node:path";
 import { shownField } from "../boundary.ts";
+import { MAIN_REF } from "../git-names.ts";
 import { refused } from "../outcome.ts";
 import { commitHasFile } from "../project/git.ts";
 import { newestReview } from "./carry-over.ts";
@@ -22,8 +23,6 @@ import type { JobReader } from "./unlanded.ts";
 
 /** The words that head the prior findings in a job's task and in a continuation's line (R-183 Decision (1)). */
 export const PRIOR_FINDINGS = "Prior findings";
-/** The branch whose HEAD holds the file of a filed review (src/job/filing.ts). */
-const MAIN = "refs/heads/main";
 /** Why a review with a verdict holds no filing: only a review of a ticket's round is filed (src/job/filing.ts). */
 const NO_FILING = "its record holds no filing, since Limen files only a review whose record holds a round";
 
@@ -87,7 +86,8 @@ export async function priorFindings(
 		);
 	}
 	const repository = repositoryOf(at.root, review);
-	if (!commitHasFile(repository, MAIN, filing.path)) {
+	// `main`'s HEAD holds the file of a filed review (src/job/filing.ts).
+	if (!commitHasFile(repository, MAIN_REF, filing.path)) {
 		throw refused(
 			"FINDINGS_NOT_ON_MAIN",
 			`${of} is filed as ${filing.path}, which main of ${repository} no longer holds, and ${named} as main:${filing.path}, which git show reads there; put the file back on main`,

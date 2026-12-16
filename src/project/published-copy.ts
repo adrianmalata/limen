@@ -35,7 +35,8 @@ import {
 	type Validator,
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
-import { COMMIT, folderThere, jobFolderFileStart, QUESTION_ID, RESOLUTIONS, type Resolution } from "../job/record.ts";
+import { PROJECT_NAME, SHA1_ID } from "../git-names.ts";
+import { folderThere, jobFolderFileStart, QUESTION_ID, RESOLUTIONS, type Resolution } from "../job/record.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { coordinatorId } from "../runtime/coordinator-session.ts";
 import { hasCode, missingPath } from "../system-error.ts";
@@ -54,11 +55,6 @@ const STATE_VERSION = 1;
 const STATE_SUFFIX = ".state";
 /** A project's id, as `coordinatorId` makes it. */
 const ID = /^[0-9a-f]{12}$/;
-/**
- * A project's name, its folder's base name, as root's entry names it: the name of its entry files, its clone and its
- * state, which the owner channel takes from here (T-25 (2); R-055, Decision 14, F6).
- */
-export const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /**
  * The name of the project at `root` as the owner channel's state file holds it, and as the owner gives it to an action
@@ -134,7 +130,7 @@ export async function readCopy(layout: CopyLayout): Promise<Copy | undefined> {
  */
 function linkedCommit(layout: CopyLayout, target: string): string {
 	const sha = target.slice(`.${layout.id}-`.length);
-	if (target !== treeName(layout, sha) || !COMMIT.test(sha)) {
+	if (target !== treeName(layout, sha) || !SHA1_ID.test(sha)) {
 		throw refusedValue(layout.link, { field: "", expected: `a link to .${layout.id}-<commit>`, got: target });
 	}
 	return sha;
@@ -245,7 +241,7 @@ export async function copyTrees(layout: CopyLayout): Promise<readonly string[]> 
 	const prefix = `.${layout.id}-`;
 	const names = await readdir(layout.folder);
 	return names
-		.filter((name) => name.startsWith(prefix) && COMMIT.test(name.slice(prefix.length)))
+		.filter((name) => name.startsWith(prefix) && SHA1_ID.test(name.slice(prefix.length)))
 		.map((name) => name.slice(prefix.length))
 		.sort();
 }
@@ -281,7 +277,7 @@ export type CopyState = {
 function blockOf(value: unknown, field: string): CopyBlock {
 	const fields = object(["sha", "reason", "since", "runs"])(value, field);
 	return {
-		sha: matching(COMMIT, "a commit id")(fields.get("sha"), at(field, "sha")),
+		sha: matching(SHA1_ID, "a commit id")(fields.get("sha"), at(field, "sha")),
 		reason: oneOf(COVERAGE_REASONS)(fields.get("reason"), at(field, "reason")),
 		since: isoTime(fields.get("since"), at(field, "since")),
 		runs: numberIn({ integer: true, min: 1 })(fields.get("runs"), at(field, "runs")),
@@ -303,7 +299,7 @@ const copyStateOf: Validator<CopyState> = (value, field) => {
 	return {
 		version: oneOf([STATE_VERSION])(fields.get("version"), at(field, "version")),
 		project: matching(PROJECT_NAME, "a project's name")(fields.get("project"), at(field, "project")),
-		sha: nullOr(matching(COMMIT, "a commit id"))(fields.get("sha"), at(field, "sha")),
+		sha: nullOr(matching(SHA1_ID, "a commit id"))(fields.get("sha"), at(field, "sha")),
 		blocked: nullOr(blockOf)(fields.get("blocked"), at(field, "blocked")),
 		failures: nullOr(failuresOf)(fields.get("failures"), at(field, "failures")),
 	};
@@ -485,7 +481,7 @@ const holdRecordOf: Validator<HoldRecord> = (value, field) => {
 	return {
 		version: oneOf([HOLD_VERSION])(fields.get("version"), at(field, "version")),
 		project: matching(PROJECT_NAME, "a project's name")(fields.get("project"), at(field, "project")),
-		sha: matching(COMMIT, "a commit id")(fields.get("sha"), at(field, "sha")),
+		sha: matching(SHA1_ID, "a commit id")(fields.get("sha"), at(field, "sha")),
 		at: isoTime(fields.get("at"), at(field, "at")),
 	};
 };
@@ -580,7 +576,7 @@ const ownerRecordOf: Validator<OwnerRecord> = (value, field) => {
 	return {
 		version: oneOf([OWNER_VERSION])(fields.get("version"), at(field, "version")),
 		project: matching(PROJECT_NAME, "a project's name")(fields.get("project"), at(field, "project")),
-		sha: matching(COMMIT, "a commit id")(fields.get("sha"), at(field, "sha")),
+		sha: matching(SHA1_ID, "a commit id")(fields.get("sha"), at(field, "sha")),
 		at: isoTime(fields.get("at"), at(field, "at")),
 	};
 };
@@ -608,7 +604,7 @@ export function readOwnerRecords(state: string): readonly OwnerRecord[] {
 		return [];
 	}
 	const records: OwnerRecord[] = [];
-	for (const name of readdirSync(folder).filter((each) => COMMIT.test(each))) {
+	for (const name of readdirSync(folder).filter((each) => SHA1_ID.test(each))) {
 		const path = join(folder, name);
 		const read = jobFolderFileStart(path, OWNER_BYTES + 1);
 		if (read === undefined) {

@@ -24,6 +24,56 @@ async function worktree(t: TestContext): Promise<string> {
 /** The first 12 hex digits of `ref`'s commit in `root`. */
 const short = (root: string, ref: string) => git(root, "rev-parse", ref).slice(0, 12);
 
+/** A new job folder in the OS temporary folder, removed after `t`. */
+async function jobFolder(t: TestContext): Promise<string> {
+	const jobDir = await mkdtemp(join(tmpdir(), "limen-read-only-job-"));
+	t.after(() => rm(jobDir, { recursive: true, force: true }));
+	return jobDir;
+}
+
+// R-055 Open point 6: the check takes a commit id of either hash, OBJECT_ID of src/git-names.ts.
+test("readOnlyEffect reads the start state of a SHA-256 repository, whose HEAD and branch tip have 64 hex digits, as the same", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "limen-read-only-sha256-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	git(root, "init", "-q", "--object-format=sha256", "-b", "main");
+	git(
+		root,
+		"-c",
+		"user.name=Limen Test",
+		"-c",
+		"user.email=limen@example.test",
+		"commit",
+		"-q",
+		"--allow-empty",
+		"-m",
+		"a",
+	);
+	git(root, "checkout", "-q", "-b", "own");
+	const jobDir = await jobFolder(t);
+	const job = { role: "judge", worktree: root, branch: "own" };
+	assert.equal(await recordStartState(jobDir, job), undefined);
+	assert.deepEqual(
+		{ digits: git(root, "rev-parse", "HEAD").length, effect: await readOnlyEffect(jobDir, job) },
+		{ digits: 64, effect: { kind: "same" } },
+	);
+});
+
+test("readOnlyEffect reads a start state whose HEAD has 40 or 64 hex digits, and a HEAD of another form is unproven", async (t) => {
+	const root = await worktree(t);
+	const head = git(root, "rev-parse", "HEAD");
+	const forms = [head, "0123456789abcdef".repeat(4), head.toUpperCase(), head.slice(0, 39), `${head}\n`];
+	const kinds: string[] = [];
+	for (const form of forms) {
+		const jobDir = await jobFolder(t);
+		await writeFile(join(jobDir, "start-state.json"), `${JSON.stringify({ head: form, branch: null, status: [] })}\n`);
+		const effect = await readOnlyEffect(jobDir, { role: "reviewer", worktree: root });
+		kinds.push(
+			effect?.kind === "unproven" && !effect.detail.includes("head") ? "unproven elsewhere" : `${effect?.kind}`,
+		);
+	}
+	assert.deepEqual(kinds, ["same", "changed", "unproven", "unproven", "unproven"]);
+});
+
 test("difference names HEAD's move and the own branch's move after a commit in the worktree", async (t) => {
 	const root = await worktree(t);
 	const before = short(root, "HEAD");

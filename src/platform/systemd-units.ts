@@ -18,6 +18,7 @@ import type { ProxyValues } from "../config.ts";
 import { limitValue } from "../limit-registry.ts";
 import { environmentError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
+import { ROOT_NODE } from "./engine-install.ts";
 import { type ManagerCall, platform } from "./platform.ts";
 
 /** One `Key=value` line of a section. */
@@ -49,9 +50,6 @@ const SWEEP_HEADER = "# Written by limen seat sweep --install, which writes it a
  * program that account can replace (A-025), so the service never takes it.
  */
 export const SWEEP_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-/** Root's Node, which the alerts' unit runs too (seat/units.ts): a program the agents' account cannot replace
- * (A-025). */
-const NODE = "/usr/bin/node";
 /**
  * The longest run of the sweep before systemd stops it (D-056 (4)): above a lock's 60 s wait (src/lock.ts), the 10 s
  * confirmation of a dead job and the 11 s and 10 s bounds of each of several jobs it cannot end, one after another.
@@ -86,7 +84,7 @@ export function sweepUnits(packageRoot: string, proxy: ProxyValues): readonly Un
 					name: "Service",
 					directives: [
 						["Type", "oneshot"],
-						["ExecStart", `${NODE} ${root}/bin/limen seat sweep`],
+						["ExecStart", `${ROOT_NODE} ${root}/bin/limen seat sweep`],
 						["Environment", environmentLine("PATH", SWEEP_PATH)],
 						...proxyDirectives(proxy),
 						["TimeoutStartSec", SWEEP_TIMEOUT_SEC],
@@ -136,7 +134,7 @@ export function usageUnits(packageRoot: string, proxy: ProxyValues): readonly Un
 					name: "Service",
 					directives: [
 						["Type", "oneshot"],
-						["ExecStart", `${NODE} ${root}/seat/usage-poll.ts run`],
+						["ExecStart", `${ROOT_NODE} ${root}/seat/usage-poll.ts run`],
 						...proxyDirectives(proxy),
 						["TimeoutStartSec", USAGE_TIMEOUT_SEC],
 					],

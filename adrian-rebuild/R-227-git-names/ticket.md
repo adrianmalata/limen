@@ -3,8 +3,9 @@ obiektów Gita (40 albo 64 znaki, skrócone 7–40), wzorzec nazwy projektu i re
 ma jedną stałą `ROOT_NODE` (`src/platform/engine-install.ts`); kopie w `seat/`, `src/job/`, `src/project/`,
 `src/integrations/` i `src/research/` czytają je stamtąd, a skan T-25 w `test/structure.test.ts` zabrania literałów
 poza nimi (notatki N10 i N12, punkt otwarty 8 inwentarza). Każdy wywołujący przyjmuje to samo co dziś, z testem. Stan:
-napisany 16.12 przy `610ffb19` (szkic z 16.12 przy `f6f5ca8b`, sprawdzony po R-235, który nie zmienił żadnego z jego
-plików). -->
+napisany 16.12 przy `610ffb19`, zamknięty 16.12 w czwartym przebiegu nocy D-273; decyzje 2–4 dopisały poprawki
+narzędzia `adrian-rebuild/tools/seat-check.mjs` po bramce, a 3 i 4 to nocne decyzje domyślne do potwierdzenia przez
+Adriana. -->
 
 # R-227 One module holds Git's object-id and name patterns, `main`'s ref and root's Node path
 Vision: V-1
@@ -81,7 +82,8 @@ Vision: V-1
 2. **The callers read it.** Every site of the facts above reads the module, and keeps what it accepts today: the main
    watcher and the read-only check 40 or 64; the record, deploy, the coverage trailers, `resolveCommit`, the poller and
    the review match 40; the record's review SHA, the verdict's first line and the research sources 7–40.
-   `record.ts`'s `COMMIT` goes, its five importers read the module; `main-watch.ts`'s `PROJECT` goes; the
+   `record.ts`'s `COMMIT` goes, its five importers and `adrian-rebuild/tools/seat-check.mjs` (Decision 2) read the
+   module; `main-watch.ts`'s `PROJECT` goes; the
    `MAIN`/`REMOTE_MAIN` constants and the inline literal go, and `main-guard.ts`'s hook text interpolates the ref.
    Forms no other caller shares (`ASKED_SHA`'s 12–40, the held name's digits, Picture's either-case revision) either
    read the module or stay with a reason in the scan's exception list.
@@ -146,3 +148,34 @@ None: no file on disk, command or format changes; the patterns accept what they 
    holds a ref name and the repository's project name, so the name says what it holds (T-25 (1), (3)); it sits beside
    `src/boundary.ts` and `src/lock.ts`, since `seat/`, `src/job/`, `src/project/`, `src/integrations/` and
    `src/research/` read it. `ROOT_NODE` stays in `engine-install.ts`, where the engine's install owns it (§4 6).
+2. (2026-12-16, night run 4 of D-273, protocol step 4, settled under D-183 and D-186, Adrian's to overturn) The main
+   session's gate (`node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-227.gate`) exited 1: `npm
+   run check` passed (4369 tests, 0 failed), and the tests of `adrian-rebuild/tools` failed in one file:
+   `adrian-rebuild/tools/seat-check.mjs:103` `import { COMMIT, unregisteredArchive } from "../../src/job/record.ts";`
+   → `SyntaxError: The requested module '../../src/job/record.ts' does not provide an export named 'COMMIT'`, so
+   `✖ adrian-rebuild/tools/test-seat-check.mjs` (516 of 517 pass). The facts named five importers of `COMMIT`; this is a
+   sixth. Fix: `seat-check.mjs` reads the SHA-1 id from `src/git-names.ts` (`SHA1_ID`, the 40 hex it accepts today at
+   `:1703`) and keeps `unregisteredArchive` from `record.ts`; no other change to the file but Decision 3's. Change 2
+   names it.
+3. (2026-12-16, night run 4 of D-273; night default, for Adrian to confirm in the morning, D-054 (2) (b): a technical
+   choice inside `## Change`) The fix implementer of Decision 2 replied `BLOCKED`: once `COMMIT` is fixed,
+   `adrian-rebuild/tools/seat-check.mjs:144` fails on a second import, `PROJECT_NAME` from
+   `src/project/published-copy.ts` (`SyntaxError: … does not provide an export named 'PROJECT_NAME'`), which this
+   ticket moved to `src/git-names.ts` (Change 1, the outcome's deviation 3); the diff removes no other export and no other
+   stale importer exists. Settled: (a) `seat-check.mjs` imports `PROJECT_NAME` from `src/git-names.ts` beside `SHA1_ID`,
+   the same pattern, so its check accepts the same names, as `seat/owner-channel.ts` already does. Rejected: (b) a
+   re-export from `published-copy.ts`, a second import path of one name against T-25 (1) and a change of `src/` beyond
+   the ticket; (c) leaving the tool broken, a red gate.
+4. (2026-12-16, night run 4 of D-273; night default, for Adrian to confirm in the morning, D-054 (2) (b)) The fix
+   implementer of Decision 3 replied `BLOCKED`: with both imports fixed, `node --test
+   adrian-rebuild/tools/test-seat-check.mjs` fails one test, "every citation of a repository file names a subject that
+   stands in that file, and none cites a line": `seat-check.mjs:185: seat/units.ts does not hold \`/usr/bin/node\``;
+   the tool keeps its own `const ROOT_NODE = "/usr/bin/node"` whose comment cites `seat/units.ts`, which now reads
+   `ROOT_NODE` of `src/platform/engine-install.ts` (Change 3). Settled: (a) `seat-check.mjs` imports `ROOT_NODE` from
+   `../../src/platform/engine-install.ts` (it already imports `BRIDGE`, `CLAUDE_CODE`, `engineInstall` and `PI` from
+   there) and drops its copy and that comment; its two uses keep the name and the value; `FORCED_COMMAND`, which quotes
+   the key line of `docs/seat/README.md`, stays. Any further break of `test-seat-check.mjs` that comes from a fact this
+   ticket moved (a copy or a citation of a pattern, `MAIN`, `PROJECT_NAME` or root's Node) is fixed in
+   `seat-check.mjs` the same way, by reading the one module, and listed in `outcome.md`; a break of any other kind is
+   `BLOCKED`. Rejected: (b) rewording the comment only, which keeps a second copy against Change 3 and T-25 (1); (c) a
+   red gate.

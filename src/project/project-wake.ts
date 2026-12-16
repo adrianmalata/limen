@@ -7,6 +7,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, read
 import { mkdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { atomicRename, atomicWrite, TEMPORARY_NAME, temporaryPath } from "../atomic-write.ts";
+import { MAIN_REF, SHA1_ID } from "../git-names.ts";
 import {
 	finalJob,
 	type GroupRun,
@@ -17,7 +18,7 @@ import {
 	roundResultText,
 } from "../job/group-cabinet.ts";
 import { noContinuation, takeOver } from "../job/land-conditions.ts";
-import { COMMIT, folderThere, type JobRecord, QUESTION_ID, readRecordSync, startOrder } from "../job/record.ts";
+import { folderThere, type JobRecord, QUESTION_ID, readRecordSync, startOrder } from "../job/record.ts";
 import { roundLimit, ticketRecordsSync, ticketRoundsSync } from "../job/rounds.ts";
 import { parseSynthesis } from "../job/synthesis.ts";
 import { limitValue } from "../limit-registry.ts";
@@ -83,15 +84,15 @@ const JOBS_FILTER = ".jobs[] | [.id, .conclusion, .name] | @tsv";
  * says why (`gone`).
  */
 const KINDS = {
-	hold: { key: COMMIT, header: holdHeader, gone: "git no longer holds its branch" },
-	check: { key: COMMIT, header: checkHeader, gone: "its check record or the project's repository file does not read" },
+	hold: { key: SHA1_ID, header: holdHeader, gone: "git no longer holds its branch" },
+	check: { key: SHA1_ID, header: checkHeader, gone: "its check record or the project's repository file does not read" },
 	escalation: {
 		key: QUESTION_ID,
 		header: escalationHeader,
 		gone: "its question file does not read or holds no resolution of the owner",
 	},
 	quality: {
-		key: COMMIT,
+		key: SHA1_ID,
 		header: qualityHeader,
 		gone: "the quality module is off, a newer findings file opened another window, its landings are below qualityLandings, or the limits file or main's history does not read",
 	},
@@ -135,7 +136,7 @@ export function projectWakesFolder(root: string): string {
  * `<kind>-<folder>`.
  */
 function wakeName(kind: ProjectWakeKind, key: string): string {
-	return `${kind}-${KINDS[kind].key === COMMIT ? key.slice(0, KEY_DIGITS) : key}`;
+	return `${kind}-${KINDS[kind].key === SHA1_ID ? key.slice(0, KEY_DIGITS) : key}`;
 }
 
 /**
@@ -289,7 +290,7 @@ function holdHeader(root: string, sha: string): string | undefined {
 	if (tip === undefined || !holdsCommit(root, sha) || !isAncestor(root, sha, tip)) {
 		return undefined;
 	}
-	const count = commitsNotIn(root, tip, "refs/heads/main").length;
+	const count = commitsNotIn(root, tip, MAIN_REF).length;
 	return [
 		`Limen held commit ${sha.slice(0, KEY_DIGITS)}, which held the publication of main: main went back to the published commit, and ${branch} holds ${count === 1 ? "1 commit" : `${count} commits`} that main does not.`,
 		`Run limen replay ${branch} to put its covered commits back on main; the uncovered change becomes a ticket or is dropped.`,

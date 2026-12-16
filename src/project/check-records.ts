@@ -27,7 +27,8 @@ import {
 	refusedValue,
 	type Validator,
 } from "../boundary.ts";
-import { COMMIT, folderThere, jobFolderFileStart } from "../job/record.ts";
+import { SHA1_ID } from "../git-names.ts";
+import { folderThere, jobFolderFileStart } from "../job/record.ts";
 import { LimenError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
 
@@ -90,7 +91,7 @@ const checkRecordOf: Validator<CheckRecord> = (value, field) => {
 	const runs = optional(arrayOf(numberIn({ integer: true, min: 1 })))(fields.get("runs"), at(field, "runs"));
 	return {
 		version: oneOf([VERSION])(fields.get("version"), at(field, "version")),
-		sha: matching(COMMIT, "a commit id")(fields.get("sha"), at(field, "sha")),
+		sha: matching(SHA1_ID, "a commit id")(fields.get("sha"), at(field, "sha")),
 		at: isoTime(fields.get("at"), at(field, "at")),
 		failed: numberIn({ integer: true, min: 1 })(fields.get("failed"), at(field, "failed")),
 		...(runs === undefined ? {} : { runs }),
@@ -117,7 +118,7 @@ const checksStateOf: Validator<ChecksState> = (value, field) => {
 	const fields = object(["version", "sha", "at", "settled", "failures"])(value, field);
 	return {
 		version: oneOf([VERSION])(fields.get("version"), at(field, "version")),
-		sha: matching(COMMIT, "a commit id")(fields.get("sha"), at(field, "sha")),
+		sha: matching(SHA1_ID, "a commit id")(fields.get("sha"), at(field, "sha")),
 		at: isoTime(fields.get("at"), at(field, "at")),
 		settled: boolean(fields.get("settled"), at(field, "settled")),
 		failures: nullOr(failedReadsOf)(fields.get("failures"), at(field, "failures")),
@@ -202,7 +203,7 @@ export function checkRecordShas(root: string): readonly string[] {
 	}
 	// A temporary file of a write has a longer name, which is no commit id.
 	return readdirSync(folder)
-		.filter((name) => COMMIT.test(name))
+		.filter((name) => SHA1_ID.test(name))
 		.sort();
 }
 

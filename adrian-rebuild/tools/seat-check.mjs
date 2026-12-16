@@ -54,7 +54,8 @@
    wiadomość kontekstowa albo pierwsza tura), a sesję bez takiego wpisu od startu nazywa sesją sprzed R-176.
    Od R-210 kontrola 5.3 ustawień bridge'a i kontrola 5.20 jednego pliku wykonywalnego Claude Code obejmują w bloku
    engine także folder agenta research, obok folderów joba i koordynatora, bo runner badań jest jego pierwszym
-   czytelnikiem. */
+   czytelnikiem. Od R-227 wzorce identyfikatora SHA-1 i nazwy projektu czyta z `src/git-names.ts`, a ścieżkę Node'a
+   roota (`ROOT_NODE`) z `src/platform/engine-install.ts`, bez własnych kopii. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -99,11 +100,12 @@ import {
 	unitUser,
 } from "../../seat/units.ts";
 import { COORDINATOR_SETS, proxyValues } from "../../src/config.ts";
+import { PROJECT_NAME, SHA1_ID } from "../../src/git-names.ts";
 import { POLLER, RELEASE_CLI, SETTINGS_FILE } from "../../src/integrations/github-settings.ts";
-import { COMMIT, unregisteredArchive } from "../../src/job/record.ts";
+import { unregisteredArchive } from "../../src/job/record.ts";
 import { completionSlots } from "../../src/job/wake-delivery.ts";
 import { ownerGone } from "../../src/lock.ts";
-import { BRIDGE, CLAUDE_CODE, engineInstall, PI } from "../../src/platform/engine-install.ts";
+import { BRIDGE, CLAUDE_CODE, engineInstall, PI, ROOT_NODE } from "../../src/platform/engine-install.ts";
 import {
 	BRIDGE_SETTINGS,
 	COORDINATOR_SETTING_SOURCES,
@@ -140,7 +142,6 @@ import {
 	githubRepository,
 	holdRecordPath,
 	ownerRecordFolder,
-	PROJECT_NAME,
 	treeName,
 } from "../../src/project/published-copy.ts";
 import { COORDINATOR_START, registrationFile } from "../../src/runtime/coordinator-registration.ts";
@@ -181,11 +182,6 @@ const BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id";
  * `COORDINATOR_SETS`): its updates off (D-017) and its auto memory off (D-208).
  */
 const CLAUDE_CODE_SWITCHES = ["DISABLE_UPDATES", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"];
-/**
- * Root's Node, which every seat unit runs (seat/units.ts, `/usr/bin/node`; src/integrations/github-doctor.ts,
- * `seatDefaults`).
- */
-const ROOT_NODE = "/usr/bin/node";
 const PROXY = `http://127.0.0.1:${EGRESS_PORT}`;
 /** The seven proxy names the agents' profile exports (docs/seat/README.md, `find the proxy by seven names`). */
 const PROFILE_PROXY = {
@@ -1700,7 +1696,7 @@ function copyChecks(seat, report) {
 		}
 		const target = seat.system.readlink(layout.link);
 		const sha = target.slice(`.${layout.id}-`.length);
-		if (target !== treeName(layout, sha) || !COMMIT.test(sha)) {
+		if (target !== treeName(layout, sha) || !SHA1_ID.test(sha)) {
 			return `it names ${target}`;
 		}
 		return info(seat, join(layout.folder, target))?.kind === "directory" ? undefined : `${target} is no folder`;

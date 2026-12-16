@@ -13,6 +13,7 @@
 // does not print it, since `limen board` shows them (A-085, R-191 Decision (1)).
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
+import { MAIN_REF } from "../git-names.ts";
 import { formatDuration } from "../job/job.ts";
 import { renderJobDirectory, shownState } from "../job/listing.ts";
 import { archivedJobs, type JobRecord, jobFolders, readRecord } from "../job/record.ts";
@@ -31,8 +32,6 @@ import { copiedCommit, missingCopy } from "./published-copy.ts";
 
 /** The widest line of the owner parts (T-10): the registry's line width, as every generated view has. */
 const OWNER_WIDTH = limitValue("line-width");
-/** Local `main`, the branch every close commits on and the owner channel publishes (A-006). */
-const MAIN = "refs/heads/main";
 /** The lanes of a closed ticket, whose folders a close's commit adds with their `outcome.md`. */
 const CLOSED_LANES = ["spec/features/done", "spec/features/dropped"] as const;
 /** Where a record's line starts in the log that `closes` reads, a byte no commit id, time or trailer holds. */
@@ -129,7 +128,8 @@ function doneLabel(root: string): string {
 	if (copied === undefined) {
 		return "Done";
 	}
-	const ahead = commitsNotIn(root, MAIN, copied).length;
+	// Local `main`, the branch every close commits on and the owner channel publishes (A-006).
+	const ahead = commitsNotIn(root, MAIN_REF, copied).length;
 	return `Done (published ${copied.slice(0, 12)}, local main has ${ahead} more commits)`;
 }
 
@@ -168,7 +168,7 @@ async function closes(root: string, since: number): Promise<Close[]> {
 	}
 	const format = `--format=${RECORD_START}%H %ct%n%(trailers:key=Limen-Command,valueonly,separator=%x1f)`;
 	const words = ["log", "--no-renames", "--diff-filter=A", "--name-only", `--since=${new Date(since).toISOString()}`];
-	const log = repositoryReader(root)([...words, format, MAIN, "--", ...CLOSED_LANES]);
+	const log = repositoryReader(root)([...words, format, MAIN_REF, "--", ...CLOSED_LANES]);
 	const found: Close[] = [];
 	for (const record of log.split(RECORD_START).slice(1)) {
 		const [head = "", trailers = "", ...paths] = record.split("\n");

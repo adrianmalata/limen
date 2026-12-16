@@ -156,6 +156,7 @@ export interface PictureModel {
 // A missing child file is a gap; nothing is invented.
 
 import { basename } from "node:path";
+import { SHA1_ID } from "../git-names.ts";
 import { limitValue } from "../limit-registry.ts";
 import type { BoardEntry } from "../spec/board.ts";
 import { sectionNamed } from "../spec/sections.ts";
@@ -831,8 +832,10 @@ function readPlant(rec: RecordNode, file: FileReading, prefix: string): void {
 	if (!Object.hasOwn(data, "revision")) {
 		return;
 	}
-	if (typeof data.revision === "string" && /^[0-9a-fA-F]{40}$/.test(data.revision)) {
-		rec.revision = data.revision.toLowerCase();
+	// The revision is taken in either case, so it is lower-cased before the check of a SHA-1 id (src/git-names.ts).
+	const revision = typeof data.revision === "string" ? data.revision.toLowerCase() : undefined;
+	if (revision !== undefined && SHA1_ID.test(revision)) {
+		rec.revision = revision;
 		return;
 	}
 	file.diag(

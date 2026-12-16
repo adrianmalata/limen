@@ -47,7 +47,8 @@ import {
 	type Validator,
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
-import { COMMIT, FAILURE_KINDS } from "../job/record.ts";
+import { SHA1_ID } from "../git-names.ts";
+import { FAILURE_KINDS } from "../job/record.ts";
 import { limitValue } from "../limit-registry.ts";
 import { cleanedUp } from "../operation.ts";
 import { LimenError } from "../outcome.ts";
@@ -424,7 +425,7 @@ function filedOf(folder: string): Validator<FiledFile> {
 		const fields = object(["path", "commit"])(value, field);
 		return {
 			path: oneOf(paths)(fields.get("path"), at(field, "path")),
-			commit: matching(COMMIT, "a commit's full id")(fields.get("commit"), at(field, "commit")),
+			commit: matching(SHA1_ID, "a commit's full id")(fields.get("commit"), at(field, "commit")),
 		};
 	};
 }

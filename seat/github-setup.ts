@@ -34,6 +34,7 @@ import {
 	writeGithubSettings,
 } from "../src/integrations/github-settings.ts";
 import { environmentError, LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
+import { ROOT_NODE } from "../src/platform/engine-install.ts";
 import { hasCode, missingPath } from "../src/system-error.ts";
 import { accountEntry, foundAccount, foundGroup } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
@@ -65,7 +66,6 @@ const SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 /** The fixed places of the seat this setup reads and writes, below the seat's root (`/` on the seat). */
 const PASSWD = "/etc/passwd";
 const GROUP = "/etc/group";
-const NODE = "/usr/bin/node";
 const CONFIG = dirname(KEY_FILE);
 /** The settings file of the shell script this setup replaces, which the poller no longer reads. */
 const OLD_SETTINGS = join(CONFIG, "poller.env");
@@ -189,7 +189,7 @@ async function validate(input: GithubSetupInput, rest: readonly string[]): Promi
 		"the release's CLI",
 		"make the root-owned release at /opt/limen",
 	);
-	await requireRootFile(input, at(input, NODE), "root's Node", "install root's Node", rootNode);
+	await requireRootFile(input, at(input, ROOT_NODE), "root's Node", "install root's Node", rootNode);
 	requireTools(input.run, again);
 	await requireKeySource(input, flags.key, again);
 	const registry = registryOf(worker.home);

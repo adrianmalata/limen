@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { SHA1_ID } from "../git-names.ts";
 import { everRan } from "../job/job.ts";
 import { type ArchivedJob, archivedJobs, jobFolders, readJobFile, readRecord } from "../job/record.ts";
 import type { Guarded } from "../lock.ts";
@@ -198,7 +199,7 @@ export async function matchedGithubJob(
 	}
 	const { candidate, base, branch, role } = record;
 	const isReview = claim.kind !== "issue" && candidate === claim.head && base === claim.base;
-	const isWork = !candidate && /^[0-9a-f]{40}$/.test(base ?? "") && role === "worker" && branch === githubBranch(claim);
+	const isWork = !candidate && SHA1_ID.test(base ?? "") && role === "worker" && branch === githubBranch(claim);
 	if (!isReview && !isWork) {
 		throw conflict(root, claim, found);
 	}

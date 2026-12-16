@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
 import { limitMilliseconds, limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
-import { RESEARCH_STORES } from "../src/platform/engine-install.ts";
+import { RESEARCH_STORES, ROOT_NODE } from "../src/platform/engine-install.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles, renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
 import { COPY_FOLDER } from "../src/project/published-copy.ts";
@@ -33,7 +33,7 @@ export const TOPIC_FILE = "/etc/limen/alerts-topic";
 export const WATCH_FOLDER = "/etc/limen/watch";
 export const WATCH_CREDENTIAL = "watch";
 /** What the service runs, by absolute paths: root's Node and the deployed checkout (A-025, D-010, the D-080 note). */
-const ALERTS_RUN = "/usr/bin/node /opt/limen/seat/alerts.ts run";
+const ALERTS_RUN = `${ROOT_NODE} /opt/limen/seat/alerts.ts run`;
 /**
  * The run's Node tries a name's IPv4 address first (D-108): the ntfy relay refuses the seat's IPv6 sender for its daily
  * quota and takes IPv4. Unquoted, since the value holds no white space, quote, backslash or `%`, which systemd's
@@ -131,7 +131,7 @@ export const OWNER_CREDENTIAL = "owner";
 const OWNER_STATE = "limen-owner-channel";
 export const OWNER_STATE_FOLDER = `/var/lib/${OWNER_STATE}`;
 /** What the owner channel's service runs, by absolute paths: root's Node and the deployed checkout (D-010). */
-const OWNER_RUN = "/usr/bin/node /opt/limen/seat/owner-channel.ts run";
+const OWNER_RUN = `${ROOT_NODE} /opt/limen/seat/owner-channel.ts run`;
 /** The first line of each owner channel unit; at most 100 characters, as every line Limen generates (T-10). */
 const OWNER_HEADER =
 	"# Written by /opt/limen/seat/owner-channel.ts install; seat/deploy.ts writes it again at each tag.";
@@ -232,7 +232,7 @@ export function githubUnits(): readonly UnitDefinition[] {
 						["Type", "oneshot"],
 						["User", POLLER],
 						["Environment", "PATH=/usr/bin:/usr/local/bin"],
-						["ExecStart", `/usr/bin/node ${RELEASE_CLI} github poll`],
+						["ExecStart", `${ROOT_NODE} ${RELEASE_CLI} github poll`],
 					],
 				},
 			],
@@ -265,7 +265,7 @@ export function githubUnitFiles(): readonly { readonly file: string; readonly te
 export const RESEARCH_SERVICE = "limen-research-scan.service";
 export const RESEARCH_TIMER = "limen-research-scan.timer";
 /** What the research scan's service runs, by absolute paths: root's Node and the deployed checkout (D-010). */
-const RESEARCH_RUN = "/usr/bin/node /opt/limen/seat/research-account.ts scan";
+const RESEARCH_RUN = `${ROOT_NODE} /opt/limen/seat/research-account.ts scan`;
 /** The seconds of a scan run's own work: the spool, the queue, the hand-offs and the collected runs. */
 const SCAN_SECONDS = 120;
 /**
@@ -282,7 +282,7 @@ const RESEARCH_HEADER =
 export const RESEARCH_RUN_SERVICE = "limen-research-run.service";
 export const RESEARCH_RUN_TIMER = "limen-research-run.timer";
 /** What the research runner's service runs, by absolute paths: root's Node and the deployed checkout (D-010). */
-const RESEARCH_RUNNER = "/usr/bin/node /opt/limen/seat/research-account.ts run";
+const RESEARCH_RUNNER = `${ROOT_NODE} /opt/limen/seat/research-account.ts run`;
 /**
  * The runner's bound, its `TimeoutStartSec=` in seconds: the registry's `research-run-minutes`, which the runner
  * reads too, so a run whose route's timeout would pass it fails before its engine starts (R-210 Decision 5).

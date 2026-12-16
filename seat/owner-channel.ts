@@ -23,9 +23,11 @@ import { lstat, mkdir, readdir, readFile, realpath, rm, stat, symlink } from "no
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicRename, temporaryPath } from "../src/atomic-write.ts";
-import { COMMIT, landedMarkers, QUESTION_ID, type Resolution } from "../src/job/record.ts";
+import { MAIN_REF, PROJECT_NAME, SHA1_ID } from "../src/git-names.ts";
+import { landedMarkers, QUESTION_ID, type Resolution } from "../src/job/record.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { environmentError, LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
+import { ROOT_NODE } from "../src/platform/engine-install.ts";
 import { type GitReader, type Judgment, judgeTips } from "../src/project/coverage-rule.ts";
 import { isOwnerPath } from "../src/project/owner-files.ts";
 import {
@@ -46,7 +48,6 @@ import {
 	missingOf,
 	type OwnerRecord,
 	ownerRecord,
-	PROJECT_NAME,
 	type RepositoryFile,
 	readCopy,
 	readCopyState,
@@ -101,15 +102,14 @@ const USAGE = [
 	`       node ${SCRIPT} units --account <account>`,
 ].join("\n");
 /** git's credential helper: this tool by absolute paths, which reads the token from the service's credentials. */
-const HELPER = `/usr/bin/node ${SCRIPT} credential`;
+const HELPER = `${ROOT_NODE} ${SCRIPT} credential`;
 /** A credential of the entry folder is named after the credential, `_`, and the file, as systemd hands it over. */
 const PREFIX = `${OWNER_CREDENTIAL}_`;
 /** The credential of the write token (seat/units.ts). */
 const TOKEN = "token";
 /** A token as GitHub gives one: one word of printable characters, which the helper alone prints. */
 const TOKEN_TEXT = /^[\x21-\x7e]+$/;
-/** `main` on both sides (Decision 12 (8)), and the refs of the clone that hold each side's tip. */
-const REMOTE_MAIN = "refs/heads/main";
+/** The refs of the clone that hold the tip of `main` (`MAIN_REF`) on each side (Decision 12 (8)). */
 const GITHUB_REF = "refs/owner/github";
 const AGENTS_REF = "refs/owner/agents";
 /** The agents' held branches (R-134), and the folder and the refs of the clone that keep them. */
@@ -288,7 +288,10 @@ const ACTIONS: ReadonlyMap<string, Action> = new Map([
 const HOLD_USAGE = "hold <project> <commit>";
 /** The words of the action `land-owner` (R-135 Change 1). */
 const LAND_OWNER_USAGE = "land-owner <project> <commit>";
-/** A commit as the owner names one to hold or to land: 12 to 40 hex digits, as the alert's 12 or the whole id. */
+/**
+ * A commit as the owner names one to hold or to land: 12 to 40 hex digits, as the alert's 12 or the whole id. No other
+ * caller takes this range, so it stays here, an exception of the scan of src/git-names.ts.
+ */
 const ASKED_SHA = /^[0-9a-f]{12,40}$/;
 
 /**
@@ -522,7 +525,7 @@ function ancestorIn(clone: Clone, ancestor: string, commit: string): boolean {
 function askedCommit(clone: Clone, project: string, asked: string): string {
 	const ran = cloneGit(clone, ["rev-parse", "--verify", "--quiet", `${asked}^{commit}`], [0, 1]);
 	const sha = ran.stdout.trim();
-	if (ran.status === 1 || !COMMIT.test(sha)) {
+	if (ran.status === 1 || !SHA1_ID.test(sha)) {
 		throw refused(
 			"COMMIT_NOT_FOUND",
 			`refused: ${asked} names no one commit of the owner channel's clone of ${project}, as of its last run, which fetches the agents' branches limen/owner/<name>; after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`,
@@ -1108,7 +1111,7 @@ async function publishOnce(
 		ownerChanges: owned.map((record) => record.sha),
 	});
 	if (judgment.target !== base) {
-		must(clone, ["push", "--quiet", entry.remote, `${judgment.target}:${REMOTE_MAIN}`], {
+		must(clone, ["push", "--quiet", entry.remote, `${judgment.target}:${MAIN_REF}`], {
 			timeoutMs: NETWORK_TIMEOUT_MS,
 			github: true,
 		});
@@ -1228,12 +1231,12 @@ async function makeClone(clone: Clone): Promise<void> {
  */
 function fetchTips(clone: Clone, entry: Entry): void {
 	const fetch = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-gc", "--refmap="];
-	must(clone, [...fetch, entry.remote, `+${REMOTE_MAIN}:${GITHUB_REF}`], {
+	must(clone, [...fetch, entry.remote, `+${MAIN_REF}:${GITHUB_REF}`], {
 		timeoutMs: NETWORK_TIMEOUT_MS,
 		github: true,
 	});
 	const tips = [
-		`+${REMOTE_MAIN}:${AGENTS_REF}`,
+		`+${MAIN_REF}:${AGENTS_REF}`,
 		`+${HELD_BRANCHES}:${HELD_REFS}`,
 		`+${PROPOSED_BRANCHES}:${PROPOSED_REFS}`,
 	];
@@ -1254,7 +1257,7 @@ function keptHeldNames(clone: Clone): readonly string[] {
 /** The commit `ref` of the clone holds. */
 function tipOf(clone: Clone, ref: string): string {
 	const tip = must(clone, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).stdout.trim();
-	if (!COMMIT.test(tip)) {
+	if (!SHA1_ID.test(tip)) {
 		throw new ChannelFailure(`git rev-parse ${ref} named no commit`);
 	}
 	return tip;

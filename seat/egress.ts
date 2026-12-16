@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite, makeDurableFolder } from "../src/atomic-write.ts";
 import { environmentError, type LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
+import { ROOT_NODE } from "../src/platform/engine-install.ts";
 import { renderUnit, type UnitDefinition, unitNames } from "../src/platform/systemd-units.ts";
 import { hasCode } from "../src/system-error.ts";
 import { accountEntry } from "./accounts.ts";
@@ -208,7 +209,7 @@ function rulesAndProxyUnits(proxyAccount: string): readonly UnitDefinition[] {
 					directives: [
 						["Type", "simple"],
 						["User", proxyAccount],
-						["ExecStart", "/usr/bin/node /opt/limen/seat/egress-proxy.ts run"],
+						["ExecStart", `${ROOT_NODE} /opt/limen/seat/egress-proxy.ts run`],
 						["Restart", "always"],
 						["RestartSec", "1s"],
 						["NoNewPrivileges", "yes"],

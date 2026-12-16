@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { type MainMover, mainMoveEnvironment, transport } from "../config.ts";
+import { SHA1_ID } from "../git-names.ts";
 import { readRunSync } from "../job/group-cabinet.ts";
 import { environmentError, refused, usageError } from "../outcome.ts";
 import { gitStartFailure } from "../platform/requirements.ts";
@@ -314,7 +315,7 @@ export function headCommit(cwd: string): string {
 }
 /** A full commit SHA for `ref`: a full SHA as given, or a short SHA, branch, tag or other revision that Git resolves. */
 export function resolveCommit(cwd: string, ref: string, option: string): string {
-	if (/^[0-9a-f]{40}$/.test(ref)) {
+	if (SHA1_ID.test(ref)) {
 		return ref;
 	}
 	const result = ref.startsWith("-") ? undefined : git(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);

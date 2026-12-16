@@ -5,6 +5,7 @@
 // the first rule it breaks gives the reason. A reason is Limen's own words with the asked IDs and line numbers, never
 // the reply's text, since the wake carries it to the coordinator's model (A-008, z. 15). Pure: it reads and writes
 // nothing, and src/job/finalize.ts records what it returns in the reviewer's terminal record.
+import { SHORT_ID_TEXT } from "../git-names.ts";
 
 /** The answers a criterion takes (A-031 (4)); `unknown` blocks a PASS as `not met` does. */
 export const ANSWERS = ["met", "not met", "unknown"] as const;
@@ -38,8 +39,8 @@ export type Review = {
 	| { readonly verdict: null; readonly sha: null; readonly reason: string }
 );
 
-/** Line 1: the word and a sha of 7 to 40 lower-case hex digits, with nothing before or after them. */
-const FIRST = /^(PASS|FAIL) ([0-9a-f]{7,40})$/;
+/** Line 1: the word and a sha of 7 to 40 lower-case hex digits, a short id, with nothing before or after them. */
+const FIRST = new RegExp(`^(PASS|FAIL) (${SHORT_ID_TEXT})$`);
 /** An answer's form: an ID, the answer, and what follows, its evidence once trimmed. */
 const ANSWER = new RegExp(`^([^\\s:]+): (${ANSWERS.join("|")}): (.*)$`);
 /** The start that makes a line a finding. */
