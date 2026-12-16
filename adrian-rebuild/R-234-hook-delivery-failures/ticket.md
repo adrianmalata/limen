@@ -3,7 +3,8 @@
 rzutu, rzuca dalej, sprawdza jawny warunek albo idzie przez `bestEffort` z R-235 do zlewu widocznego w `limen status`
 (rekord joba albo plik odmów procesu koordynatora). Zamyka notatki N8 (uszkodzenie jednego joba nie zatrzymuje budzenia
 pozostałych), N9 (odrzucenie wpisu sterowania i rekursywny `watch`) i część N12 (`registerProject`). Stan: napisany
-16.12 przy `610ffb19` (szkic z 16.12 przy `f6f5ca8b`, sprawdzony po R-235, który dodał `src/side.ts`). -->
+16.12 przy `610ffb19` (szkic z 16.12 przy `f6f5ca8b`, sprawdzony po R-235, który dodał `src/side.ts`), sprawdzony
+ponownie przy `c61ac6f7` po R-227; w realizacji. -->
 
 # R-234 The hook delivery names every failure: wake, steering, finish and wake delivery
 Vision: V-3
@@ -39,7 +40,7 @@ Vision: V-3
   - N12, its `registerProject` part: "The wake hook's `session_start` (`hook/wake.ts`) runs
     `registerProject(root).catch(() => {})` (`src/project/seat.ts`), so a failed write of the seat's project registry,
     `keepAcl`'s `REGISTRY_ACL` among them, leaves no trace (the registry stays as it was); R-082 makes it visible (T-01)."
-- At `610ffb19`, as at the draft's `f6f5ca8b` (R-235 changed none of the four files; `THROWLESS_HANDLERS` of `test/structure.test.ts:655`: `hook/wake.ts` 20, `hook/steering.ts` 8,
+- At `610ffb19`, as at the draft's `f6f5ca8b` and at `c61ac6f7` after R-227 (R-235 and R-227 changed none of the four files; `THROWLESS_HANDLERS` of `test/structure.test.ts:655`: `hook/wake.ts` 20, `hook/steering.ts` 8,
   `hook/finish.ts` 1, `src/job/wake-delivery.ts` 11; no `DEBT_SUPPRESSIONS` entry for them):
   - `hook/wake.ts`: `coordinatorSession` `:161`, `:166`; `keepStartFailure` `:192`; `startInSession` `:401`
     (`mkdirSync` of the jobs folder, then no start and no message); `beginSession` `:424` (N12), `:440`;
@@ -60,7 +61,7 @@ Vision: V-3
   - `src/side.ts` (R-235): `bestEffort(sink, channel, work)`, whose body holds no named function (the scan's exclusion
     reads the innermost function, `test/structure.test.ts:584`); `SideFailureSink` with a synchronous `add(failure)`;
     `sideFailure`, the record's entry of a failure; `listSink`, for a writer that writes the list later.
-  - Sinks that exist: `recordSideFailure` (`src/job/record.ts:1721`) adds a running job's side failure to its record,
+  - Sinks that exist: `recordSideFailure` (`src/job/record.ts:1717`) adds a running job's side failure to its record,
     which `limen show` and `limen status --all` name, and its line to the job's log (used by `hook/communication.ts:502`);
     `writeCoordinatorRefusal` (`src/integrations/coordinator-refusals.ts:49`) writes a coordinator process's
     `.limen/refusals/<pid>-<born>.json`, one line of `limen status` each (`refusalLines`, `src/project/summary.ts:487`),

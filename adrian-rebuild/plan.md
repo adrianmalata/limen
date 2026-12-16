@@ -4681,7 +4681,7 @@ Columns:
 | R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
-| R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-235, R-240 | M | delegated | night | — | — | — | ready |
+| R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-235, R-240 | M | delegated | night | — | — | — | active |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | planned |
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | planned |
@@ -6968,11 +6968,11 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-122` (2026-12-16, about 09:15, after D-273's night): run 4 ended `end-time` at 09:07 with R-227 `done`
-(`0dfca591`) and no question (its entry, now in `state-log.md`). During run 4 two read-only subagents gathered R-236's
-and R-228's facts at `e683ea81` into `.night/drafts/R-236-facts.md` and `.night/drafts/R-228-facts.md`; neither has a
-`ticket.md` yet. The night is not restarted, as it is past 08:00. This session's context is near D-167's bound, so it
-hands over to `limen-rebuild-123` at this safe point (D-167, D-102 (5)).
+`limen-rebuild-123` (2026-12-16, about 09:15): took over from `limen-rebuild-122` (`close-previous` closed its tmux
+session and its `claude`). R-227's night defaults, its Decisions 3 and 4, are listed for Adrian to confirm;
+`/tmp/r227-check.txt` does not exist, so R-227 left no stray file. R-234's facts checked again at `c61ac6f7`: R-227
+changed none of its four files, and `recordSideFailure` of `src/job/record.ts` moved four lines up, which its
+`ticket.md` now cites. R-234 is `active`.
 
 Next (for `limen-rebuild-123`, the handover of `limen-rebuild-122` after D-273's night, 2026-12-16, about 09:15; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 14 tickets left, 12 delegated and 2 pair):
