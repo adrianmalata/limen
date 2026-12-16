@@ -4064,8 +4064,8 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (protocol step 1, D-054 (1)), commits, pushes, runs D-024's preflight and starts `night.mjs`; while it runs, the
   session drafts the next `ticket.md` files outside the repository (`.night/drafts/`, D-102 (1)), and at the runner's
   end checks them at the new HEAD, makes them `ready` and restarts with the same `--until` (D-227 (2)), handing over
-  between runs at 40–50 % of context (D-167, D-102 (5)). `limen-rebuild-124` hands over before the first start, its
-  context near D-167's bound with no ticket `ready`, so `limen-rebuild-125` starts the night. Check: `.night/status.json`;
+  between runs at 40–50 % of context (D-167, D-102 (5)). `limen-rebuild-124` makes R-237 and R-239 `ready` and hands over
+  before the first start, its context near D-167's bound, so `limen-rebuild-125` starts the night. Check: `.night/status.json`;
   `## State`.
 ### Gate 2 §2, copied
 
@@ -4694,9 +4694,9 @@ Columns:
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-235, R-240 | M | delegated | night | — | — | — | done |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | done |
-| R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | planned |
+| R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | ready |
 | R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
-| R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | planned |
+| R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | ready |
 | R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | done |
 | R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | done |
@@ -7010,23 +7010,22 @@ names the codes (`BAD_NONCE`, `BAD_ANSWER`, `GITHUB_BOUND`, `GITHUB_GROUP`, `GIT
 R-234's forms; the implementer's `BLOCKED` (the recovery claim's form) settled as Decision 3 (D-183: the handler scan
 reads the pair EEXIST and ENOTEMPTY as one condition); review `PASS` in round 1 with a note on missing sink tests,
 added in round 2 by a fresh implementer (Decision 4), `PASS` in round 2; the trash line's wording went to a note of
-R-237 (D-092); gate 4432/4432. Adrian asked for a night until 08:00 (D-274); with no ticket `ready` and the context
-near D-167's bound, the session hands over to `limen-rebuild-125`, which starts it.
+R-237 (D-092); gate 4432/4432. Adrian asked for a night until 08:00 (D-274): the session wrote the `ticket.md` of R-239 and R-237
+(the step for a damaged record worded from D-269 (4) (b); R-239's Decision 1: its `CODE:` tests are coverage) and made
+both `ready`, then, near D-167's bound, hands over to `limen-rebuild-125`, which starts the night.
 
 Next (for `limen-rebuild-125`, the handover of `limen-rebuild-124`, 2026-12-16, about 16:45; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271, D-272 and D-274; the night
    of D-274 runs until 08:00.
-1. The night (D-274): make `ready` the tickets whose dependencies are `done`, in protocol step 1's order: R-237 (its
-   dependencies R-227, R-236 and R-240 are `done`), R-239 (R-230, R-231, R-232, R-240), R-246 (R-241–R-245) and R-248
-   (R-083, R-084, R-228); at least two before the first start, so that one blocked ticket does not end the night. Each
+1. The night (D-274): R-237 and R-239 are `ready` (`ticket.md` at `240d0f48`; check their facts again at HEAD before
+   the start). Run D-024's preflight and start the night; then draft R-246 (R-241–R-245 `done`) and R-248 (R-083, R-084,
+   R-228 `done`) in `.night/drafts/`, and R-238 after R-237, R-247 after R-239, R-082 last. Each
    `ticket.md` is the main session's (D-161 (b)), from `evidence/inventories/R-082.md` §7 (R-237, R-239) or `R-083.md`
    §7 (R-246, R-248) and the notes it maps, with D-269 or D-270 quoted, the facts checked at HEAD and the notes of
-   `## Tickets` it takes named (R-237's grew today by R-236's trash line; R-248's are R-146's, R-220's and R-228's).
-   R-237's step for a damaged record is D-269 (4) (b)'s, worded from the commands that read one, `ticket new`'s
-   numbering among them. Then commit, push, D-024's preflight and `nohup node adrian-rebuild/tools/night.mjs --until
-   08:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. While it runs, draft the rest in
-   `.night/drafts/` (R-238 after R-237, R-247 after R-239, R-082 last) and restart at an early end (D-227 (2)). R-240's
+   `## Tickets` it takes named (R-248's are R-146's, R-220's and R-228's). Start with D-024's preflight and `nohup node adrian-rebuild/tools/night.mjs --until
+   08:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. While it runs, write the drafts and restart
+   at an early end with the tickets made `ready` (D-227 (2)). R-240's
    ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part that meets a
    handler form the scan misreads changes the scan with its fixture (the scan reads `EEXIST` alone and the pair
    `EEXIST`/`ENOTEMPTY` as explicit conditions, R-234 Decision 3 (3) and R-236 Decision 3, never a lone `ENOTEMPTY` or
