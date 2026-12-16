@@ -549,7 +549,9 @@ function recordingTicket(answered: DecidedAnswer): WholeTicket {
  * are released: the writer of `limen ticket new` writes it in `planned/` with its criteria, and the operation of `limen
  * ticket commit` commits it through the project's hooks, as `Ticket FNNN: Record decision Q-NNN in docs/`. The decision
  * and the answer are written already, so a failure of either step says so (`notOpened`): before the ticket's file
- * exists no command of identifiers opens it with its criteria, so `next` is null; after, it is that ticket's commit.
+ * exists no command of identifiers opens it with its criteria, so `next` is null; after, the commit's failure keeps its
+ * own words and `next`, since only it knows whether its commit was made (N14): a hook's refusal names the ticket's
+ * commit again, and a CHECKOUT_BEHIND, whose commit is made, names git's two commands and no Limen command.
  */
 async function openRecordingTicket(answered: DecidedAnswer, cwd: string): Promise<OpenedTicket> {
 	const title = `Record decision ${answered.question.id} in docs/`;
@@ -561,8 +563,8 @@ async function openRecordingTicket(answered: DecidedAnswer, cwd: string): Promis
 	const commit = limenCommand("ticket commit", { positionals: [written.code] });
 	const committing = { root: () => limenRoot(cwd), code: written.code, again: commit };
 	const committed = await runOperation(ticketCommitOperation(committing)).catch((error: unknown) => {
-		const what = `ticket ${written.code}, which records it in docs/, is written in ${written.path} but not committed`;
-		throw notOpened(answered, what, error, commit);
+		const what = `ticket ${written.code}, which records it in docs/, is written in ${written.path}, and its commit did not finish`;
+		throw notOpened(answered, what, error, "own");
 	});
 	return { ...written, commit: committed.commit, rewritten: committed.rewritten };
 }
@@ -571,17 +573,17 @@ async function openRecordingTicket(answered: DecidedAnswer, cwd: string): Promis
  * The failure `error` of a step of the ticket that records `answered`, which comes after the decision and the answer
  * were written: it keeps its class and code, a refusal's too, since the ticket's own command refused before it wrote
  * anything, and a plain `Error` is the environment's (`stepFailure`, T-38 (3)); its message says first that the
- * decision is recorded and the question closed, then `what` of the ticket, and `next` is the call that commits the
- * ticket, or null (D-046 (1)).
+ * decision is recorded and the question closed, then `what` of the ticket, then the failure's own message, and `next`
+ * is null or, for `own`, the failure's own (D-046 (1)).
  */
-function notOpened(answered: DecidedAnswer, what: string, error: unknown, next: string | null): LimenError {
+function notOpened(answered: DecidedAnswer, what: string, error: unknown, next: "own" | null): LimenError {
 	const failure = failureOf(isRefusal(error) ? error : stepFailure(error));
 	const { entry, question } = answered;
 	return new LimenError({
 		class: failure.class,
 		code: failure.code,
 		message: `${entry.id} is recorded and ${question.id} is closed by it; ${what}: ${failure.message}`,
-		next,
+		next: next === "own" ? failure.next : null,
 		cause: error,
 	});
 }

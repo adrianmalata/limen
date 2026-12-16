@@ -12,9 +12,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import type { StateView } from "../operation.ts";
-import { isRefusal } from "../outcome.ts";
 import { branchesBelow, commitsOutsideHead, isAncestor, unlandedBranches, worktreeChanges } from "../project/git.ts";
-import { jobMembership } from "./group-cabinet.ts";
+import { presentRun } from "./group-cabinet.ts";
 import { isTerminal } from "./job.ts";
 import { type Abandoned, type JobRecord, type JobState, jobFolders, readRecord, startOrder } from "./record.ts";
 
@@ -230,8 +229,9 @@ type Entry = {
 	readonly worktree: string | undefined;
 	readonly branch: string | undefined;
 };
-/** The records of a project, and for each worktree and each own branch the newest record that names it. */
+/** The records of the project at `root`, and for each worktree and each own branch the newest record that names it. */
 type Project = {
+	readonly root: string;
 	readonly entries: readonly Entry[];
 	readonly worktrees: ReadonlyMap<string, Entry>;
 	readonly branches: ReadonlyMap<string, Entry>;
@@ -258,7 +258,7 @@ async function projectJobs(root: string, reader: JobReader): Promise<Project> {
 		keepNewest(worktrees, entry.worktree, entry);
 		keepNewest(branches, entry.branch && `${entry.repository}\0${entry.branch}`, entry);
 	}
-	return { entries, worktrees, branches };
+	return { root, entries, worktrees, branches };
 }
 
 /** Puts `entry` at `key` unless a newer record is there: the later start, then the later id. */
@@ -315,7 +315,7 @@ async function heldStanding(project: Project, entry: Entry): Promise<Standing | 
 	if (!isTerminal(entry.record.state)) {
 		return { kind: "unfinished", state: entry.record.state };
 	}
-	const group = await openGroup(entry.jobDir);
+	const group = openGroup(project.root, entry);
 	if (group) {
 		return { kind: "group", group };
 	}
@@ -352,19 +352,16 @@ function branchFacts(project: Project, entries: readonly Entry[]): Map<Entry, Br
 }
 
 /**
- * The open group the job is a member of, as `<feature> (<id>)`; none when it is in none. A group record that cannot
- * be read holds nothing, so the job's work counts (z. 29): `limen group status` names what is wrong with it.
+ * The open group the job of `entry` is a member of, in the project at `root`, as `<feature> (<id>)`; none when it is in
+ * none. A group whose run file is gone, or whose roster lacks the job, holds nothing, so the job's work counts (z. 29),
+ * each an explicit condition of the run's read (`presentRun`) and of its roster; a run file that does not read ends the
+ * reading with its GROUP_RECORD, which names the file, as the daily prune's check of a group job does (T-01).
  */
-async function openGroup(jobDir: string): Promise<string | undefined> {
-	try {
-		const membership = await jobMembership(jobDir);
-		return membership?.run.closed === false ? `${membership.run.feature} (${membership.run.id})` : undefined;
-	} catch (error) {
-		if (isRefusal(error)) {
-			return undefined;
-		}
-		throw error;
-	}
+function openGroup(root: string, entry: Entry): string | undefined {
+	const id = entry.record.group;
+	const run = id ? presentRun(root, id, "record") : undefined;
+	const member = run?.members.some((one) => one.id === entry.id);
+	return run !== undefined && member && run.closed === false ? `${run.feature} (${run.id})` : undefined;
 }
 
 /** The real path of `path`, by which two records name one worktree, or the path itself once nothing is there. */

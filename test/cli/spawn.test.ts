@@ -32,6 +32,7 @@ import {
 	copiedSha,
 	damagedArchive,
 	damagedRecord,
+	damageMessage,
 	editRecord,
 	engineInstallRoot,
 	engineViews,
@@ -53,6 +54,7 @@ import {
 	loggedAt,
 	memberEnv,
 	moduleRequest,
+	noWorktreeOf,
 	PLANT_TASK,
 	type Plant,
 	pathWithFailingScope,
@@ -66,7 +68,6 @@ import {
 	reviewToFile,
 	roundsEscalation,
 	scopeCalls,
-	setAsideMessage,
 	spawnJob,
 	spawnWords,
 	spentRounds,
@@ -2687,22 +2688,22 @@ function typedWorkerSpawn(p: Plant) {
 }
 
 // R-069 review round 1 (b), finding 3: the round count reads the job archive, so a record there that does not read ends
-// the review before any write, and its message names the record and the step that sets it aside.
-test("BAD_DATA: a review of a ticket's candidate whose project's job archive holds a record that does not read exits 4, names the record and the step that sets it aside, and leaves the snapshot identical", async (t) => {
+// the review before any write, and its message names the record and the one step of a damaged record (R-237).
+test("BAD_DATA: a review of a ticket's candidate whose project's job archive holds a record that does not read exits 4, names the record and the one step of a damaged record, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await ticketWorker(p, t.signal, "commit");
 	const dir = await damagedArchive(p);
 	const { run, before, after } = reviewSpawn(p);
 	assert.deepEqual(
-		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), after],
+		[run.status, readOutcome(run), outputText(run).includes(damageMessage(dir, noWorktreeOf(dir))), after],
 		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
 		`${run.stdout}${run.stderr}`,
 	);
 });
 
 // R-069 review round 1 (b), finding 3: a repair is a worker of the ticket, whose round count meets the archive's record.
-test("BAD_DATA: a worker spawn naming a ticket whose project's job archive holds a record that does not read exits 4, names the record and the step that sets it aside, and leaves the snapshot identical", async (t) => {
+test("BAD_DATA: a worker spawn naming a ticket whose project's job archive holds a record that does not read exits 4, names the record and the one step of a damaged record, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
@@ -2710,7 +2711,7 @@ test("BAD_DATA: a worker spawn naming a ticket whose project's job archive holds
 	const dir = await damagedArchive(p);
 	const { run, before, after } = typedWorkerSpawn(p);
 	assert.deepEqual(
-		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), after],
+		[run.status, readOutcome(run), outputText(run).includes(damageMessage(dir, noWorktreeOf(dir))), after],
 		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
 		`${run.stdout}${run.stderr}`,
 	);
@@ -2718,7 +2719,7 @@ test("BAD_DATA: a worker spawn naming a ticket whose project's job archive holds
 
 // R-069 review round 1 (b): a worker spawn of a ticket reads the live records first in its round count, so a live record
 // that does not read gives the same message and step as an archived one.
-test("BAD_DATA: a worker spawn naming a ticket whose project holds a live job record that does not read exits 4, names the record and the step that sets it aside, and leaves the snapshot identical", async (t) => {
+test("BAD_DATA: a worker spawn naming a ticket whose project holds a live job record that does not read exits 4, names the record and the one step of a damaged record, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
@@ -2726,7 +2727,7 @@ test("BAD_DATA: a worker spawn naming a ticket whose project holds a live job re
 	const dir = await damagedRecord(join(p.root, ".limen", "jobs", "2026-11-09-done-9a2b3c4d"));
 	const { run, before, after } = typedWorkerSpawn(p);
 	assert.deepEqual(
-		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), after],
+		[run.status, readOutcome(run), outputText(run).includes(damageMessage(dir, noWorktreeOf(dir))), after],
 		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
 		`${run.stdout}${run.stderr}`,
 	);

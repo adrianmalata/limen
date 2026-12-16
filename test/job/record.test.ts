@@ -321,6 +321,30 @@ test("BAD_DATA: a damaged record gives a typed error that names the file and the
 	);
 });
 
+// Risk of R-237: the one step of a damaged record reads git's worktree list in the failure's path, so a list git cannot
+// give must leave the record's BAD_DATA whole, its step saying why it names no worktree.
+test("BAD_DATA: a damaged record of a project whose repository git cannot read keeps its BAD_DATA, and its step names git's words and the repair from the job's log", async (t) => {
+	const root = await jobsFolder(t);
+	// A `.git` file that names a Git folder that is gone, as a moved checkout leaves one.
+	await writeFile(join(root, ".git"), `gitdir: ${join(root, "gone")}\n`);
+	const dir = join(root, ".limen", "jobs", ID);
+	await mkdir(dir, { recursive: true });
+	await writeFile(join(dir, "record.json"), "{ not json\n");
+	const error = await thrown(() => readRecord(dir));
+	const parts = error.message.split("; ");
+	assert.deepEqual(
+		[error.class, error.code, error.next, parts[0], parts[1]?.split(": ")[0], parts.at(-1)],
+		[
+			"environment",
+			"BAD_DATA",
+			null,
+			`${join(dir, "record.json")}: expected JSON, got "{ not json\\n"`,
+			`git's worktree list could not be read, so no worktree of job ${ID} is named`,
+			`repair ${join(dir, "record.json")} by hand from the job's log ${join(dir, "log")}, and leave the job folder ${dir} where it is`,
+		],
+	);
+});
+
 /** A job folder whose `record.json` is gone and whose record text sits in a file beside the folder. */
 async function recordElsewhere(t: TestContext): Promise<{ readonly dir: string; readonly other: string }> {
 	const dir = await recorded(t, {});

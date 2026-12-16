@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { limitValue } from "../limit-registry.ts";
-import { refused, usageError } from "../outcome.ts";
+import { LimenError, refused, usageError } from "../outcome.ts";
 import { TICKET_FORM, ticketNumbersIn } from "../spec/ticket-number.ts";
 import { hexEndOf } from "./id.ts";
 
@@ -64,9 +64,19 @@ const PHASE_LABELS = {
 	stopped: "STOPPED",
 	"needs-decision": "NEEDS-DECISION",
 } as const satisfies Record<Job["phase"], string>;
+/**
+ * The job a view shows of `input` (src/job/listing.ts), which a record that its validator took gives: an empty id,
+ * label or branch (JOB_FIELD_EMPTY) and a state no job has (JOB_STATE_UNKNOWN) are Limen's own faults (T-02, exit 5),
+ * since the view shows a record with no branch as invalid before it parses one.
+ */
 export function parseJob(input: JobInput): Job {
 	if (!input.id || !input.label || !input.branch) {
-		throw new Error("job id, label, and branch must not be empty");
+		throw new LimenError({
+			class: "internal",
+			code: "JOB_FIELD_EMPTY",
+			message: "job id, label, and branch must not be empty",
+			next: null,
+		});
 	}
 	const identity = { id: input.id, label: input.label, branch: input.branch };
 	switch (input.state) {
@@ -90,7 +100,12 @@ export function parseJob(input: JobInput): Job {
 		case "needs-decision":
 			return { ...identity, phase: "needs-decision" };
 		default:
-			throw new Error(`job ${input.id} has unknown state ${JSON.stringify(input.state)}`);
+			throw new LimenError({
+				class: "internal",
+				code: "JOB_STATE_UNKNOWN",
+				message: `job ${input.id} has unknown state ${JSON.stringify(input.state)}`,
+				next: null,
+			});
 	}
 }
 export function derivePulse(input: {

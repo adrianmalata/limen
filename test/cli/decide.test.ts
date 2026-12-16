@@ -810,6 +810,37 @@ test("HOOK_REJECTED: decide --answers whose ticket commit the project's hook ref
 	);
 });
 
+// N14 (R-237): the ticket's commit is made when a CHECKOUT_BEHIND ends it, and that error's message names git's two
+// commands; decide put "but not committed" before it and limen ticket commit in next, which contradicted it.
+test("CHECKOUT_BEHIND: decide --answers whose ticket commit the board's edit leaves behind keeps that failure's message and its next null after the decision's words, and names no limen ticket commit", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const head = git(c.p.root, "rev-parse", "HEAD");
+	await installHook(c.p, "pre-commit", `printf "another session's line\\n" >> spec/build.md`);
+	const run = decide(c, ANSWERS);
+	const tip = git(c.p.root, "rev-parse", "HEAD");
+	const text = outputText(run);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			text.includes("D-001 is recorded and Q-001 is closed by it; ticket F002, which records it in docs/"),
+			text.includes(`then git read-tree -m -u ${head} ${tip}`),
+			text.includes("limen ticket commit"),
+			git(c.p.root, "log", "-1", "--format=%s"),
+		],
+		[
+			4,
+			{ class: "environment", code: "CHECKOUT_BEHIND", next: null },
+			true,
+			true,
+			false,
+			"Ticket F002: Record decision Q-001 in docs/",
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
 // R-074 Change 3: before the ticket's file exists no command of identifiers opens it with its criteria, so next is
 // null and the message says what was not done.
 test("decide --answers while the ticket-number lock stays held past its wait keeps the decision and the answer, opens no ticket, exits 3 with no next, and says so", async (t) => {

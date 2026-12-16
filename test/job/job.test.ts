@@ -1,10 +1,61 @@
-// src/job/job.ts: a job's id and timeout, the ticket numbers its label and its id name, and the form of a duration.
+// src/job/job.ts: a job's id and timeout, the ticket numbers its label and its id name, the form of a duration, and the
+// job a view shows.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closedJobFeatures, formatDuration, jobFeatures, makeJobId, parseDuration } from "../../src/job/job.ts";
+import {
+	closedJobFeatures,
+	formatDuration,
+	type JobInput,
+	jobFeatures,
+	makeJobId,
+	parseDuration,
+	parseJob,
+} from "../../src/job/job.ts";
+import { LimenError } from "../../src/outcome.ts";
 
 /** The id of the job of R-141's failed gate (A-097): its token is F and seven digits, so it reads as a ticket number. */
 const FAILED_GATE_JOB = "2026-12-04-f001-demo-work-f0205518";
+
+/** A running job as a view of its record gives it to `parseJob` (src/job/listing.ts). */
+const RUNNING_JOB = {
+	id: "2026-12-16-demo-0a1b2c3d",
+	state: "running",
+	label: "demo",
+	branch: "limen/2026-12-16-demo-0a1b2c3d",
+	startedAt: new Date(0),
+	lastOutputAt: new Date(0),
+	detail: "",
+} satisfies JobInput;
+
+// R-237 (D-269 (5), open point 7): parseJob threw a plain Error, which the wrapper reads as UNTYPED, a refusal (exit 1),
+// while the view gives it a record's fields that the record's validator already took.
+test("JOB_FIELD_EMPTY: parseJob of a job with an empty id, label or branch throws an internal error with no next", () => {
+	const codes = (["id", "label", "branch"] as const).map((field) => {
+		try {
+			parseJob({ ...RUNNING_JOB, [field]: "" });
+			return `${field}: parsed`;
+		} catch (error) {
+			return error instanceof LimenError ? `${field}: ${error.class} ${error.code} ${error.next}` : String(error);
+		}
+	});
+	assert.deepEqual(codes, [
+		"id: internal JOB_FIELD_EMPTY null",
+		"label: internal JOB_FIELD_EMPTY null",
+		"branch: internal JOB_FIELD_EMPTY null",
+	]);
+});
+
+test("JOB_STATE_UNKNOWN: parseJob of a state no job has throws an internal error that names the job and the state", () => {
+	assert.throws(
+		() => parseJob({ ...RUNNING_JOB, state: "paused" }),
+		(error) =>
+			error instanceof LimenError &&
+			error.class === "internal" &&
+			error.code === "JOB_STATE_UNKNOWN" &&
+			error.next === null &&
+			error.message === `job ${RUNNING_JOB.id} has unknown state "paused"`,
+	);
+});
 
 // A-097: `limen ticket done` closed none of the job's tabs, since the token named a ticket that never closes (R-154).
 test("closedJobFeatures reads no ticket number from the hex characters that end a job's id, of either form", () => {

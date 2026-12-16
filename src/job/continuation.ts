@@ -49,6 +49,7 @@ import {
 } from "../runtime/roles.ts";
 import { jobPriority, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions, readWorkerExtensions } from "../runtime/worker-extensions.ts";
+import { missingPath } from "../system-error.ts";
 import { createJob, spawnerLine } from "./creation.ts";
 import { continuedCriteria, copiedTitle, criteriaChange, type RecordedCriteria, recordedCriteria } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
@@ -668,7 +669,14 @@ async function readParentJob(
 	const repo = record.repo ?? "";
 	// Checked before the transcript: a record of a removed engine may hold none, and it refuses with its own line.
 	const parentEngine = engineProfile(record.route.engine || "pi").id;
-	const sessions = (await readdir(`${parentDir}/session`).catch(() => [])).filter((name) => name.endsWith(".jsonl"));
+	// A parent with no session folder has no transcript to continue; any other failure of the listing goes on (T-01).
+	const listed = await readdir(`${parentDir}/session`).catch((error: unknown) => {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	});
+	const sessions = listed.filter((name) => name.endsWith(".jsonl"));
 	if (sessions.length === 0) {
 		throw refused("JOB_NO_SESSION", `parent record ${parentId} has no session transcript to continue`);
 	}
@@ -882,7 +890,7 @@ async function startDetachedContinuation(
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		throw await cleanedUp(error, async () => {
-			await versions.catch(() => {});
+			await versions;
 			await finalizeJob(jobDir, {
 				state: "failed",
 				failure: { kind: "launch", detail: `failed to launch wrapper: ${message}` },
@@ -900,7 +908,7 @@ async function startDetachedContinuation(
 		out.line(id);
 		return;
 	}
-	await versions.catch(() => {});
+	await versions;
 	if (queued) {
 		out.line(queued);
 	}

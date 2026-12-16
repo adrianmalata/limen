@@ -2,7 +2,7 @@
 // the detail of `limen show`, and the order of a project's jobs. The views write nothing; the detail of a done job also
 // reads the records and Git for the condition of its branch's land, which its wake states by code alone (A-012).
 import type { Stats } from "node:fs";
-import { open, readFile, stat } from "node:fs/promises";
+import { type FileHandle, open, stat } from "node:fs/promises";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { oneLine, questionBlock, questionState } from "../owner/questions.ts";
@@ -10,6 +10,7 @@ import { commitDiffstat, liveDiffstat, workspaceRepository } from "../project/gi
 import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
 import { criterionLine } from "../spec/acceptance.ts";
+import { missingPath } from "../system-error.ts";
 import { resultEnd, tailLines } from "./criteria-output.ts";
 import {
 	derivePulse,
@@ -26,9 +27,11 @@ import {
 	isRateLimit,
 	type JobRecord,
 	type Progress,
+	progressOrDamage,
 	type Queued,
-	readProgress,
-	readRecord,
+	recordOrDamage,
+	recordPath,
+	textFile,
 	timeWaited,
 	waitOf,
 } from "./record.ts";
@@ -43,7 +46,7 @@ export async function orderedJobs(ids: readonly string[], jobsRoot: string): Pro
 	// A job its live spawner is still setting up lists as running, with pulse `starting`.
 	const order = await Promise.all(
 		ids.map(async (id) => {
-			const record = await readRecord(`${jobsRoot}/${id}`).catch(invalidRecord);
+			const record = shownRecord(await recordOrDamage(`${jobsRoot}/${id}`));
 			return [id, shownState(record), record?.startedAt || id] as const;
 		}),
 	);
@@ -95,14 +98,14 @@ export async function renderJobDirectory(
 ): Promise<{ compact: string; record: ShownJob }> {
 	const jobDir = `${jobsRoot}/${id}`;
 	const detailed = view === "detail";
-	let record: JobRecord | undefined;
-	let progress: Progress | undefined;
-	try {
-		record = await readRecord(jobDir);
-		progress = await readProgress(jobDir);
-	} catch (error) {
-		const message = invalidMessage(error);
-		return { compact: `INVALID ${id} · ${message}`, record: { id, invalid: message } };
+	// A record or a progress file the read refused (BAD_DATA) shows as invalid; any other failure goes on.
+	const record = await recordOrDamage(jobDir);
+	if (record instanceof LimenError) {
+		return invalidRow(id, invalidMessage(record));
+	}
+	const progress = await progressOrDamage(jobDir);
+	if (progress instanceof LimenError) {
+		return invalidRow(id, invalidMessage(progress));
 	}
 	const state = shownState(record);
 	if (!(record && state)) {
@@ -115,24 +118,36 @@ export async function renderJobDirectory(
 	}
 	const evidence = await readJobEvidence(jobDir, record, detailed);
 	const log = view !== "row" ? await readLog(`${jobDir}/log`) : { tail: "", detail: "" };
-	try {
-		const loaded = { root, jobDir, id, detailed, record, progress, evidence, taskStat, logStat, log };
-		return await renderReadableJob(loaded, state);
-	} catch (error: unknown) {
-		const message = error instanceof Error ? error.message : String(error);
+	// A record with no branch takes no job's view (`parseJob`), so it shows as invalid; any other failure of the view
+	// goes on (T-01).
+	if (!record.branch) {
+		const message = `${recordPath(jobDir)} names no branch`;
 		return {
 			compact: `INVALID ${id} · ${message}${log.tail ? `\n  log:\n${log.tail}` : ""}`,
 			record: { id, invalid: message, ...(log.tail ? { logTail: log.tail } : {}) },
 		};
 	}
+	const loaded = { root, jobDir, id, detailed, record, progress, evidence, taskStat, logStat, log };
+	return await renderReadableJob(loaded, state);
 }
-/** A record the read refused (BAD_DATA) shows as invalid in the list; any other failure goes on. */
-function invalidRecord(error: unknown): undefined {
-	invalidMessage(error);
-	return undefined;
+/** The row and the shown job of the job `id` whose files do not read, as `message` says. */
+function invalidRow(id: string, message: string): { compact: string; record: ShownJob } {
+	return { compact: `INVALID ${id} · ${message}`, record: { id, invalid: message } };
 }
-function invalidMessage(error: unknown): string {
-	if (error instanceof LimenError && error.code === "BAD_DATA") {
+/**
+ * The record a view orders of `read`, as `recordOrDamage` gives it: a record the read refused (BAD_DATA) orders as
+ * none, as the list shows it invalid; any other error, NOT_MIGRATED among them, goes on.
+ */
+function shownRecord(read: JobRecord | undefined | LimenError): JobRecord | undefined {
+	if (read instanceof LimenError) {
+		invalidMessage(read);
+		return undefined;
+	}
+	return read;
+}
+/** The message of the BAD_DATA `error`, which a view shows as invalid; any other error goes on. */
+function invalidMessage(error: LimenError): string {
+	if (error.code === "BAD_DATA") {
 		return error.message;
 	}
 	throw error;
@@ -580,34 +595,56 @@ export function shownState(record: JobRecord | undefined): string {
 	}
 	return record?.state ?? "";
 }
-/** A content file's trimmed text; "" when it is missing. */
-function text(path: string): Promise<string> {
-	return readFile(path, "utf8")
-		.then((value) => value.trim())
-		.catch(() => "");
+/**
+ * A content file's trimmed text (`textFile`); "" when it is missing or no regular file, since the job can put a folder
+ * in its place, which holds no text to show; any other failure of the read goes on (T-01).
+ */
+async function text(path: string): Promise<string> {
+	return (await optionalStat(path))?.isFile() ? await textFile(path) : "";
 }
-function optionalStat(path: string) {
-	return stat(path).catch(() => undefined);
-}
-async function readLog(path: string): Promise<{ tail: string; detail: string }> {
+/** The status of `path`; undefined when it is missing; any other failure goes on (T-01). */
+async function optionalStat(path: string): Promise<Stats | undefined> {
 	try {
-		const handle = await open(path, "r");
-		try {
-			const { size } = await handle.stat();
-			const buf = Buffer.alloc(Math.min(size, 8_192));
-			await handle.read(buf, 0, buf.length, Math.max(0, size - buf.length));
-			const raw = buf.toString("utf8");
-			const lines = (size > buf.length ? raw.replace(/^[^\n]*\n?/, "") : raw).trimEnd().split("\n");
-			const bytes = Buffer.from(lines.slice(-limitValue("log-tail-lines")).join("\n"));
-			const most = limitValue("log-tail-bytes");
-			const overflow = bytes.byteLength > most;
-			const slice = overflow ? bytes.subarray(bytes.byteLength - most) : bytes;
-			const tail = overflow ? slice.toString("utf8").replace(/^[^\n]*\n?/, "…\n") : slice.toString();
-			return { tail, detail: lines.findLast((line) => /^\[limen [^\]]*\] (failed|stopped):/.test(line)) ?? "" };
-		} finally {
-			await handle.close();
+		return await stat(path);
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
 		}
-	} catch {
-		return { tail: "", detail: "" };
+		throw error;
+	}
+}
+/**
+ * The tail of the job's log and its last end line; both empty when the log is missing or no regular file, since the
+ * job can put a folder in its place (R-235's test of a log that cannot be appended); any other failure goes on (T-01).
+ */
+async function readLog(path: string): Promise<{ tail: string; detail: string }> {
+	const none = { tail: "", detail: "" };
+	let handle: FileHandle;
+	try {
+		handle = await open(path, "r");
+	} catch (error) {
+		if (missingPath(error)) {
+			return none;
+		}
+		throw error;
+	}
+	try {
+		const info = await handle.stat();
+		if (!info.isFile()) {
+			return none;
+		}
+		const { size } = info;
+		const buf = Buffer.alloc(Math.min(size, 8_192));
+		await handle.read(buf, 0, buf.length, Math.max(0, size - buf.length));
+		const raw = buf.toString("utf8");
+		const lines = (size > buf.length ? raw.replace(/^[^\n]*\n?/, "") : raw).trimEnd().split("\n");
+		const bytes = Buffer.from(lines.slice(-limitValue("log-tail-lines")).join("\n"));
+		const most = limitValue("log-tail-bytes");
+		const overflow = bytes.byteLength > most;
+		const slice = overflow ? bytes.subarray(bytes.byteLength - most) : bytes;
+		const tail = overflow ? slice.toString("utf8").replace(/^[^\n]*\n?/, "…\n") : slice.toString();
+		return { tail, detail: lines.findLast((line) => /^\[limen [^\]]*\] (failed|stopped):/.test(line)) ?? "" };
+	} finally {
+		await handle.close();
 	}
 }

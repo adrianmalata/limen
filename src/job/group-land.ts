@@ -22,7 +22,7 @@ import { jobLabel } from "./label.ts";
 import { tipReview } from "./land-conditions.ts";
 import { type JobRecord, readRecord, startOrder } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
-import { countedRecord, ticketNumberOf } from "./rounds.ts";
+import { ticketNumberOf } from "./rounds.ts";
 
 /** The role of a group's land job, which no engine runs (src/runtime/roles.ts). */
 const LAND_ROLE = "group-land";
@@ -185,14 +185,14 @@ async function finalOf(view: StateView, run: GroupRun): Promise<Final> {
 
 /**
  * The id of the newest done job of the project of `run` whose record names `run` in `landsGroup`, which a land that
- * stopped before its last step made; undefined for none. It reads every record, so one that does not read names the
- * step that sets it aside (`countedRecord`).
+ * stopped before its last step made; undefined for none. It reads every record, so one that does not read ends it in
+ * BAD_DATA with the one step of a damaged record (src/job/record.ts).
  */
 async function madeLandJob(view: StateView, run: GroupRun): Promise<string | undefined> {
 	const jobsRoot = join(run.root, ".limen", "jobs");
 	let newest: JobRecord | undefined;
 	for (const id of await view.jobs(jobsRoot)) {
-		const record = await countedRecord(view, join(jobsRoot, id));
+		const record = await view.record(join(jobsRoot, id));
 		const lands = record?.landsGroup === run.id && record.state === "done";
 		if (lands && (newest === undefined || startOrder(record) > startOrder(newest))) {
 			newest = record;

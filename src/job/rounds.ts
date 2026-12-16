@@ -12,7 +12,7 @@
 // Decision (3)). At the limit the refusal names `limen escalate` (R-069 Decision (3)).
 import { join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
-import { LimenError, refused } from "../outcome.ts";
+import { refused } from "../outcome.ts";
 import { coordinatorQuestions, type QuestionEntry } from "../owner/questions.ts";
 import { limitCount, limitsFile } from "../project/limits.ts";
 import { jobRole } from "../runtime/roles.ts";
@@ -88,8 +88,11 @@ export async function ticketRounds(root: string, ticket: string, reader: JobRead
 /**
  * Every record of `.limen/jobs/` and of the job archive of the project at `root` whose ticket's path names the number
  * `ticket`, in any lane, each read through `reader`: the records a ticket's rounds are counted from, and its previous
- * review is found in (src/job/carry-over.ts, R-177). A folder an older Limen left in the archive holds none; a record
- * that does not read fails the read (T-01), with the step that sets its folder aside (`countedRecord`).
+ * review is found in (src/job/carry-over.ts, R-177). A folder an older Limen left in the archive holds none. A record
+ * that does not read (BAD_DATA) may be of the ticket or not, and no one can tell, so the count cannot go on without it
+ * (T-01): the read's error ends it with the one step of a damaged record, which the record module gives every reader
+ * and to which this count adds none (D-269 (4) (b)). Spawn, continue and land read in their validate, so the error
+ * leaves nothing written (R-069).
  */
 export async function ticketJobRecords(
 	root: string,
@@ -103,38 +106,12 @@ export async function ticketJobRecords(
 	];
 	const records: JobRecord[] = [];
 	for (const jobDir of folders) {
-		const record = await countedRecord(reader, jobDir);
+		const record = await reader.record(jobDir);
 		if (record !== undefined && ofTicket(record, ticket)) {
 			records.push(record);
 		}
 	}
 	return records;
-}
-
-/**
- * The record of the job folder `jobDir` as `reader` reads it, for a reading that needs every record of the project: a
- * ticket's count of rounds, land's conditions (src/job/land-conditions.ts, R-071), and the candidate of a spawn by a
- * ticket's number (src/job/spawning.ts, R-181). A record that does not read
- * (BAD_DATA) may be of the ticket or the branch or not, and no one can tell, so the reading cannot go on without it: its
- * error keeps its class, environment (T-02), and adds the step that sets the folder aside, which is no Limen command, so
- * `next` stays null (T-37). Spawn, continue and land read in their validate, so the error leaves nothing written
- * (R-069).
- */
-export async function countedRecord(reader: JobReader, jobDir: string): Promise<JobRecord | undefined> {
-	try {
-		return await reader.record(jobDir);
-	} catch (error) {
-		if (!(error instanceof LimenError) || error.code !== "BAD_DATA") {
-			throw error;
-		}
-		throw new LimenError({
-			class: error.class,
-			code: error.code,
-			message: `${error.message}; move the job folder ${jobDir} out of .limen/, then run the command again`,
-			next: null,
-			cause: error,
-		});
-	}
 }
 
 /** `ticketRounds` for a caller that cannot wait, such as the wake's header, which reads each record through `read`. */

@@ -83,6 +83,7 @@ import {
 } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
+import { bestEffort, bestEffortSync, type SideError, type SideFailureSink, sideFailure } from "../side.ts";
 import { type Criterion, criterionLine, isSurvey } from "../spec/acceptance.ts";
 import { sectionNamed } from "../spec/sections.ts";
 import { type Moved, type MovePlan, openTicketFolder, startOperation } from "../spec/ticket-moves.ts";
@@ -107,9 +108,9 @@ import { memberPacket } from "./group-packet.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { jobLabel } from "./label.ts";
 import { PRIOR_FINDINGS, priorFindings } from "./prior-findings.ts";
-import { type JobRecord, readRecord, TEAM_ROLE, transition } from "./record.ts";
+import { type JobRecord, readRecord, recordSideFailure, TEAM_ROLE, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
-import { countedRecord, requireRoundLeft, ticketNumberOf } from "./rounds.ts";
+import { requireRoundLeft, ticketNumberOf } from "./rounds.ts";
 import { newestWork, type Takeover, takesOver, unlandedSummary, unlandedWork, type Work } from "./unlanded.ts";
 import { ANSWER_FORM } from "./verdict.ts";
 
@@ -557,7 +558,8 @@ const TICKET_WORK_ROLES: readonly string[] = ["worker", "group-land"];
  * The newest finished job of the ticket `code` of the project at `root` whose unlanded work nothing resolved
  * (`newestWork`), of a role of `TICKET_WORK_ROLES`: its id, its own branch and its state, held, so work that another job
  * leaves or resolves before apply ends the spawn in STATE_CHANGED (T-38 (2)). It reads every record of the project, so
- * one that does not read names the step that sets it aside, as a ticket's count of rounds does (`countedRecord`).
+ * one that does not read ends it in BAD_DATA with the one step of a damaged record, as a ticket's count of rounds does
+ * (src/job/record.ts).
  */
 function ticketWork(
 	view: StateView,
@@ -568,9 +570,8 @@ function ticketWork(
 		TICKET_WORK_ROLES.includes(record.role ?? "") &&
 		record.ticket !== undefined &&
 		ticketNumberOf(record.ticket) === code;
-	const reader = { jobs: view.jobs, record: (jobDir: string) => countedRecord(view, jobDir) };
 	return view.hold(`the newest finished job of ${code} with unlanded work in ${root}`, async () => {
-		const work = await newestWork(root, ofTicket, reader);
+		const work = await newestWork(root, ofTicket, view);
 		return work === undefined ? undefined : { id: work.id, branch: work.branch, state: work.state };
 	});
 }
@@ -1244,12 +1245,17 @@ async function launchSpawnedJob(plan: SpawnPlan, job: SpawnedJob): Promise<void>
 	await startDetachedJob(plan, job, recordVersions(job.jobDir));
 }
 /**
- * Records the versions of the engine and the tools while the job starts or runs; a job that ended before the probes
- * answered keeps none, since nothing writes after a terminal state.
+ * Records the versions of the engine and the tools while the job starts or runs, a side channel of the spawn and the
+ * continue (T-01): its failure is the job's side failure (`recordSideFailure`, R-234 Decision 1), so the promise
+ * rejects only when that write fails too, which its caller awaits. A job that ended before the probes answered keeps
+ * none, since nothing writes after a terminal state.
  */
 export async function recordVersions(jobDir: string): Promise<void> {
-	const versions = await capturedVersions();
-	await transition(jobDir, { from: ["starting", "running"], set: { versions } });
+	const kept: SideFailureSink = { add: (failure) => recordSideFailure(jobDir, sideFailure(failure)) };
+	await bestEffort(kept, "versions", async () => {
+		const versions = await capturedVersions();
+		await transition(jobDir, { from: ["starting", "running"], set: { versions } });
+	});
 }
 async function startDetachedJob(plan: SpawnPlan, job: SpawnedJob, versions: Promise<void>): Promise<void> {
 	const { label, route, group, out } = plan;
@@ -1281,7 +1287,7 @@ async function startDetachedJob(plan: SpawnPlan, job: SpawnedJob, versions: Prom
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		throw await cleanedUp(error, async () => {
-			await versions.catch(() => {});
+			await versions;
 			await finalizeJob(jobDir, {
 				state: "failed",
 				failure: { kind: "launch", detail: `failed to launch wrapper: ${message}` },
@@ -1296,12 +1302,12 @@ async function startDetachedJob(plan: SpawnPlan, job: SpawnedJob, versions: Prom
 	const state = (await readRecord(jobDir))?.state;
 	if (state !== "running") {
 		const detail = lastLimenDetail(jobDir);
-		await versions.catch(() => {});
+		await versions;
 		out.line(detail ? `${state} ${label}\n${detail}` : `${state} ${label}`);
 		out.line(id);
 		return;
 	}
-	await versions.catch(() => {});
+	await versions;
 	out.line(queued ?? `started ${label}`);
 	out.line(id);
 }
@@ -1727,13 +1733,17 @@ export async function capturedVersions(): Promise<string> {
 }
 /**
  * The word for the version of the installed package in `folder`: its version, "unavailable" when its package.json is
- * missing, or "unreadable (<code>)" when the read fails for another reason or the file names no version string.
+ * missing, or "unreadable (<code>)" when the read fails for another reason or the file names no version string. The
+ * read is a side channel of the versions (T-01), whose sink keeps the failure for the word, which the record keeps.
  */
 function versionWord(folder: string): string {
-	let version: ReturnType<typeof installedVersion>;
-	try {
-		version = installedVersion(folder);
-	} catch (error) {
+	const failures: SideError[] = [];
+	const version = bestEffortSync({ add: (failure) => failures.push(failure) }, "version", () =>
+		installedVersion(folder),
+	);
+	const [failure] = failures;
+	if (failure !== undefined) {
+		const { error } = failure;
 		return `unreadable (${codeOf(error) ?? (error instanceof Error ? error.name : "no error code")})`;
 	}
 	if (version === undefined) {

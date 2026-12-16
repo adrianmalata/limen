@@ -9,12 +9,19 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { shownField } from "../../src/boundary.ts";
 import { worktreeGuard } from "../../src/job/creation.ts";
+import type { SideFailure } from "../../src/job/record.ts";
 import { unlandedWork } from "../../src/job/unlanded.ts";
 import { withLock } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { worktreeChanges } from "../../src/project/git.ts";
-import { pruneFinishedWorktrees, pruneLine } from "../../src/runtime/pruning.ts";
-import type { SideFailureSink } from "../../src/side.ts";
+import {
+	type BranchResult,
+	deleteLandedBranches,
+	pruneFinishedWorktrees,
+	pruneLine,
+	trashLine,
+} from "../../src/runtime/pruning.ts";
+import { listSink, type SideFailureSink } from "../../src/side.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	git,
@@ -548,6 +555,51 @@ test("a clean candidate whose HEAD has no commit fails the prune with GIT_FAILED
 		(error: unknown) => error instanceof LimenError && error.code === "GIT_FAILED" && error.message.includes(orphan),
 	);
 	assert.ok(existsSync(orphan), "the worktree stays");
+});
+
+// R-236 review round 2, note 1 (R-237): the line said "the next daily prune deletes it" of a moved worktree outside the
+// worktree root, whose folder the daily prune never empties (`emptyTrash` of the worktree root alone).
+test("the line of a landed branch's moved worktree outside the worktree root whose delete fails says the daily prune does not empty its folder", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root deletes a file whatever the folder's mode");
+		return;
+	}
+	const p = await fresh(t);
+	const id = "2026-12-16-landed-0a1b2c3d";
+	const branch = `limen/${id}`;
+	const elsewhere = join(p.parent, "elsewhere");
+	const worktree = join(elsewhere, id);
+	git(p.root, "worktree", "add", "-q", "-b", branch, worktree);
+	await mkdir(join(worktree, "held"));
+	await writeFile(join(worktree, "held", "file"), "a file the delete cannot unlink\n");
+	git(worktree, "add", "held/file");
+	git(worktree, "commit", "-q", "-m", "a file in a folder the delete cannot empty");
+	git(p.root, "merge", "-q", "--no-edit", branch);
+	await writeRecord(jobDir(p, id), { state: "done", branch, worktree });
+	// Git keeps no folder's mode, so the worktree stays clean, and the delete cannot empty this folder.
+	fs.chmodSync(join(worktree, "held"), 0o500);
+	const failures: SideFailure[] = [];
+	let results: readonly BranchResult[];
+	try {
+		results = await deleteLandedBranches(p.root, [{ repository: p.root, branch }], listSink(failures));
+	} finally {
+		for (const name of readdirSync(elsewhere)) {
+			if (existsSync(join(elsewhere, name, "held"))) {
+				fs.chmodSync(join(elsewhere, name, "held"), 0o755);
+			}
+		}
+	}
+	const after =
+		"the daily prune does not empty its folder, so it stays until a land or retire moves another worktree out of that folder, or a person deletes it";
+	assert.deepEqual(
+		{
+			results,
+			lines: failures.map(trashLine).map((line) => line.startsWith("kept moved worktree outside the worktree root: ")),
+			ends: failures.map(trashLine).map((line) => line.endsWith(`; ${after}`)),
+		},
+		{ results: [{ branch }], lines: [true], ends: [true] },
+		failures.map(trashLine).join("\n"),
+	);
 });
 
 // D-088 (R-030 review round 5, note 4): a `-z` entry was split at every tab, so a gitlink path with a tab was cut there.

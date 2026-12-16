@@ -904,7 +904,10 @@ test("the daily retire names a moved worktree it cannot delete on its line, and 
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
 		{
-			line: /^kept moved worktree: EACCES: permission denied, \S+ .+\/elsewhere\/\.pruned-.+$/m.test(outputText(run)),
+			// The daily prune empties the worktree root alone, so the line of a folder outside it promises no prune (R-237).
+			line: /^kept moved worktree outside the worktree root: EACCES: permission denied, \S+ .+\/elsewhere\/\.pruned-.+; the daily prune does not empty its folder, /m.test(
+				outputText(run),
+			),
 			stamp: existsSync(stampOf(p)),
 			branch: git(p.root, "for-each-ref", "--format=%(refname:short)", `refs/heads/${branch}`),
 		},

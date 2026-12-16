@@ -622,13 +622,43 @@ export function damagedArchive(p: Plant): Promise<string> {
 	return damagedRecord(join(p.root, ".limen", "archive", "2026-11", "2026-11-09-review-9a2b3c4d"));
 }
 
+/** A job folder of `damagedLiveJob`, with the worktree and the branch git's worktree list names for its job. */
+export type DamagedJob = { readonly dir: string; readonly worktree: string; readonly branch: string };
+
 /**
- * The message of the BAD_DATA that a ticket's round count gives for the folder `dir` of `damagedRecord`: the record's
- * path and why it does not read, then the step that sets the folder aside (R-069).
+ * Writes the job folder `id` of `.limen/jobs/` of the project at `root`, a Git repository, with the record of
+ * `damagedRecord`, beside the worktree and the branch a spawn names for its job, `<worktree root>/<id>` on
+ * `limen/<id>`, made by git, so that only git's worktree list, never the record, says where the job's work is.
  */
-export function setAsideMessage(dir: string): string {
-	const why = `${join(dir, "record.json")}: expected JSON, got "{ not json\\n"`;
-	return `${why}; move the job folder ${dir} out of .limen/, then run the command again`;
+export async function damagedLiveJob(root: string, id: string): Promise<DamagedJob> {
+	const branch = `limen/${id}`;
+	git(root, "worktree", "add", "-q", "-b", branch, join(worktreeRootOf(root), id));
+	const listed = git(root, "worktree", "list", "--porcelain")
+		.split("\n")
+		.find((line) => line.startsWith("worktree ") && basename(line) === id);
+	const dir = await damagedRecord(join(root, ".limen", "jobs", id));
+	return { dir, worktree: listed?.slice("worktree ".length) ?? "", branch };
+}
+
+/** The words of the one step of a damaged record for a job whose worktree `worktree` on `branch` git's list names. */
+export function workAt(worktree: string, branch: string): string {
+	return `the worktree ${worktree} on the branch ${branch} holds the job's work`;
+}
+
+/** The words of the one step of a damaged record for the job of `dir`, whose worktree git's list does not name. */
+export function noWorktreeOf(dir: string): string {
+	return `git's worktree list names no worktree of job ${basename(dir)}`;
+}
+
+/**
+ * The message of the BAD_DATA that every read of the record of the folder `dir` of `damagedRecord` gives: the record's
+ * path and why it does not read, then the one step of a damaged record (R-237): `work`, where the job's work is, and the
+ * repair of the record by hand from the job's log, the folder left where it is.
+ */
+export function damageMessage(dir: string, work: string): string {
+	const record = join(dir, "record.json");
+	const repair = `repair ${record} by hand from the job's log ${join(dir, "log")}, and leave the job folder ${dir} where it is`;
+	return `${record}: expected JSON, got "{ not json\\n"; ${work}; ${repair}`;
 }
 
 /**

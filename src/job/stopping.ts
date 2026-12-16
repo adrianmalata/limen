@@ -15,9 +15,18 @@ import { platform } from "../platform/platform.ts";
 import { limenRoot } from "../project/git.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { KILL_WAIT_MS, stopGraceMs, waitForProcessGroup } from "../runtime/reap.ts";
+import { bestEffort, type SideFailureSink, sideFailure } from "../side.ts";
 import { finalizeJob, requestedEnd } from "./finalize.ts";
 import { SESSION_ID } from "./job.ts";
-import { appendLimenLog, type Change, type DoneBy, type JobRecord, readRecord, transition } from "./record.ts";
+import {
+	appendLimenLog,
+	type Change,
+	type DoneBy,
+	type JobRecord,
+	readRecord,
+	recordSideFailure,
+	transition,
+} from "./record.ts";
 import { type JobReference, referenceWord, resolveJob } from "./reference.ts";
 
 /** The prefix by which a stop reason declared the job done before `--done` (A-032); it declares nothing now. */
@@ -140,15 +149,17 @@ async function endJob(
 	const queued = record.queued !== null;
 	// The wrapper's group gets TERM, then KILL when it still runs after its grace. A process outside the group, such as
 	// one the engine detached, is left to the end of the job's scope, which the winner of the transition sends after
-	// this grace (A-029).
+	// this grace (A-029), so the grace is a side channel of the stop: its failure is the job's side failure (T-01, R-234
+	// Decision 1), and the grace rejects only when that write fails too; each way out awaits it.
 	const result = platform.signalProcessGroup(pid, "SIGTERM");
-	const grace = (async () => {
+	const kept: SideFailureSink = { add: (failure) => recordSideFailure(jobDir, sideFailure(failure)) };
+	const grace = bestEffort(kept, "the stop's TERM grace", async () => {
 		if (result !== "missing" && !(await waitForProcessGroup(pid, stopGraceMs()))) {
 			await appendLimenLog(jobDir, "TERM grace elapsed; sending KILL");
 			platform.signalProcessGroup(pid, "SIGKILL");
 			await waitForProcessGroup(pid, KILL_WAIT_MS);
 		}
-	})().catch(() => {});
+	});
 	await steps.signalled?.();
 	// Give a signaled wrapper one brief turn to write its own terminal state; the first finisher wins either way.
 	const turn = Date.now() + (queued ? 2_000 : 25);
@@ -156,6 +167,8 @@ async function endJob(
 		await new Promise((resolve) => setTimeout(resolve, 25));
 	} while (queued && Date.now() < turn && (await stateOf(jobDir)) === "running");
 	if (!(await finalizeJob(jobDir, requestedEnd(reason, doneBy), { beforeScopeEnd: () => grace }))) {
+		// The finisher that won ended the job's scope, so the group the grace waits for ends with it.
+		await grace;
 		await markCallerDelivered(jobDir);
 		return queued ? await endLine(id, jobDir, reason) : `${id} is already ${await stateOf(jobDir)}`;
 	}

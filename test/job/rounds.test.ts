@@ -2,6 +2,7 @@
 // and its round limit, of the published limits file and raised by the owner's one more round (R-178), on projects in
 // the OS temporary folder.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import { requireRoundLeft, roundLimit, ticketRounds } from "../../src/job/rounds
 import type { Review } from "../../src/job/verdict.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { PLANT_LIMITS } from "../../src/project/limits.ts";
-import { republish, testCopyRoot, writeRecord } from "../plant.ts";
+import { damagedLiveJob, damageMessage, repository, republish, testCopyRoot, workAt, writeRecord } from "../plant.ts";
 
 /** A project folder in the OS temporary folder, with no record yet. */
 async function project(t: TestContext): Promise<string> {
@@ -205,4 +206,23 @@ test("requireRoundLeft gives a ticket below its limit the round after its count,
 	const first = await requireRoundLeft(root, "F012");
 	await job(root, "2026-12-03-review-1a2b3c4d", { role: "reviewer", ticket: ACTIVE, review: verdict("FAIL") });
 	assert.deepEqual([first, await requireRoundLeft(root, "F012")], [1, 2]);
+});
+
+// N14 (R-237): the count added a step of its own to the record's BAD_DATA, a move of the job folder out of .limen/,
+// which for a live job would leave its worktree to the daily prune as no job's (D-269 (4) (b)).
+test("BAD_DATA: a ticket's round count over a damaged live record names the job's worktree and branch from git's worktree list and the repair from its log, and the folder stays", async (t) => {
+	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-rounds-")));
+	t.after(() => rm(parent, { recursive: true, force: true }));
+	const root = join(parent, "repo");
+	await repository(root);
+	const damaged = await damagedLiveJob(root, "2026-12-16-damaged-0a1b2c3d");
+	const failed = await ticketRounds(root, "F012").then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	assert.ok(failed instanceof LimenError, String(failed));
+	assert.deepEqual(
+		[failed.class, failed.code, failed.next, failed.message, existsSync(damaged.dir)],
+		["environment", "BAD_DATA", null, damageMessage(damaged.dir, workAt(damaged.worktree, damaged.branch)), true],
+	);
 });

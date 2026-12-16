@@ -222,7 +222,7 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 
 // The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1). The baseline is their count at
 // R-240's commit; the parts of R-082 lower it by the refusals they type, and R-082 brings it to zero.
-const UNTYPED_THROWS = 16;
+const UNTYPED_THROWS = 12;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
 	const count = await occurrences(["src", "hook"], "throw new Error(");
 	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
@@ -768,24 +768,17 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/integrations/github-outbound.ts": 1,
 	"src/integrations/github-poller.ts": 5,
 	"src/integrations/herdr.ts": 9,
-	"src/job/continuation.ts": 3,
 	"src/job/criteria-runs.ts": 4,
-	"src/job/finalize.ts": 6,
 	"src/job/group-control.ts": 3,
 	"src/job/group-rounds.ts": 1,
 	"src/job/land-conditions.ts": 2,
 	"src/job/landing.ts": 1,
-	"src/job/listing.ts": 6,
 	"src/job/migration.ts": 5,
 	"src/job/read-only.ts": 3,
-	"src/job/record.ts": 7,
 	"src/job/reference.ts": 1,
 	"src/job/result.ts": 2,
-	"src/job/spawning.ts": 4,
 	"src/job/statistics.ts": 1,
 	"src/job/steer-inbox.ts": 1,
-	"src/job/stopping.ts": 1,
-	"src/job/unlanded.ts": 1,
 	"src/job/usage.ts": 1,
 	"src/lock.ts": 1,
 	"src/main.ts": 2,

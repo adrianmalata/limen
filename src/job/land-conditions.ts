@@ -13,7 +13,7 @@ import { failedRunNote, failedRunText } from "./criteria-output.ts";
 import { isTerminal, repositoryOf } from "./job.ts";
 import { filedOnMain } from "./prior-findings.ts";
 import { type CriteriaRun, type JobRecord, jobFoldersSync, readRecordSync, startOrder } from "./record.ts";
-import { countedRecord, ticketNumberOf } from "./rounds.ts";
+import { ticketNumberOf } from "./rounds.ts";
 import { branchChange, countsAsPassed, onlySpec, outsideSpec } from "./spec-only.ts";
 import type { JobReader } from "./unlanded.ts";
 import { criteriaLineWithReason } from "./wake-text.ts";
@@ -60,15 +60,15 @@ const ONLY_PASSED = "land merges only a tip whose run passed";
 /**
  * The reading of land's conditions at `place`, from every record of the project's `.limen/jobs/`, each read once
  * through `reader`, land's validate's view, so a record that changes before the land's lock ends the land in
- * STATE_CHANGED (T-38); a record that cannot be read ends it in BAD_DATA with the step that sets its folder aside, as a
- * ticket's count of rounds does (`countedRecord`).
+ * STATE_CHANGED (T-38); a record that cannot be read ends it in BAD_DATA with the one step of a damaged record, as a
+ * ticket's count of rounds does (src/job/record.ts).
  */
 export async function landReading(reader: JobReader, place: LandPlace): Promise<LandReading> {
 	const jobsRoot = join(place.root, ".limen", "jobs");
 	const records: Held[] = [];
 	for (const id of await reader.jobs(jobsRoot)) {
 		const jobDir = join(jobsRoot, id);
-		const record = await countedRecord(reader, jobDir);
+		const record = await reader.record(jobDir);
 		if (record !== undefined) {
 			records.push({ id, jobDir, record });
 		}

@@ -25,6 +25,8 @@ import { localDay, stayedLine } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
 	commitWithBoard,
+	damagedLiveJob,
+	damageMessage,
 	fakeCgroup,
 	git,
 	herdrFake,
@@ -40,6 +42,7 @@ import {
 	spawnJob,
 	TICKET,
 	waitJob,
+	workAt,
 	writeRecord,
 	writeSeam,
 } from "../plant.ts";
@@ -775,6 +778,22 @@ test("ticket new --estimate names a record that does not parse on a Not read lin
 			true,
 		],
 		run.stderr,
+	);
+});
+
+// R-219 review round 1, note 2 (R-237): the numbering reads each job's label (src/spec/series.ts), so a live record
+// that does not parse ends every ticket new; its BAD_DATA named the record's path and no step.
+test("BAD_DATA: ticket new in a project whose live job record does not parse exits 4, names the job's worktree and branch and the repair from its log, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const damaged = await damagedLiveJob(p.root, "2026-12-16-damaged-0a1b2c3d");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "Imports read their dates in UTC"]);
+	const message = damageMessage(damaged.dir, workAt(damaged.worktree, damaged.branch));
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(message), existsSync(damaged.dir), snapshot(p.root)],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, true, before],
+		`${run.stdout}${run.stderr}`,
 	);
 });
 

@@ -21,6 +21,8 @@ import {
 	commitWithBoard,
 	copiedSha,
 	damagedArchive,
+	damagedLiveJob,
+	damageMessage,
 	editRecord,
 	engineInstallRoot,
 	engineViews,
@@ -32,6 +34,7 @@ import {
 	limen,
 	lockReleased,
 	moduleRequest,
+	noWorktreeOf,
 	type Plant,
 	plant,
 	publishResearcherList,
@@ -42,7 +45,6 @@ import {
 	republish,
 	reviewToFile,
 	roundsEscalation,
-	setAsideMessage,
 	spawnJob,
 	spentRounds,
 	startedJob,
@@ -50,6 +52,7 @@ import {
 	TICKET,
 	until,
 	waitJob,
+	workAt,
 	workspaceTicket,
 	writeLimits,
 	writeRecord,
@@ -1345,8 +1348,9 @@ test("ROUNDS_SPENT: continue of a job whose ticket used maxReviewRounds rounds e
 });
 
 // R-069 review round 1 (b), finding 3: a continue of a ticket's job counts the ticket's rounds over the job archive too,
-// so a record there that does not read ends it before any write, naming the record and the step that sets it aside.
-test("BAD_DATA: continue of a ticket's job whose project's job archive holds a record that does not read exits 4, names the record and the step that sets it aside, and leaves the snapshot identical", async (t) => {
+// so a record there that does not read ends it before any write, naming the record and the one step of a damaged
+// record (R-237), which no longer moves the folder out of .limen/.
+test("BAD_DATA: continue of a ticket's job whose project's job archive holds a record that does not read exits 4, names the record and the one step of a damaged record, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = await ticketParent(p, PLANT_CRITERIA);
@@ -1354,9 +1358,28 @@ test("BAD_DATA: continue of a ticket's job whose project's job archive holds a r
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say next"]);
 	assert.deepEqual(
-		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), snapshot(p.root)],
+		[run.status, readOutcome(run), outputText(run).includes(damageMessage(dir, noWorktreeOf(dir))), snapshot(p.root)],
 		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
 		run.stderr,
+	);
+});
+
+// N14 (R-237): continue's check of the jobs on the parent's worktree read a damaged live record and named its path with
+// no step, while the round count named a move of the folder out of .limen/, which leaves a live job's worktree to the
+// daily prune as no job's (D-269 (4) (b)).
+test("BAD_DATA: continue whose project holds another job's live record that does not read exits 4, names that job's worktree and branch and the repair from its log, and leaves the job folder and the snapshot as they were", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say done");
+	assert.equal(waitJob(p, parent), "done");
+	const damaged = await damagedLiveJob(p.root, "2026-12-16-damaged-0a1b2c3d");
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "say next"]);
+	const message = damageMessage(damaged.dir, workAt(damaged.worktree, damaged.branch));
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(message), existsSync(damaged.dir), snapshot(p.root)],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, true, before],
+		`${run.stdout}${run.stderr}`,
 	);
 });
 

@@ -1944,3 +1944,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-236
 - Rollback: git revert $(git log --format=%H --grep='^R-236:' adrian-rebuild --)
+
+## 2026-12-16 R-237 The record reader's damage names one safe step, and the job modules name their failures
+- What: `src/job/record.ts` (every unreadable `record.json` ends in one `BAD_DATA` whose step names the job's worktree and branch from git's worktree list, or why none is named, and the repair from the job's log, never a move of the folder; the read rule's look before its open; `progressOrDamage`; `textFile` and `knownZone` without a catch-all); `src/job/rounds.ts` (`countedRecord` gone, so "out of .limen/" left `src/`), `unlanded.ts`, `group-land.ts`, `land-conditions.ts`, `spawning.ts`, `continuation.ts`, `stopping.ts`, `listing.ts`, `finalize.ts` (side channels through `bestEffort`), `job.ts` (`JOB_FIELD_EMPTY`, `JOB_STATE_UNKNOWN`); `src/owner/decision-changes.ts` (`notOpened` keeps the commit failure's message and `next`); `src/runtime/pruning.ts` (the trash line outside the worktree root); `docs/commands.md`, `docs/jobs.md`; tests `test/job/`, `test/runtime/pruning.test.ts`, `test/cli/` (continue, decide, ticket, spawn, land, seat-sweep), `test/plant.ts`; ratchets of `test/structure.test.ts` (untyped throws 16→12, seven files' handlers to none)
+- Why: T-01, T-25, D-092, D-269 (1), (3), (4) (b), (5) (open points 7 and 11); row R-237 of the R-082 inventory; note N14 and the notes of R-219's and R-236's reviews
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-237.gate` → exit 0 (4440/4440, tools 872/872; its first run failed only D-105's check on the day session's drafts); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-237.fails` → exit 0 (17 of 824 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-237
+- Rollback: git revert $(git log --format=%H --grep='^R-237:' adrian-rebuild --)

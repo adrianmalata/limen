@@ -497,8 +497,9 @@ test("land's sync statement for the wake gives the writing job and the refusal l
 	);
 });
 
-// Risk of R-071: a record that cannot be read may be of the branch, so the reading ends as a ticket's count does.
-test("land's conditions end in BAD_DATA with the step that sets the folder aside when a record of the project cannot be read", async (t) => {
+// Risk of R-071: a record that cannot be read may be of the branch, so the reading ends as a ticket's count does, with
+// the one step of a damaged record, which leaves the folder where it is (R-237).
+test("land's conditions end in BAD_DATA with the one step of a damaged record when a record of the project cannot be read", async (t) => {
 	const p = await project(t);
 	const tip = await commitOnBranch(p, { "src/import.ts": "export const rows = 1;\n" });
 	const record = await work(p, [run(tip, "passed")]);
@@ -514,7 +515,7 @@ test("land's conditions end in BAD_DATA with the step that sets the folder aside
 			failed.class,
 			failed.code,
 			failed.next,
-			failed.message.endsWith(`move the job folder ${folder(p, REVIEW)} out of .limen/, then run the command again`),
+			failed.message.endsWith(`, and leave the job folder ${folder(p, REVIEW)} where it is`),
 		],
 		["environment", "BAD_DATA", null, true],
 	);

@@ -30,10 +30,12 @@ import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { TEMPORARY_NAME, temporaryWriter } from "../atomic-write.ts";
 import { settleJobTab } from "../integrations/herdr.ts";
+import { environmentError } from "../outcome.ts";
 import { platform, type ScopeReadings } from "../platform/platform.ts";
 import { commitList } from "../project/git.ts";
 import { jobScope } from "../runtime/launcher.ts";
-import { bestEffort, listSink } from "../side.ts";
+import { bestEffort, listSink, type SideFailureSink } from "../side.ts";
+import { missingPath } from "../system-error.ts";
 import { askedOf, carriedAnswer } from "./carry-over.ts";
 import { dueRun, projectOf, startPendingRun } from "./criteria-runs.ts";
 import { dueFiling, startPendingFiling } from "./filing.ts";
@@ -161,9 +163,9 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 		// The terminal log line lands before the record changes, so the story is durable when a reader sees the state.
 		prepare: async (current) => {
 			const state = endState(end, current);
-			const inbox = (await readdir(`${jobDir}/steer/inbox`).catch(() => [])).filter(
-				(name) => !TEMPORARY_NAME.test(name),
-			);
+			// The count of steers never delivered is a word of the terminal log line, a side channel whose failure the
+			// transition writes into `sideFailures` with the rest.
+			const inbox = (await bestEffort(sink, "steer inbox", () => undeliveredSteers(jobDir))) ?? [];
 			const line = inbox.length
 				? `${state}: ${detail}; ${inbox.length} steer(s) never delivered`
 				: `${state}: ${detail}`;
@@ -325,31 +327,53 @@ async function endJobScope(jobDir: string, ended: JobRecord, notEnded: (() => vo
 }
 
 /**
+ * The names in the steer inbox of the job of `jobDir` that no writer still writes, the steers never delivered; none
+ * when the job has no inbox. Any other failure of the listing goes on, to the side channel that counts them.
+ */
+async function undeliveredSteers(jobDir: string): Promise<string[]> {
+	const names = await readdir(`${jobDir}/steer/inbox`).catch((error: unknown) => {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	});
+	return names.filter((name) => !TEMPORARY_NAME.test(name));
+}
+
+/**
+ * The sink of a step that follows the terminal record, a side channel of the job's end (T-01): nothing writes the
+ * record after a terminal state but the writers of what follows it, so the failure is a line `<what>: <why>` of the
+ * job's log, and a log that cannot be appended fails the finisher, as a sink's failed write does (R-234 Decision 1).
+ */
+function logSink(jobDir: string, what: string): SideFailureSink {
+	return { add: ({ error }) => appendLimenLog(jobDir, `${what}: ${message(error)}`) };
+}
+
+/**
  * What follows the terminal record: the runner of its criteria run, the runner of a review's filing, the group,
  * leftover temps, the job's tab.
  */
 async function afterEnd(jobDir: string, ended: JobRecord): Promise<void> {
-	await startPendingRun(jobDir, ended).catch((error: unknown) =>
-		appendLimenLog(jobDir, `the criteria run could not start: ${message(error)}`),
+	await bestEffort(logSink(jobDir, "the criteria run could not start"), "criteria run", () =>
+		startPendingRun(jobDir, ended),
 	);
-	await startPendingFiling(jobDir, ended).catch((error: unknown) =>
-		appendLimenLog(jobDir, `the review's filing could not start: ${message(error)}`),
+	await bestEffort(logSink(jobDir, "the review's filing could not start"), "filing", () =>
+		startPendingFiling(jobDir, ended),
 	);
 	if (ended.group) {
 		const membership = await jobMembership(jobDir);
 		if (membership) {
-			await syncLifecycle(membership.run, "skip").catch((error: unknown) =>
-				appendLimenLog(jobDir, `group events could not be updated: ${message(error)}`),
-			);
+			const events = logSink(jobDir, "group events could not be updated");
+			await bestEffort(events, "group events", () => syncLifecycle(membership.run, "skip"));
 		}
 		if (membership?.member?.role === TEAM_ROLE) {
-			await startGroupAdvance(membership.run).catch((error: unknown) =>
-				appendLimenLog(jobDir, `the group's next round could not start: ${message(error)}`),
-			);
+			const advance = logSink(jobDir, "the group's next round could not start");
+			await bestEffort(advance, "group advance", () => startGroupAdvance(membership.run));
 		}
 	}
 	// A tmp whose writer still runs is an in-flight rename by a racing writer, not a leftover; deleting it makes that rename ENOENT and crashes the other process.
-	for (const name of await readdir(jobDir).catch(() => [])) {
+	const leftovers = logSink(jobDir, "the job folder could not be listed for leftover temporary files");
+	for (const name of (await bestEffort(leftovers, "leftover temporaries", () => readdir(jobDir))) ?? []) {
 		const writer = temporaryWriter(name);
 		if (writer !== undefined && !platform.processAlive(writer)) {
 			await rm(`${jobDir}/${name}`, { force: true });
@@ -362,7 +386,8 @@ async function afterEnd(jobDir: string, ended: JobRecord): Promise<void> {
 /**
  * The job's commits on its branch since its base, or null when the record names no branch or no base to count: read in
  * its worktree, or in its repository for a job that has none, a group's land job, whose branch alone holds its work
- * (R-205).
+ * (R-205). A worktree that is gone (WORKTREE_MISSING) and a `git log` that fails (GIT_FAILED) are the environment's
+ * (T-02), each the side failure `commit count` of the job's end.
  */
 async function countedCommits(jobDir: string, record: JobRecord): Promise<string[] | null> {
 	const { base, branch, worktree } = record;
@@ -372,12 +397,12 @@ async function countedCommits(jobDir: string, record: JobRecord): Promise<string
 	// A launch refused before its worktree was made leaves a record that names it; the side failure says so, not that
 	// git is missing, which a git run in the absent folder would suggest (A-102).
 	if (worktree && !existsSync(worktree)) {
-		throw new Error(`the worktree ${worktree} does not exist, so no commit is counted`);
+		throw environmentError("WORKTREE_MISSING", `the worktree ${worktree} does not exist, so no commit is counted`);
 	}
 	const cwd = worktree || repositoryOf(projectOf(jobDir), record);
 	const commits = commitList(cwd, base, branch);
 	if (commits === undefined) {
-		throw new Error(`git log ${base}..${branch} failed in ${cwd}`);
+		throw environmentError("GIT_FAILED", `git log ${base}..${branch} failed in ${cwd}`);
 	}
 	return commits ? commits.split("\n") : [];
 }

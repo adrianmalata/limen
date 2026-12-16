@@ -4694,7 +4694,7 @@ Columns:
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-235, R-240 | M | delegated | night | — | — | — | done |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | done |
-| R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | ready |
+| R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | done |
 | R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
 | R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | ready |
 | R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | done |
@@ -7002,11 +7002,16 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-125` (2026-12-16, from about 17:45 CET): took over from `limen-rebuild-124` (`close-previous` closed its
-tmux session and its `claude`). R-237's and R-239's facts hold at HEAD: since `240d0f48`, where their `ticket.md` was
-written, only `adrian-rebuild/` changed (`git diff --stat 240d0f48 HEAD`). After this commit the session runs D-024's
-preflight and starts the night of D-274 (`--until 08:00`); while it runs, the session only reads and drafts in
-`.night/drafts/` (D-102 (1)).
+Night run (2026-12-16/17, D-274, until 08:00, started 17:48 by `night.mjs`): `log-previous` moved `limen-rebuild-125`'s
+entry to `state-log.md`. R-237 is `done`: the implementer's `DONE` after 65 minutes, `compare --git` within its limits;
+the gate's first run passed every test (4440/4440, tools 872/872) and exited 1 only for D-105's check, which named two
+files the day session drafted into `.night/drafts/` while it ran (`D-275-split-R-238.md` and R-238's `ticket.md`
+draft); its second run, after the review, exited 0 (as R-217's did). `fails-before.mjs` exit 0 (17 of 824 fail at
+`7415ef0b`); review PASS in round 1 with eight notes, none blocking: notes 2 and 3 rejected with reasons, notes 1, 5 and
+6 in `outcome.md` → Open points 2–4 (a gone workspace repository's `BAD_REPO` class in `limen show`; the step's git
+read for callers that drop the `BAD_DATA`; a branch with no worktree, not named by the step) for R-238's `ticket.md`
+or the ticket that next edits those parts. No night default, no question. The implementer's scratch copy
+`node_modules/.rebuild-review/R-237.handlers.mjs` is ignored and stray. Next: R-239.
 
 Next (for the night runs of D-274 and for `limen-rebuild-125`, which starts them, 2026-12-16, about 17:50; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):

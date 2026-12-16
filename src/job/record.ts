@@ -3,7 +3,9 @@
 // one lock (T-25 (1), T-27 (2)). A record changes through `transition` until its job finishes, and after that only
 // through `writeMarker`, once per marker and once per step of a land, so that what a finished job left stays as it was
 // (A-002; R-031, Decision 2; R-103), and through the writers of a field that comes after the job's end: the seat
-// sweep's `stuck`, an owed wake, Limen's criteria runs and a review's filing (R-032, R-034, R-159, R-070).
+// sweep's `stuck`, an owed wake, Limen's criteria runs and a review's filing (R-032, R-034, R-159, R-070). A record
+// that does not read ends every reader in one BAD_DATA, whose one step names the job's worktree and branch from git's
+// worktree list and the repair of the record from the job's log, never a move of the folder (D-269 (4) (b), R-237).
 import {
 	closeSync,
 	constants,
@@ -22,6 +24,7 @@ import { atomicWrite } from "../atomic-write.ts";
 import {
 	arrayOf,
 	at,
+	type BadData,
 	boolean,
 	checkValue,
 	either,
@@ -33,6 +36,7 @@ import {
 	oneOf,
 	parseJson,
 	refusedValue,
+	shownField,
 	string,
 	type Validator,
 } from "../boundary.ts";
@@ -41,9 +45,11 @@ import { limitValue } from "../limit-registry.ts";
 import { withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import { BOOT_ID } from "../platform/platform.ts";
+import { type GitWorktree, listWorktrees, workspaceByEntries, workspaceRepositories } from "../project/git.ts";
+import { bestEffortSync, listSink } from "../side.ts";
 import { CRITERION_ID, type Criterion, FIXED_IDS, GATE_ID } from "../spec/acceptance.ts";
 import { TICKET_NUMBER } from "../spec/ticket-number.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import { QUOTA_RESUMES } from "./quota.ts";
 import { ANSWERS, type Answer, CERTAINTIES, type Finding, type Review, WEIGHTS } from "./verdict.ts";
@@ -813,7 +819,8 @@ export type LandedMarkers = { readonly markers: readonly Landed[]; readonly unre
  * The `landed` markers of the job records of the project at `root`, in `.limen/jobs/` and in the job archive, read
  * through the record's validator and writing nothing (T-04, T-37 (1)): what the owner channel's coverage rule takes
  * (R-055). A folder an older Limen wrote holds no marker; a record that cannot be read gives none and is named in
- * `unreadable`, so it covers nothing; a folder that cannot be listed throws.
+ * `unreadable`, so it covers nothing (`recordOrDamage` gives its error as a value); a folder that cannot be listed, and
+ * any other failure of a read, throws.
  */
 export async function landedMarkers(root: string): Promise<LandedMarkers> {
 	const jobsRoot = join(root, ".limen", "jobs");
@@ -824,14 +831,11 @@ export async function landedMarkers(root: string): Promise<LandedMarkers> {
 	const markers: Landed[] = [];
 	const unreadable: string[] = [];
 	for (const jobDir of folders.filter((folder) => !unmigratedFolder(folder))) {
-		try {
-			const landed = (await readRecord(jobDir))?.landed;
-			markers.push(...(landed === undefined ? [] : [landed]));
-		} catch (error) {
-			if (!(error instanceof LimenError)) {
-				throw error;
-			}
-			unreadable.push(`${jobDir}: ${error.message}`);
+		const read = await recordOrDamage(jobDir);
+		if (read instanceof LimenError) {
+			unreadable.push(`${jobDir}: ${read.message}`);
+		} else if (read?.landed !== undefined) {
+			markers.push(read.landed);
 		}
 	}
 	return { markers, unreadable };
@@ -839,7 +843,8 @@ export async function landedMarkers(root: string): Promise<LandedMarkers> {
 
 /**
  * The record of the job folder `jobDir`: undefined when the folder holds none, NOT_MIGRATED when it holds an older one,
- * and BAD_DATA for a file that is no regular file with at most one name, too large, or damaged.
+ * and BAD_DATA for a file that is no regular file with at most one name, too large, or damaged, with the one step of a
+ * damaged record (`damageStep`).
  */
 export async function readRecord(jobDir: string): Promise<JobRecord | undefined> {
 	return thrown(await recordOrDamage(jobDir));
@@ -850,34 +855,37 @@ export async function readRecord(jobDir: string): Promise<JobRecord | undefined>
  * the job an entry names (R-236, as R-234 Decision 5). Any other failure of the read throws.
  */
 export async function recordOrDamage(jobDir: string): Promise<JobRecord | undefined | LimenError> {
-	const text = await guardedRead(join(jobDir, RECORD), RECORD_BYTES);
-	return text instanceof LimenError ? text : recordValue(jobDir, text);
+	return recordOrStep(jobDir, await guardedRead(join(jobDir, RECORD), RECORD_BYTES));
 }
-/** `readRecord` for a caller that cannot wait, such as a hook. */
+/** `readRecord` for a caller that cannot wait, such as a hook or the numbering of `limen ticket new`. */
 export function readRecordSync(jobDir: string): JobRecord | undefined {
-	return recordFrom(jobDir, guardedTextSync(join(jobDir, RECORD), RECORD_BYTES));
+	return thrown(recordOrStep(jobDir, guardedReadSync(join(jobDir, RECORD), RECORD_BYTES)));
 }
 /**
  * The record in `folder`, whose name is not the job's id, as `readRecord` reads one, with its id checked against `id`:
  * the creation folder a job's record is written in before one rename makes it the job's (src/job/creation.ts).
  */
 export async function readRecordOf(folder: string, id: string): Promise<JobRecord | undefined> {
-	return recordFrom(folder, await guardedText(join(folder, RECORD), RECORD_BYTES), id);
-}
-function recordFrom(jobDir: string, text: string | undefined, id = basename(jobDir)): JobRecord | undefined {
-	return thrown(recordValue(jobDir, text, id));
+	return thrown(recordOrStep(folder, await guardedRead(join(folder, RECORD), RECORD_BYTES), id));
 }
 /**
- * The record that `text` holds for the folder `jobDir` of the job `id`, or its typed error, as `recordFrom` reads it.
+ * The record that `read`, the read of the record file of the folder `jobDir` of the job `id`, gives, or its typed
+ * error: NOT_MIGRATED for a folder an older Limen wrote, and BAD_DATA for a file the read rule refuses or a record its
+ * validator does not take, which carries the one step of a damaged record after its message (`withDamageStep`).
  */
-function recordValue(
+function recordOrStep(
 	jobDir: string,
-	text: string | undefined,
+	read: string | undefined | BadData,
 	id = basename(jobDir),
 ): JobRecord | undefined | LimenError {
-	if (text === undefined) {
+	if (read === undefined) {
 		return existsSync(join(jobDir, OLD_STATE)) ? notMigrated(dirname(jobDir), basename(jobDir)) : undefined;
 	}
+	const record = read instanceof LimenError ? read : parsedRecord(jobDir, read, id);
+	return record instanceof LimenError ? withDamageStep(record, jobDir, id) : record;
+}
+/** The record that `text` holds for the folder `jobDir` of the job `id`, or the BAD_DATA of its validator or its id. */
+function parsedRecord(jobDir: string, text: string, id: string): JobRecord | BadData {
 	const file = join(jobDir, RECORD);
 	const record = parseJson(file, text, recordOf);
 	if (record instanceof LimenError || record.id === id) {
@@ -886,31 +894,121 @@ function recordValue(
 	const expected = id === basename(jobDir) ? `the folder's name ${id}` : `the id ${id} of the folder's job`;
 	return refusedValue(file, { field: "id", expected, got: record.id });
 }
+
+/** The file of a job's log, which Limen's lines and the job's engine append to (`appendLimenLog`). */
+const LOG = "log";
+
+/**
+ * The BAD_DATA `error` of the record of the folder `jobDir` of the job `id`, the same file, field and expectation, with
+ * the one step of a damaged record after its message (`damageStep`); `next` stays null, as no Limen command repairs a
+ * record (T-37).
+ */
+function withDamageStep(error: BadData, jobDir: string, id: string): BadData {
+	const { file, field, expected } = error;
+	const message = `${error.message}; ${damageStep(jobDir, id)}`;
+	const stepped = new LimenError({ class: error.class, code: error.code, message, next: null, cause: error });
+	return Object.assign(stepped, { file, field, expected });
+}
+
+/**
+ * The one step of a damaged record of the job `id` in the folder `jobDir`, the same for every reader, so no caller adds
+ * one of its own (D-269 (4) (b)): where the job's work is, as git's worktree list names it without the record
+ * (`recordlessWork`), then the repair of the record by hand from the job's log. It never asks to move or remove the
+ * folder: a live job's process still writes there, and the daily prune would take a worktree that no record names for
+ * no job's (V-3).
+ */
+function damageStep(jobDir: string, id: string): string {
+	const repair = `repair ${join(jobDir, RECORD)} by hand from the job's log ${join(jobDir, LOG)}`;
+	return `${recordlessWork(jobDir, id)}; ${repair}, and leave the job folder ${jobDir} where it is`;
+}
+
+/**
+ * Where the work of the job `id`, whose folder is `jobDir`, is, as git's worktree list names it without the record:
+ * each worktree of the project's repositories whose folder has the job's id as its name, as its spawn names it, or that
+ * holds the job's own branch `limen/<id>` (`jobWorktrees`). The list is a side channel of the read's BAD_DATA (T-01):
+ * a list git cannot give names git's words, and the BAD_DATA stays whole (R-237 Risk).
+ */
+function recordlessWork(jobDir: string, id: string): string {
+	const root = projectOfFolder(jobDir);
+	if (root === undefined) {
+		return `no project's .limen/ holds ${jobDir}, so git's worktree list is not read`;
+	}
+	const failures: SideFailure[] = [];
+	const found = bestEffortSync(listSink(failures), "git's worktree list", () => jobWorktrees(root, id));
+	if (found === undefined) {
+		const words = shownField(failures[0]?.message ?? "");
+		return `git's worktree list could not be read, so no worktree of job ${id} is named: ${words}`;
+	}
+	if (typeof found === "string") {
+		return found;
+	}
+	if (found.length === 0) {
+		return `git's worktree list names no worktree of job ${id}`;
+	}
+	return found.map(workWords).join("; ");
+}
+
+/**
+ * The project whose `.limen/` holds the folder `folder`: the folder above the nearest `.limen` of its path, as a job
+ * folder of `.limen/jobs/`, of the job archive and a creation folder lie there; undefined for none.
+ */
+function projectOfFolder(folder: string): string | undefined {
+	for (let parent = dirname(folder); parent !== dirname(parent); parent = dirname(parent)) {
+		if (basename(parent) === ".limen") {
+			return dirname(parent);
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The worktrees that git's list of each repository of the project at `root` names for the job `id`: its folder has the
+ * job's id as its name, or it holds the branch `limen/<id>`. Or why git does not read the list: another account owns
+ * the project, where git's ownership check would refuse it, and where Limen starts no git as another account, as the
+ * GitHub poller never does (A-063). The repositories are the project's own, or a workspace's (`workspaceRepositories`).
+ */
+function jobWorktrees(root: string, id: string): readonly GitWorktree[] | string {
+	if (lstatSync(root).uid !== process.getuid?.()) {
+		return `another account owns ${root}, so git's worktree list is not read`;
+	}
+	const own = lstatSync(join(root, ".git"), { throwIfNoEntry: false }) !== undefined;
+	const workspace = !own && workspaceByEntries(root);
+	const repositories = own ? [root] : workspace ? workspaceRepositories(root).map((name) => join(root, name)) : [];
+	const branch = `limen/${id}`;
+	return repositories.flatMap((repository) =>
+		listWorktrees(repository).filter((worktree) => basename(worktree.path) === id || worktree.branch === branch),
+	);
+}
+
+/** The words of the step that name a worktree of git's list and its branch, each escaped, so the line stays one. */
+function workWords(worktree: GitWorktree): string {
+	const on = worktree.branch === undefined ? "with a detached HEAD" : `on the branch ${shownField(worktree.branch)}`;
+	return `the worktree ${shownField(worktree.path)} ${on} holds the job's work`;
+}
 /** `value`, thrown when it is the typed error of a read whose caller takes that error as a throw. */
-function thrown<T>(value: T | LimenError): T {
+function thrown<T>(value: T | LimenError | BadData): T {
 	if (value instanceof LimenError) {
 		throw value;
 	}
 	return value;
 }
 
-/** The job's progress, or undefined when it has none; BAD_DATA as `readRecord` gives it. */
+/** The job's progress, or undefined when it has none; BAD_DATA as `readRecord` gives it, with no step of its own. */
 export async function readProgress(jobDir: string): Promise<Progress | undefined> {
-	return progressFrom(jobDir, await guardedText(join(jobDir, PROGRESS), PROGRESS_BYTES));
+	return thrown(await progressOrDamage(jobDir));
+}
+/**
+ * The job's progress as `readProgress` reads it, with its BAD_DATA given as a value, for a view that shows a job whose
+ * files do not read as invalid (src/job/listing.ts). Any other failure of the read throws.
+ */
+export async function progressOrDamage(jobDir: string): Promise<Progress | undefined | BadData> {
+	const text = await guardedRead(join(jobDir, PROGRESS), PROGRESS_BYTES);
+	return text === undefined || text instanceof LimenError ? text : parseJson(join(jobDir, PROGRESS), text, progressOf);
 }
 /** `readProgress` for a caller that cannot wait. */
 export function readProgressSync(jobDir: string): Progress | undefined {
-	return progressFrom(jobDir, guardedTextSync(join(jobDir, PROGRESS), PROGRESS_BYTES));
-}
-function progressFrom(jobDir: string, text: string | undefined): Progress | undefined {
-	if (text === undefined) {
-		return undefined;
-	}
-	const progress = parseJson(join(jobDir, PROGRESS), text, progressOf);
-	if (progress instanceof LimenError) {
-		throw progress;
-	}
-	return progress;
+	const text = guardedTextSync(join(jobDir, PROGRESS), PROGRESS_BYTES);
+	return text === undefined ? undefined : thrown(parseJson(join(jobDir, PROGRESS), text, progressOf));
 }
 /** The largest refusal file of a coordinator's process a read takes; a larger one is damaged data. */
 const REFUSAL_BYTES = 64 * 1024;
@@ -940,13 +1038,13 @@ const GUARDED_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NO
 /**
  * A file the poller reads from a worker-owned checkout (A-028): only a regular file with exactly one name counts, so a
  * symlink, a second name of another file or a pipe reads as empty, as a missing file does. At most `limit` bytes are
- * read, from the end when `tail` is set. Any failure to open reads as empty too. The record's read differs: it takes a
- * file with at most one name (none when it was renamed over after it was opened), reads a missing file as none,
- * refuses a symlink and any other file it does not take as BAD_DATA, and lets any other failure to open go on.
+ * read, from the end when `tail` is set. Any other failure to open goes on (T-01), as the record's does. The record's
+ * read differs: it takes a file with at most one name (none when it was renamed over after it was opened), reads a
+ * missing file as none, and refuses a symlink and any other file it does not take as BAD_DATA.
  */
 export async function readJobFile(path: string, limit = 65_536, tail = false): Promise<string> {
-	const handle = await open(path, GUARDED_FLAGS).catch(() => undefined);
-	if (!handle) {
+	const handle = await guardedOpen(path);
+	if (handle === undefined || handle instanceof LimenError) {
 		return "";
 	}
 	try {
@@ -973,11 +1071,9 @@ export type FileStart = { readonly size: number; readonly start: Buffer };
  * file (F7, T-10); `bytes` 0 reads only whether it reads and its size.
  */
 export function jobFolderFileStart(path: string, bytes: number): FileStart | undefined {
-	let descriptor: number;
-	try {
-		descriptor = openSync(path, GUARDED_FLAGS);
-	} catch (error) {
-		return thrown(openFailure(path, error));
+	const descriptor = thrown(guardedOpenSync(path));
+	if (descriptor === undefined) {
+		return undefined;
 	}
 	try {
 		const info = fstatSync(descriptor);
@@ -1010,12 +1106,10 @@ async function guardedText(path: string, limit: number): Promise<string | undefi
 	return thrown(await guardedRead(path, limit));
 }
 /** `guardedText` with its BAD_DATA given as a value; any other failure of the read throws. */
-async function guardedRead(path: string, limit: number): Promise<string | undefined | LimenError> {
-	let handle: FileHandle;
-	try {
-		handle = await open(path, GUARDED_FLAGS);
-	} catch (error) {
-		return openFailure(path, error);
+async function guardedRead(path: string, limit: number): Promise<string | undefined | BadData> {
+	const handle = await guardedOpen(path);
+	if (handle === undefined || handle instanceof LimenError) {
+		return handle;
 	}
 	try {
 		const info = await handle.stat();
@@ -1025,15 +1119,20 @@ async function guardedRead(path: string, limit: number): Promise<string | undefi
 	}
 }
 function guardedTextSync(path: string, limit: number): string | undefined {
-	let descriptor: number;
-	try {
-		descriptor = openSync(path, GUARDED_FLAGS);
-	} catch (error) {
-		return thrown(openFailure(path, error));
+	return thrown(guardedReadSync(path, limit));
+}
+/** `guardedRead` for a caller that cannot wait. */
+function guardedReadSync(path: string, limit: number): string | undefined | BadData {
+	const descriptor = guardedOpenSync(path);
+	if (descriptor === undefined || descriptor instanceof LimenError) {
+		return descriptor;
 	}
 	try {
 		const info = fstatSync(descriptor);
-		refuseFile(path, info, limit);
+		const refusal = fileRefusal(path, info, limit);
+		if (refusal !== undefined) {
+			return refusal;
+		}
 		const buffer = Buffer.alloc(info.size);
 		const read = readSync(descriptor, buffer, 0, info.size, 0);
 		return buffer.subarray(0, read).toString("utf8");
@@ -1042,23 +1141,58 @@ function guardedTextSync(path: string, limit: number): string | undefined {
 	}
 }
 /**
- * A missing file is absent; a symlink (ELOOP under O_NOFOLLOW) is refused, its BAD_DATA given as a value; any other
- * failure goes on.
+ * The look of the read rule at `path` before it opens it, which takes what it expects with no error (`lstat`): "absent"
+ * for nothing there, the BAD_DATA of a symbolic link, which no read follows, as a value, and "open" for anything else.
+ * O_NOFOLLOW still refuses a link put there after the look, as a failure of the open that goes on.
  */
-function openFailure(path: string, error: unknown): undefined | LimenError {
-	if (hasCode(error, "ENOENT")) {
-		return undefined;
+function guardedLook(path: string): "absent" | "open" | BadData {
+	const info = lstatSync(path, { throwIfNoEntry: false });
+	if (info === undefined) {
+		return "absent";
 	}
-	if (hasCode(error, "ELOOP")) {
+	if (info.isSymbolicLink()) {
 		return refusedValue(path, { field: "", expected: "a regular file with one name", got: "a symbolic link" });
 	}
-	throw error;
+	return "open";
+}
+/**
+ * `path` opened by the read rule (`GUARDED_FLAGS`) after its look (`guardedLook`): undefined when nothing is there, as
+ * when it went between the look and the open, and the BAD_DATA of a link as a value; any other failure throws.
+ */
+async function guardedOpen(path: string): Promise<FileHandle | undefined | BadData> {
+	const look = guardedLook(path);
+	if (look !== "open") {
+		return look === "absent" ? undefined : look;
+	}
+	try {
+		return await open(path, GUARDED_FLAGS);
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		throw error;
+	}
+}
+/** `guardedOpen` for a caller that cannot wait: the file descriptor. */
+function guardedOpenSync(path: string): number | undefined | BadData {
+	const look = guardedLook(path);
+	if (look !== "open") {
+		return look === "absent" ? undefined : look;
+	}
+	try {
+		return openSync(path, GUARDED_FLAGS);
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		throw error;
+	}
 }
 function refuseFile(path: string, info: Stats, limit: number): void {
 	thrown(fileRefusal(path, info, limit));
 }
 /** The BAD_DATA of a file `path`, of status `info`, that the read rule refuses; undefined when it takes it. */
-function fileRefusal(path: string, info: Stats, limit: number): LimenError | undefined {
+function fileRefusal(path: string, info: Stats, limit: number): BadData | undefined {
 	if (!info.isFile()) {
 		return refusedValue(path, { field: "", expected: "a regular file with one name", got: "another kind of file" });
 	}
@@ -1695,17 +1829,13 @@ export function limitReset(text: string, said: number): string | null {
 			: moment;
 	return new Date(nearest).toISOString();
 }
-/** Whether the clock knows the time zone `zone`; Intl refuses an unknown one with a RangeError. */
+/**
+ * Whether the clock knows the time zone `zone`: one of the zones Intl lists (`Intl.supportedValuesOf`), or UTC, which
+ * the provider names and which the list may leave out. The list is the explicit condition that a RangeError of Intl
+ * gave before (T-01); a name the list lacks gives no reset, and the usage reading takes over (A-016 (4)).
+ */
 function knownZone(zone: string): boolean {
-	try {
-		new Intl.DateTimeFormat("en-US", { timeZone: zone });
-		return true;
-	} catch (error) {
-		if (error instanceof RangeError) {
-			return false;
-		}
-		throw error;
-	}
+	return zone === "UTC" || Intl.supportedValuesOf("timeZone").includes(zone);
 }
 /** The offset of the time zone `zone` from UTC at the epoch time `at`, in milliseconds. */
 function zoneOffset(at: number, zone: string): number {
@@ -1784,13 +1914,17 @@ export async function appendLimenLog(jobDir: string, message: string): Promise<v
 }
 /**
  * The trimmed text of a file of Limen's own folders outside the job record, such as a receipt or a claim entry; ""
- * for a file that cannot be read.
+ * for a file that is not there; any other failure of the read throws (T-01).
  */
 export async function textFile(path: string): Promise<string> {
-	return readFile(path, "utf8").then(
-		(value) => value.trim(),
-		() => "",
-	);
+	try {
+		return (await readFile(path, "utf8")).trim();
+	} catch (error) {
+		if (missingPath(error)) {
+			return "";
+		}
+		throw error;
+	}
 }
 
 // The validators of the record (src/boundary.ts). They are functions, not values built when the module loads, so that

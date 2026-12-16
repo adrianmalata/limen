@@ -444,14 +444,15 @@ test("a land run again after its merge, beside a job record that does not read, 
 	await mkdir(damaged);
 	await writeFile(join(damaged, "record.json"), "{ not json\n");
 	const again = limen(p, ["land", id]);
-	// The cleaned step reads the records for itself, so the land may still end there with the folder's remedy.
+	// The cleaned step reads the records for itself, so the land may still end there with the one step of a damaged
+	// record (R-237), which leaves the folder where it is.
 	const closed = git(p.root, "log", "-1", "--format=%s") === `Close F001: landed by ${id}`;
 	assert.deepEqual(
 		[
 			closed,
 			jobRecord(p, id)?.land?.closed?.sha === git(p.root, "rev-parse", "HEAD"),
 			closed ? fact(closedOutcome(p), "Rounds") : "",
-			outputText(again).includes(`move the job folder ${damaged} out of .limen/`),
+			outputText(again).includes(`and leave the job folder ${damaged} where it is`),
 		],
 		[true, true, "unknown; a job record did not read when the land counted them", true],
 		`${again.stdout}${again.stderr}`,

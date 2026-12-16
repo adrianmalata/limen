@@ -103,15 +103,26 @@ export function keptLine(kept: PruneKept): string {
 export function heldLine(id: string, step: "prune" | "retire"): string {
 	return `kept job ${shownField(id)} for the next daily ${step}: another process holds its lock`;
 }
-/** The side channel of the delete of a moved worktree (`removeTrash`), as a failure of it names it. */
+/**
+ * The side channel of the delete of a moved worktree (`removeTrash`), as a failure of it names it: one in a worktree
+ * root, which the daily prune empties (`emptyTrash`), and one outside every worktree root, where only a land's or a
+ * retire's delete of a landed branch's worktree moves one (`deleteLandedBranches`).
+ */
 const TRASH = "moved worktree";
+const OUTSIDE_TRASH = "moved worktree outside the worktree root";
 /**
  * The line of a moved worktree whose delete failed, from the side failure its caller's sink kept (R-236 Decision 1): it
- * stays beside the worktrees, and the next daily prune of that folder deletes it again (`emptyTrash`). The failure's
- * words are escaped, as they name a path below a folder a job can name.
+ * stays where it was moved, and the line promises only the run that empties that folder (R-237): the next daily prune
+ * for one in the worktree root, and for one outside it no prune, only a later land or retire that moves another
+ * worktree out of the same folder, or a person. The failure's words are escaped, as they name a path below a folder a
+ * job can name.
  */
 export function trashLine(failure: SideFailure): string {
-	return `kept ${failure.channel}: ${shownField(failure.message)}; the next daily prune deletes it`;
+	const after =
+		failure.channel === OUTSIDE_TRASH
+			? "the daily prune does not empty its folder, so it stays until a land or retire moves another worktree out of that folder, or a person deletes it"
+			: "the next daily prune deletes it";
+	return `kept ${failure.channel}: ${shownField(failure.message)}; ${after}`;
 }
 /**
  * Why the checkout at `path` holds state the project's repository cannot hold: a nested repository whose commit its
@@ -193,7 +204,7 @@ export async function deleteLandedBranches(
 	trash: SideFailureSink,
 ): Promise<BranchResult[]> {
 	const jobsRoot = `${root}/.limen/jobs`;
-	const trashRoots = new Set<string>();
+	const trashRoots: TrashRoots = new Map();
 	const results = await worktreeLock(jobsRoot, async () => {
 		const uses = await branchUses(jobsRoot);
 		const checkouts = new Map<string, readonly GitWorktree[]>();
@@ -203,10 +214,19 @@ export async function deleteLandedBranches(
 		}
 		return decided;
 	});
-	for (const trashRoot of trashRoots) {
-		await emptyTrash(trashRoot, trash);
+	for (const [trashRoot, channel] of trashRoots) {
+		await emptyTrash(trashRoot, trash, channel);
 	}
 	return results;
+}
+/** The folders a delete of landed branches moved worktrees into, each with the side channel of its trash's delete. */
+type TrashRoots = Map<string, string>;
+/**
+ * The side channel of the delete of a worktree moved into `folder`, a real path, by the delete of a landed branch of
+ * `repository`: `TRASH` in the repository's worktree root, which the daily prune empties, else `OUTSIDE_TRASH`.
+ */
+async function trashChannel(repository: string, folder: string): Promise<string> {
+	return folder === (await resolved(worktreeRootOf(repository))) ? TRASH : OUTSIDE_TRASH;
 }
 /**
  * The value of `step`, a step of the delete of the landed branch `branch`, a side channel of a land's or a retire's
@@ -227,7 +247,7 @@ async function deleteLandedBranch(
 	target: LandedBranch,
 	use: BranchUse | undefined,
 	checkouts: Map<string, readonly GitWorktree[]>,
-	trashRoots: Set<string>,
+	trashRoots: TrashRoots,
 ): Promise<BranchResult> {
 	const decision = await landedBranchDecision(target, use, checkouts);
 	if (decision.kind === "stays") {
@@ -239,7 +259,7 @@ async function deleteLandedBranch(
 		branch,
 		async () => {
 			if (holder) {
-				trashRoots.add(dirname(holder));
+				trashRoots.set(dirname(holder), await trashChannel(repository, dirname(holder)));
 				await detach(holder);
 				pruneWorktrees(repository);
 			}
@@ -867,22 +887,22 @@ function trashPath(path: string): string {
 }
 /**
  * Deletes every moved worktree in the folder: this prune's, and any an earlier prune could not finish; one whose delete
- * fails goes to `trash`, the caller's sink.
+ * fails goes to `trash`, the caller's sink, under `channel`, which says whether the daily prune empties the folder.
  */
-async function emptyTrash(folder: string, trash: SideFailureSink): Promise<void> {
+async function emptyTrash(folder: string, trash: SideFailureSink, channel = TRASH): Promise<void> {
 	for (const name of await namesIn(folder)) {
 		if (name.startsWith(".pruned-")) {
-			await removeTrash(`${folder}/${name}`, trash);
+			await removeTrash(`${folder}/${name}`, trash, channel);
 		}
 	}
 }
 /**
  * Deletes one moved worktree, a side channel of its removal (T-01): a process that still writes there can fail the
- * delete, whose failure goes to `trash`, the caller's sink, which names it where the caller reports, and the next
- * daily prune of its folder deletes it again (R-236 Decision 1).
+ * delete, whose failure goes to `trash`, the caller's sink, which names it where the caller reports (R-236 Decision 1),
+ * under `channel`: by default one in a worktree root, which the next daily prune deletes again (`trashLine`).
  */
-export async function removeTrash(path: string, trash: SideFailureSink): Promise<void> {
-	await bestEffort(trash, TRASH, () => rm(path, { recursive: true, force: true, maxRetries: 3 }));
+export async function removeTrash(path: string, trash: SideFailureSink, channel = TRASH): Promise<void> {
+	await bestEffort(trash, channel, () => rm(path, { recursive: true, force: true, maxRetries: 3 }));
 }
 /** The names in the folder `folder`; none when it is missing; any other failure of the listing goes on (T-01). */
 async function namesIn(folder: string): Promise<string[]> {
