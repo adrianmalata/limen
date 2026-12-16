@@ -76,21 +76,43 @@ export async function readPin(state: string): Promise<string | undefined> {
 }
 
 /**
- * The `owner/repo` of the GitHub origin of the checkout at `root`, read with git as the account that runs it: the
- * coordinator's commands and the doctor, never the poller, which reads root's pin instead (A-063, D-170).
+ * The URL of the origin remote of the checkout at `root`, read with git as the account that runs it: the coordinator's
+ * commands and the doctor, never the poller, which reads root's pin instead (A-063, D-170); undefined when git names
+ * none.
  */
-export function originRepository(root: string): string {
+function originUrl(root: string): string | undefined {
 	const result = spawnSync("git", ["remote", "get-url", "origin"], { cwd: root, encoding: "utf8" });
-	if (result.status !== 0) {
+	return result.status === 0 ? result.stdout.trim() : undefined;
+}
+
+/** A github.com URL over HTTPS or SSH, with the `owner/repo` it names as its first group. */
+const GITHUB_URL = /^(?:https:\/\/github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
+
+/** The `owner/repo` that the github.com URL `url` names, over HTTPS or SSH; undefined for any other URL. */
+function githubRepository(url: string): string | undefined {
+	return GITHUB_URL.exec(url)?.[1];
+}
+
+/** The `owner/repo` of the GitHub origin of the checkout at `root`; GITHUB_ORIGIN when it has none or another host's. */
+export function originRepository(root: string): string {
+	const url = originUrl(root);
+	if (url === undefined) {
 		throw refused("GITHUB_ORIGIN", "github connect requires an origin remote");
 	}
-	const match = /^(?:https:\/\/github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(
-		result.stdout.trim(),
-	);
-	if (!match) {
+	const repository = githubRepository(url);
+	if (repository === undefined) {
 		throw refused("GITHUB_ORIGIN", "github connect requires a github.com origin (HTTPS or SSH)");
 	}
-	return match[1] as string;
+	return repository;
+}
+
+/**
+ * The `owner/repo` of the GitHub origin of the checkout at `root`, or undefined when it has no origin remote or one
+ * not on github.com: an explicit absence, which the doctor reports as a repair line (R-228 Change 4).
+ */
+export function githubOrigin(root: string): string | undefined {
+	const url = originUrl(root);
+	return url === undefined ? undefined : githubRepository(url);
 }
 
 export async function readBinding(root: string): Promise<GithubBinding | undefined> {

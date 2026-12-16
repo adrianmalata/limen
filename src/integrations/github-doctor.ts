@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { constants, type Stats } from "node:fs";
-import { access, lstat, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { lstat, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,12 +10,20 @@ import { type CommandText, LimenError } from "../outcome.ts";
 import { ROOT_NODE } from "../platform/engine-install.ts";
 import { platform } from "../platform/platform.ts";
 import { NODE_MAJOR, nodeFailure } from "../platform/requirements.ts";
+import {
+	type RootOwnedWalk,
+	rootOwnedNodeTop,
+	rootOwnedProblem,
+	rootOwnedTop,
+	rootOwnedTreeProblem,
+	rootOwnedUid,
+} from "../platform/root-owned.ts";
 import { COORDINATOR_START, liveRegistration, type Registration } from "../runtime/coordinator-registration.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import {
 	bindingPath,
 	githubDir,
-	originRepository,
+	githubOrigin,
 	pinPath,
 	pollLock,
 	privateFolder,
@@ -72,104 +80,79 @@ function command(bin: string, args: string[]): string | undefined {
 	return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
-async function info(path: string) {
-	return stat(path).catch(() => undefined);
-}
-
-/**
- * Whose files count as root's and where a walk up from a path stops: uid 0 and `/` on the seat. A test gives its own
- * account and the top of its fixture, as the setup takes `rootUid` and `root` (A-111).
- */
-export type SeatRoot = { readonly uid: number; readonly top: string };
-const SEAT_ROOT: SeatRoot = { uid: 0, top: "/" };
-
-/**
- * Whether the folder `folder`, a real path, and every folder above it up to `top`, or up to `/` when `top` is not
- * above it, belong to an account of `allowed` and are writable by neither group nor others.
- */
-async function safeFolders(folder: string, allowed: readonly number[], top: string): Promise<boolean> {
-	const end = await realpath(top).catch(() => "/");
-	for (let current = folder; ; current = dirname(current)) {
-		const entry = await info(current);
-		if (!entry?.isDirectory() || !allowed.includes(entry.uid) || (entry.mode & 0o022) !== 0) {
-			return false;
+/** What `read` gives, or undefined when the path it reads is missing; any other failure propagates (T-01). */
+async function whenPresent<T>(read: () => Promise<T>): Promise<T | undefined> {
+	try {
+		return await read();
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
 		}
-		if (current === end || current === dirname(current)) {
-			return true;
-		}
+		throw error;
 	}
 }
 
-/** Whether the folders above the real path of `path` are safe as `safeFolders` judges them, up to `top`. */
-async function safeParents(path: string, allowed: readonly number[], top = "/"): Promise<boolean> {
-	return safeFolders(dirname(await realpath(path).catch(() => path)), allowed, top);
+/** The stats of `path` through every link, or undefined when it is missing. */
+async function info(path: string): Promise<Stats | undefined> {
+	return whenPresent(() => stat(path));
+}
+
+/** The stats of `path` itself, a link not followed, or undefined when it is missing. */
+async function entryOf(path: string): Promise<Stats | undefined> {
+	return whenPresent(() => lstat(path));
+}
+
+/**
+ * Whether root's account and the poller's `pollerUid` alone can change the folders above the real path of `path`, up
+ * to the top of a walk to `/` (src/platform/root-owned.ts); the file itself is the caller's to judge.
+ */
+function pollerFolders(path: string, pollerUid: number): boolean {
+	const walk: RootOwnedWalk = { owners: [rootOwnedUid(), pollerUid], start: "above" };
+	return rootOwnedProblem(path, rootOwnedTop(), walk) === undefined;
 }
 
 /**
  * Whether the link at `path`, whose own entry is `entry`, is root's, lies in a folder that is root's alone with every
- * folder above its real path, since an account that writes there could point the link elsewhere, and names its real
- * file: a second link on the way could lie in a folder another account writes, which no check here judges (A-111).
+ * folder above its real path up to `top`, since an account that writes there could point the link elsewhere, and
+ * names its real file: a second link on the way could lie in a folder another account writes, which no check here
+ * judges (A-111).
  */
-async function rootLink(path: string, entry: Stats, root: SeatRoot): Promise<boolean> {
-	const folder = await realpath(dirname(path)).catch(() => undefined);
-	const target = await readlink(path).catch(() => undefined);
-	if (folder === undefined || target === undefined) {
+async function rootLink(path: string, entry: Stats, top: string): Promise<boolean> {
+	if (entry.uid !== rootOwnedUid() || rootOwnedProblem(dirname(path), top) !== undefined) {
 		return false;
 	}
-	const named = resolve(folder, target);
-	return (
-		entry.uid === root.uid &&
-		(await safeFolders(folder, [root.uid], root.top)) &&
-		(await realpath(named).catch(() => undefined)) === named
-	);
+	const named = resolve(await realpath(dirname(path)), await readlink(path));
+	return (await whenPresent(() => realpath(named))) === named;
 }
 
 /**
- * Whether only root can change the executable at `path` or what it runs: its real file is a regular file that root
- * owns, that its group and others cannot write and that can run, below folders root's alone. A link, as phase 4 of
- * docs/seat/agent-setup.md makes `/usr/bin/node` and `/usr/local/bin/node` into root's release tree of Node, is
- * followed when `rootLink` takes it (A-111).
+ * Whether only root can change the executable at `path` or what it runs: its real file and every folder above it up
+ * to `top` are root's alone (src/platform/root-owned.ts), and that file is a regular file that can run. A link, as
+ * phase 4 of docs/seat/agent-setup.md makes `/usr/bin/node` and `/usr/local/bin/node` into root's release tree of
+ * Node, is followed when `rootLink` takes it (A-111).
  */
-async function rootExecutable(path: string, root: SeatRoot = SEAT_ROOT): Promise<boolean> {
-	const entry = await lstat(path).catch(() => undefined);
-	if (entry?.isSymbolicLink() && !(await rootLink(path, entry, root))) {
+async function rootExecutable(path: string, top = rootOwnedTop()): Promise<boolean> {
+	const entry = await entryOf(path);
+	if (entry?.isSymbolicLink() && !(await rootLink(path, entry, top))) {
 		return false;
 	}
-	const real = await realpath(path).catch(() => undefined);
-	const file = real === undefined ? undefined : await info(real);
-	return (
-		real !== undefined &&
-		!!file?.isFile() &&
-		file.uid === root.uid &&
-		(file.mode & 0o022) === 0 &&
-		(file.mode & 0o111) !== 0 &&
-		(await safeParents(real, [root.uid], root.top))
-	);
+	if (rootOwnedProblem(path, top) !== undefined) {
+		return false;
+	}
+	const file = await info(path);
+	return !!file?.isFile() && (file.mode & 0o111) !== 0;
 }
 
-async function rootOwnedRelease(root: string): Promise<boolean> {
-	const pending = [root];
-	while (pending.length) {
-		const dir = pending.pop() as string;
-		const entries = await readdir(dir).catch(() => undefined);
-		if (!entries) {
-			return false;
-		}
-		for (const name of entries) {
-			if (dir === root && (name === ".git" || name === "node_modules")) {
-				continue;
-			}
-			const path = join(dir, name);
-			const entry = await lstat(path).catch(() => undefined);
-			if (entry?.uid !== 0 || (entry.mode & 0o022) !== 0 || entry.isSymbolicLink()) {
-				return false;
-			}
-			if (entry.isDirectory()) {
-				pending.push(path);
-			}
-		}
+/**
+ * Whether this account can read `path`: the kernel's answer through `test -r`, as the repair line asks root to verify
+ * both identities, since a refused read is the answer here, not a failure; a probe that cannot run is its error (T-01).
+ */
+function canRead(path: string): boolean {
+	const probe = spawnSync("test", ["-r", path], { timeout: 3000 });
+	if (probe.error !== undefined) {
+		throw probe.error;
 	}
-	return true;
+	return probe.status === 0;
 }
 
 function aclAllows(path: string, poller: string, permission: "r" | "x", uid: number, gid: number): boolean {
@@ -267,35 +250,33 @@ function checkSeatIdentities(seat: Seat, report: Report): { pollerUid: number; g
 	);
 	return { pollerUid, gid, worker };
 }
-/** The release, the CLI link, Node and Herdr are root-owned. Returns whether the release is safe. */
+/**
+ * The release, the CLI link, Node and Herdr are root-owned: the release with everything it holds, as the module of root
+ * ownership walks a folder (R-228). Returns whether the release is safe.
+ */
 async function checkRootInstall({ seat, report }: Doctor): Promise<boolean> {
-	const release = await info(seat.release);
+	const top = rootOwnedTop();
 	const releaseSafe =
-		release?.isDirectory() &&
-		release.uid === 0 &&
-		(release.mode & 0o022) === 0 &&
-		(await rootExecutable(join(seat.release, "bin/limen"))) &&
-		(await rootOwnedRelease(seat.release));
+		(await rootExecutable(join(seat.release, "bin/limen"))) && rootOwnedTreeProblem(seat.release, top) === undefined;
 	report(
 		!!releaseSafe,
 		"root-owned poller release",
 		`install the same landed Limen revision as this CLI at ${seat.release} with npm ci; keep all parents root-owned, not worker-writable`,
 	);
 	if (seat.cli) {
-		const link = await lstat(seat.cli).catch(() => undefined);
-		const directory = await lstat(dirname(seat.cli)).catch(() => undefined);
-		const target = await realpath(seat.cli).catch(() => undefined);
+		const cli = seat.cli;
+		const link = await entryOf(cli);
+		const directory = await entryOf(dirname(cli));
+		const target = await whenPresent(() => realpath(cli));
 		const selected = command("/bin/sh", ["-c", "command -v limen"]);
 		report(
 			!!link?.isSymbolicLink() &&
-				link.uid === 0 &&
+				link.uid === rootOwnedUid() &&
 				!!directory?.isDirectory() &&
-				directory.uid === 0 &&
-				(directory.mode & 0o022) === 0 &&
-				(await safeParents(dirname(seat.cli), [0])) &&
-				(await safeParents(seat.cli, [0])) &&
+				rootOwnedProblem(dirname(cli), top) === undefined &&
+				rootOwnedProblem(cli, top) === undefined &&
 				target === join(seat.release, "bin/limen") &&
-				selected === seat.cli,
+				selected === cli,
 			"root-owned Limen CLI available on PATH",
 			`as root run ln -sfnT ${seat.release}/bin/limen ${seat.cli}; keep /usr/local/bin root-owned mode 0755 and include it in the coordinator's noninteractive SSH PATH`,
 		);
@@ -313,11 +294,12 @@ async function checkRootInstall({ seat, report }: Doctor): Promise<boolean> {
 type NodeDoctor = Pick<Doctor, "report"> & { readonly seat: Pick<Seat, "node" | "alternateNode"> };
 
 /**
- * Root's Node, which the poller's unit runs: root's alone through its link (`rootExecutable`), and of major
- * `NODE_MAJOR` or newer, the Node Limen requires (T-12), as phase 4 of docs/seat/agent-setup.md installs it (A-111).
+ * Root's Node, which the poller's unit runs: root's alone through its link (`rootExecutable`) up to the top of the
+ * Node's walk (`rootOwnedNodeTop`), and of major `NODE_MAJOR` or newer, the Node Limen requires (T-12), as phase 4 of
+ * docs/seat/agent-setup.md installs it (A-111).
  */
-export async function checkRootNode({ seat, report }: NodeDoctor, root: SeatRoot = SEAT_ROOT): Promise<void> {
-	const version = (await rootExecutable(seat.node, root))
+export async function checkRootNode({ seat, report }: NodeDoctor): Promise<void> {
+	const version = (await rootExecutable(seat.node, rootOwnedNodeTop()))
 		? command(seat.node, ["-p", "process.versions.node"])
 		: undefined;
 	report(
@@ -331,13 +313,13 @@ export async function checkRootNode({ seat, report }: NodeDoctor, root: SeatRoot
  * The other `node` on the poller's PATH: absent, or root's alone through its link as root's Node is (A-111), so no
  * other account decides what it runs.
  */
-export async function checkAlternateNode({ seat, report }: NodeDoctor, root: SeatRoot = SEAT_ROOT): Promise<void> {
+export async function checkAlternateNode({ seat, report }: NodeDoctor): Promise<void> {
 	if (seat.alternateNode === undefined) {
 		return;
 	}
-	const alternate = await lstat(seat.alternateNode).catch(() => undefined);
+	const alternate = await entryOf(seat.alternateNode);
 	report(
-		!alternate || (await rootExecutable(seat.alternateNode, root)),
+		!alternate || (await rootExecutable(seat.alternateNode, rootOwnedNodeTop())),
 		"alternate Node path is not worker-controlled",
 		`make ${seat.alternateNode} root's link to root's Node, as docs/seat/agent-setup.md phase 4 says, or remove it; never link to a worker NVM home`,
 	);
@@ -345,8 +327,9 @@ export async function checkAlternateNode({ seat, report }: NodeDoctor, root: Sea
 
 /** The poller service runs the root-owned interpreter, the sudo policy is narrow, and poller and CLI share a revision. */
 async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean): Promise<void> {
-	const service = seat.service ? await info(seat.service) : undefined;
-	const unit = seat.service && (await readFile(seat.service, "utf8").catch(() => ""));
+	const unitFile = seat.service;
+	const service = unitFile === undefined ? undefined : await info(unitFile);
+	const unit = unitFile === undefined ? undefined : await whenPresent(() => readFile(unitFile, "utf8"));
 	await checkAlternateNode({ seat, report });
 	report(
 		!!service?.isFile() &&
@@ -440,19 +423,16 @@ export async function checkPollerSettings(
 async function checkPollerSecrets(doctor: Doctor): Promise<void> {
 	const { seat, report, pollerUid, gid } = doctor;
 	const key = await info(seat.key);
-	const keyLink = await lstat(seat.key).catch(() => undefined);
+	const keyLink = await entryOf(seat.key);
 	const keySafe =
 		key?.isFile() &&
 		keyLink?.isFile() &&
 		key.uid === pollerUid &&
 		pollerUid > 0 &&
 		(key.mode & 0o077) === 0 &&
-		(await safeParents(seat.key, [0, pollerUid])) &&
+		pollerFolders(seat.key, pollerUid) &&
 		aclAllows(dirname(seat.key), seat.poller, "x", pollerUid, gid);
-	const workerCannotRead = await access(seat.key, constants.R_OK).then(
-		() => false,
-		() => true,
-	);
+	const workerCannotRead = !canRead(seat.key);
 	report(
 		!!keySafe && workerCannotRead,
 		"App PEM poller-only and unreadable by worker",
@@ -471,7 +451,8 @@ type StateDoctor = Pick<Doctor, "report" | "pollerUid" | "gid"> & { readonly sea
 
 /**
  * The root of the poller's state: a folder the poller owns at 0710, as the setup makes it, or 0700, under parents no
- * worker writes; the limen-github group traverses it to its project's folder and lists no project (R-057 Decision 3).
+ * worker writes (`pollerFolders`); the limen-github group traverses it to its project's folder and lists no project
+ * (R-057 Decision 3).
  */
 export async function checkPollerState({ seat, report, pollerUid }: Omit<StateDoctor, "gid">): Promise<void> {
 	const state = await info(seat.state);
@@ -481,7 +462,7 @@ export async function checkPollerState({ seat, report, pollerUid }: Omit<StateDo
 			state.uid === pollerUid &&
 			pollerUid > 0 &&
 			(mode === 0o710 || mode === 0o700) &&
-			(await safeParents(seat.state, [0, pollerUid])),
+			pollerFolders(seat.state, pollerUid),
 		"private poller state",
 		`install ${seat.state} as poller:poller mode 0710 (${SETUP} does); keep parents non-worker-writable`,
 	);
@@ -590,7 +571,7 @@ export async function checkPollLock(
 
 /** The poller can read the seat's project registry, and this project is in it. Returns the registered projects. */
 async function checkSeatRegistry({ root, seat, report, pollerUid, gid }: Doctor): Promise<string[]> {
-	const registry = await readFile(seat.registry, "utf8").catch(() => undefined);
+	const registry = await whenPresent(() => readFile(seat.registry, "utf8"));
 	let registryAccess =
 		registry !== undefined && pollerUid > 0 && aclAllows(seat.registry, seat.poller, "r", pollerUid, gid);
 	for (let parent = dirname(seat.registry); parent !== dirname(parent); parent = dirname(parent)) {
@@ -669,12 +650,7 @@ async function checkProjectAccess(
 async function checkProjectCoordinator(doctor: Doctor, project: string, label: string): Promise<void> {
 	const { report, worker } = doctor;
 	const binding = await readBinding(project);
-	let origin: string | undefined;
-	try {
-		origin = originRepository(project);
-	} catch {
-		/* an absent/invalid origin is reported below */
-	}
+	const origin = githubOrigin(project);
 	report(
 		!!binding?.user && !!origin && binding.repo.toLowerCase() === origin.toLowerCase() && binding.user === worker,
 		`${label} coordinator binding`,

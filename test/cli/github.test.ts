@@ -102,6 +102,9 @@ async function settingsFile(p: Plant, workerUid: number, fields: object = {}): P
 /**
  * The test knobs of the poller for a plant bound to `REPO` (T-03): root's settings file with the App `app`, the key,
  * and the root of its state; with a stub of `id`, and root's pin of `pinned` for the project, or none when it is null.
+ * Root's uid is 0, as on the seat, beside the test's account as the poller's own: the poller's walks accept both, its
+ * key and state below the plant stop at the plant's folder (LIMEN_ROOT_TOP), and its own code in the checkout lies
+ * below folders of those two accounts (R-228).
  */
 async function poller(p: Plant, pinned: string | null = REPO, app = 1): Promise<Record<string, string>> {
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
@@ -126,7 +129,17 @@ async function poller(p: Plant, pinned: string | null = REPO, app = 1): Promise<
 		LIMEN_GITHUB_SETTINGS: await settingsFile(p, workerUid, { appId: app }),
 		LIMEN_GITHUB_KEY_FILE: key,
 		LIMEN_GITHUB_STATE_DIR: state,
+		LIMEN_ROOT_UID: "0",
 	};
+}
+
+/**
+ * The poller's environment `env` without its root's uid (`poller`), for a command of the coordinator's account, whose
+ * root is the plant's: the test's account, which owns the engine's install a job runs (LIMEN_ROOT_UID, R-128).
+ */
+function coordinatorEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+	const { LIMEN_ROOT_UID: _poller, ...coordinator } = env;
+	return coordinator;
 }
 
 test("GITHUB_NETWORK: github poll exits 3 when GitHub answers HTTP 503, after the project's own line", async (t) => {
@@ -718,6 +731,20 @@ test("GITHUB_CONFIG: github poll refuses a root of its state that its group may 
 	);
 });
 
+// R-228 Change 3: the walk above the key names a part of its path that is not there, where the poller named the key.
+test("GITHUB_CONFIG: github poll refuses an App key below a folder that is missing, exits 4 naming that folder and asks no GitHub API", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await poller(p);
+	const gone = join(p.parent, "gone");
+	const run = limen(p, ["github", "poll"], { env: { ...env, LIMEN_GITHUB_KEY_FILE: join(gone, "app.pem") } });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes(`${gone} is missing`), requests(p)],
+		[4, "GITHUB_CONFIG", true, []],
+		run.stderr,
+	);
+});
+
 test("GITHUB_CONFIG: github poll fails a project whose folder of its state its group may write, names it and asks no GitHub API", async (t) => {
 	const p = await plant({ modules: ["github"] });
 	t.after(() => p.cleanup());
@@ -832,7 +859,7 @@ test("limen github work: on the claim of a fork's pull request whose author can 
 	const env = await doorbell(p);
 	await respond(p, onePull({ user: { login: "alice" }, head: { sha: SHA.head, repo: { full_name: "alice/widget" } } }));
 	assert.equal(limen(p, ["github", "poll"], { env }).status, 0);
-	const work = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
+	const work = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env: coordinatorEnv(env) });
 	assert.equal(work.status, 0, work.stderr);
 	assert.match(readOutcome(work).ids?.job ?? "", /-[0-9a-f]{8}$/);
 });
@@ -1818,7 +1845,8 @@ function github(receipts: unknown[] = []) {
  * The seat around the plant `p` as the setup leaves it, its project bound to `REPO` and its coordinator, this process,
  * registered in the Herdr pane `coord:p1`: the poller's state with its root at 0710 and root's pin of the project
  * (D-170), the App's key, the registry, root's settings file of the poller (T-03), and fake `herdr`, `id` and `sudo`;
- * the state, the project's folder in it, the key and the poller's environment of test knobs.
+ * the state, the project's folder in it, the key and the poller's environment of test knobs, with root's uid 0 as in
+ * `poller`.
  */
 async function doorbellSeat(p: Plant) {
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
@@ -1856,6 +1884,7 @@ async function doorbellSeat(p: Plant) {
 		LIMEN_GITHUB_KEY_FILE: key,
 		LIMEN_GITHUB_STATE_DIR: state,
 		LIMEN_GITHUB_LIMEN_BIN: LIMEN,
+		LIMEN_ROOT_UID: "0",
 	};
 	return { state, hashed, key, env };
 }
@@ -1939,7 +1968,7 @@ test("only an authorized request rings the doorbell, the App replies once each w
 
 	// The coordinator starts a task for the PR request: a detached job with a log tab, run by the fake engine to done.
 	// Its pane's names place the job's log tab in Herdr; the registration alone makes it the coordinator.
-	const pane = { ...env, HERDR_ENV: "1", HERDR_PANE_ID: "coord:p1" };
+	const pane = { ...coordinatorEnv(env), HERDR_ENV: "1", HERDR_PANE_ID: "coord:p1" };
 	const work = limen(p, ["github", "work", p.root, "104", "--task", "Fix it"], { env: pane });
 	assert.equal(work.status, 0, work.stderr);
 	const id = startedJob(work);

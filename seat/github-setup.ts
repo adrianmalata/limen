@@ -20,7 +20,7 @@
  *   node /opt/limen/seat/github-setup.ts units
  */
 import { constants, existsSync, realpathSync, type Stats } from "node:fs";
-import { chmod, lstat, mkdir, open, readFile, readlink, realpath, rm, stat } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, readFile, readlink, realpath, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicRename, atomicWrite } from "../src/atomic-write.ts";
@@ -35,6 +35,7 @@ import {
 } from "../src/integrations/github-settings.ts";
 import { environmentError, LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
 import { ROOT_NODE } from "../src/platform/engine-install.ts";
+import { type RootOwnedProblem, rootOwnedProblem } from "../src/platform/root-owned.ts";
 import { hasCode, missingPath } from "../src/system-error.ts";
 import { accountEntry, foundAccount, foundGroup } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
@@ -308,20 +309,21 @@ async function readOf<T>(path: string, read: (path: string) => Promise<T>, step 
 }
 
 /**
- * The first of the real path `real` and the folders above it, up to the seat's root, that is not root's or that its
- * group or others can write; undefined when only root can change each.
+ * The first of the real path of `path` and the folders above it, up to the seat's root, that is missing, that root does
+ * not own or that its group or others can write, by the walk of src/platform/root-owned.ts with the input's root and
+ * its uid as root's (R-228 Decision 1); undefined when only root can change each. Any other failure to read a part ends
+ * the setup with PATH_UNREADABLE (exit 4, N6).
  */
-async function sharedPart(input: GithubSetupInput, real: string): Promise<string | undefined> {
-	for (let entry = real; ; entry = dirname(entry)) {
-		const each = await readOf(entry, (path) => stat(path));
-		if (each.uid !== input.rootUid || (each.mode & 0o022) !== 0) {
-			return entry;
-		}
-		if (entry === input.root || entry === dirname(entry)) {
-			return undefined;
-		}
+function rootPart(input: GithubSetupInput, path: string): RootOwnedProblem | undefined {
+	try {
+		return rootOwnedProblem(path, input.root, { owners: [input.rootUid] });
+	} catch (error) {
+		throw unreadablePath(path, error, AGAIN);
 	}
 }
+
+/** What `problem` says of its part, as the end of a sentence: that it is missing, or that it is not root's alone. */
+const partState = (problem: RootOwnedProblem) => (problem.kind === "missing" ? "is missing" : "is not root's alone");
 
 /**
  * Why the file at `path` could be changed by another account than root: it is missing, no regular file, or it or a
@@ -337,11 +339,11 @@ async function rootOnly(input: GithubSetupInput, path: string): Promise<string |
 		return "is no regular file";
 	}
 	const real = await readOf(path, (each) => realpath(each));
-	const part = await sharedPart(input, real);
-	if (part === undefined) {
+	const problem = rootPart(input, real);
+	if (problem === undefined) {
 		return undefined;
 	}
-	return part === real ? "is not root's alone" : `lies below ${part}, which is not root's alone`;
+	return problem.part === real ? partState(problem) : `lies below ${problem.part}, which ${partState(problem)}`;
 }
 
 /**
@@ -360,9 +362,9 @@ async function rootNode(input: GithubSetupInput, path: string): Promise<string |
 		return "is a link that root does not own";
 	}
 	const folder = await readOf(dirname(path), (each) => realpath(each));
-	const part = await sharedPart(input, folder);
-	if (part !== undefined) {
-		return `is a link below ${part}, which is not root's alone`;
+	const above = rootPart(input, folder);
+	if (above !== undefined) {
+		return `is a link below ${above.part}, which ${partState(above)}`;
 	}
 	const target = resolve(folder, await readOf(path, (each) => readlink(each)));
 	const real = await unlessMissing(target, (each) => realpath(each));

@@ -4675,7 +4675,7 @@ Columns:
 | R-225 | Seat tools fail with Limen's error type: the start tool, the GitHub setup and deploy | 9 | T-01, T-02, D-046, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-226 | The other seat tools fail with Limen's error type, and `SeatFailure` goes | 9 | T-01, D-269 | R-225, R-240 | M | delegated | night | — | — | — | done |
 | R-227 | One module holds Git's object-id and name patterns, `main`'s ref and root's Node path | 9 | T-25, D-196, D-269 | R-225, R-226, R-240 | M | delegated | night | — | — | — | done |
-| R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | planned |
+| R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | done |
 | R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | planned |
 | R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | planned |
 | R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
@@ -5981,6 +5981,14 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   (`src/job/record.ts`) writes the record before the log line, so each retry of a failed log append adds the failure
   to `sideFailures` again. R-238 keeps one entry per failure, drains in one pass and records a failure once, each with
   a test that fails before it.
+- R-238 (R-228 `review.md` → Round 1, notes 4 and 5; D-092; T-12, T-25 (1)): the GitHub doctor runs `getfacl`, `stat`
+  and `test -r` (`canRead`, `src/integrations/github-doctor.ts`) as system tools `src/platform/requirements.ts` does
+  not declare; and four per-file helpers read a missing path as none (`present` of `src/platform/root-owned.ts`,
+  `unlessMissing` of `seat/github-setup.ts`, `whenAbsent` of `src/job/migration.ts`, `whenPresent` of the doctor). R-238
+  declares the doctor's tools or runs them through the runner, and folds the four helpers into one, with a scan.
+- R-248 (R-228 `review.md` → Round 1, note 3; D-092): the release-line test of `test/integrations/github-doctor.test.ts`
+  named "…asks to repair one to a file others may write" makes the FIX from a folder at 0777 above a file at 0644; its
+  name says so.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6985,7 +6993,11 @@ its `BLOCKED` settled as Decision 3, `bestEffortSync`, with T-01's dated entry);
 outcome's Open point 3 went to the note of R-238. While R-234 ran, the session drafted R-236's and R-228's `ticket.md`
 in `.night/drafts/` (`R-236-start-queue-failures-ticket.md`, `R-228-root-ownership-walk-ticket.md`), to check at
 HEAD before they enter the repository; R-236's handler forms follow R-234's (the scan reads `EEXIST`, not yet
-`ENOTEMPTY` or a Limen code).
+`ENOTEMPTY` or a Limen code). R-228 is `done` too (review `PASS` in round 1; its notes went to the notes of R-238
+and R-248), with one choice settled under D-183 in its `ticket.md` → Decision 1: the GitHub setup keeps its `root` and
+`rootUid` inputs and passes them to the module, while the doctor reads the module's knobs. Its Open points 1 and 2
+(the doctor ends on an `EACCES` read, and walks the release's `.git` and `node_modules`) are `unmeasured` until 9.2's
+doctor run.
 
 Next (for `limen-rebuild-123`, the handover of `limen-rebuild-122` after D-273's night, 2026-12-16, about 09:15; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 14 tickets left, 12 delegated and 2 pair):
@@ -6994,7 +7006,7 @@ Next (for `limen-rebuild-123`, the handover of `limen-rebuild-122` after D-273's
 1. D-273's night is over (`--until 08:00`; runs 1–3 did R-226, R-233, R-231, R-232 and R-235, each ended `no-ticket`;
    run 4 did R-227 and ended `end-time`, so R-234 stays `ready`, a delegated ticket for the day (D-054 (1)); list
    R-227's night defaults, Decisions 3 and 4, for Adrian to confirm, and `/tmp/r227-check.txt` among the stray files
-   of item 3). R-234 is `done`. Then R-236's and R-228's `ticket.md`, by the main session itself (D-161 (b)), from the facts that two read-only
+   of item 3). R-234 and R-228 are `done`. Then R-236's `ticket.md`, by the main session itself (D-161 (b)), from the facts that two read-only
    subagents gathered at `e683ea81` in `.night/drafts/R-236-facts.md` and `.night/drafts/R-228-facts.md`, checked again
    at HEAD: R-228's predate R-227, which changed `github-doctor.ts`, `github-poller.ts` and `seat/github-setup.ts`.
    Then stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-226–R-239 in their dependency order, R-082 (the last of its

@@ -1912,3 +1912,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-234
 - Rollback: git revert $(git log --format=%H --grep='^R-234:' adrian-rebuild --)
+
+## 2026-12-16 R-228 One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module
+- What: `src/platform/root-owned.ts` (an owner set and a start above the path, `rootOwnedUid` exported); `src/integrations/github-doctor.ts` (`safeFolders`, `safeParents`, `rootOwnedRelease`, the walks of `rootLink` and `rootExecutable`, `SeatRoot` and `SEAT_ROOT` go; root's uid and the tops from the module's knobs; 19 handlers and the cast go; `canRead` by `test -r`); `src/integrations/github-poller.ts` (`privatePath` goes; a missing part of the key's or the state's path is `GITHUB_CONFIG` naming it); `seat/github-setup.ts` (`sharedPart` goes; its `root` and `rootUid` go to the module); `src/integrations/github-review.ts` (`githubOrigin`); tests `test/platform/root-owned.test.ts`, `test/integrations/github-doctor.test.ts` (the state test independent of the temporary folder's mode), `test/seat/github-setup.test.ts`, `test/cli/github.test.ts`; `test/structure.test.ts` (T-25's `0o022` scan with three listed files; `THROWLESS_HANDLERS` of the doctor 24→5, `CASTS.runtime` 28→26)
+- Why: T-25 (1), T-01, D-196 (3), D-269 (1), (5); row R-228 of the R-082 inventory (§4 7, E12); notes N10, N15 (its `rootExecutable` part) and R-083's note on the doctor's state test
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-228.gate` → exit 0 (4391/4391, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-228.fails` → exit 0 (13 of 265 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-228
+- Rollback: git revert $(git log --format=%H --grep='^R-228:' adrian-rebuild --)

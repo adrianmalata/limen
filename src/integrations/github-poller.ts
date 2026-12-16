@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createSign, randomBytes } from "node:crypto";
 import type { Stats } from "node:fs";
 import { chmod, mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
 import { SHA1_ID } from "../git-names.ts";
@@ -11,6 +11,7 @@ import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { lockPath, withLock } from "../lock.ts";
 import { runOperation } from "../operation.ts";
 import { type CommandText, EXIT_CODES, failureOf, LimenError } from "../outcome.ts";
+import { type RootOwnedProblem, rootOwnedProblem, rootOwnedTop, rootOwnedUid } from "../platform/root-owned.ts";
 import { moduleOn } from "../project/modules.ts";
 import { liveRegistration } from "../runtime/coordinator-registration.ts";
 import { runLimen } from "../runtime/launcher.ts";
@@ -262,16 +263,25 @@ async function installationToken(repo: string, jwt: string): Promise<string> {
 	}
 	return result.token;
 }
-async function privatePath(path: string, allowed: readonly number[]): Promise<void> {
-	const real = await realpath(path);
-	for (let parent = dirname(real); ; parent = dirname(parent)) {
-		const info = await stat(parent);
-		if (!allowed.includes(info.uid) || (info.mode & 0o022) !== 0) {
-			throw configFailure(`unsafe owner or permissions on ${parent}`);
-		}
-		if (parent === dirname(parent)) {
-			break;
-		}
+/**
+ * Refuses with GITHUB_CONFIG while a folder above the real path of `path`, up to `/`, is another account's than root's
+ * and the poller's own, or its group or others can write it (src/platform/root-owned.ts), naming that folder; a part of
+ * the path that is missing, or one the walk cannot read, refuses with `unreadable`, the words of a path the poller
+ * cannot read, and what the walk found. The file itself is the caller's to judge (R-228 Change 1).
+ */
+function requirePrivateFolders(path: string, unreadable: string): void {
+	let problem: RootOwnedProblem | undefined;
+	try {
+		const owners = [rootOwnedUid(), process.getuid?.() ?? -1];
+		problem = rootOwnedProblem(path, rootOwnedTop(), { owners, start: "above" });
+	} catch (cause) {
+		throw configFailure(`${unreadable}: ${reason(cause)}`, cause);
+	}
+	if (problem?.kind === "missing") {
+		throw configFailure(`${unreadable}: ${problem.text}`);
+	}
+	if (problem !== undefined) {
+		throw configFailure(`unsafe owner or permissions on ${problem.part}`);
 	}
 }
 
@@ -281,10 +291,11 @@ async function appJwt(appId: number): Promise<string> {
 	if (!isAbsolute(path)) {
 		throw configFailure(`the App key ${path} is not an absolute path`);
 	}
+	// The folders first, so a part of the key's path that is missing is named, not the key (R-228 Change 3).
+	requirePrivateFolders(path, `the App key ${path} is not readable`);
 	const key = await stat(path).catch((cause: unknown) => {
 		throw configFailure(`the App key ${path} is not readable: ${reason(cause)}`, cause);
 	});
-	await privatePath(path, [0, process.getuid?.() ?? -1]);
 	if (key.uid !== process.getuid?.() || !key.isFile() || (key.mode & 0o077) !== 0) {
 		throw configFailure("App key must be a mode-0600 regular file owned by the poller Unix user");
 	}
@@ -1046,6 +1057,8 @@ async function checkedStateRoot(): Promise<string> {
 	if (!isAbsolute(stateRoot)) {
 		throw configFailure(`the poller state directory ${stateRoot} is not an absolute path`);
 	}
+	// The folders first, so a part of the state's path that is missing is named, not the state (R-228 Change 3).
+	requirePrivateFolders(stateRoot, `the poller state directory ${stateRoot} is not readable`);
 	const info = await stat(stateRoot).catch((cause: unknown) => {
 		throw configFailure(`the poller state directory ${stateRoot} is not readable: ${reason(cause)}`, cause);
 	});
@@ -1053,7 +1066,6 @@ async function checkedStateRoot(): Promise<string> {
 	if (!info.isDirectory() || info.uid !== process.getuid?.() || (mode !== 0o700 && mode !== 0o710)) {
 		throw configFailure(`the poller state directory ${stateRoot} must be a folder the poller owns, mode 0700 or 0710`);
 	}
-	await privatePath(stateRoot, [0, process.getuid?.() ?? -1]);
 	return stateRoot;
 }
 
@@ -1074,7 +1086,7 @@ async function checkedSettings(): Promise<GithubSettings> {
 	if ((file.mode & 0o022) !== 0 || file.uid === settings.workerUid) {
 		throw configFailure("poller code must not be writable by the worker account");
 	}
-	await privatePath(modulePath, [0, process.getuid?.() ?? -1]);
+	requirePrivateFolders(modulePath, `the poller's code ${modulePath} is not readable`);
 	return settings;
 }
 

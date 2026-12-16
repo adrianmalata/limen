@@ -183,6 +183,34 @@ test("a link that names a missing file is the part named as missing", async (t) 
 	assert.deepEqual(rootOwnedProblem(link, top), missing(link));
 });
 
+// R-228 Change 1: the GitHub poller's walks accept root's parts and those of the poller's own account.
+test("a walk given an owner set accepts a part of any account of the set and names a part of another, with the set", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid + 1) });
+	const top = await testFolder(t);
+	const file = await fileIn(await folderIn(top, "state"), "app.pem", 0o600);
+	assert.deepEqual(
+		[
+			rootOwnedProblem(file, top, { owners: [uid + 1, uid] }),
+			rootOwnedProblem(file, top, { owners: [uid + 1, uid + 2] }),
+		],
+		[undefined, writable(file, `is owned by uid ${uid}, not by uid ${uid + 1} or uid ${uid + 2}`)],
+	);
+});
+
+// R-228 Change 1: a caller whose own rule judges its file, such as the poller's of its key, walks only the folders above.
+test("a walk that starts above its path judges the folders above the real path and not the file itself", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const folder = await folderIn(top, "state");
+	const file = await fileIn(folder, "app.pem", 0o666);
+	const kept = rootOwnedProblem(file, top, { start: "above" });
+	await chmod(folder, 0o777);
+	assert.deepEqual(
+		[kept, rootOwnedProblem(file, top, { start: "above" })],
+		[undefined, writable(folder, "is writable by its group or by others (mode 777)")],
+	);
+});
+
 /** The uid that `foreignFile` gives its file when the test runs as root: nobody's. */
 const NOBODY = 65_534;
 

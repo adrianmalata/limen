@@ -1,21 +1,27 @@
-// The one check of a root-owned path (A-025, R-128 Decision 1): a path is root's alone when it and every folder above
-// it up to a top are owned by root and writable by neither group nor others, so that no other account can change what
-// it holds or swap it for another file. A link is resolved first, so the parts checked are those of the file a reader
-// opens. A folder whose contents a reader loads is root's alone with what it holds when, besides, every entry below it
-// is owned by root and writable by neither group nor others, a link below it checked at its target as the folder
-// itself is, since root copies such a folder by hand and a copy that keeps owners leaves files that another account
-// can rewrite in place (A-025). The one exception is a link the caller gives with its exact target, root's own link of
-// an agent folder to its store of logins, which the agents' account owns, since Pi locks the store at every read
-// (D-202); which links those are, the agent folder module alone says. A part that is missing, also one removed between
-// a caller's read and the walk, is an answer of its own, apart from a part another account can change, since on the
-// seat it is a real state (a removed extension, an install not made yet or one half swapped), which each caller refuses
-// in its own words, never exit 5 (T-01). The selected extensions of a job (src/runtime/worker-extensions.ts), the job agent folder and the engine's
-// install (src/platform/job-agent-folder.ts, src/runtime/engine.ts) walk up to `/`, and so do root's seat tools that
-// install the engine and deploy the release (seat/engine-setup.ts, seat/deploy.ts), and so does the Node that runs Limen
-// (src/runtime/engine.ts, D-201). No fixture can pass a walk up to `/`, which is uid 0's, while tests run as an ordinary
-// user, so the tests give the uid that stands for root's and the folder where a walk to `/` stops through two test knobs,
-// and the folder where the Node's walk stops through a third, since that Node lies outside every fixture; each is read
-// only in test mode (T-03, R-128 Decision 4, R-142 Decision 1).
+// The one check of a root-owned path (A-025, R-128 Decision 1), the one walk of root ownership (T-25 (1), R-228): a
+// path is root's alone when it and every folder above it up to a top are owned by root and writable by neither group
+// nor others, so that no other account can change what it holds or swap it for another file. A link is resolved first,
+// so the parts checked are those of the file a reader opens. A caller may give the owners a walk accepts, root's uid
+// alone by default, as the GitHub poller and the doctor's lines of the poller's key and state accept root's and the
+// poller's own account's, and may start the walk at the folders above the real path, when a rule of its own judges the
+// file itself; root's seat tools give root's uid and the folder that stands for `/` as their inputs say (R-228
+// Decision 1). A scan in test/structure.test.ts finds the mask of a shared write in no mode test outside this module
+// but the listed single files'. A folder whose contents a reader loads is root's alone with what it holds when,
+// besides, every entry below it is owned by root and writable by neither group nor others, a link below it checked at
+// its target as the folder itself is, since root copies such a folder by hand and a copy that keeps owners leaves files
+// that another account can rewrite in place (A-025). The one exception is a link the caller gives with its exact
+// target, root's own link of an agent folder to its store of logins, which the agents' account owns, since Pi locks the
+// store at every read (D-202); which links those are, the agent folder module alone says. A part that is missing, also
+// one removed between a caller's read and the walk, is an answer of its own, apart from a part another account can
+// change, since on the seat it is a real state (a removed extension, an install not made yet or one half swapped),
+// which each caller refuses in its own words, never exit 5 (T-01). The selected extensions of a job
+// (src/runtime/worker-extensions.ts), the job agent folder and the engine's install (src/platform/job-agent-folder.ts,
+// src/runtime/engine.ts) walk up to `/`, and so do root's seat tools that install the engine and deploy the release
+// (seat/engine-setup.ts, seat/deploy.ts), and so does the Node that runs Limen (src/runtime/engine.ts, D-201). No
+// fixture can pass a walk up to `/`, which is uid 0's, while tests run as an ordinary user, so the tests give the uid
+// that stands for root's and the folder where a walk to `/` stops through two test knobs, and the folder where the
+// Node's walk stops through a third, since that Node lies outside every fixture; each is read only in test mode (T-03,
+// R-128 Decision 4, R-142 Decision 1).
 import { lstatSync, readdirSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { testKnob } from "../config.ts";
@@ -40,7 +46,7 @@ export type RootOwnedProblem = {
 };
 
 /** The uid accepted as root's: 0, or in test mode the test knob LIMEN_ROOT_UID's. */
-function rootUid(): number {
+export function rootOwnedUid(): number {
 	const knob = testKnob("LIMEN_ROOT_UID");
 	return knob === undefined ? ROOT_UID : Number(knob);
 }
@@ -54,6 +60,16 @@ export function rootOwnedTop(): string {
 export function rootOwnedNodeTop(): string {
 	return testKnob("LIMEN_NODE_TOP") ?? SYSTEM_TOP;
 }
+
+/**
+ * How a walk judges a path: `owners`, the uids whose parts it accepts, root's alone (`rootOwnedUid`) when not given;
+ * and `start`, `path` when not given, the real path and every folder above it, or `above`, the folders above the real
+ * path alone, for a caller whose own rule judges the file, such as the poller's of its key (R-228 Change 1).
+ */
+export type RootOwnedWalk = {
+	readonly owners?: readonly number[];
+	readonly start?: "path" | "above";
+};
 
 /** `read`'s value for a path, or undefined when the path is not there; any other error propagates (T-01). */
 function present<T>(read: () => T): T | undefined {
@@ -89,13 +105,13 @@ function firstMissing(path: string): string {
 }
 
 /**
- * The answer for the part whose stats are `stats` when someone other than the root uid `root` can change it; undefined
- * when only root can.
+ * The answer for the part whose stats are `stats` when an account outside `owners` can change it; undefined when only
+ * those accounts can. Each owner is named `root` for uid 0, else by its uid.
  */
-function writer(part: string, stats: Stats, root: number): RootOwnedProblem | undefined {
-	if (stats.uid !== root) {
-		const owner = root === ROOT_UID ? "root" : `uid ${root}`;
-		return { kind: "writable", part, text: `${part} is owned by uid ${stats.uid}, not by ${owner}` };
+function writer(part: string, stats: Stats, owners: readonly number[]): RootOwnedProblem | undefined {
+	if (!owners.includes(stats.uid)) {
+		const named = owners.map((owner) => (owner === ROOT_UID ? "root" : `uid ${owner}`)).join(" or ");
+		return { kind: "writable", part, text: `${part} is owned by uid ${stats.uid}, not by ${named}` };
 	}
 	if ((stats.mode & SHARED_WRITE) !== 0) {
 		const mode = (stats.mode & 0o777).toString(8);
@@ -106,23 +122,20 @@ function writer(part: string, stats: Stats, root: number): RootOwnedProblem | un
 
 /**
  * Why `path` is not root's alone: the first part, from its real path up to the real path of `top`, or up to `/` when
- * `top` is not above it, that is missing, that root does not own or that its group or others can write; undefined
- * when every part is root's alone. A path that is not there names its first missing part, and so does a part removed
- * while the walk reads it; any other read error propagates (T-01).
+ * `top` is not above it, that is missing, that no account of the walk's owners owns or that its group or others can
+ * write; undefined when every part is root's alone. A walk that starts `above` judges the parts above the real path
+ * alone, none when that path is the top. A path that is not there names its first missing part, and so does a part
+ * removed while the walk reads it; any other read error propagates (T-01).
  */
-export function rootOwnedProblem(path: string, top: string): RootOwnedProblem | undefined {
-	const root = rootUid();
+export function rootOwnedProblem(path: string, top: string, walk: RootOwnedWalk = {}): RootOwnedProblem | undefined {
+	const owners = walk.owners ?? [rootOwnedUid()];
 	const real = present(() => realpathSync(path));
 	if (real === undefined) {
 		return missing(firstMissing(path));
 	}
 	const end = present(() => realpathSync(top)) ?? SYSTEM_TOP;
 	for (let part = real; ; part = dirname(part)) {
-		const stats = present(() => statSync(part));
-		if (stats === undefined) {
-			return missing(part);
-		}
-		const problem = writer(part, stats, root);
+		const problem = part === real && walk.start === "above" ? undefined : partProblem(part, owners);
 		if (problem !== undefined) {
 			return problem;
 		}
@@ -130,6 +143,12 @@ export function rootOwnedProblem(path: string, top: string): RootOwnedProblem | 
 			return undefined;
 		}
 	}
+}
+
+/** Why the part `part` of a walk is not root's alone: missing, or another account than `owners` can change it. */
+function partProblem(part: string, owners: readonly number[]): RootOwnedProblem | undefined {
+	const stats = present(() => statSync(part));
+	return stats === undefined ? missing(part) : writer(part, stats, owners);
 }
 
 /**
@@ -163,7 +182,7 @@ export function rootOwnedTreeProblem(
 	top: string,
 	accepted: AcceptedLinks = NO_LINKS,
 ): RootOwnedProblem | undefined {
-	const walk = { top, root: rootUid(), accepted: byRealPath(accepted), walked: new Set<string>() };
+	const walk = { top, root: rootOwnedUid(), accepted: byRealPath(accepted), walked: new Set<string>() };
 	return treeProblem(folder, walk);
 }
 
@@ -220,7 +239,7 @@ function entriesProblem(folder: string, walk: Walk): RootOwnedProblem | undefine
 		}
 		const problem = stats.isSymbolicLink()
 			? treeProblem(entry, walk)
-			: (writer(entry, stats, walk.root) ?? (stats.isDirectory() ? entriesProblem(entry, walk) : undefined));
+			: (writer(entry, stats, [walk.root]) ?? (stats.isDirectory() ? entriesProblem(entry, walk) : undefined));
 		if (problem !== undefined) {
 			return problem;
 		}

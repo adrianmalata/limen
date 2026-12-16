@@ -1,11 +1,11 @@
-// The checks of `limen github doctor` (src/integrations/github-doctor.ts) on root's Node, the poller's state, root's
-// pin, root's settings file and the poller's unit, the project's .limen/github and its registered coordinator, each
-// called on folders in the OS temporary folder with the test's account as the poller and as root.
+// The checks of `limen github doctor` (src/integrations/github-doctor.ts) on root's Node, the release, the poller's
+// state, root's pin, root's settings file and the poller's unit, the project's .limen/github and its registered
+// coordinator, each called on folders in the OS temporary folder with the test's account as the poller and as root.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chmod, lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { githubUnitFiles } from "../../seat/units.ts";
 import {
@@ -76,7 +76,8 @@ const ALTERNATE_ROW = "alternate Node path is not worker-controlled";
 /**
  * Root's Node as phase 4 of docs/seat/agent-setup.md lays it out (A-111), in a new temporary folder that stands for
  * `/`: the tree's `bin/node`, which prints the version `version`, and `/usr/bin/node` and `/usr/local/bin/node`, links
- * to it, every folder at 0755.
+ * to it, every folder at 0755. The test's account stands for root's (LIMEN_ROOT_UID) and the folder for `/`, where the
+ * walk of root's Node stops (LIMEN_NODE_TOP), the knobs the module of root ownership reads in test mode (R-228).
  */
 async function nodeLayout(t: TestContext, version: string) {
 	const top = await realpath(await mkdtemp(join(tmpdir(), "limen-doctor-node-")));
@@ -92,26 +93,28 @@ async function nodeLayout(t: TestContext, version: string) {
 	const seat = { node: join(top, "usr/bin/node"), alternateNode: join(top, "usr/local/bin/node") };
 	await symlink(binary, seat.node);
 	await symlink(binary, seat.alternateNode);
+	withEnvironment(t, { LIMEN_ROOT_UID: String(process.getuid?.() ?? -1), LIMEN_NODE_TOP: top });
 	return { top, binary, seat };
 }
 
-/** The rows of root's Node and of the alternate Node on the layout `layout`, with the test's account as root's. */
+/** The rows of root's Node and of the alternate Node on the layout `layout`. */
 async function nodeRows(layout: Awaited<ReturnType<typeof nodeLayout>>) {
 	const lines: Array<readonly [boolean, string]> = [];
 	const report = (ok: boolean, label: string) => {
 		lines.push([ok, label]);
 	};
-	const root = { uid: process.getuid?.() ?? -1, top: layout.top };
-	await checkRootNode({ seat: layout.seat, report }, root);
-	await checkAlternateNode({ seat: layout.seat, report }, root);
+	await checkRootNode({ seat: layout.seat, report });
+	await checkAlternateNode({ seat: layout.seat, report });
 	return lines;
 }
 
 // A-111: since step 7.11 root's Node on the seat is phase 4's release tree, and /usr/bin/node a link into it.
 test("the Node line passes root's link into root's release tree of a Node of major NODE_MAJOR or newer", async (t) => {
+	const layout = await nodeLayout(t, `${NODE_MAJOR}.0.0`);
 	const rows: boolean[] = [];
 	for (const version of [`${NODE_MAJOR}.0.0`, `${NODE_MAJOR + 2}.15.0`]) {
-		const [node] = await nodeRows(await nodeLayout(t, version));
+		await writeFile(layout.binary, `#!/bin/sh\necho ${version}\n`);
+		const [node] = await nodeRows(layout);
 		rows.push(node?.[0] === true && node[1] === NODE_ROW);
 	}
 	assert.deepEqual(rows, [true, true]);
@@ -159,6 +162,9 @@ test("the Node line asks to repair a link that leads through another link in a f
 // R-057 Decision 3: the group traverses the state's root to its project's folder and lists no other project's.
 test("the private poller state line passes a root of the state at 0710 or 0700 and asks to repair one at 0750", async (t) => {
 	const { state } = await seat(t);
+	// The folders above the fixture are the OS temporary folder's, which everyone may write (/tmp at 1777), so the walk
+	// of the folders above the state stops at the fixture's own (R-228 Change 5).
+	withEnvironment(t, { LIMEN_ROOT_TOP: dirname(state) });
 	const { lines, doctor: checks } = doctor(state);
 	for (const mode of [0o710, 0o700, 0o750]) {
 		await chmod(state, mode);
@@ -169,6 +175,42 @@ test("the private poller state line passes a root of the state at 0710 or 0700 a
 		[true, "private poller state"],
 		[false, "private poller state"],
 	]);
+});
+
+// R-228 Change 2: the doctor reads the top of the walk above the state from the module's knob, `/` on the seat.
+test("the private poller state line judges the folders above the state up to LIMEN_ROOT_TOP and none above it", async (t) => {
+	const open = await realpath(await mkdtemp(join(tmpdir(), "limen-doctor-open-")));
+	t.after(() => rm(open, { recursive: true, force: true }));
+	await chmod(open, 0o777);
+	const top = join(open, "top");
+	const state = join(top, "state");
+	await mkdir(state, { recursive: true });
+	await chmod(top, 0o755);
+	await chmod(state, 0o710);
+	withEnvironment(t, { LIMEN_ROOT_TOP: top });
+	const { lines, doctor: checks } = doctor(state);
+	await checkPollerState(checks);
+	await chmod(top, 0o777);
+	await checkPollerState(checks);
+	assert.deepEqual(lines, [
+		[true, "private poller state"],
+		[false, "private poller state"],
+	]);
+});
+
+// R-228 Change 4, T-01: only a missing path is an absence; the doctor read any failure of its stat as a repair.
+test("the private poller state line fails with an error of its stat other than a missing path, and writes no line", async (t) => {
+	const { state } = await seat(t);
+	const parent = dirname(state);
+	withEnvironment(t, { LIMEN_ROOT_TOP: parent });
+	const { lines, doctor: checks } = doctor(state);
+	await chmod(parent, 0o000);
+	try {
+		await assert.rejects(checkPollerState(checks), { code: "EACCES" });
+	} finally {
+		await chmod(parent, 0o700);
+	}
+	assert.deepEqual(lines, []);
 });
 
 // A-062: the poller writes nothing in the project, so connect leaves .limen/github writable by its owner alone.
@@ -305,14 +347,12 @@ test("the settings line names an error of its read other than a missing file", a
 	assert.ok(fixes[0]?.includes(read), fixes[0]);
 });
 
-// Review round 1, finding 3: the doctor read the settings file's owner as root's even in test mode, where the poller
-// takes the tests' own account in root's place, so every doctor run there asked to repair a file the poller reads.
-test("a full doctor run in test mode passes the settings line for the tests' own settings file, as the poller reads it", async (t) => {
-	const { project, state } = await seat(t);
-	const parent = join(state, "..");
-	const settings = join(state, "poller.json");
-	await writeFile(settings, JSON.stringify(VALID), { mode: 0o640 });
-	await chmod(settings, 0o640);
+/**
+ * Stubs, in a new folder `bin` below `parent`, of the system programs a full doctor run calls: the limen-github group
+ * is the test's own, `id` names no account's uid, sudo refuses and systemctl answers nothing; the PATH that finds them
+ * first.
+ */
+async function stubbedPath(parent: string): Promise<string> {
 	const bin = join(parent, "bin");
 	await mkdir(bin);
 	const tools = {
@@ -324,13 +364,24 @@ test("a full doctor run in test mode passes the settings line for the tests' own
 	for (const [name, script] of Object.entries(tools)) {
 		await writeFile(join(bin, name), script, { mode: 0o755 });
 	}
+	return `${bin}:${process.env.PATH ?? ""}`;
+}
+
+// Review round 1, finding 3: the doctor read the settings file's owner as root's even in test mode, where the poller
+// takes the tests' own account in root's place, so every doctor run there asked to repair a file the poller reads.
+test("a full doctor run in test mode passes the settings line for the tests' own settings file, as the poller reads it", async (t) => {
+	const { project, state } = await seat(t);
+	const parent = join(state, "..");
+	const settings = join(state, "poller.json");
+	await writeFile(settings, JSON.stringify(VALID), { mode: 0o640 });
+	await chmod(settings, 0o640);
 	withEnvironment(t, {
 		LIMEN_GITHUB_SETTINGS: settings,
 		LIMEN_GITHUB_STATE_DIR: state,
 		LIMEN_GITHUB_KEY_FILE: join(parent, "app.pem"),
 		LIMEN_HOME: parent,
 		LIMEN_HERDR: "0",
-		PATH: `${bin}:${process.env.PATH ?? ""}`,
+		PATH: await stubbedPath(parent),
 	});
 	const lines: string[] = [];
 	await assert.rejects(
@@ -338,6 +389,83 @@ test("a full doctor run in test mode passes the settings line for the tests' own
 		/need repair/,
 	);
 	assert.ok(lines.includes("OK root's poller settings file"), lines.join("\n"));
+});
+
+/**
+ * A seat in a new temporary folder (`seat`) with a release of Limen below it, root's alone up to that folder with the
+ * test's account as root's (LIMEN_ROOT_UID, LIMEN_ROOT_TOP): its CLI `bin/limen` at 0755 and a package's file below
+ * `node_modules/` at 0644, each folder at 0755; the stubs of a full doctor run on the PATH.
+ */
+async function releaseSeat(t: TestContext) {
+	const fixture = await seat(t);
+	const parent = dirname(fixture.state);
+	const release = join(parent, "opt", "limen");
+	for (const folder of ["opt", "opt/limen", "opt/limen/bin", "opt/limen/node_modules", "opt/limen/node_modules/pkg"]) {
+		await mkdir(join(parent, folder));
+		await chmod(join(parent, folder), 0o755);
+	}
+	for (const [file, mode] of [
+		["bin/limen", 0o755],
+		["node_modules/pkg/index.js", 0o644],
+	] as const) {
+		await writeFile(join(release, file), "#!/bin/sh\n");
+		await chmod(join(release, file), mode);
+	}
+	withEnvironment(t, {
+		LIMEN_ROOT_UID: String(process.getuid?.() ?? -1),
+		LIMEN_ROOT_TOP: parent,
+		LIMEN_HOME: parent,
+		LIMEN_HERDR: "0",
+		PATH: await stubbedPath(parent),
+	});
+	return { ...fixture, parent, release };
+}
+
+const RELEASE_ROW = "root-owned poller release";
+
+/** The word of the release row, OK or FIX, of a full doctor run over the seat `fixture` with its own paths. */
+async function releaseRow(fixture: Awaited<ReturnType<typeof releaseSeat>>): Promise<string | undefined> {
+	const { parent } = fixture;
+	const seatPaths = {
+		release: fixture.release,
+		key: join(parent, "app.pem"),
+		settings: join(parent, "poller.json"),
+		state: fixture.state,
+		registry: join(parent, "projects"),
+		timer: "limen-github.timer",
+		poller: "limen-github",
+		node: join(parent, "node"),
+		herdr: join(parent, "herdr"),
+	};
+	const lines: string[] = [];
+	await assert.rejects(
+		githubDoctor(fixture.project, { line: (line) => lines.push(line), diagnostic: () => {} }, seatPaths),
+		/need repair/,
+	);
+	return lines.find((line) => line.replace(/^\S+ /, "").startsWith(RELEASE_ROW))?.split(" ")[0];
+}
+
+// R-228 Change 3: the release is judged by the module's tree walk, which judges a link below the folder at its target,
+// as root's seat tools judge theirs, where the doctor refused every link.
+test("the release line passes a link below the release to a file of root's and asks to repair one to a file others may write", async (t) => {
+	const fixture = await releaseSeat(t);
+	const open = join(fixture.parent, "open");
+	await mkdir(open);
+	await chmod(open, 0o777);
+	await writeFile(join(open, "tool.js"), "export {};\n");
+	await chmod(join(open, "tool.js"), 0o644);
+	await symlink(join(fixture.release, "bin", "limen"), join(fixture.release, "cli"));
+	const kept = await releaseRow(fixture);
+	await symlink(join(open, "tool.js"), join(fixture.release, "node_modules", "tool.js"));
+	assert.deepEqual([kept, await releaseRow(fixture)], ["OK", "FIX"]);
+});
+
+// R-228 Change 3: the tree walk judges every entry of the release, where the doctor skipped node_modules and .git.
+test("the release line passes a release root's alone and asks to repair one whose node_modules holds a file its group may write", async (t) => {
+	const fixture = await releaseSeat(t);
+	const kept = await releaseRow(fixture);
+	await chmod(join(fixture.release, "node_modules", "pkg", "index.js"), 0o664);
+	assert.deepEqual([kept, await releaseRow(fixture)], ["OK", "FIX"]);
 });
 
 // R-131 Change 2: the doorbell prompts the pane of the project's live registered coordinator, so the doctor reads the

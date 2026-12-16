@@ -1,7 +1,7 @@
 // seat/github-setup.ts on a fixture seat: a temporary folder stands for `/`, and an injected runner answers the system
 // programs, records each call and the setup's files present at that call, and makes the poller's account and group.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, type PathLike, symlinkSync } from "node:fs";
+import fs, { appendFileSync, existsSync, mkdirSync, type PathLike, symlinkSync } from "node:fs";
 import fsPromises, {
 	chmod,
 	lstat,
@@ -443,6 +443,35 @@ test("the install refuses a missing root's Node with exit 1, and its next step i
 		lastLine(run.outcome) ?? "",
 		/; as root, install root's Node as docs\/seat\/agent-setup\.md phase 4 says, then run the setup again$/,
 	);
+});
+
+// R-228 Change 3: the setup's walk is the module of root ownership's, which answers a part that is not there by the
+// time it reads it as missing, a refusal, where the setup's own walk ended with PATH_UNREADABLE.
+test("ROOT_FILE_UNSAFE: the install refuses root's Node whose folder is gone when the walk reads it, with exit 1, naming that folder", async (t) => {
+	const seat = await fixtureSeat(t);
+	const { run } = seatRunner(seat);
+	const folder = join(seat.root, "usr", "bin");
+	const real = fs.statSync;
+	const gone = Object.assign(new Error(`ENOENT: no such file or directory, stat '${folder}'`), { code: "ENOENT" });
+	const mocked = t.mock.method(fs, "statSync", (path: PathLike, options?: fs.StatSyncOptions) => {
+		if (path === folder) {
+			throw gone;
+		}
+		return real(path, options);
+	});
+	// The module of root ownership imports statSync by name, so it sees the mock only after the named exports are synced.
+	syncBuiltinESMExports();
+	t.after(() => {
+		mocked.mock.restore();
+		syncBuiltinESMExports();
+	});
+	const outcome = await setup(seat, install(seat), run);
+	assert.deepEqual(
+		[outcome.code, outcome.stderr.includes(`lies below ${folder}, which is missing`)],
+		[1, true],
+		outcome.stderr || outcome.stdout,
+	);
+	assert.equal(ended(outcome).code, "ROOT_FILE_UNSAFE");
 });
 
 // The key's source is copied into the poller's key, so a link that another account could point elsewhere stays refused.

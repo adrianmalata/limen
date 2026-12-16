@@ -383,7 +383,7 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 // T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
 // `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
 // the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`.
-const CASTS = { runtime: 28, test: 6 } as const;
+const CASTS = { runtime: 26, test: 6 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;
 	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
@@ -682,7 +682,7 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/boundary.ts": 3,
 	"src/integrations/coordinator-refusals.ts": 2,
 	"src/integrations/github-claims.ts": 1,
-	"src/integrations/github-doctor.ts": 24,
+	"src/integrations/github-doctor.ts": 5,
 	"src/integrations/github-outbound.ts": 1,
 	"src/integrations/github-poller.ts": 7,
 	"src/integrations/github-review.ts": 1,
@@ -2423,6 +2423,131 @@ test("the Git-name scan finds each form in a regular expression, a string and a 
 			`${ROOT_NODE_MODULE}:1: refs/heads/main`,
 		],
 		gone: ["seat/gone.ts: /^[0-9a-f]{12,40}$/"],
+	});
+});
+
+/** The one walk of root ownership (T-25 (1), R-228): the only module whose mode tests take the shared-write mask. */
+const ROOT_OWNED_MODULE = "src/platform/root-owned.ts";
+/** The bits of a mode that let a group or others write, which every walk of root ownership tests. */
+const SHARED_WRITE_MASK = 0o022;
+/** A mode test against the shared-write mask outside the walk's module: its file, the test's text, and why it stays. */
+type MaskException = { readonly path: string; readonly test: string; readonly reason: string };
+/**
+ * The mode tests against the shared-write mask that stay outside the walk's module, each a single file's own rule
+ * beside a walk or in place of one; the scan compares the list both ways (R-228 Change 6).
+ */
+const SHARED_WRITE_EXCEPTIONS: readonly MaskException[] = [
+	{
+		path: "src/integrations/github-doctor.ts",
+		test: "service.mode & 0o022",
+		reason:
+			"the poller's unit file, which the doctor judges with its text and systemd's own record of the unit; systemd reads it from its fixed folder",
+	},
+	{
+		path: "src/integrations/github-poller.ts",
+		test: "file.mode & 0o022",
+		reason:
+			"the poller's own module file, which the worker's account may not own or write; the walk judges the folders above it",
+	},
+	{
+		path: "src/integrations/github-settings.ts",
+		test: "info.mode & SHARED_WRITE",
+		reason:
+			"root's settings file of the poller, judged through the one open file it reads, so what it checks is what it reads (T-03)",
+	},
+];
+
+/** Whether `node`, inside any parentheses, is a number of the shared-write mask's value, in any notation. */
+function isSharedWriteMask(node: ts.Expression | undefined): boolean {
+	const inner = node === undefined ? undefined : unwrapped(node);
+	return inner !== undefined && ts.isNumericLiteral(inner) && Number(inner.text) === SHARED_WRITE_MASK;
+}
+
+/**
+ * The mode tests of the code `text` at `path` against the shared-write mask: each `&` one of whose operands, inside
+ * any parentheses, is a number of the mask's value or a name the file sets to one, with the line it starts on and its
+ * text; read through the syntax tree, so a comment, a text and a umask hold none.
+ */
+function sharedWriteTests(path: string, text: string): HeldLine[] {
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+	const masks = new Set<string>();
+	const ands: ts.BinaryExpression[] = [];
+	const visit = (node: ts.Node): void => {
+		if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && isSharedWriteMask(node.initializer)) {
+			masks.add(node.name.text);
+		}
+		if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandToken) {
+			ands.push(node);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	const masked = (operand: ts.Expression) => {
+		const inner = unwrapped(operand);
+		return isSharedWriteMask(inner) || (ts.isIdentifier(inner) && masks.has(inner.text));
+	};
+	return ands
+		.filter((node) => masked(node.left) || masked(node.right))
+		.map((node) => ({
+			path,
+			line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+			text: node.getText(source),
+		}));
+}
+
+/**
+ * Each mode test of `files` against the shared-write mask outside the walk's module that `exceptions` does not list,
+ * as `<path>:<line>: <test>`, and each listed test that no file holds any more, as `<path>: <test>`.
+ */
+function sharedWriteCopies(
+	files: readonly Code[],
+	exceptions: readonly MaskException[],
+): { readonly added: string[]; readonly gone: string[] } {
+	const held = files
+		.filter(({ path }) => path !== ROOT_OWNED_MODULE)
+		.flatMap(({ path, text }) => sharedWriteTests(path, text));
+	const listed = (entry: MaskException, found: HeldLine) => entry.path === found.path && entry.test === found.text;
+	return {
+		added: held.filter((found) => !exceptions.some((entry) => listed(entry, found))).map(heldText),
+		gone: exceptions
+			.filter((entry) => !held.some((found) => listed(entry, found)))
+			.map((entry) => `${entry.path}: ${entry.test}`),
+	};
+}
+
+// T-25 (1): three walks of root ownership had their own owner lists and tops (R-228); one module holds the walk, and a
+// copy of its mode test outside it is a walk that has come back.
+test("T-25: outside src/platform/root-owned.ts no file of src/, hook/, bin/ or seat/ tests a mode against the shared-write mask 0o022, but the listed single files' rules", async () => {
+	assert.deepEqual(sharedWriteCopies(await knownSources(RUNTIME), SHARED_WRITE_EXCEPTIONS), { added: [], gone: [] });
+});
+
+test("the shared-write scan finds a walk's mode test against 0o022 and one through a constant, skips the walk's module, a umask, a comment, a text, another mask and a listed test, and names a listed test no file holds", () => {
+	const walk = [
+		"for (let part = real; ; part = dirname(part)) {",
+		"	const stats = statSync(part);",
+		"	if (!owners.includes(stats.uid) || (stats.mode & 0o022) !== 0) {",
+		"		return part;",
+		"	}",
+		"}",
+		"const SHARED = 0o22;",
+		"const open = (mode & SHARED) !== 0;",
+		"process.umask(0o022);",
+		"// mode & 0o022 in a comment",
+		'const said = "mode & 0o022";',
+		"const group = (mode & 0o020) !== 0;",
+	].join("\n");
+	const files = [
+		{ path: "src/job/a.ts", text: walk },
+		{ path: ROOT_OWNED_MODULE, text: "const open = (stats.mode & 0o022) !== 0;" },
+		{ path: "seat/b.ts", text: "if ((stats.mode & 18) !== 0) {}" },
+	];
+	const exceptions = [
+		{ path: "seat/b.ts", test: "stats.mode & 18", reason: "a fixture" },
+		{ path: "seat/gone.ts", test: "info.mode & 0o022", reason: "a fixture" },
+	];
+	assert.deepEqual(sharedWriteCopies(files, exceptions), {
+		added: ["src/job/a.ts:3: stats.mode & 0o022", "src/job/a.ts:8: mode & SHARED"],
+		gone: ["seat/gone.ts: info.mode & 0o022"],
 	});
 });
 
