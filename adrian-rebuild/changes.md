@@ -1952,3 +1952,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-237
 - Rollback: git revert $(git log --format=%H --grep='^R-237:' adrian-rebuild --)
+
+## 2026-12-17 R-239 Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot
+- What: `test/coverage.ts` (scan (b)3 reads the command a test runs through the plant's `limen`, and holds by its code a test of a change entry's code in which it reads no run); `test/registry.test.ts` (the fixtures of both rules; `WITHOUT_CODE_TEST` and `WITHOUT_SNAPSHOT` gone, `UNREACHED` names `BAD_PRIORITY` with its reason); 36 new refusal tests between two snapshots in `test/cli/spawn.test.ts`, `continue.test.ts`, `group.test.ts`, `stop.test.ts`, `github.test.ts`, `picture.test.ts`; snapshots in `test/cli/land.test.ts`, `ticket.test.ts`, `test/old-names.test.ts`, `test/outcome.test.ts`, `test/job/reference.test.ts`; two split tests; casts of `test/` to typed values and `src/boundary.ts`'s validators (`CASTS.test` 6→0)
+- Why: T-28 (1), T-38 (3), (4), T-27 (2), D-075, D-080, D-269 (1), (3); row R-239 of the R-082 inventory; note N2; `ticket.md` → Decisions 1–5
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-239.gate` → exit 0 (4478/4478, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-239.fails-fixture test/registry.test.ts` → exit 0 (5 of 38 fail at HEAD; the new `CODE:` tests pass at HEAD by Decision 1); review PASS in round 2
+- Measurement: measured
+- Commit: R-239
+- Rollback: git revert $(git log --format=%H --grep='^R-239:' adrian-rebuild --)

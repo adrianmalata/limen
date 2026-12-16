@@ -9,6 +9,7 @@ import { jobArgument, resolveJob, withNewJobId } from "../../src/job/reference.t
 import { LimenError } from "../../src/outcome.ts";
 import { type Command, parse } from "../../src/parser.ts";
 import { repository, writeRecord } from "../plant.ts";
+import { snapshot } from "../snapshot.ts";
 
 const IMPL = "2026-08-13-f001-implementation-7a2f0b1c";
 const REVIEW = "2026-08-14-f001-review-d4821e3f";
@@ -64,8 +65,12 @@ test("a job resolves by its full id and by its 8-character token, to its folder"
 	}
 });
 
-test("JOB_NOT_EXACT: a label, a label prefix and a shorter suffix exit 2 with the candidates and the command with the token in next", async (t) => {
+// The resolver refuses in a change command's `validate` (T-38 (1)), so each `CODE:` test of this file compares the
+// shared snapshot before and after its refusals (T-38 (4)): the snapshot scan holds to it each test of a change
+// command's code in which it reads no run of the CLI (R-239 Decision 3).
+test("JOB_NOT_EXACT: a label, a label prefix and a shorter suffix exit 2 with the candidates and the command with the token in next, and leave the snapshot identical", async (t) => {
 	const root = await project(t);
+	const before = snapshot(root);
 	for (const word of ["F001 implementation", "f001 impl", "0b1c"]) {
 		const error = await refusal(root, word);
 		assert.deepEqual(
@@ -78,6 +83,7 @@ test("JOB_NOT_EXACT: a label, a label prefix and a shorter suffix exit 2 with th
 	assert.deepEqual([several.code, several.next], ["JOB_NOT_EXACT", "limen status --all"]);
 	const lines = several.message.split("\n").filter((line) => line.startsWith("  "));
 	assert.deepEqual(lines, ["  d4821e3f  F001 review  done", "  7a2f0b1c  F001 implementation  done"]);
+	assert.deepEqual(snapshot(root), before);
 });
 
 // T-20 (3): the refusal lists the matching jobs, at most ten, newest first, and counts the rest.
@@ -113,12 +119,14 @@ test("a reference of two characters lists no job whose id ends with it, and one 
 	assert.deepEqual([await listed("1c"), await listed("b1c")], [[], ["  7a2f0b1c  F001 implementation  done"]]);
 });
 
-test("JOB_NOT_FOUND: a well-formed id or token that names no job exits 2 with limen status --all", async (t) => {
+test("JOB_NOT_FOUND: a well-formed id or token that names no job exits 2 with limen status --all and leaves the snapshot identical", async (t) => {
 	const root = await project(t);
+	const before = snapshot(root);
 	for (const word of ["2026-08-13-f001-implementation-00000000", "12345678"]) {
 		const error = await refusal(root, word);
 		assert.deepEqual([error.class, error.code, error.next], ["usage", "JOB_NOT_FOUND", "limen status --all"]);
 	}
+	assert.deepEqual(snapshot(root), before);
 });
 
 test("an older id that ends in 4 hex characters resolves only by its full id", async (t) => {
@@ -130,13 +138,15 @@ test("an older id that ends in 4 hex characters resolves only by its full id", a
 	assert.deepEqual([error.code, error.next], ["JOB_NOT_EXACT", `limen land ${older} --keep-open`]);
 });
 
-test("JOB_TOKEN_SHARED: a token two ids share names neither job, and each still resolves by its full id", async (t) => {
+test("JOB_TOKEN_SHARED: a token two ids share names neither job, leaves the snapshot identical, and each still resolves by its full id", async (t) => {
 	const root = await project(t);
 	const twin = "2026-08-16-f003-other-7a2f0b1c";
 	await writeRecord(join(root, ".limen", "jobs", twin), { label: "F003", state: "done" });
+	const before = snapshot(root);
 	const error = await refusal(root, "7a2f0b1c");
 	assert.deepEqual([error.class, error.code, error.next], ["usage", "JOB_TOKEN_SHARED", "limen status --all"]);
 	assert.match(error.message, new RegExp(`^ {2}${IMPL} {2}F001 implementation {2}done$`, "m"));
+	assert.deepEqual(snapshot(root), before);
 	assert.equal((await resolveJob(root, twin, "read")).id, twin);
 	assert.equal((await resolveJob(root, IMPL, "read")).id, IMPL);
 });
@@ -163,7 +173,7 @@ test("a record that cannot be read is no candidate for a label it may not hold, 
 	assert.deepEqual([lines, error.next], [["  7a2f0b1c  F001 implementation  done"], "limen land 7a2f0b1c --keep-open"]);
 });
 
-test("JOB_OTHER_TEAM: a group member controls only its own team's jobs and gets the read command in next", async (t) => {
+test("JOB_OTHER_TEAM: a group member controls only its own team's jobs, gets the read command in next, and leaves the snapshot identical", async (t) => {
 	const root = await project(t);
 	await mkdir(join(root, ".limen", "groups", "g1"), { recursive: true });
 	await writeFile(
@@ -177,12 +187,14 @@ test("JOB_OTHER_TEAM: a group member controls only its own team's jobs and gets 
 			delete process.env[name];
 		}
 	});
+	const before = snapshot(root);
 	const error = await resolveJob(root, "7a2f0b1c", "control").then(
 		() => undefined,
 		(thrown: unknown) => thrown,
 	);
 	assert.ok(error instanceof LimenError);
 	assert.deepEqual([error.class, error.code, error.next], ["refused", "JOB_OTHER_TEAM", "limen show 7a2f0b1c"]);
+	assert.deepEqual(snapshot(root), before);
 	assert.equal((await resolveJob(root, "7a2f0b1c", "read")).id, IMPL);
 });
 

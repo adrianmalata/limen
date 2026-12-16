@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { after, before, describe, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
+import type { JobRecord } from "../../src/job/record.ts";
 import { withLock } from "../../src/lock.ts";
 import { limenCommand } from "../../src/parser.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
@@ -654,7 +655,7 @@ async function finishedWorker(p: Plant, worker: Record<string, unknown>, fields:
 		team: "team-1",
 		...worker,
 	});
-	await mkdir(join(dir, "session"));
+	await mkdir(join(dir, "session"), { recursive: true });
 	await writeFile(join(dir, "session", "s.jsonl"), "{}\n");
 	return {};
 }
@@ -725,6 +726,100 @@ test("GROUP_GONE: continue of a job whose record names a group with no run exits
 		[1, "GROUP_GONE", before],
 		continued.stderr,
 	);
+});
+
+// The refusals of a continuation's words and of its parent's record, on one plant: each test writes its own parent by
+// hand, or the group run of `finishedWorker` again, no process owns a job, and a refused continue writes nothing, so no
+// test sees another's parent.
+describe("a continuation's refusal of its words or its parent's record", () => {
+	let q: Plant;
+	before(async () => {
+		q = await plant();
+	});
+	after(() => q.cleanup());
+	/** Writes the finished parent `id` of `q` by hand, with a worktree and a branch and `fields` over them; its folder. */
+	const finishedParent = async (id: string, fields: Partial<JobRecord> = {}): Promise<string> => {
+		const dir = jobDir(q, id);
+		const own = {
+			state: "done",
+			label: "parent",
+			role: "worker",
+			branch: `limen/${id}`,
+			worktree: join(q.parent, id),
+		} satisfies Partial<JobRecord>;
+		await writeRecord(dir, { ...own, ...fields });
+		return dir;
+	};
+	/** `limen continue` of `id` with `words` and `env`; the run and the snapshots before and after it. */
+	const refusedContinue = (id: string, words: readonly string[], env: Readonly<Record<string, string>> = {}) => {
+		const before = snapshot(q.root);
+		const run = limen(q, ["continue", id, ...words], { env });
+		return { run, before, after: snapshot(q.root) };
+	};
+
+	// The parser takes a word of blanks as the instruction, which holds no word once it is trimmed.
+	test("NO_INSTRUCTION: continue with an instruction of blanks alone exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedContinue(NO_JOB, [" "]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "NO_INSTRUCTION", before], run.stderr);
+	});
+
+	test("ENGINE_UNKNOWN: continue of a job whose record names an engine Limen never ran exits 1 and leaves the snapshot identical", async () => {
+		const id = "2026-12-16-engine-0e0e0e0e";
+		await editRecord(await finishedParent(id), (record) => ({ route: { ...record.route, engine: "nosuch" } }));
+		const { run, before, after } = refusedContinue(id, ["go on"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [1, "ENGINE_UNKNOWN", before], run.stderr);
+	});
+
+	test("JOB_NO_SESSION: continue of a finished job with no session transcript exits 1 and leaves the snapshot identical", async () => {
+		const id = "2026-12-16-sessionless-5e55e55e";
+		await finishedParent(id);
+		const { run, before, after } = refusedContinue(id, ["go on"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [1, "JOB_NO_SESSION", before], run.stderr);
+	});
+
+	// A record names each extension by its absolute path, so a relative one is a record no continuation loads.
+	test("RECORD_EXTENSIONS: continue of a job whose record names an extension by a relative path exits 1 and leaves the snapshot identical", async () => {
+		const id = "2026-12-16-relative-7e7e7e7e";
+		const dir = await finishedParent(id, { extensions: ["entry.ts"] });
+		await mkdir(join(dir, "session"));
+		await writeFile(join(dir, "session", "s.jsonl"), "{}\n");
+		const { run, before, after } = refusedContinue(id, ["go on"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [1, "RECORD_EXTENSIONS", before], run.stderr);
+	});
+
+	// T-02: the group id comes from the parent's record, not from the command line, so one of another form is a refusal.
+	test("RECORD_GROUP_ID: continue of a job whose record names a group by no group's id exits 1 and leaves the snapshot identical", async () => {
+		const id = "2026-12-16-group-6a6a6a6a";
+		await finishedParent(id, { group: "no/group", team: "team-1" });
+		const { run, before, after } = refusedContinue(id, ["go on"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [1, "RECORD_GROUP_ID", before], run.stderr);
+	});
+
+	// A team's own job goes on only into its group's next round, which Limen starts.
+	test("GROUP_TEAM_JOB: the lead's continuation of a team's own job exits 1, names the next round, and leaves the snapshot identical", async () => {
+		const team = { id: WORKER, team: "team-1", role: "team", deadline: Date.now() + 60 * 60_000, round: 0 };
+		const env = await finishedWorker(q, { role: "team" }, { members: [team] });
+		const { run, before, after } = refusedContinue(WORKER, ["go on"], env);
+		assert.deepEqual(
+			[run.status, readOutcome(run).code, outputText(run).includes("next group round"), after],
+			[1, "GROUP_TEAM_JOB", true, before],
+			run.stderr,
+		);
+	});
+
+	// A group's worker goes on from its team's own job or from the group's coordinator, so not from its own shell.
+	test("GROUP_NOT_ALLOWED: a group worker's continuation of itself exits 1 and leaves the snapshot identical", async () => {
+		await finishedWorker(q, {}, {});
+		const env = {
+			LIMEN_JOB: "1",
+			LIMEN_JOB_ID: WORKER,
+			LIMEN_CONTEXT_ROOT: q.root,
+			LIMEN_GROUP_ID: "gone-group",
+			LIMEN_TEAM_ID: "team-1",
+		};
+		const { run, before, after } = refusedContinue(WORKER, ["go on"], env);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [1, "GROUP_NOT_ALLOWED", before], run.stderr);
+	});
 });
 
 test("continue resumes the parent's session, linked, with its extensions or a replacement", async (t) => {

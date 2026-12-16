@@ -1,5 +1,6 @@
 // The readers behind the coverage scans of T-28 in test/registry.test.ts: the codes the code throws, read through the
-// TypeScript syntax tree, and the names of the tests, with how many times each takes the shared snapshot (T-38 (4)).
+// TypeScript syntax tree, and the names of the tests, with how many times each takes the shared snapshot (T-38 (4))
+// and the words of each command it runs through the plant's `limen` (N2).
 import ts from "typescript";
 
 /** A file of code by its path from the repository root. */
@@ -15,10 +16,23 @@ export type Declaring = { readonly name: string; readonly refuses: readonly stri
 export type Kinded = Declaring & { readonly kind: "read" | "change" };
 
 /**
- * One test of a test file: its file, its name, and how many times its body takes the shared snapshot of
- * test/snapshot.ts, as written, itself or through the file's functions.
+ * The first words, at most two, of one run of the CLI through the plant's `limen`, as written: each a literal word, or
+ * undefined for a word the test computes (a name, a call, a spread), after which no word is read; empty for a run with
+ * no word.
  */
-export type Case = { readonly file: string; readonly name: string; readonly snapshots: number };
+export type Words = readonly (string | undefined)[];
+
+/**
+ * One test of a test file: its file, its name, how many times its body takes the shared snapshot of test/snapshot.ts,
+ * and the words of each run of the CLI it makes through the plant's `limen`, as written, itself or through the file's
+ * functions.
+ */
+export type Case = {
+	readonly file: string;
+	readonly name: string;
+	readonly snapshots: number;
+	readonly runs: readonly Words[];
+};
 
 /** The classes T-28 (1) declares in the registry: a refusal (exit code 1) and a usage error (exit code 2). */
 const DECLARED_CLASSES: ReadonlySet<string> = new Set(["refused", "usage"]);
@@ -30,6 +44,8 @@ const FACTORIES: ReadonlyMap<string, boolean> = new Map([
 ]);
 /** How many steps deep a code is followed from a name to the calls or the function of the file that give its value. */
 const DEPTH = 5;
+/** How many words of a run of the CLI name its command: a registry name is one word or two (T-19). */
+const COMMAND_WORDS = 2;
 
 /** What a file holds that a code can be read from: its calls by the name they call, and its functions by name. */
 type Scope = {
@@ -138,21 +154,28 @@ export function declarationProblems(
 }
 
 /**
- * Every test that `files` hold: each call of `test` with its name as written, `${…}` parts included, and how many
- * calls of `snapshot`, which the file imports from test/snapshot.ts, its body makes as written: each of its own, and
- * at each call of a function of the file as many as that function makes (a function that takes it twice counts twice).
- * A call inside a loop counts once, and a recursive call adds none.
+ * Every test that `files` hold: each call of `test` with its name as written, `${…}` parts included; how many calls of
+ * `snapshot`, which the file imports from test/snapshot.ts, its body makes as written; and the words of each call of
+ * `limen`, which the file imports from test/plant.ts, its body makes as written (`Words`). Each counts its own calls,
+ * and at each call of a function of the file what that function makes (a function that takes the snapshot twice counts
+ * twice). A call inside a loop counts once, and a recursive call adds none.
  */
 export function testCases(files: readonly Code[]): Case[] {
 	const cases: Case[] = [];
 	for (const file of files) {
 		const source = ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-		const countOf = snapshotCounts(source);
+		const snapshots = gatherer(source, snapshotReading(source));
+		const runs = gatherer(source, runReading(source));
 		const visit = (node: ts.Node): void => {
 			const named = testName(node, source);
 			if (named !== undefined && ts.isCallExpression(node)) {
 				const body = node.arguments.at(-1);
-				cases.push({ file: file.path, name: named, snapshots: body === undefined ? 0 : taken(body, countOf) });
+				cases.push({
+					file: file.path,
+					name: named,
+					snapshots: body === undefined ? 0 : snapshots(body),
+					runs: body === undefined ? [] : runs(body),
+				});
 			}
 			ts.forEachChild(node, visit);
 		};
@@ -182,21 +205,51 @@ export function codesWithoutTest(codes: Iterable<string>, cases: readonly Case[]
 
 /**
  * The tests named `CODE: …` that T-38's Check holds to the shared snapshot and that do not compare it, as `<file>:
- * <name>`: the tests of each code a `change` entry declares and of each shared code, since every command, a change
- * command too, can end with a shared one (D-075). A test compares "the snapshots before and after" when it takes the
- * snapshot at least twice; one that takes it once or never is named.
+ * <name>`. A test in which the scan reads a run of the plant's `limen` is held by the command it runs (N2): when its
+ * code is a declared one, an entry's refusal or usage code (T-28 (1)) or a `shared` one, which any command can end
+ * with (D-075), and a run is of a `change` command of `entries`, or of one whose words it computes, whichever entry
+ * declares the code. A test in which the scan reads no run, as one that runs the CLI through a method (`f.start(…)`)
+ * or a function of another module, is held by its code, as before N2, so a run the scan cannot see fails safe
+ * (R-239 Decision 3): when a `change` entry declares the code. A shared code is in no entry (D-075), so a unit test of
+ * a shared code, or of a code only a `read` entry declares, is held to nothing: a command's refusal test proves its
+ * code. A test compares "the snapshots before and after" when it takes the snapshot at least twice; one that takes it
+ * once or never is named.
  */
 export function codeTestsWithoutSnapshot(
 	entries: readonly Kinded[],
 	shared: readonly string[],
 	cases: readonly Case[],
 ): string[] {
-	const changes = entries.filter((entry) => entry.kind === "change");
-	const wanted = new Set([...shared, ...changes.flatMap((entry) => entry.refuses)]);
+	const declared = new Set([...shared, ...entries.flatMap((entry) => entry.refuses)]);
+	const changing = new Set(entries.filter((entry) => entry.kind === "change").flatMap((entry) => entry.refuses));
+	const kinds: ReadonlyMap<string, Kinded["kind"]> = new Map(entries.map((entry) => [entry.name, entry.kind]));
+	const held = (test: Case): boolean => {
+		const code = codeOf(test.name) ?? "";
+		return test.runs.length === 0
+			? changing.has(code)
+			: declared.has(code) && test.runs.some((words) => mayChange(words, kinds));
+	};
 	return cases
-		.filter((test) => test.snapshots < 2 && wanted.has(codeOf(test.name) ?? ""))
+		.filter((test) => test.snapshots < 2 && held(test))
 		.map((test) => `${test.file}: ${test.name}`)
 		.sort();
+}
+
+/**
+ * Whether a run whose first words are `words` may run a change command of `kinds`: one its literal words name, or one
+ * a word it computes hides (its first word, or the command after a group's word). A run of no word, or of words that
+ * name no command of the registry, such as a removed one, runs none: the dispatch refuses it before a command runs.
+ */
+function mayChange(words: Words, kinds: ReadonlyMap<string, Kinded["kind"]>): boolean {
+	const [first, second] = words;
+	if (first === undefined) {
+		return words.length > 0;
+	}
+	const named = (second === undefined ? undefined : kinds.get(`${first} ${second}`)) ?? kinds.get(first);
+	if (named !== undefined) {
+		return named === "change";
+	}
+	return words.length > 1 && second === undefined && [...kinds.keys()].some((name) => name.startsWith(`${first} `));
 }
 
 /** The commands of `commands` that no test's name starts with as `limen <command words>: …` (D-076), in order. */
@@ -539,56 +592,111 @@ function testName(node: ts.Node, source: ts.SourceFile): string | undefined {
 }
 
 /**
- * How many times a call of a name takes the shared snapshot in a test file: once for `snapshot`, when the file imports
- * it from test/snapshot.ts; for a named function of the file, as many times as its body does (`taken`); none for any
- * other name, and none for a call of a function whose count is still being taken, a recursive one.
+ * What a test file's calls give one reader of `testCases`: `own` for a call of the name the file imports from the
+ * reader's module, undefined for any other call; `none` and `add` to sum what calls give.
  */
-function snapshotCounts(source: ts.SourceFile): (name: string) => number {
-	const imported = source.statements.some(
+type Reading<T> = {
+	readonly own: (call: ts.CallExpression) => T | undefined;
+	readonly none: T;
+	readonly add: (one: T, other: T) => T;
+};
+
+/** One `snapshot` for each call of it, when the file imports it from test/snapshot.ts (T-38 (4)). */
+function snapshotReading(source: ts.SourceFile): Reading<number> {
+	const imported = imports(source, /(?:^|\/)snapshot\.ts$/, "snapshot");
+	return {
+		own: (call) =>
+			imported && ts.isIdentifier(call.expression) && call.expression.text === "snapshot" ? 1 : undefined,
+		none: 0,
+		add: (one, other) => one + other,
+	};
+}
+
+/** The words of each call of `limen`, when the file imports it from test/plant.ts (N2). */
+function runReading(source: ts.SourceFile): Reading<readonly Words[]> {
+	const imported = imports(source, /(?:^|\/)plant\.ts$/, "limen");
+	return {
+		own: (call) =>
+			imported && ts.isIdentifier(call.expression) && call.expression.text === "limen"
+				? [wordsOf(call.arguments[1])]
+				: undefined,
+		none: [],
+		add: (one, other) => [...one, ...other],
+	};
+}
+
+/** Whether `source` imports `name` by that name from a module whose path `module` matches. */
+function imports(source: ts.SourceFile, module: RegExp, name: string): boolean {
+	return source.statements.some(
 		(statement) =>
 			ts.isImportDeclaration(statement) &&
 			ts.isStringLiteral(statement.moduleSpecifier) &&
-			/(?:^|\/)snapshot\.ts$/.test(statement.moduleSpecifier.text) &&
+			module.test(statement.moduleSpecifier.text) &&
 			statement.importClause?.namedBindings !== undefined &&
 			ts.isNamedImports(statement.importClause.namedBindings) &&
-			statement.importClause.namedBindings.elements.some((element) => element.name.text === "snapshot"),
+			statement.importClause.namedBindings.elements.some((element) => element.name.text === name),
 	);
-	const counts = new Map<string, number>(imported ? [["snapshot", 1]] : []);
+}
+
+/** The first words of the words a run of the CLI gets, `words`, as written (`Words`). */
+function wordsOf(words: ts.Expression | undefined): Words {
+	if (!(words && ts.isArrayLiteralExpression(words))) {
+		return [undefined];
+	}
+	const read: (string | undefined)[] = [];
+	for (const element of words.elements.slice(0, COMMAND_WORDS)) {
+		const word = literalOf(element);
+		read.push(word);
+		if (word === undefined) {
+			break;
+		}
+	}
+	return read;
+}
+
+/**
+ * What a node of a test file gives by `reading`, as written: at each call, `own` of it, or for a call of a named
+ * function of the file what that function's body gives, or `none` for any other call and for a call of a function whose
+ * reading is still being taken, a recursive one. A named function inside the node adds only at its calls, so a
+ * function defined and called once counts once.
+ */
+function gatherer<T>(source: ts.SourceFile, reading: Reading<T>): (node: ts.Node) => T {
 	const functions = new Map<string, ts.Node>();
 	const visit = (node: ts.Node): void => {
 		const named = ts.isFunctionLike(node) ? functionName(node) : undefined;
-		if (named !== undefined && named !== "snapshot") {
+		if (named !== undefined) {
 			functions.set(named, node);
 		}
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
+	const known = new Map<string, T>();
 	const pending = new Set<string>();
-	const countOf = (name: string): number => {
-		const known = counts.get(name);
-		const body = functions.get(name);
-		if (known !== undefined || body === undefined || pending.has(name)) {
-			return known ?? 0;
+	const ofCall = (call: ts.CallExpression): T => {
+		const own = reading.own(call);
+		const name = ts.isIdentifier(call.expression) ? call.expression.text : undefined;
+		const body = name === undefined ? undefined : functions.get(name);
+		if (own !== undefined || name === undefined || body === undefined || pending.has(name)) {
+			return own ?? reading.none;
+		}
+		const cached = known.get(name);
+		if (cached !== undefined) {
+			return cached;
 		}
 		pending.add(name);
-		const count = taken(body, countOf);
+		const value = gathered(body);
 		pending.delete(name);
-		counts.set(name, count);
-		return count;
+		known.set(name, value);
+		return value;
 	};
-	return countOf;
-}
-
-/**
- * How many times `node` takes the shared snapshot as written: at each call, the count of the name it calls; a named
- * function inside `node` adds only at its calls, so a function defined and called once counts once.
- */
-function taken(node: ts.Node, countOf: (name: string) => number): number {
-	let count = ts.isCallExpression(node) && ts.isIdentifier(node.expression) ? countOf(node.expression.text) : 0;
-	ts.forEachChild(node, (child) => {
-		if (!(ts.isFunctionLike(child) && functionName(child) !== undefined)) {
-			count += taken(child, countOf);
-		}
-	});
-	return count;
+	const gathered = (node: ts.Node): T => {
+		let value = ts.isCallExpression(node) ? ofCall(node) : reading.none;
+		ts.forEachChild(node, (child) => {
+			if (!(ts.isFunctionLike(child) && functionName(child) !== undefined)) {
+				value = reading.add(value, gathered(child));
+			}
+		});
+		return value;
+	};
+	return gathered;
 }

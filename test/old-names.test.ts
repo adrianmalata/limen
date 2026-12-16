@@ -532,7 +532,10 @@ test("D-046 (3): every next of the table of old names is null or a command that 
 
 type Form = readonly [readonly string[], string | null];
 
-/** Runs each form in a fresh project with `modules` on; each must exit 2 with `REMOVED` and its `next`. */
+/**
+ * Runs each form in a fresh project with `modules` on; each must exit 2 with `REMOVED` and its `next`, and together
+ * they leave the snapshot identical (T-38 (4)).
+ */
 async function refusesAsRemoved(
 	t: TestContext,
 	forms: readonly Form[],
@@ -540,13 +543,14 @@ async function refusesAsRemoved(
 ): Promise<void> {
 	const p = await plant({ modules });
 	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
 	const refused = forms.map(([args]) => {
 		const run = limen(p, args);
 		return [args.join(" "), run.status, readOutcome(run)];
 	});
 	assert.deepEqual(
-		refused,
-		forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }]),
+		[refused, snapshot(p.root)],
+		[forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }]), before],
 	);
 }
 
@@ -744,13 +748,14 @@ test("REMOVED: limen jobs <ref> names limen show <ref>, and every other form of 
 		[["jobs", "--running"], "limen status --all"],
 		[["jobs", "--label", "x"], "limen status --all"],
 	] as const;
+	const before = snapshot(p.root);
 	const refused = forms.map(([args]) => {
 		const run = limen(p, args);
 		return [args.join(" "), run.status, readOutcome(run), outputText(run).split("\n")[0]];
 	});
 	assert.deepEqual(
-		refused,
-		forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }, JOBS_LINE]),
+		[refused, snapshot(p.root)],
+		[forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }, JOBS_LINE]), before],
 	);
 });
 

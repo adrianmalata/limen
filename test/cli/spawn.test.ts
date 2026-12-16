@@ -6,7 +6,7 @@ import { chmod, chown, mkdir, open, readFile, rm, symlink, utimes, writeFile } f
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
-import { after, before, type TestContext, test } from "node:test";
+import { after, before, describe, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ENVIRONMENT } from "../../src/config.ts";
 import { isTerminal } from "../../src/job/job.ts";
@@ -85,7 +85,7 @@ import {
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
-// The tests at the end of this file, from "each spawn refusal exits with its class's code" on, share one plant, `p`,
+// The tests at the end of this file, from "TICKET_NOT_AT_BASE: a worker spawn on a branch" on, share one plant, `p`,
 // and some compare its snapshots, so a job that ends done before such a test is waited for until the runner of its
 // criteria, every worker's since R-181, released the job's lock (`lockReleased`). The two in Herdr come last, since a
 // job's end there leaves a detached closer that writes the job's log.
@@ -917,6 +917,73 @@ test("GROUP_WORKER_SPAWN: a group worker's spawn exits 1 and leaves the snapshot
 		[1, "GROUP_WORKER_SPAWN", before],
 		spawn.stderr,
 	);
+});
+
+// The refusals of a team job's launch on one plant: each test writes the run of `teamRun` again with its own fields, no
+// process owns its jobs, and a refused spawn writes nothing, so no test sees another's run.
+describe("a team job's worker spawn", () => {
+	let team: Plant;
+	before(async () => {
+		team = await plant();
+	});
+	after(() => team.cleanup());
+	/** The spawn of a team job's worker with `flags`, its environment `env`; the run and both snapshots. */
+	const refusedLaunch = (env: Readonly<Record<string, string>>, flags: readonly string[] = []) =>
+		refusedSpawn(team, flags, ["worker", "say worker"], env);
+
+	test("GROUP_LAUNCH_FLAGS: a team job's worker spawn with --branch exits 2 and leaves the snapshot identical", async () => {
+		const env = await teamRun(team, "team", { workersPerTeam: 1 });
+		const { run, before, after } = refusedLaunch(env, ["--branch", "feature"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "GROUP_LAUNCH_FLAGS", before], run.stderr);
+	});
+
+	test("GROUP_EXTENSIONS: a team job's worker spawn whose --extension differs from its team's recorded one exits 2 and leaves the snapshot identical", async () => {
+		const [recorded, other] = [join(team.parent, "team.ts"), join(team.parent, "other.ts")];
+		// Each mode is given, so no umask makes an extension group-writable, which the check refuses first (R-128).
+		for (const path of [recorded, other]) {
+			await writeFile(path, "export default () => {};\n", { mode: 0o644 });
+		}
+		const env = await teamRun(team, "team", { workersPerTeam: 1, teamExtensions: { "team-1": [recorded] } });
+		const { run, before, after } = refusedLaunch(env, ["--extension", other]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "GROUP_EXTENSIONS", before], run.stderr);
+	});
+
+	// The path comes from the run's record, not from the command line, so the launch is refused, not misused (T-02).
+	test("EXTENSION_GONE: a team job's worker spawn whose team's recorded extension is gone exits 1, names it, and leaves the snapshot identical", async () => {
+		const gone = join(team.parent, "gone.ts");
+		const { run, before, after } = refusedLaunch(
+			await teamRun(team, "team", { workersPerTeam: 1, teamExtensions: { "team-1": [gone] } }),
+		);
+		assert.deepEqual(
+			[run.status, readOutcome(run).code, outputText(run).includes(`cannot use extension ${gone}`), after],
+			[1, "EXTENSION_GONE", true, before],
+			run.stderr,
+		);
+	});
+
+	// A run recorded before per-team routes holds none, and no flag gives a team's job its route (R-152).
+	test("GROUP_NO_ROUTE: a team job's worker spawn in a run with no route of its team exits 1, names the group's stop in next, and leaves the snapshot identical", async () => {
+		const { run, before, after } = refusedLaunch(await teamRun(team, "team", { workersPerTeam: 1, routes: {} }));
+		assert.deepEqual(
+			[run.status, readOutcome(run), after],
+			[1, { class: "refused", code: "GROUP_NO_ROUTE", next: "limen group stop slot-group" }, before],
+			run.stderr,
+		);
+	});
+
+	// A worker ends before the team's wrap-up reserve, which here began before the run did.
+	test("GROUP_NO_TIME: a team job's worker spawn once its run's wrap-up reserve began exits 1 and leaves the snapshot identical", async () => {
+		const { run, before, after } = refusedLaunch(
+			await teamRun(team, "team", { workersPerTeam: 1, reserveMs: 2 * 60 * 60_000 }),
+		);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [1, "GROUP_NO_TIME", before], run.stderr);
+	});
+
+	test("GROUP_ROSTER: a spawn whose group variables name a team its job is not in exits 1 and leaves the snapshot identical", async () => {
+		const env = { ...(await teamRun(team, "team", { workersPerTeam: 1 })), LIMEN_TEAM_ID: "team-2" };
+		const { run, before, after } = refusedLaunch(env);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [1, "GROUP_ROSTER", before], run.stderr);
+	});
 });
 
 // A group's launches take its launch lock through the lock module's wait (src/job/spawning.ts, src/lock.ts), so a launch
@@ -2995,12 +3062,19 @@ async function homeWithBridge(): Promise<string> {
 }
 
 // The plant has no job yet, so the folder of job worktrees does not exist: a spawn that made it before its ticket
-// check (before R-092) changed the snapshot. R-127: a job runs Pi and the bridge only from root's install, so a working
-// pi on PATH and a bridge in the account's home meet neither check.
-test("each spawn refusal exits with its class's code, names its cause and its own code, and leaves the snapshot identical", async (context) => {
-	// A branch from the plant's first commit, before its ticket: a worker on it would start from a base without F001.
+// check (before R-092) changed the snapshot. The branch starts at the plant's first commit, before its ticket, so a
+// worker on it would start from a base without F001.
+test("TICKET_NOT_AT_BASE: a worker spawn on a branch whose commit lacks the ticket exits 1, names the ticket and leaves the snapshot identical", (context) => {
 	git(p.root, "branch", "before-ticket", "HEAD~1");
 	context.after(() => git(p.root, "branch", "-D", "before-ticket"));
+	const { run, before, after } = refusedSpawn(p, ["--branch", "before-ticket"]);
+	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "TICKET_NOT_AT_BASE", before], run.stderr);
+	assert.ok(run.stderr.includes(TICKET), run.stderr);
+});
+
+// R-127: a job runs Pi and the bridge only from root's install, so a working pi on PATH and a bridge in the account's
+// home meet neither check.
+test("each spawn refusal exits with its class's code, names its cause and its own code, and leaves the snapshot identical", async (context) => {
 	const [noCli, noBridge] = [
 		await engineInstallRoot(p.parent, "engine-without-cli", ["cli"]),
 		await engineInstallRoot(p.parent, "engine-without-bridge", ["bridge"]),
@@ -3015,7 +3089,6 @@ test("each spawn refusal exits with its class's code, names its cause and its ow
 	context.after(() => rm(shared, { recursive: true, force: true }));
 	const clean = snapshot(p.root);
 	const refusals: ReadonlyArray<readonly [readonly string[], string, number, string, Record<string, string>?]> = [
-		[["worker", "F001", "--branch", "before-ticket"], TICKET, 1, "TICKET_NOT_AT_BASE"],
 		[["coordinator", "work"], "coordinator", 1, "SPAWN_LEAD_ROLE"],
 		[["worker", "F001"], engineInstallAt(noCli).piCli, 4, "ENGINE_MISSING", { LIMEN_ENGINE_DIR: noCli, PATH: withPi }],
 		[["worker", "F001", "--extension", "missing.ts"], "missing.ts", 2, "BAD_EXTENSION"],
@@ -3060,6 +3133,98 @@ const plantJobs = () => {
 	const folder = join(p.root, ".limen", "jobs");
 	return existsSync(folder) ? readdirSync(folder).sort() : [];
 };
+
+test("BAD_COMMIT: a reviewer spawn whose --base names no commit exits 2, names the word, and leaves the snapshot identical", () => {
+	const { run, before, after } = refusedSpawn(p, ["--base", "no-such-commit"], ["reviewer", "F001"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes('--base "no-such-commit" names no commit'), after],
+		[2, "BAD_COMMIT", true, before],
+		run.stderr,
+	);
+});
+
+test("PIN_WITHOUT_REVIEW: a worker spawn with --base exits 2, names the reviewer's spawn, and leaves the snapshot identical", () => {
+	const { run, before, after } = refusedSpawn(p, ["--base", "main"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("limen spawn reviewer F012"), after],
+		[2, "PIN_WITHOUT_REVIEW", true, before],
+		run.stderr,
+	);
+});
+
+test("REPO_OUTSIDE_WORKSPACE: a spawn with --repo in a Git project exits 2 and leaves the snapshot identical", () => {
+	const { run, before, after } = refusedSpawn(p, ["--repo", "api"]);
+	assert.deepEqual([run.status, readOutcome(run).code, after], [2, "REPO_OUTSIDE_WORKSPACE", before], run.stderr);
+});
+
+// A member's spawn reads its group from the group variables of its environment, so one that names a group and no
+// project refuses before it reads any run.
+test("GROUP_CONTEXT: a spawn whose environment names a group and no project exits 1 and leaves the snapshot identical", () => {
+	const { run, before, after } = refusedSpawn(p, [], ["worker", "say worker"], { LIMEN_GROUP_ID: "some-group" });
+	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "GROUP_CONTEXT", before], run.stderr);
+});
+
+/** The folders a workspace spawn's snapshot digests beside its child repository: the workspace's own. */
+const WORKSPACE_FOLDERS = ["../.limen", "../spec"] as const;
+
+/**
+ * A workspace without Git beside the shared plant, `name`, with the child repository `api` and one commit in it, and
+ * the folder `.agents/limen/` of its own limits file, which makes the folder a workspace (src/project/git.ts).
+ */
+async function bareWorkspace(name: string): Promise<{ readonly workspace: string; readonly api: string }> {
+	const workspace = join(p.parent, name);
+	await repository(join(workspace, "api"));
+	await switchModules(workspace, []);
+	return { workspace, api: join(workspace, "api") };
+}
+
+// A spawn in a workspace places its job by --repo before its module's switch is read.
+test("REPO_REQUIRED: a spawn in a workspace without --repo exits 2 and leaves the snapshot identical", async () => {
+	const { workspace, api } = await bareWorkspace("workspace-without-repo");
+	const before = snapshot(api, WORKSPACE_FOLDERS);
+	const run = limen(p, ["spawn", "worker", "F001"], { cwd: workspace });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, snapshot(api, WORKSPACE_FOLDERS)],
+		[2, "REPO_REQUIRED", before],
+		run.stderr,
+	);
+});
+
+test("BAD_REPO: a workspace spawn whose --repo is a path, not the name of a child repository, exits 2 and leaves the snapshot identical", async () => {
+	const { workspace, api } = await bareWorkspace("workspace-bad-repo");
+	const before = snapshot(api, WORKSPACE_FOLDERS);
+	const run = limen(p, ["spawn", "worker", "F001", "--repo", "../api"], { cwd: workspace });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, snapshot(api, WORKSPACE_FOLDERS)],
+		[2, "BAD_REPO", before],
+		run.stderr,
+	);
+});
+
+// A repository with no commit has no base for a job's worktree. The snapshot's own git calls need a commit, so it is
+// the committed child's, with every file of the empty one digested.
+test("NO_COMMIT: a workspace spawn in a child repository with no commit exits 1, says to commit once, and leaves the snapshot identical", async () => {
+	const workspace = join(p.parent, "workspace-no-commit");
+	await repository(join(workspace, "api"));
+	await switchModules(workspace, ["workspace"]);
+	await writeRoutes(workspace);
+	await workspaceTicket(p, workspace);
+	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches, its routes and
+	// the files its job's message reads (D-181 (3)).
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
+	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
+	await mkdir(join(workspace, "empty"));
+	git(join(workspace, "empty"), "init", "-q", "-b", "main");
+	const [api, folders] = [join(workspace, "api"), [...WORKSPACE_FOLDERS, "../empty"]];
+	const before = snapshot(api, folders);
+	const run = limen(p, ["spawn", "worker", "F001", "--repo", "empty"], { cwd: workspace });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("commit once, then spawn"), snapshot(api, folders)],
+		[1, "NO_COMMIT", true, before],
+		run.stderr,
+	);
+});
 
 // A-025, D-201: a spawn typed in the agents' shell runs on the account's own Node, which any job can replace, and its job
 // would run Pi on that Node (`engineCommand`). The plant's knob stops the Node's walk at the Node's folder (R-142

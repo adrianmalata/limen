@@ -1851,6 +1851,27 @@ test("GITHUB_CLAIM_REFUSED: github review of a claim the poller refused exits 1,
 	);
 });
 
+// The review's branch, which the spawn makes at the claim's head once the job's record names it, must not exist yet, so
+// a branch of that name, which no job of the claim made, is refused before the claim's handoff gate exists.
+test("BRANCH_EXISTS: github review of a claim whose review branch exists exits 1, names the branch, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = { ...(await coordinatorWithClaim(p)), PATH: await pullRequestClaim(p) };
+	git(p.root, "branch", "limen/github-pr-7-104");
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "review", p.root, "104"], { env });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run).includes("branch limen/github-pr-7-104 already exists"),
+			snapshot(p.root, [STATE]),
+		],
+		[1, "BRANCH_EXISTS", true, before],
+		run.stderr,
+	);
+});
+
 test("GITHUB_CLAIM_REFUSED: github work on a claim the poller refused exits 1, names the claim and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["github"] });
 	t.after(() => p.cleanup());

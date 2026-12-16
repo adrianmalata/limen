@@ -1155,11 +1155,16 @@ test("LOCK_TIMEOUT: ticket new exits 3 and writes no ticket while the ticket-num
 	const env = { LIMEN_LOCK_WAIT_MS: "100" };
 	const title = "Two tickets never share a number";
 	const folder = join(p.root, "spec/features/planned/F002-two-tickets-never-share-a-number");
-	const held = await withLock(numbers, async () => limen(p, ["ticket", "new", title], { env }));
+	// Both snapshots are taken while the lock is held, so its holder file is in each (T-38 (4)).
+	const { held, before, after } = await withLock(numbers, async () => {
+		const clean = snapshot(p.root);
+		const run = limen(p, ["ticket", "new", title], { env });
+		return { held: run, before: clean, after: snapshot(p.root) };
+	});
 	assert.equal(held.status, 3, held.stderr);
 	assert.deepEqual(readOutcome(held), { class: "transient", code: "LOCK_TIMEOUT", next: null });
 	assert.ok(outputText(held).includes(lockPath(numbers)), held.stderr);
-	assert.equal(existsSync(folder), false);
+	assert.deepEqual([existsSync(folder), after], [false, before]);
 	const free = limen(p, ["ticket", "new", title], { env });
 	assert.equal(free.status, 0, free.stderr);
 	assert.deepEqual([readOutcome(free).ids, existsSync(folder)], [{ ticket: "F002" }, true]);

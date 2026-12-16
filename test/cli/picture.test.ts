@@ -152,6 +152,19 @@ test("limen picture build: in a linked worktree with --dir naming the map, --jso
 	assert.deepEqual(model.pins.requests, [REQUEST_PIN]);
 });
 
+test("PICTURE_NO_MAP: picture build --dir of a folder that does not exist exits 1, names it, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const missing = join(p.root, ".limen/no-map");
+	const before = snapshot(p.root);
+	const run = limen(p, ["picture", "build", "--dir", missing]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes(missing), snapshot(p.root)],
+		[1, "PICTURE_NO_MAP", true, before],
+		run.stderr,
+	);
+});
+
 // Before R-092 a map path that is a file ended in a plain Error, UNTYPED.
 test("PICTURE_NOT_A_FOLDER: picture build where .limen/picture is a file exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["picture"] });

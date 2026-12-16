@@ -1,16 +1,16 @@
-// `limen stop` (src/job/stopping.ts) on a job named approximately, on a running job with no pid, on a job whose
-// wrapper moves it from starting to running while the stop runs, on a job that waits in the start queue, the stop
-// request it records in a running job, the end it prints, which is the record's (A-081), and `--done`, by which the
-// registered coordinator alone declares the job done as data in its record, which a later plain stop removes, while a
-// reason's `done:` prefix declares nothing (A-032, R-186).
+// `limen stop` (src/job/stopping.ts) on a job named approximately, on a word that names no job, two jobs or another
+// team's job, on a running job with no pid, on a job whose wrapper moves it from starting to running while the stop
+// runs, on a job that waits in the start queue, the stop request it records in a running job, the end it prints, which
+// is the record's (A-081), and `--done`, by which the registered coordinator alone declares the job done as data in its
+// record, which a later plain stop removes, while a reason's `done:` prefix declares nothing (A-032, R-186).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test, { type TestContext } from "node:test";
+import test, { after, before, describe, type TestContext } from "node:test";
 import { isTerminal } from "../../src/job/job.ts";
 import { readRecord } from "../../src/job/record.ts";
 import { stopJob } from "../../src/job/stopping.ts";
@@ -329,6 +329,70 @@ test("JOB_NOT_EXACT: stop with a job's label exits 2, names the command with the
 		next: "limen stop 1a2b3c4d 'not needed'",
 	});
 	assert.deepEqual(snapshot(p.root), before);
+});
+
+// The resolver's refusals of a job word through a change command (T-20, N2), on one plant: each test writes its own jobs
+// by hand, no process owns them, and a refused stop writes nothing, so no test sees another's.
+describe("stop refuses a word that names no one job it controls", () => {
+	let q: Plant;
+	before(async () => {
+		q = await plant();
+	});
+	after(() => q.cleanup());
+	/** `limen stop` of `word` with a reason, with `env`; the run and the snapshots before and after it. */
+	const refusedStop = (word: string, env: Readonly<Record<string, string>> = {}) => {
+		const before = snapshot(q.root);
+		const run = limen(q, ["stop", word, "not needed"], { env });
+		return { run, before, after: snapshot(q.root) };
+	};
+
+	test("JOB_NOT_FOUND: stop of a well-formed id that names no job exits 2, names limen status --all in next, and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStop("2026-11-18-none-0b0b0b0b");
+		assert.deepEqual(
+			[run.status, readOutcome(run), after],
+			[2, { class: "usage", code: "JOB_NOT_FOUND", next: "limen status --all" }, before],
+			run.stderr,
+		);
+	});
+
+	test("JOB_TOKEN_SHARED: stop of a token two jobs' ids share exits 2, names limen status --all in next, and leaves the snapshot identical", async () => {
+		for (const id of ["2026-11-21-one-7c7c7c7c", "2026-11-21-two-7c7c7c7c"]) {
+			await writeRecord(jobDir(q, id), { state: "starting", label: "twin", spawnerPid: process.pid });
+		}
+		const { run, before, after } = refusedStop("7c7c7c7c");
+		assert.deepEqual(
+			[run.status, readOutcome(run), after],
+			[2, { class: "usage", code: "JOB_TOKEN_SHARED", next: "limen status --all" }, before],
+			run.stderr,
+		);
+	});
+
+	// A group member controls only its own team's jobs; it reads another team's job by the read command in next.
+	test("JOB_OTHER_TEAM: a group member's stop of another team's job exits 1, names limen show in next, and leaves the snapshot identical", async () => {
+		const [own, other] = ["2026-11-21-team-one-1d1d1d1d", "2026-11-21-team-two-2d2d2d2d"];
+		const members = [
+			{ id: own, team: "team-1", role: "team" },
+			{ id: other, team: "team-2", role: "team" },
+		];
+		await mkdir(join(q.root, ".limen", "groups", "teams"), { recursive: true });
+		await writeFile(join(q.root, ".limen", "groups", "teams", "run.json"), JSON.stringify({ root: q.root, members }));
+		for (const id of [own, other]) {
+			await writeRecord(jobDir(q, id), { state: "starting", label: "team", spawnerPid: process.pid });
+		}
+		const env = {
+			LIMEN_JOB: "1",
+			LIMEN_JOB_ID: own,
+			LIMEN_CONTEXT_ROOT: q.root,
+			LIMEN_GROUP_ID: "teams",
+			LIMEN_TEAM_ID: "team-1",
+		};
+		const { run, before, after } = refusedStop(other, env);
+		assert.deepEqual(
+			[run.status, readOutcome(run), after],
+			[1, { class: "refused", code: "JOB_OTHER_TEAM", next: "limen show 2d2d2d2d" }, before],
+			run.stderr,
+		);
+	});
 });
 
 // Before R-092 the stop appended its "stop requested" line to the job's log before it found no pid.

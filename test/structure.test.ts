@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative } from "node:path";
 import test, { type TestContext } from "node:test";
 import ts from "typescript";
+import { object, parseJson } from "../src/boundary.ts";
 import { SHARED_CODES, throughRunner } from "../src/operation.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
@@ -27,10 +28,10 @@ async function typeScriptNames(repo: string): Promise<string[]> {
 }
 
 test("runtime remains dependency-free and TypeScript basenames stay unambiguous", async () => {
-	const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
-		dependencies?: Record<string, string>;
-	};
-	assert.deepEqual(pkg.dependencies, {});
+	// Read by a validator of src/boundary.ts, so no type rests on what JSON.parse gives (T-27 (2)).
+	const text = await readFile(join(root, "package.json"), "utf8");
+	const dependencies = parseJson("package.json", text, (value, field) => object()(value, field).get("dependencies"));
+	assert.deepEqual(dependencies, {});
 	const names = await typeScriptNames(root);
 	assert.equal(new Set(names).size, names.length, "TypeScript basenames must be unique");
 });
@@ -383,8 +384,8 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 
 // T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
 // `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
-// the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`.
-const CASTS = { runtime: 11, test: 6 } as const;
+// the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`; R-239 left test/ none.
+const CASTS = { runtime: 11, test: 0 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;
 	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));

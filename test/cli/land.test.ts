@@ -47,12 +47,11 @@ import { type Snapshot, snapshot } from "../snapshot.ts";
 
 const ID = "2026-11-21-land-label-5e6f7a8b";
 
-test("JOB_NOT_EXACT: land with a job's label exits 2, names the command with the token in next and leaves the record byte-identical", async (t) => {
+test("JOB_NOT_EXACT: land with a job's label exits 2, names the command with the token in next and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(p.cleanup);
-	const record = join(jobDir(p, ID), "record.json");
 	await writeRecord(jobDir(p, ID), { state: "done", label: "F001 demo work", branch: "main", base: "HEAD" });
-	const before = await readFile(record);
+	const before = snapshot(p.root);
 	const run = limen(p, ["land", "F001 demo work", "--keep-open"]);
 	assert.equal(run.status, 2, run.stderr);
 	assert.deepEqual(readOutcome(run), {
@@ -60,7 +59,7 @@ test("JOB_NOT_EXACT: land with a job's label exits 2, names the command with the
 		code: "JOB_NOT_EXACT",
 		next: "limen land 5e6f7a8b --keep-open",
 	});
-	assert.deepEqual(await readFile(record), before);
+	assert.deepEqual(snapshot(p.root), before);
 });
 
 // A-001: before R-030 land deleted the branch and moved this worktree out of reach, the untracked file with it.

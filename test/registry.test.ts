@@ -104,7 +104,8 @@ async function codeBelow(folders: readonly string[], pattern = /\.ts$/): Promise
 }
 
 test("T-19: every exported command handler under src/commands/ is the handler of a registry entry", async () => {
-	const handlers = new Set(REGISTRY.map((entry) => entry.handler));
+	// A set of unknown values, so an export's value, of no known type, is looked up with no cast (T-27 (2)).
+	const handlers: ReadonlySet<unknown> = new Set(REGISTRY.map((entry) => entry.handler));
 	const loose: string[] = [];
 	const files = (await knownFilesBelow(ROOT, ["src/commands"])).filter((path) =>
 		/^src\/commands\/[^/]+\.ts$/.test(relative(ROOT, path)),
@@ -112,7 +113,7 @@ test("T-19: every exported command handler under src/commands/ is the handler of
 	for (const path of files) {
 		const exports: Record<string, unknown> = await import(path);
 		for (const [name, value] of Object.entries(exports)) {
-			if (name.endsWith("Command") && typeof value === "function" && !handlers.has(value as Entry["handler"])) {
+			if (name.endsWith("Command") && typeof value === "function" && !handlers.has(value)) {
 				loose.push(`${relative(ROOT, path)}: ${name}`);
 			}
 		}
@@ -550,7 +551,7 @@ test("the declaration check names an undeclared refusal, a stale or no-refusal c
 	]);
 });
 
-test("the test reader holds a test to comparing the snapshot when it takes it twice, itself or through the file's functions, and names one that takes it once", () => {
+test("the test reader counts each snapshot a test takes, itself or through the file's functions, a function that takes two as two, and none its file does not import", () => {
 	const text = [
 		'import { snapshot } from "../snapshot.ts";',
 		"function quiet(root: string) { return snapshot(root); }",
@@ -568,47 +569,123 @@ test("the test reader holds a test to comparing the snapshot when it takes it tw
 		{ path: "test/a.test.ts", text },
 		{ path: "test/b.test.ts", text: alone },
 	]);
+	assert.deepEqual(
+		cases.map(({ file, name, snapshots }) => `${file}: ${name}: ${snapshots}`),
+		[
+			"test/a.test.ts: A_CODE: compares the snapshots itself: 2",
+			"test/a.test.ts: B_CODE: compares them through two helpers: 2",
+			"test/a.test.ts: E_CODE: compares them through a function that takes it twice: 2",
+			"test/a.test.ts: F_CODE: takes the snapshot once: 1",
+			"test/a.test.ts: G_CODE: takes it once through a function of its own body: 1",
+			`test/a.test.ts: C_CODE: \${kind} takes none: 0`,
+			"test/b.test.ts: D_CODE: calls a snapshot its file does not import: 0",
+		],
+	);
+});
+
+// N2: a test runs a command through the plant's `limen`, and the scan reads which one by the words it gives there.
+test("the test reader reads the first two words of each run of the plant's limen, itself or through the file's functions, and a word it computes as unread", () => {
+	const text = [
+		'import { limen } from "../plant.ts";',
+		"function refusedLand(id: string) { return limen(p, ['land', id]); }",
+		"const viaHelper = () => refusedLand('a1b2c3d4');",
+		"test('literal words', () => { limen(p, ['ticket', 'new', 'x']); });",
+		"test('a spread after the first word', () => { limen(p, ['spawn', ...words]); });",
+		"test('a computed first word, and words that are no list', () => { limen(p, [name, 'x']); limen(p, args); });",
+		"test('no word', () => { limen(p, []); });",
+		"test('through two functions of the file', () => { viaHelper(); });",
+	].join("\n");
+	const other = [
+		'import { limen } from "./other.ts";',
+		"test('a limen its file does not import from the plant', () => { limen(p, ['spawn']); });",
+	].join("\n");
+	const cases = testCases([
+		{ path: "test/a.test.ts", text },
+		{ path: "test/b.test.ts", text: other },
+	]);
+	assert.deepEqual(
+		cases.map(({ name, runs }) => [name, runs]),
+		[
+			["literal words", [["ticket", "new"]]],
+			["a spread after the first word", [["spawn", undefined]]],
+			["a computed first word, and words that are no list", [[undefined], [undefined]]],
+			["no word", [[]]],
+			["through two functions of the file", [["land", undefined]]],
+			["a limen its file does not import from the plant", []],
+		],
+	);
+});
+
+// N2, Change 1: the scan holds a refusal test to the snapshot by the command it runs, not by the entry that declares its
+// code, so a unit test of a shared code is held to nothing, and a change command's refusal test is held whichever entry
+// declares its code. A test of a code no entry declares, an environment failure's, is no refusal test (T-28 (1)).
+test("the snapshot scan names each refusal test that runs a change command, or one whose words it cannot read, with fewer than two snapshots, and no unit test of a shared code", () => {
+	const text = [
+		'import { limen } from "../plant.ts";',
+		'import { snapshot } from "../snapshot.ts";',
+		"test('S_CODE: a unit test of a shared code runs no command', () => { assert.throws(() => parse(entry, ['--x'])); });",
+		"test('A_CODE: a change command refuses between two snapshots', () => { const before = snapshot(root); limen(p, ['change', id]); same(snapshot(root), before); });",
+		"test('B_CODE: a change command refuses with a code a read command declares and takes no snapshot', () => { limen(p, ['change', id]); });",
+		"test('C_CODE: a change command of a group takes the snapshot once', () => { snapshot(root); limen(p, ['group', 'change']); });",
+		"test('D_CODE: a run whose words the test computes takes no snapshot', () => { limen(p, words); });",
+		"test('E_CODE: a group word with a computed subcommand takes no snapshot', () => { limen(p, ['group', sub]); });",
+		"test('R_CODE: a read command refuses and takes no snapshot', () => { limen(p, ['read']); });",
+		"test('U_CODE: a removed command refuses with a shared code and takes no snapshot', () => { limen(p, ['removed', 'x']); });",
+		"test('F_CODE: a change command fails in its environment and takes no snapshot', () => { limen(p, ['change']); });",
+		"test('a change command succeeds and takes no snapshot', () => { limen(p, ['change']); });",
+	].join("\n");
 	const entries: readonly Kinded[] = [
-		{ name: "change", kind: "change", refuses: ["A_CODE", "B_CODE", "C_CODE", "D_CODE", "E_CODE", "F_CODE", "G_CODE"] },
+		{ name: "change", kind: "change", refuses: ["A_CODE"] },
+		{ name: "group change", kind: "change", refuses: ["C_CODE"] },
+		{ name: "read", kind: "read", refuses: ["B_CODE", "D_CODE", "E_CODE", "R_CODE"] },
 	];
-	assert.deepEqual(codeTestsWithoutSnapshot(entries, [], cases), [
-		`test/a.test.ts: C_CODE: \${kind} takes none`,
-		"test/a.test.ts: F_CODE: takes the snapshot once",
-		"test/a.test.ts: G_CODE: takes it once through a function of its own body",
-		"test/b.test.ts: D_CODE: calls a snapshot its file does not import",
+	const cases = testCases([{ path: "test/a.test.ts", text }]);
+	assert.deepEqual(codeTestsWithoutSnapshot(entries, ["S_CODE", "U_CODE"], cases), [
+		"test/a.test.ts: B_CODE: a change command refuses with a code a read command declares and takes no snapshot",
+		"test/a.test.ts: C_CODE: a change command of a group takes the snapshot once",
+		"test/a.test.ts: D_CODE: a run whose words the test computes takes no snapshot",
+		"test/a.test.ts: E_CODE: a group word with a computed subcommand takes no snapshot",
 	]);
 });
 
-/**
- * The tests of the readers below: three codes, a shared code, a read command's code, a longer code, a code named
- * later, and three command names.
- */
+// R-239 Decision 3: the scan reads no run through a method or a function of another module (`f.start(…)`), so a test in
+// which it reads no run fails safe: a change command's code holds it to the snapshot, as before N2; a unit test of a
+// shared code or of a read command's code stays held to nothing, and a run the scan reads decides as above.
+test("the snapshot scan holds a refusal test in which it reads no run to the snapshot by its code, when a change command declares that code", () => {
+	const text = [
+		'import { limen } from "../plant.ts";',
+		'import { snapshot } from "../snapshot.ts";',
+		'import { refuseStart } from "./fixture.ts";',
+		"test('M_CODE: a change command refuses through the method of a fixture and takes the snapshot once', () => { const f = fixture(); snapshot(f.root); f.start('--x'); });",
+		"test('N_CODE: a change command refuses through the method of a fixture between two snapshots', () => { const f = fixture(); const before = snapshot(f.root); f.start('--x'); same(snapshot(f.root), before); });",
+		"test('K_CODE: a change command refuses through a function of another module and takes no snapshot', () => { refuseStart(p); });",
+		"test('V_CODE: a test of a change command code runs a read command and takes no snapshot', () => { limen(p, ['read']); });",
+		"test('S_CODE: a unit test of a shared code runs no command', () => { assert.throws(() => parse(entry, ['--x'])); });",
+		"test('R_CODE: a unit test of a code only a read command declares runs no command', () => { assert.throws(() => show('x')); });",
+	].join("\n");
+	const entries: readonly Kinded[] = [
+		{ name: "change", kind: "change", refuses: ["K_CODE", "M_CODE", "N_CODE", "V_CODE"] },
+		{ name: "read", kind: "read", refuses: ["R_CODE"] },
+	];
+	const cases = testCases([{ path: "test/a.test.ts", text }]);
+	assert.deepEqual(codeTestsWithoutSnapshot(entries, ["S_CODE"], cases), [
+		"test/a.test.ts: K_CODE: a change command refuses through a function of another module and takes no snapshot",
+		"test/a.test.ts: M_CODE: a change command refuses through the method of a fixture and takes the snapshot once",
+	]);
+});
+
+/** The tests of the readers below: two codes, a longer code, a code named later, and two command names. */
 const CASES: readonly Case[] = [
-	{ file: "test/a.test.ts", name: "A_CODE: refuses and compares the snapshots", snapshots: 2 },
-	{ file: "test/a.test.ts", name: "B_CODE: refuses and compares nothing", snapshots: 0 },
-	{ file: "test/a.test.ts", name: "O_CODE: refuses and takes the snapshot once", snapshots: 1 },
-	{ file: "test/a.test.ts", name: "S_CODE: a shared code's refusal compares nothing", snapshots: 0 },
-	{ file: "test/a.test.ts", name: "R_CODE: a read command's refusal compares nothing", snapshots: 0 },
-	{ file: "test/a.test.ts", name: "C_CODEX: names a longer code", snapshots: 0 },
-	{ file: "test/a.test.ts", name: "a test that names C_CODE: later", snapshots: 2 },
-	{ file: "test/b.test.ts", name: "limen group status: shows the round", snapshots: 0 },
-	{ file: "test/b.test.ts", name: "limen status shows the jobs", snapshots: 0 },
+	{ file: "test/a.test.ts", name: "A_CODE: refuses and compares the snapshots", snapshots: 2, runs: [] },
+	{ file: "test/a.test.ts", name: "B_CODE: refuses and compares nothing", snapshots: 0, runs: [] },
+	{ file: "test/a.test.ts", name: "C_CODEX: names a longer code", snapshots: 0, runs: [] },
+	{ file: "test/a.test.ts", name: "a test that names C_CODE: later", snapshots: 2, runs: [] },
+	{ file: "test/b.test.ts", name: "limen group status: shows the round", snapshots: 0, runs: [] },
+	{ file: "test/b.test.ts", name: "limen status shows the jobs", snapshots: 0, runs: [] },
 ];
 
 test("the CODE test reader names a code whose name only a longer code or a later word holds", () => {
 	assert.deepEqual(codesWithoutTest(["A_CODE", "B_CODE", "C_CODE"], CASES), ["C_CODE"]);
-});
-
-test("the snapshot reader names each CODE test of a change command's own or a shared code that compares no snapshots, and no other", () => {
-	const entries: readonly Kinded[] = [
-		{ name: "change", kind: "change", refuses: ["A_CODE", "B_CODE", "C_CODE", "O_CODE"] },
-		{ name: "read", kind: "read", refuses: ["R_CODE"] },
-	];
-	assert.deepEqual(codeTestsWithoutSnapshot(entries, ["S_CODE"], CASES), [
-		"test/a.test.ts: B_CODE: refuses and compares nothing",
-		"test/a.test.ts: O_CODE: refuses and takes the snapshot once",
-		"test/a.test.ts: S_CODE: a shared code's refusal compares nothing",
-	]);
 });
 
 test("the success reader names a command whose name starts only a longer command's test or lacks the colon", () => {
@@ -678,94 +755,25 @@ test("T-28 (1): every refusal and usage code of src/ and hook/ is declared by an
 });
 
 /**
- * T-28 (1): the declared codes that no test named `CODE: …` proves yet. The list may only shrink, and R-082 brings it
- * to zero: a code that gets its test leaves it. Three of them are proved inside a test of other mechanisms (a table of
- * spawn's refusals, a group's whole run, the group extensions test), which R-082 splits.
+ * The declared codes that no command can end with, each with why: no `CODE: …` test can run the command that refuses
+ * with it, so the test below takes it as named here (R-239 → Risk); R-082 asserts zero (D-269 (3)).
  */
-const WITHOUT_CODE_TEST: readonly string[] = [
-	"BAD_COMMIT",
-	"BAD_DURATION",
-	"BAD_FEATURE",
-	"BAD_GROUP_ID",
-	"BAD_PRIORITY",
-	"BAD_REPO",
-	"BAD_ROUND",
-	"BAD_TEAM_EXTENSION",
-	"BAD_WORKERS",
-	"BRANCH_EXISTS",
-	"ENGINE_UNKNOWN",
-	"EXTENSION_GONE",
-	"FINAL_NOT_LAST",
-	"GROUP_CONTEXT",
-	"GROUP_EXTENSIONS",
-	"GROUP_LAUNCH_FLAGS",
-	"GROUP_NOT_ALLOWED",
-	"GROUP_NOT_FOUND",
-	"GROUP_NO_ROUTE",
-	"GROUP_NO_TIME",
-	"GROUP_PACKET_MISSING",
-	"GROUP_ROSTER",
-	"GROUP_TEAM_JOB",
-	"JOB_NO_SESSION",
-	"NO_COMMIT",
-	"NO_GROUP",
-	"NO_INSTRUCTION",
-	"PICTURE_NO_MAP",
-	"PIN_WITHOUT_REVIEW",
-	"RECORD_EXTENSIONS",
-	"RECORD_GROUP_ID",
-	"REPO_OUTSIDE_WORKSPACE",
-	"REPO_REQUIRED",
-	"TICKET_NOT_AT_BASE",
+const UNREACHED: readonly { readonly code: string; readonly why: string }[] = [
+	{
+		code: "BAD_PRIORITY",
+		why: "spawn's and continue's schema gives --priority the choices 1, 2 and 3, so the parser refuses any other value with BAD_ARGUMENT before parsePriority (src/runtime/start-queue.ts) reads it, and no other caller passes a priority",
+	},
 ];
 
-test("T-28 (1): every declared code has a test named CODE: …, except the listed ones, and no listed one has", async () => {
+test("T-28 (1): every declared code has a test named CODE: …, but a code no command can end with", async () => {
 	const { cases } = await coverage();
 	const declared = [...SHARED_CODES, ...DECLARING.flatMap((entry) => entry.refuses)];
-	assert.deepEqual(codesWithoutTest(declared, cases), [...WITHOUT_CODE_TEST].sort());
+	assert.deepEqual(codesWithoutTest(declared, cases), UNREACHED.map(({ code }) => code).sort());
 });
 
-/**
- * T-38 → Check: the `CODE: …` tests that do not compare the shared snapshot yet, of a code a `change` entry declares
- * or of a shared code, which every command, a change command too, can end with (`SHARED_CODES`, D-075). The scan
- * knows a test's command only by its code, so a unit test of such a code counts as well. The list may only shrink,
- * and R-082 brings it to zero.
- */
-const WITHOUT_SNAPSHOT: readonly string[] = [
-	"test/cli/land.test.ts: JOB_NOT_EXACT: land with a job's label exits 2, names the command with the token in next and leaves the record byte-identical",
-	"test/cli/ticket.test.ts: LOCK_TIMEOUT: ticket new exits 3 and writes no ticket while the ticket-number lock is held, then takes the next number",
-	"test/help.test.ts: BAD_ARGUMENT: limen <group> alone exits 2 with the group's lines and limen <group> --help in next",
-	"test/job/reference.test.ts: JOB_NOT_EXACT: a label, a label prefix and a shorter suffix exit 2 with the candidates and the command with the token in next",
-	"test/job/reference.test.ts: JOB_NOT_FOUND: a well-formed id or token that names no job exits 2 with limen status --all",
-	"test/job/reference.test.ts: JOB_OTHER_TEAM: a group member controls only its own team's jobs and gets the read command in next",
-	"test/job/reference.test.ts: JOB_TOKEN_SHARED: a token two ids share names neither job, and each still resolves by its full id",
-	"test/lock.test.ts: LOCK_TIMEOUT: a wait on a live owner ends after its bound as a transient error that names the lock and its owner",
-	"test/lock.test.ts: LOCK_TIMEOUT: a wait on a holder file of an older Limen names the file to remove by hand",
-	"test/old-names.test.ts: REMOVED: a form of limen jobs with a flag names limen status --all, a ref alone names limen show <ref>, and each next is a command main runs",
-	"test/old-names.test.ts: REMOVED: every removed command and subcommand on the command line exits 2 and names what replaced it",
-	"test/old-names.test.ts: REMOVED: every removed flag on the command line exits 2 and names what replaced it",
-	"test/old-names.test.ts: REMOVED: every removed role as spawn's first word exits 2 and names what replaced it",
-	"test/old-names.test.ts: REMOVED: group status with a group id and the removed --json names group status with that id",
-	"test/old-names.test.ts: REMOVED: limen jobs <ref> names limen show <ref>, and every other form of limen jobs names limen status --all",
-	"test/old-names.test.ts: REMOVED: limen queue exits 2, says it was renamed and names limen seat queue",
-	"test/old-names.test.ts: REMOVED: the shared parser reads the words of limen jobs, so limen jobs -- a1b2c3d4 names limen show a1b2c3d4",
-	"test/operation.test.ts: REFUSED_AFTER_VALIDATE: a refusal that apply throws is an internal error, never exit code 1",
-	"test/operation.test.ts: STATE_CHANGED: a held fact another process changed after validate ends the apply with exit code 3, before it writes",
-	"test/operation.test.ts: STATE_CHANGED: a held fact that refuses when it is read again ends the apply before it writes",
-	"test/operation.test.ts: STATE_CHANGED: one that apply throws with no next names the operation's own command line in next",
-	"test/operation.test.ts: STEP_FAILED: an untyped failure of apply, as git or the file system gives one, is an environment failure",
-	"test/outcome.test.ts: BAD_ARGUMENT: spawn with an unknown flag exits 2 before it writes anything",
-	"test/outcome.test.ts: JOB_NOT_FOUND: show of a well-formed id that names no job exits 2 with limen status --all in next",
-	"test/outcome.test.ts: UNKNOWN_COMMAND: an unknown command exits 2 with its code in the last line of stderr",
-	"test/outcome.test.ts: UNTYPED: a refusal that carries no type of its own exits 1 with code UNTYPED",
-	`test/parser.test.ts: BAD_ARGUMENT: \${kind} exits 2 with the usage line in the message and limen land --help in next`,
-	"test/parser.test.ts: BAD_ARGUMENT: the parser error of an unknown flag is exactly two lines and the final line on stderr",
-	"test/parser.test.ts: REMOVED: a removed flag in the schema refuses as a flag and reads as a value after a flag that takes one",
-];
-
-test("T-38: every CODE test of a change command's own or a shared code compares the shared snapshot, except the listed ones, and no listed one does", async () => {
+test("T-38: every refusal test that runs a change command through the plant's limen compares the shared snapshot", async () => {
 	const { cases } = await coverage();
-	assert.deepEqual(codeTestsWithoutSnapshot(REGISTRY, SHARED_CODES, cases), [...WITHOUT_SNAPSHOT].sort());
+	assert.deepEqual(codeTestsWithoutSnapshot(REGISTRY, SHARED_CODES, cases), []);
 });
 
 /**

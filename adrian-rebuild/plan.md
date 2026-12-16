@@ -4696,7 +4696,7 @@ Columns:
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | done |
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | done |
 | R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
-| R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | ready |
+| R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | done |
 | R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | done |
 | R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-242 | The finish and wake story moves to the wake hook's tests, each test with its own run | 9 | T-29, T-31, D-270 | R-083 | M | delegated | night | — | — | — | done |
@@ -5850,6 +5850,20 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     value; and the fold of D-196 (3) takes the doctor's `rootExecutable` (`src/integrations/github-doctor.ts` line 132),
     the fourth walk of root ownership (R-197 `outcome.md` → Open point 2; its test knobs stay, by
     `src/platform/root-owned.ts`'s header).
+  - R-082 (R-239 `outcome.md` → "Codes no command reaches"; R-239 review round 1 notes 2 and 3; D-092): R-239 leaves
+    `BAD_PRIORITY` in `UNREACHED` of `test/registry.test.ts`, since the parser refuses every `--priority` but 1, 2 and 3
+    with `BAD_ARGUMENT` before `parsePriority` (`src/runtime/start-queue.ts`) reads it and no other caller passes a
+    priority; R-082, which asserts zero, removes the unreachable check or keeps the entry with its reason where T-27
+    allows one. `REFUSED_AFTER_VALIDATE` has its `CODE:` test only as the runner's unit test, since T-38 (1) keeps
+    refusals in `validate`. The cast scan (`castsBelow`, `test/structure.test.ts`) counts `as` alone, so a type
+    annotation on `JSON.parse`'s `any` (`const x: T = JSON.parse(…)`) passes it unchecked: R-082's cast scan counts
+    such an annotation too, and the 24 such reads of `test/` in 15 files at R-239's tree (R-239 `outcome.md` → Round
+    2 → Open points) read through `src/boundary.ts`'s validators, as R-239 Decision 4 did for its three.
+  - R-248 (R-239 review round 1 note 5; D-092): two tests still assert several refusals in one test (T-29 (3)): spawn's
+    "each spawn refusal exits with its class's code, names its cause and its own code, and leaves the snapshot
+    identical" (`test/cli/spawn.test.ts`; the role, the engine's install, two extension checks and the bridge check)
+    and "Pi teams keep common and private selections…" (`test/cli/group.test.ts`, the `GROUP_EXTENSIONS` refusal inside
+    a whole run); each code has its own `CODE:` test since R-239, so the split leaves one mechanism per test.
   - R-083 (R-197 `outcome.md` → Open point 5; R-079 `outcome.md` → Open point 6; R-210 `outcome.md` → Open point 7
     (a); R-208 `outcome.md` → Open point 7; R-080 `outcome.md` → Open point 3; D-092): at `b892fe32` the test "the
     private poller state line passes a root of the state at 0710 or 0700 and asks to repair one at 0750"
@@ -7010,8 +7024,20 @@ draft); its second run, after the review, exited 0 (as R-217's did). `fails-befo
 `7415ef0b`); review PASS in round 1 with eight notes, none blocking: notes 2 and 3 rejected with reasons, notes 1, 5 and
 6 in `outcome.md` → Open points 2–4 (a gone workspace repository's `BAD_REPO` class in `limen show`; the step's git
 read for callers that drop the `BAD_DATA`; a branch with no worktree, not named by the step) for R-238's `ticket.md`
-or the ticket that next edits those parts. No night default, no question. The implementer's scratch copy
-`node_modules/.rebuild-review/R-237.handlers.mjs` is ignored and stray. Next: R-239.
+or the ticket that next edits those parts. No night default, no question. R-239 is `done` (2026-12-17) after two
+rounds: its facts held at `88d88f0d`; the implementer's `DONE` after 55 minutes (it ran `fails-before.mjs` itself, a
+main-session command; the main session's runs count); Decision 2, settled from T-38 (3), (4) under D-183, narrows
+Change 1 to the declared codes; `fails-before.mjs` on every changed test file exits 1, as Decision 1 expects of
+coverage, and on `test/registry.test.ts` alone exits 0. Round 1 PASS with six notes: notes 1, 2 and 6 became
+Decisions 3–5 (the scan holds by its code a test in which it reads no run, so it fails safe; the reads of JSON go
+through `src/boundary.ts`; a header reflowed), fixed by a fresh implementer; note 5 is a new note of R-248 in
+`## Tickets`, and `BAD_PRIORITY` (unreachable, in `UNREACHED`), `REFUSED_AFTER_VALIDATE` and the cast scan's blindness
+to an annotated `JSON.parse` (24 reads of `test/`) a new note of R-082. Round 2: gate exit 0 (4478/4478, tools
+872/872), `fails-before.mjs` on the fixture file exit 0 (5 of 38 fail at `88d88f0d`), review PASS with five notes, all
+unchanged. For `limen-rebuild-125`: R-238's `ticket.md` takes R-237 `outcome.md` → Open points 2–4 where they fall in
+its scope, R-247 is unblocked, and R-248's notes gain R-239's. No night default, no question. The implementers' scratch
+files `node_modules/.rebuild-review/R-237.handlers.mjs` and `R-239.*` are ignored. No other ticket is `ready`, so the
+run ends with the reason `no-ticket` in `.night/status.json`.
 
 Next (for the night runs of D-274 and for `limen-rebuild-125`, which starts them, 2026-12-16, about 17:50; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):

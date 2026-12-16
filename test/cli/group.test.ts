@@ -208,6 +208,90 @@ test("GROUP_TIMEOUT_SHORT: group start with a --timeout of 1m exits 2, names the
 	);
 });
 
+// The refusals of the words of group start and group status, on one plant with the group module on and this process
+// its registered coordinator: each refuses before it writes, so no test sees another's.
+describe("group start and group status refuse words they cannot take", () => {
+	let q: Plant;
+	before(async () => {
+		q = await plant({ modules: ["group"] });
+		await asCoordinator(q);
+	});
+	after(() => q.cleanup());
+	/** `limen group start` with `words`; the run and the snapshots before and after it. */
+	const refusedStart = (words: readonly string[]) => {
+		const before = snapshot(q.root);
+		const run = limen(q, ["group", "start", ...words]);
+		return { run, before, after: snapshot(q.root) };
+	};
+	/** `limen group status` with `words`; the run and the snapshots before and after it. */
+	const refusedStatus = (words: readonly string[]) => {
+		const before = snapshot(q.root);
+		const run = limen(q, ["group", "status", ...words]);
+		return { run, before, after: snapshot(q.root) };
+	};
+
+	test("BAD_FEATURE: group start of a folder outside spec/features exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStart(["spec"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_FEATURE", before], run.stderr);
+	});
+
+	test("BAD_ROUND: group start with a round no template names exits 2, names the known rounds, and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStart([dirname(TICKET), "--rounds", "draft,nosuch"]);
+		assert.deepEqual(
+			[run.status, readOutcome(run).code, outputText(run).startsWith('unknown group round "nosuch"'), after],
+			[2, "BAD_ROUND", true, before],
+			run.stderr,
+		);
+	});
+
+	// The final round writes the group's one result, so no round may follow it (T-35 (1)).
+	test("FINAL_NOT_LAST: group start with a round after final exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStart([dirname(TICKET), "--rounds", "final,draft"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "FINAL_NOT_LAST", before], run.stderr);
+	});
+
+	test("BAD_WORKERS: group start with --workers of no whole number exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStart([dirname(TICKET), "--workers", "many"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_WORKERS", before], run.stderr);
+	});
+
+	test("BAD_DURATION: group start with a --timeout of no duration exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStart([dirname(TICKET), "--timeout", "soon"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_DURATION", before], run.stderr);
+	});
+
+	test("BAD_TEAM_EXTENSION: group start with a --team-extension of no team-N=PATH form exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStart([dirname(TICKET), "--team-extension", "wrong"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_TEAM_EXTENSION", before], run.stderr);
+	});
+
+	test("GROUP_PACKET_MISSING: group start of a ticket folder with no ticket exits 1, names the ticket, and leaves the snapshot identical", () => {
+		const folder = "spec/features/active/F009-missing";
+		const { run, before, after } = refusedStart([folder]);
+		assert.deepEqual(
+			[run.status, readOutcome(run).code, outputText(run).includes(`missing ${folder}/ticket.md`), after],
+			[1, "GROUP_PACKET_MISSING", true, before],
+			run.stderr,
+		);
+	});
+
+	test("BAD_GROUP_ID: group status of a word that is no group's id exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStatus(["no.such.group"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_GROUP_ID", before], run.stderr);
+	});
+
+	test("GROUP_NOT_FOUND: group status of a group id with no run exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStatus(["3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f"]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "GROUP_NOT_FOUND", before], run.stderr);
+	});
+
+	// The coordinator names the group it acts on; only a member's environment gives one.
+	test("NO_GROUP: group status with no group id from the coordinator exits 2 and leaves the snapshot identical", () => {
+		const { run, before, after } = refusedStatus([]);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "NO_GROUP", before], run.stderr);
+	});
+});
+
 // T-10: the registry's default time limit of a group, the one deadline of all its rounds (A-075).
 test("a group start with no --timeout gives its group a deadline 90 minutes after its start", async (t) => {
 	const p = await plant({ modules: ["group"] });
@@ -2201,7 +2285,8 @@ test("invalid group selections never activate or consume jobs, including later t
 });
 
 // Two concurrent starts ending in one run is the test of two concurrent activations above; here a repeated start must
-// keep the first selections.
+// keep the first selections. A team's launch whose recorded extension is gone then refuses EXTENSION_GONE, which
+// test/cli/spawn.test.ts proves on a written run.
 test("a repeated start keeps the original selections, even after a path disappears", async (context) => {
 	const f = await fixture();
 	context.after(f.cleanup);
@@ -2228,11 +2313,6 @@ test("a repeated start keeps the original selections, even after a path disappea
 	assert.equal((await onlyGroup(f.root)).id, run.id);
 	assert.deepEqual((await readRun(f.root, run.id)).teamExtensions, run.teamExtensions);
 	assert.equal((await readdir(join(f.root, ".limen/jobs"))).length, 3);
-	// The path comes from the run's record, not from the command line, so the launch is refused, not misused (T-02).
-	const gone = f.launch(run, "team-2");
-	assert.deepEqual([gone.status, readOutcome(gone).code], [1, "EXTENSION_GONE"], gone.stderr);
-	assert.match(gone.stderr, /cannot use extension/);
-	assert.equal((await readRun(f.root, run.id)).members.length, 3);
 });
 
 // A-025 (R-128): a selection in a folder that others can write is code the agents' account could swap, so the start

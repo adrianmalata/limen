@@ -67,15 +67,17 @@ function jsonField(value: unknown, key: string): unknown {
 // the owner channel publishes once the seat steps it prints are taken.
 test("the group fixture commits the group module switched on and a team list of three routes, each a provider, model and reasoning level", async (t) => {
 	const { repository } = await fixture(t);
-	const limits = committed(repository, PLANT_LIMITS) as { modules?: Record<string, boolean> };
-	const routes = committed(repository, PLANT_ROUTES) as { team?: readonly Record<string, unknown>[] };
+	const team = jsonField(committed(repository, PLANT_ROUTES), "team");
+	const entries: readonly unknown[] | undefined = Array.isArray(team) ? team : undefined;
+	const values = (entry: unknown): Record<string, unknown> =>
+		typeof entry === "object" && entry !== null ? { ...entry } : {};
 	const word = (value: unknown) => typeof value === "string" && /^\S+$/.test(value);
 	assert.deepEqual(
 		{
-			group: limits.modules?.group,
-			teams: routes.team?.length,
-			fields: routes.team?.map((entry) => Object.keys(entry).sort()),
-			words: routes.team?.every((entry) => Object.values(entry).every(word)),
+			group: jsonField(jsonField(committed(repository, PLANT_LIMITS), "modules"), "group"),
+			teams: entries?.length,
+			fields: entries?.map((entry) => Object.keys(values(entry)).sort()),
+			words: entries?.every((entry) => Object.values(values(entry)).every(word)),
 		},
 		{
 			group: true,

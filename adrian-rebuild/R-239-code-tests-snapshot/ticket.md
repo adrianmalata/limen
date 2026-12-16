@@ -2,7 +2,9 @@
 który uruchamia polecenie i porównuje migawkę stanu, a skan (b)3 rozpoznaje test po poleceniu, które uruchamia, a nie po
 kodzie, więc testy jednostkowe parsera, blokady, runnera i resolvera schodzą z listy. Listy `WITHOUT_CODE_TEST` (34)
 i `WITHOUT_SNAPSHOT` (29) znikają, trzy testy, które dowodzą kodu w tabeli albo w całym przebiegu, dzielą się, a rzutowania
-w testach przechodzą na `satisfies`. Zmienia tylko `test/`. Stan: napisany 16.12 przy `240d0f48`, `ready`. -->
+w testach przechodzą na `satisfies`. Zmienia tylko `test/`. Stan: napisany 16.12 przy `240d0f48`; zamknięty 17.12 w
+nocy D-274 po dwóch rundach, z Decyzjami 2–5 (zawężenie skanu do kodów zadeklarowanych, skan zawodzący bezpiecznie,
+odczyty JSON przez walidatory, nagłówek testu `stop`). -->
 
 # R-239 Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot
 Vision: V-9
@@ -94,3 +96,23 @@ None: only tests change.
    The main session's `fails-before.mjs` runs on the file of Change 1's fixture test, which fails at `240d0f48` only if
    the fixture's file is new or its scan is; `outcome.md` → `## Fails before` records the run and the implementer's
    run of the fixture against the old `test/coverage.ts`.
+2. (2026-12-16, settled by the night run of D-274 under D-183 from T-28 (1) and T-38 (3), (4); the implementer's
+   Deviation 3) Change 1's "whatever their code" reads as "whichever entry declares it": the scan holds to the snapshot
+   the `CODE:` tests of the declared codes (an entry's refusal and usage codes and the shared ones, D-075) that run a
+   change command, not the tests of codes no entry declares (39 at `88d88f0d`, transient and environment failures such
+   as `MISSING_TOOL` and `CHECKOUT_BEHIND`). T-38 (4) asks the snapshot of "the refusal tests of T-28 (1)", whose codes
+   are the declared ones, and an environment failure may write by design (T-38 (3)). What changes against the old scan
+   is that the command a test runs decides, not the entry that declares its code (N2).
+3. (2026-12-16, review round 1 note 1, to fix in round 2) The scan fails safe on a run it cannot see: a `CODE:` test of
+   a declared code in which the scan reads no run of the plant's `limen` (a run through a method such as `f.start(…)` or
+   a closure inside a called fixture, as `test/cli/group.test.ts`'s `BAD_EXTENSION:` test makes) is held to the
+   snapshot by its code, as the old scan held it, when a `change` entry declares that code and it is no shared code
+   (D-075); a unit test of a shared code stays held to nothing (N2). Following such calls instead is the implementer's
+   choice if it is no larger. A fixture case in `test/registry.test.ts` shows a change command's refusal test run
+   through a fixture's method, with fewer than two snapshots, named by the scan, and fails against the round-1 scan.
+4. (2026-12-16, review round 1 note 2, to fix in round 2) The three reads of JSON that annotate `JSON.parse`'s result
+   (`test/picture/picture-serve.test.ts` two, `test/structure.test.ts` one) read it through guards, as
+   `test/bin/limen-group-fixture.test.ts` does (`jsonField`, `Array.isArray`), or through a validator of
+   `src/boundary.ts`; no type annotation or cast rests on an `any` (T-27 (2)). `CASTS.test` stays 0.
+5. (2026-12-16, review round 1 note 6, to fix in round 2) The opening comment of `test/cli/stop.test.ts` is reflowed so
+   no line breaks short; its words stay, and the one opening line of T-29 (5) is R-248's.

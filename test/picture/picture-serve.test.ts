@@ -6,6 +6,7 @@ import { type IncomingMessage, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { arrayOf, at, type BadData, object, parseJson } from "../../src/boundary.ts";
 import { servePicture } from "../../src/picture/picture-serve.ts";
 import { writeRecord } from "../plant.ts";
 
@@ -54,6 +55,18 @@ async function body(response: IncomingMessage): Promise<string> {
 	return text;
 }
 
+/**
+ * The fields `keys` of each job that the activity data `text` lists, in its order, read by the validators of
+ * src/boundary.ts, so no type rests on what `JSON.parse` gives (T-27 (2)); the typed error when it is no object whose
+ * `jobs` is a list of objects.
+ */
+function jobFields(text: string, keys: readonly string[]): unknown[][] | BadData {
+	return parseJson("activity", text, (value, field) => {
+		const jobs = arrayOf(object())(object()(value, field).get("jobs"), at(field, "jobs"));
+		return jobs.map((job) => keys.map((key) => job.get(key)));
+	});
+}
+
 /** Reads an event stream until its first named event is complete: the event name and its data. */
 function firstEvent(response: IncomingMessage): Promise<{ readonly event: string; readonly data: string }> {
 	const { promise, resolve, reject } = Promise.withResolvers<{ readonly event: string; readonly data: string }>();
@@ -99,9 +112,9 @@ test("GET / answers 404: the server serves no page", async () => {
 
 test("GET /activity.json answers 200 with the job of the jobs root although no map exists", async () => {
 	const response = await open(port, "/activity.json");
-	const snapshot = JSON.parse(await body(response)) as { jobs: Array<{ id: string; state: string }> };
+	const jobs = jobFields(await body(response), ["id", "state"]);
 	assert.deepEqual(
-		[response.statusCode, response.headers["content-type"], snapshot.jobs.map((job) => [job.id, job.state])],
+		[response.statusCode, response.headers["content-type"], jobs],
 		[200, "application/json; charset=utf-8", [[JOB, "done"]]],
 	);
 });
@@ -110,10 +123,10 @@ test("GET /events answers an event stream whose first event is activity with the
 	const response = await open(port, "/events");
 	const first = await firstEvent(response);
 	response.destroy();
-	const snapshot = JSON.parse(first.data) as { jobs: Array<{ id: string }> };
+	const jobs = jobFields(first.data, ["id"]);
 	assert.deepEqual(
-		[response.statusCode, response.headers["content-type"], first.event, snapshot.jobs.map((job) => job.id)],
-		[200, "text/event-stream; charset=utf-8", "activity", [JOB]],
+		[response.statusCode, response.headers["content-type"], first.event, jobs],
+		[200, "text/event-stream; charset=utf-8", "activity", [[JOB]]],
 	);
 });
 

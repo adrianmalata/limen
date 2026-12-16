@@ -18,6 +18,7 @@ import {
 } from "../src/outcome.ts";
 import { readOutcome as readChecked, outputText as textChecked } from "./final-line.ts";
 import { limen, type Plant, plant } from "./plant.ts";
+import { snapshot } from "./snapshot.ts";
 
 const JOB = "2026-11-19-f001-demo-1a2b3c4d";
 const OK = '{"class":"ok","code":null,"next":null}';
@@ -265,12 +266,12 @@ test("UNKNOWN_COMMAND: an unknown command exits 2 with its code in the last line
 });
 
 test("BAD_ARGUMENT: spawn with an unknown flag exits 2 before it writes anything", () => {
-	const jobs = readdirSync(join(p.root, ".limen/jobs"));
+	const clean = snapshot(p.root);
 	const run = limen(p, ["spawn", "--nosuch", "work"]);
 	assert.equal(run.status, 2, run.stderr);
 	assert.deepEqual(readChecked(run), { class: "usage", code: "BAD_ARGUMENT", next: "limen spawn --help" });
 	assert.equal(textChecked(run).split("\n")[0], "limen spawn: unknown flag --nosuch");
-	assert.deepEqual(readdirSync(join(p.root, ".limen/jobs")), jobs);
+	assert.deepEqual(snapshot(p.root), clean);
 });
 
 test("JOB_NOT_FOUND: show of a well-formed id that names no job exits 2 with limen status --all in next", () => {
