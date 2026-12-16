@@ -7002,24 +7002,18 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-124` (2026-12-16, from about 13:55): took over from `limen-rebuild-123` (`close-previous` closed its
-tmux session and its `claude`) and did R-230 by protocol step 1. R-230 `done` (`83ebdb2b`): its `ticket.md` written at `136d21e6`, Decision 1
-names the codes (`BAD_NONCE`, `BAD_ANSWER`, `GITHUB_BOUND`, `GITHUB_GROUP`, `GITHUB_DOCTOR_FAILED` new; D-183); gate
-4417/4417; `PASS` in round 1, its note 1 settled as Decision 2 (the two coverage tests), notes 2 and 4 in
-`outcome.md` → Open points (D-092). `OUTSIDE_RUNNER` is empty. R-236 `done` (this commit): its `ticket.md` from the draft, checked at `83ebdb2b` with
-R-234's forms; the implementer's `BLOCKED` (the recovery claim's form) settled as Decision 3 (D-183: the handler scan
-reads the pair EEXIST and ENOTEMPTY as one condition); review `PASS` in round 1 with a note on missing sink tests,
-added in round 2 by a fresh implementer (Decision 4), `PASS` in round 2; the trash line's wording went to a note of
-R-237 (D-092); gate 4432/4432. Adrian asked for a night until 08:00 (D-274): the session wrote the `ticket.md` of R-239 and R-237
-(the step for a damaged record worded from D-269 (4) (b); R-239's Decision 1: its `CODE:` tests are coverage) and made
-both `ready`, then, near D-167's bound, hands over to `limen-rebuild-125`, which starts the night.
+`limen-rebuild-125` (2026-12-16, from about 17:45 CET): took over from `limen-rebuild-124` (`close-previous` closed its
+tmux session and its `claude`). R-237's and R-239's facts hold at HEAD: since `240d0f48`, where their `ticket.md` was
+written, only `adrian-rebuild/` changed (`git diff --stat 240d0f48 HEAD`). After this commit the session runs D-024's
+preflight and starts the night of D-274 (`--until 08:00`); while it runs, the session only reads and drafts in
+`.night/drafts/` (D-102 (1)).
 
-Next (for `limen-rebuild-125`, the handover of `limen-rebuild-124`, 2026-12-16, about 16:45; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
+Next (for the night runs of D-274 and for `limen-rebuild-125`, which starts them, 2026-12-16, about 17:50; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271, D-272 and D-274; the night
    of D-274 runs until 08:00.
-1. The night (D-274): R-237 and R-239 are `ready` (`ticket.md` at `240d0f48`; check their facts again at HEAD before
-   the start). Run D-024's preflight and start the night; then draft R-246 (R-241–R-245 `done`) and R-248 (R-083, R-084,
+1. The night (D-274), started by `limen-rebuild-125`: R-237 and R-239 are `ready` (`ticket.md` at `240d0f48`, facts
+   unchanged at HEAD). While it runs the session drafts R-246 (R-241–R-245 `done`) and R-248 (R-083, R-084,
    R-228 `done`) in `.night/drafts/`, and R-238 after R-237, R-247 after R-239, R-082 last. Each
    `ticket.md` is the main session's (D-161 (b)), from `evidence/inventories/R-082.md` §7 (R-237, R-239) or `R-083.md`
    §7 (R-246, R-248) and the notes it maps, with D-269 or D-270 quoted, the facts checked at HEAD and the notes of
