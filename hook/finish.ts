@@ -2,12 +2,16 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { atomicWriteSync } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
+import { recordSideFailure } from "../src/job/record.ts";
 import { type PiApi, type PiToolOutput, piContext, piToolInput, recorded } from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
+import { bestEffort, type SideFailureSink, sideFailure } from "../src/side.ts";
 
 /**
  * `finish` for every Limen job. The first call ends the job: its handoff becomes the job result, and the session ends
- * after this turn (A-044 cut the check before it).
+ * after this turn (A-044 cut the check before it). A result that cannot be written is the job's side failure, in its
+ * record and its log (T-01, R-234 Decision 1), and the session still ends; a failed write of that failure is the
+ * call's error, after the session's end is asked for.
  */
 export default function limenFinish(pi: Pick<PiApi, "registerTool">): void {
 	markHookStart("finish");
@@ -40,14 +44,14 @@ export default function limenFinish(pi: Pick<PiApi, "registerTool">): void {
 				const input = piToolInput("finish", params);
 				const context = piContext("tool finish", rawContext, ["shutdown"]);
 				const handoff = typeof input.handoff === "string" ? input.handoff.trim() : "";
+				const kept: SideFailureSink = { add: (failure) => recordSideFailure(jobDir, sideFailure(failure)) };
 				try {
 					if (handoff) {
-						atomicWriteSync(join(jobDir, "result"), `${handoff}\n`);
+						await bestEffort(kept, "result", () => atomicWriteSync(join(jobDir, "result"), `${handoff}\n`));
 					}
-				} catch {
-					// The engine's exit still ends the job; only the handoff text is lost.
+				} finally {
+					context.shutdown();
 				}
-				context.shutdown();
 				return { content: [{ type: "text", text: "done" }], details: {} };
 			},
 		),

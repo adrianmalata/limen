@@ -19,6 +19,7 @@ import {
 	type JobRecord,
 	jobFolders,
 	limitReset,
+	migrationRefusalSync,
 	questionOf,
 	readRecord,
 	readRecordSync,
@@ -389,6 +390,28 @@ test("NOT_MIGRATED: a folder with an older state file and no record refuses the 
 	for (const error of [await thrown(() => readRecord(join(jobs, "old"))), await thrown(() => jobFolders(jobs))]) {
 		assert.deepEqual([error.class, error.code, error.next], ["environment", "NOT_MIGRATED", "limen migrate --dry-run"]);
 	}
+});
+
+// R-234 Decision 5: the wake hook found this refusal by sorting the listing's errors by code, so the check gives it as a
+// value, the one `jobFolders` throws.
+test("NOT_MIGRATED: the migration check gives the refusal as a value for a folder an older Limen wrote, and none for a jobs folder without one", async (t) => {
+	const jobs = await jobsFolder(t);
+	await mkdir(join(jobs, ID));
+	const none = migrationRefusalSync(jobs);
+	await mkdir(join(jobs, "old"));
+	await writeFile(join(jobs, "old", "state"), "done\n");
+	const refusal = migrationRefusalSync(jobs);
+	assert.deepEqual(
+		[none, refusal instanceof LimenError, refusal?.code, refusal?.next],
+		[undefined, true, "NOT_MIGRATED", "limen migrate --dry-run"],
+	);
+});
+
+test("the migration check throws a failure of the listing other than a missing jobs folder", async (t) => {
+	const jobs = await jobsFolder(t);
+	await writeFile(join(jobs, "file"), "not a folder\n");
+	assert.deepEqual(migrationRefusalSync(join(jobs, "missing")), undefined);
+	assert.throws(() => migrationRefusalSync(join(jobs, "file")), { code: "ENOTDIR" });
 });
 
 /** A scope as a finisher writes it: the wrapper's unit and cgroup, and the readings of its end. */

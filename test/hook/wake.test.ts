@@ -495,9 +495,12 @@ test("a coordinator's start of deliveries that fails keeps the failure in its pr
 	);
 	await coordinator.shutdown();
 	const refusals = await coordinatorRefusals(root);
+	// The sweep and its status line list the jobs through the same listing, so since N8 they fail on the folder too and
+	// are named; the refusal file keeps the process's latest failure (R-234 Decision 1), each of which names the folder.
 	assert.deepEqual(
-		refusals.map(({ pid, detail }) => [pid, /wakes did not start in this session: .* an older Limen/.test(detail)]),
+		refusals.map(({ pid, detail }) => [pid, /: .*holds job records of an older Limen/.test(detail)]),
 		[[String(process.pid), true]],
+		refusals.map(({ detail }) => detail).join("\n"),
 	);
 });
 
@@ -603,6 +606,93 @@ test("a record repaired after the hook named its damage is not named again after
 	const second = startCoordinator("wake-repaired-session-2");
 	await sweeps(second, 3);
 	assert.deepEqual(damageNotes(second), []);
+});
+
+// N8 (T-01): a failure that was not BAD_DATA, such as EACCES on a finished job's result, passed the damage guard and
+// ended the sweep in its catch-all, so the jobs after it got no wake and nothing named it.
+test("an EACCES on a finished job's result: the next job's wake still comes, and the hook names the first in the chat and in limen status", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root reads every file");
+		return;
+	}
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-eacces-");
+	const blocked = "2026-12-16-blocked-0041";
+	await jobFor(jobs, blocked, { finishedAt: "2026-12-16T09:00:00.000Z" });
+	await writeFile(join(jobs, blocked, "result"), "The handoff.\n", { mode: 0o000 });
+	const other = "2026-12-16-other-0042";
+	await jobFor(jobs, other, { finishedAt: "2026-12-16T09:01:00.000Z" });
+	const coordinator = startCoordinator("wake-eacces-session");
+	try {
+		await waitFor(
+			join(jobs, other),
+			"the other job's wake and the note of the first",
+			() => coordinator.wakes.length > 0 && damageNotes(coordinator).length > 0,
+		);
+		await sweeps(coordinator, 2, join(jobs, other));
+	} finally {
+		await coordinator.shutdown();
+	}
+	const named = new RegExp(`a file of job ${blocked} is damaged: EACCES: `);
+	const refusals = await coordinatorRefusals(root);
+	assert.deepEqual(
+		{
+			wakes: coordinator.wakes.map((wake) => wake.includes(`(${other})`)),
+			chat: damageNotes(coordinator).map((note) => named.test(note)),
+			status: refusals.map(({ pid, detail }) => [pid, named.test(detail)]),
+		},
+		{ wakes: [true], chat: [true], status: [[String(process.pid), true]] },
+		coordinator.notes.join("\n"),
+	);
+});
+
+// N9 (T-01): Node's recursive watch of the jobs folder threw EACCES at a folder below it that the coordinator's account
+// cannot read, so session_start threw, and the hook watched nothing, swept nothing and woke no one.
+test("a jobs folder holding a folder the hook cannot read starts the hook, which names its watcher's failure, and a finished job's wake comes", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root reads every folder");
+		return;
+	}
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-unreadable-folder-");
+	const finished = "2026-12-16-finished-0043";
+	await jobFor(jobs, finished, { finishedAt: "2026-12-16T09:00:00.000Z" });
+	const unreadable = join(jobs, "2026-12-16-unreadable-0044");
+	mkdirSync(unreadable);
+	chmodSync(unreadable, 0o000);
+	const watcher = (note: string) => note.startsWith("limen: the jobs folder's watcher: EACCES: ");
+	try {
+		const coordinator = startCoordinator("wake-unreadable-folder-session");
+		await waitFor(
+			join(jobs, finished),
+			"the finished job's wake and the note of the watcher",
+			() => coordinator.wakes.length > 0 && coordinator.notes.some(watcher),
+		);
+		await coordinator.shutdown();
+		assert.deepEqual(
+			[coordinator.wakes.map((wake) => wake.includes(`(${finished})`)), coordinator.notes.filter(watcher).length],
+			[[true], 1],
+			coordinator.notes.join("\n"),
+		);
+	} finally {
+		// The project's folder goes after the test, which needs the right to read this one.
+		chmodSync(unreadable, 0o755);
+	}
+});
+
+// N12 (T-01): the session's start registered its project with `registerProject(root).catch(() => {})`, so a seat
+// registry that could not be written, REGISTRY_ACL among the causes, left no trace.
+test("a seat registry the session's start cannot write keeps the failure in its process's refusal file, which limen status lists", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-registry-");
+	// A folder where the registry's file goes: its read fails, and the registry stays as it was.
+	await mkdir(join(root, "home", ".limen", "projects"), { recursive: true });
+	await startCoordinator("wake-registry-session").shutdown();
+	const refusals = await coordinatorRefusals(root);
+	assert.deepEqual(
+		refusals.map(({ pid, detail }) => [
+			pid,
+			/the seat's registry of projects does not hold this project: EISDIR: /.test(detail),
+		]),
+		[[String(process.pid), true]],
+	);
 });
 
 /** A running job of the test process, labelled `label`, whose progress file holds `progress`. */

@@ -740,10 +740,23 @@ function visibleFolders(entries: readonly Dirent[]): string[] {
 		.map((entry) => entry.name)
 		.sort();
 }
-function checkedFolders(jobsRoot: string, folders: string[]): string[] {
+/**
+ * The refusal NOT_MIGRATED of the jobs folder `jobsRoot` when a folder below it holds an older record, undefined when none
+ * does, as a value for a caller that reports it in its own way, such as the wake hook's notice; `jobFoldersSync` throws
+ * it (R-234 Decision 5). A listing that fails, other than a missing jobs folder, throws.
+ */
+export function migrationRefusalSync(jobsRoot: string): LimenError | undefined {
+	return migrationRefusal(jobsRoot, jobFolderNamesSync(jobsRoot));
+}
+/** NOT_MIGRATED when one of `folders` below `jobsRoot` holds an older record (D-057 (6)); undefined when none does. */
+function migrationRefusal(jobsRoot: string, folders: readonly string[]): LimenError | undefined {
 	const old = folders.find((name) => unmigratedFolder(join(jobsRoot, name)));
-	if (old !== undefined) {
-		throw notMigrated(jobsRoot, old);
+	return old === undefined ? undefined : notMigrated(jobsRoot, old);
+}
+function checkedFolders(jobsRoot: string, folders: string[]): string[] {
+	const refusal = migrationRefusal(jobsRoot, folders);
+	if (refusal !== undefined) {
+		throw refusal;
 	}
 	return folders;
 }

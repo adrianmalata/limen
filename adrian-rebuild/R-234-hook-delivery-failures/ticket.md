@@ -4,7 +4,8 @@ rzutu, rzuca dalej, sprawdza jawny warunek albo idzie przez `bestEffort` z R-235
 (rekord joba albo plik odmów procesu koordynatora). Zamyka notatki N8 (uszkodzenie jednego joba nie zatrzymuje budzenia
 pozostałych), N9 (odrzucenie wpisu sterowania i rekursywny `watch`) i część N12 (`registerProject`). Stan: napisany
 16.12 przy `610ffb19` (szkic z 16.12 przy `f6f5ca8b`, sprawdzony po R-235, który dodał `src/side.ts`), sprawdzony
-ponownie przy `c61ac6f7` po R-227; w realizacji. -->
+ponownie przy `c61ac6f7` po R-227; zamknięty 16.12 (PASS w rundzie 2), z decyzją 3 o
+synchronicznym `bestEffortSync` po pytaniu implementera i poprawkami rundy 1 w decyzjach 4–6. -->
 
 # R-234 The hook delivery names every failure: wake, steering, finish and wake delivery
 Vision: V-3
@@ -141,3 +142,47 @@ None: `sideFailures` of `record.json` and the refusal files exist and keep their
 2. (2026-12-16, settled by `limen-rebuild-122` under D-183, Adrian's to overturn) R-234 depends on R-235, which writes
    `bestEffort` in `src/side.ts` (the inventory's 4(b)4 puts the hooks' side writes on it); `## Tickets` row R-234
    gains the dependency.
+3. (2026-12-16, the implementer's `BLOCKED`, settled by `limen-rebuild-123` under D-183 and D-186, Adrian's to
+   overturn; amends Decision 1 and Out of scope's "`bestEffort` itself") Handlers that Change 1 (c) and Changes 2 and 3
+   put on the best-effort function run in synchronous code: `undamaged` (`hook/wake.ts:1646`), whose value about a
+   dozen callers take synchronously, among them `claimDelivery`'s `eligible` (`src/job/wake-delivery.ts:143`) and the
+   synchronous `WakeReads` of `src/job/wake-text.ts`; steering's `walkInbox`, whose texts the `tool_result` handler
+   returns as its patch; `claimDelivery`'s log line, `recordUnconfirmed`, and the wake hook's `setStatus`, `toast`,
+   `dropFooter` and `stampSweep`. (1) **(a)** `src/side.ts` gains `bestEffortSync(sink, channel, work): T | undefined`,
+   whose sink's `add` is synchronous, with its tests in `test/side.test.ts`; the scan counts no handler in either
+   function, with a fixture. A synchronous step's failures collect in memory (the wake hook's `damaged` map, the
+   walk's list), and the hook's next asynchronous step writes them to Decision 1's sink and awaits the write. `taste.md`
+   → T-01 records it, dated. Rejected: (b) the chains made asynchronous, which puts await points in every sweep and
+   walk, so a Pi event or a timer can run inside one and the time of a wake or a steer changes, and reaches
+   `src/job/wake-text.ts`, against Out of scope; (c) the synchronous guards kept as counted handlers, which leaves
+   Change 1 and AC-3 unmet; (d) one `bestEffort` whose return is a value or a promise by its work's kind, a union
+   return and a branch on the work in the one function. Why (a): T-01's reasons for the shape (a required sink, a
+   helper that writes nothing, no `{ ok }` result) hold for both functions, and swallowing stays in the one module the
+   scan names. (2) A promise the hooks start and do not await (the sweep timer's `finishSweep`, `hook/wake.ts:1323`;
+   the start chain) ends in `bestEffort` with the coordinator process's sink of Decision 1 (its refusal file and the
+   chat, as `keepStartFailure` does), and that sink's write of the refusal file goes through `bestEffort` with the chat
+   (`ui.notify`) as its only sink, as `keepStartFailure` names a refusal file it cannot write today. So a failure of a
+   sweep, or of the write that would record it, is named and the next sweep runs; none reaches Pi's
+   `uncaughtException` handler (`uncaughtCrash` in
+   `adrian-rebuild/input/vendor/pi-coding-agent/package/dist/modes/interactive/interactive-mode.js`), which ends the
+   owner's session (V-2, V-3). Decision 1's "a failed write of the sink is the hook's main-path failure" holds for a
+   job's record, where the hook's step has a caller. (3) The scan accepts `EEXIST` of an exclusive claim as an explicit
+   condition, as Change 1 (b) names it, and R-240's fixture of it (`test/structure.test.ts:602`) moves from the counted
+   cases to the uncounted ones.
+4. (2026-12-16, review round 1, finding 1, blocking, proven; settled by `limen-rebuild-123` under D-183) Once the
+   steering walk has handed an entry over (moved it to `steer/delivered/`), the `tool_result` handler returns that
+   patch whatever fails after it: a later step's failure ends the walk and is kept with the walk's other failures. The
+   kept failures are written at the start of the job's next steering event, before its walk hands anything over, and
+   at the session's end, so a failed write of Decision 1's sink throws before a hand-over, never after one, and the
+   entries wait in the inbox until it succeeds. A test that fails at the round's start: a job's log that cannot be
+   appended still gets the handed entry's text in the patch, and the next event throws before it hands over another.
+5. (2026-12-16, review round 1, finding 4; settled by `limen-rebuild-123` under D-183) `bestEffortSync` is for a side
+   channel, never a sorter of a main path's errors: `notMigratedReason` (`hook/wake.ts`) reads the older Limen's
+   folder from a check that returns its `NOT_MIGRATED` refusal as a value, the check that `checkedFolders`
+   (`src/job/record.ts`) throws, so no handler stands there and the listing's other failures throw as before; a change
+   of `src/job/record.ts` beyond Change 1's files. `inboxEntry` keeps `bestEffortSync`: an unreadable entry is a side
+   failure that the entry's rejection names in the job's log (R-053 Decision 7).
+6. (2026-12-16, review round 1, finding 5; settled by `limen-rebuild-123` under D-183) `outcome.md` lists the nine
+   `EEXIST` handlers the scan stopped counting (Deviation 2), each with the operation it guards; one that guards no
+   exclusive create (`wx`, `mkdir` without `recursive`, a rename onto a held name) goes back to the count, by a
+   narrower scan or a listed exception with its reason.

@@ -14,9 +14,11 @@ import {
 	type JobRecord,
 	jobFoldersSync,
 	limitReset,
+	migrationRefusalSync,
 	type Progress,
 	readProgressSync,
 	readRecordSync,
+	recordSideFailure,
 	writeOwedWake,
 } from "../src/job/record.ts";
 import { ticketNumberOf } from "../src/job/rounds.ts";
@@ -76,7 +78,16 @@ import {
 	setBashTimeout,
 } from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
+import {
+	bestEffort,
+	bestEffortSync,
+	type SideError,
+	type SideFailureSink,
+	type SyncSideFailureSink,
+	sideFailure,
+} from "../src/side.ts";
 import { closedFeatures } from "../src/spec/lanes.ts";
+import { missingPath } from "../src/system-error.ts";
 
 const CACHE_REFRESH_MS = 30_000;
 const SWEEP_MS = 500;
@@ -96,6 +107,10 @@ const SUMMARY_ABOVE = limitValue("start-wakes");
 const NOT_REGISTERED = "this session is not in the coordinator's registration";
 // What a failure of the start of the coordinator's deliveries says (R-132 Decision 10, F1).
 const NOT_STARTED = "wakes did not start in this session";
+// What a failure of the session start's write of the seat's registry of projects says (N12, T-01).
+const NOT_LISTED = "the seat's registry of projects does not hold this project";
+// The event of a failure a sweep meets, in the process's refusal file.
+const SWEEP_EVENT = "sweep";
 /**
  * The custom type of every wake, start notice and summary (T-16, E-16): a `limen-*` custom message, so the session's
  * user messages stay the owner's own and a quote from a wake is no owner's word (A-034).
@@ -117,6 +132,8 @@ type FinishedJob = {
 /** A coordinator's turn that ended on the subscription limit (D-097 (5) (h)): when, and the reset its text named. */
 type LimitEnd = { readonly at: number; readonly resetAt: string | null };
 type HerdrPane = { readonly binary: string; readonly pane: string };
+/** A failure of the coordinator's process as its refusal file keeps it: the part it concerns, and what failed and why. */
+type KeptFailure = { readonly field: string; readonly message: string };
 
 /**
  * The toast of a job's completion wake: a done job's land as its wake states it, met or the code that blocks it, never
@@ -145,55 +162,163 @@ function completionToast(
  * `/new` changes the session, not the process, so the registration collects each of its sessions, in the order they
  * start, once the writes begun before it (`earlier`) settled, under its lock; `added` settles once that write has.
  * The wakes wait for the answer, not for the write. A failure to read the registration or to add the session is kept
- * (`keepStartFailure`); a session whose registration does not read hears no wake. The shutdown awaits the write
- * as it awaits the seat's registry.
+ * (`startFailures`); a session whose registration does not read hears no wake. The shutdown awaits the write as it
+ * awaits the seat's registry.
  */
 function coordinatorSession(
+	hook: WakeSession,
 	earlier: Promise<void>,
 	root: string,
 	session: string,
 	ui: Pick<PiContext["ui"], "notify">,
 ): { readonly holds: Promise<boolean>; readonly added: Promise<void> } {
-	const holds = earlier
-		.then(() => registeredCoordinator(root))
-		.then(
-			(found) => !(found instanceof LimenError),
-			(error: unknown) =>
-				keepStartFailure(root, { what: NOT_REGISTERED, field: "sessions", error }, ui).then(() => false),
-		);
+	const failures = startFailures(hook, root, ui, "sessions");
+	const holds = earlier.then(async () => {
+		const found = await bestEffort(failures, NOT_REGISTERED, () => registeredCoordinator(root));
+		return found !== undefined && !(found instanceof LimenError);
+	});
 	const added = holds.then(async (coordinatorHere) => {
 		if (coordinatorHere) {
-			await addCoordinatorSession(root, session).catch((error: unknown) =>
-				keepStartFailure(root, { what: NOT_REGISTERED, field: "sessions", error }, ui),
-			);
+			await bestEffort(failures, NOT_REGISTERED, () => addCoordinatorSession(root, session));
 		}
 	});
 	return { holds, added };
 }
 
 /**
- * Keeps a failure at the session's start where `limen status` reads it (T-01): the session's chat shows it, where no
- * one looks after a restart, so it also goes to the refusal file of this process, which `limen status` lists and the
- * seat sweep removes once the process is gone (src/integrations/coordinator-refusals.ts, T-32 (4)). `what` names what
- * failed and `field` the part of the start it concerns: the registration's sessions (R-131 review round 2, note 1) or
- * the jobs the start of deliveries lists (R-132 Decision 10, F1). A refusal file that cannot be written is named in
- * the chat as well.
+ * The sink of a failure at the session's start (T-01): what failed, the channel, and why, kept by `keepFailure` as the
+ * failure of `field`, the part of the start it concerns: the seat's registry of projects (N12), the registration's
+ * sessions (R-131 review round 2, note 1) or the jobs the start of deliveries lists (R-132 Decision 10, F1).
  */
-async function keepStartFailure(
+function startFailures(
+	hook: WakeSession,
 	root: string,
-	failure: { readonly what: string; readonly field: string; readonly error: unknown },
 	ui: Pick<PiContext["ui"], "notify">,
+	field: string,
+): SideFailureSink {
+	return {
+		add: ({ channel, error }) =>
+			keepFailure(hook, root, ui, { event: "session_start", field, message: `${channel}: ${reasonOf(error)}` }),
+	};
+}
+
+/**
+ * Keeps a failure of the coordinator's process where `limen status` reads it (T-01, R-234 Decision 1), once in this
+ * session: the session's chat shows it, where no one looks after a restart, so it also goes to the refusal file of
+ * this process, which `limen status` lists and the seat sweep removes once the process is gone
+ * (src/integrations/coordinator-refusals.ts, T-32 (4)). A refusal file that cannot be written is named in the chat,
+ * its only sink, so no failure of this step reaches Pi, whose handler of an uncaught error ends the owner's session
+ * (R-234 Decision 3 (2)).
+ */
+async function keepFailure(
+	hook: WakeSession,
+	root: string,
+	ui: Pick<PiContext["ui"], "notify"> | undefined,
+	failure: { readonly event: string; readonly field: string; readonly message: string },
 ): Promise<void> {
-	const reason = failure.error instanceof Error ? failure.error.message : String(failure.error);
-	const message = `${failure.what}: ${reason}`;
-	ui.notify(`limen: ${message}`, "warning");
-	const at = new Date().toISOString();
-	await writeCoordinatorRefusal(root, { event: "session_start", field: failure.field, message, at }).catch(
-		(cause: unknown) => {
-			const why = cause instanceof Error ? cause.message : String(cause);
-			ui.notify(`limen: limen status cannot list this: ${why}`, "warning");
+	if (hook.named.has(failure.message)) {
+		return;
+	}
+	hook.named.add(failure.message);
+	say(hook, ui, `limen: ${failure.message}`, "warning");
+	const refusal = { ...failure, at: new Date().toISOString() };
+	const chat: SyncSideFailureSink = {
+		add: ({ error }) => say(hook, ui, `limen: limen status cannot list this: ${reasonOf(error)}`, "warning"),
+	};
+	await bestEffort(chat, "the refusal file", () => writeCoordinatorRefusal(root, refusal));
+}
+
+/** The sink of a failure of the coordinator's process in the step of `event`, which `keepFailure` keeps (T-01). */
+function processFailures(
+	hook: WakeSession,
+	root: string,
+	ui: Pick<PiContext["ui"], "notify"> | undefined,
+	event: string,
+): SideFailureSink {
+	return {
+		add: ({ channel, error }) =>
+			keepFailure(hook, root, ui, { event, field: channel, message: `${channel}: ${reasonOf(error)}` }),
+	};
+}
+
+/** The message of `error`, what a chat note and a refusal file name of a failure. */
+function reasonOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Shows `text` in the chat `ui` with `level`; a chat that cannot take it turns the status line off (`dropFooter`), the
+ * wakes go on, and the failure is kept for the refusal file.
+ */
+function say(
+	hook: WakeSession,
+	ui: Pick<PiContext["ui"], "notify"> | undefined,
+	text: string,
+	level: "info" | "warning",
+): void {
+	if (ui !== undefined) {
+		bestEffortSync(footerLost(hook, "ui.notify failed"), "the chat", () => ui.notify(text, level));
+	}
+}
+
+/** The sink of a synchronous step's failure of the coordinator's process: kept until the sweep writes it (T-01). */
+function keptSink(hook: WakeSession): SyncSideFailureSink {
+	return {
+		add: ({ channel, error }) => {
+			hook.kept.push({ field: channel, message: `${channel}: ${reasonOf(error)}` });
 		},
-	);
+	};
+}
+
+/** `keptSink` for a part of the status line or the chat: its failure also turns the status line off for `reason`. */
+function footerLost(hook: WakeSession, reason: string): SyncSideFailureSink {
+	return {
+		add: (failure) => {
+			keptSink(hook).add(failure);
+			dropFooter(hook, reason);
+		},
+	};
+}
+
+/**
+ * The sink of a side failure of the wake whose claim lies in `folder` (R-234 Decision 1): a job's wake keeps it for
+ * that job's record and log, a project's wake, which has no record, for the process's refusal file.
+ */
+function deliveryFailures(hook: WakeSession, owner: PendingDelivery["owner"], folder: string): SyncSideFailureSink {
+	if (owner === "project") {
+		return keptSink(hook);
+	}
+	return {
+		add: (failure) => {
+			hook.jobFailures.push({ job: folder, failure });
+		},
+	};
+}
+
+/**
+ * Writes each failure the session's synchronous steps kept: a failure of the coordinator's process once in its chat and
+ * its refusal file (`keepFailure`), and a side failure of a job's wake once in that job's record and log
+ * (`recordSideFailure`), whose failed write is the process's failure (R-234 Decision 3 (2)). Nothing it meets reaches
+ * its caller.
+ */
+async function keepFailures(
+	hook: WakeSession,
+	root: string,
+	ui: Pick<PiContext["ui"], "notify"> | undefined,
+	event: string,
+): Promise<void> {
+	for (const failure of hook.kept.splice(0)) {
+		await keepFailure(hook, root, ui, { event, ...failure });
+	}
+	const failed = processFailures(hook, root, ui, event);
+	for (const { job, failure } of hook.jobFailures.splice(0)) {
+		const entry = sideFailure(failure);
+		const key = `${job}: ${entry.channel}: ${entry.message}`;
+		if (!hook.named.has(key)) {
+			hook.named.add(key);
+			await bestEffort(failed, "a job's side failure", () => recordSideFailure(job, entry));
+		}
+	}
 }
 
 /** A wake this session sent and has not confirmed yet: its claim and receipt, its text, and what its run did with it. */
@@ -300,6 +425,14 @@ type WakeSession = {
 	readonly settledProjectWakes: Set<string>;
 	readonly namedProjectWakes: Set<string>;
 	projectWakesHeldUntil: number;
+	/**
+	 * The failures of the coordinator's process that a synchronous step kept, and the side failures of a job's wake with
+	 * the folder of its job, which the end of a sweep, or the shutdown, writes (`keepFailures`, R-234 Decision 3).
+	 */
+	readonly kept: KeptFailure[];
+	readonly jobFailures: Array<{ readonly job: string; readonly failure: SideError }>;
+	/** Each failure this session named, so one that every sweep meets again is named once (`keepFailure`). */
+	readonly named: Set<string>;
 };
 
 /**
@@ -371,6 +504,9 @@ function wakeSession(pi: Pick<PiApi, "sendMessage">): WakeSession {
 		settledProjectWakes: new Set<string>(),
 		namedProjectWakes: new Set<string>(),
 		projectWakesHeldUntil: 0,
+		kept: [],
+		jobFailures: [],
+		named: new Set<string>(),
 	};
 }
 
@@ -396,11 +532,9 @@ function startInSession(pi: Pick<PiApi, "on">, hook: WakeSession): void {
 			if (!SESSION_ID.test(id)) {
 				return;
 			}
-			try {
-				mkdirSync(jobs, { recursive: true });
-			} catch {
-				return;
-			}
+			// A jobs folder the hook cannot make leaves it nothing to watch or sweep: its main path's failure, which Pi
+			// names (T-01).
+			mkdirSync(jobs, { recursive: true });
 			beginSession(hook, context, root, jobs, id);
 		}),
 	);
@@ -420,9 +554,11 @@ function beginSession(
 ): void {
 	// The start does not wait for the registry's lock; the shutdown returns once this write has settled, and Pi
 	// awaits that handler before it ends the session (E-22), so no write in the seat folder outlives the hook
-	// (A-092, D-136).
-	const registration = registerProject(root).catch(() => {});
-	const { holds, added } = coordinatorSession(hook.registrations, root, id, context.ui);
+	// (A-092, D-136). A registry that cannot be written stays as it was, and `limen status` names why (N12).
+	const registration = bestEffort(startFailures(hook, root, context.ui, "registry"), NOT_LISTED, () =>
+		registerProject(root),
+	);
+	const { holds, added } = coordinatorSession(hook, hook.registrations, root, id, context.ui);
 	hook.registrations = hook.registrations.then(() => registration).then(() => added);
 	hook.active = true;
 	hook.sessionGeneration += 1;
@@ -431,13 +567,13 @@ function beginSession(
 	// D-156: the registration is read after this handler returns, and Pi awaits each session_start handler in the
 	// order the start tool loads the hooks (E-22's runner), so the context hook sends its message before any wake.
 	// A failure of the start is kept where `limen status` reads it, and the shutdown awaits that write (F1, A-092).
-	const started = holds
-		.then((coordinatorHere) => {
+	const started = holds.then((coordinatorHere) =>
+		bestEffort(startFailures(hook, root, context.ui, "jobs"), NOT_STARTED, () => {
 			if (coordinatorHere && hook.active && generation === hook.sessionGeneration) {
 				startDeliveries(hook, jobs);
 			}
-		})
-		.catch((error: unknown) => keepStartFailure(root, { what: NOT_STARTED, field: "jobs", error }, context.ui));
+		}),
+	);
 	hook.registrations = hook.registrations.then(() => started);
 	watchJobs(hook, jobs);
 }
@@ -474,6 +610,7 @@ function resetSession(
 	// A limit end belongs to its own session's run, so no run of this session owes a wake on it.
 	hook.limitEnd = undefined;
 	hook.reportedDamage.clear();
+	hook.named.clear();
 	damaged.clear();
 	reopenAll(hook);
 	hook.refreshTicks = 0;
@@ -485,11 +622,18 @@ function resetSession(
 	hook.herdr = herdrTarget();
 }
 
-/** Watches the jobs folder `jobs`, sweeps it on the timer, and sweeps it once now. */
+/**
+ * Watches the jobs folder `jobs`, sweeps it on the timer, and sweeps it once now. A watch that fails, such as Node's
+ * recursive watch at a folder below `jobs` the account cannot read (N9), is named, and the timer sweeps without it.
+ */
 function watchJobs(hook: WakeSession, jobs: string): void {
-	hook.watcher = watch(jobs, { recursive: true }, (_event, filename) => jobsChanged(hook, filename));
-	hook.watcher.unref();
-	hook.watcher.on("error", () => {
+	const channel = "the jobs folder's watcher";
+	hook.watcher = bestEffortSync(keptSink(hook), channel, () =>
+		watch(jobs, { recursive: true }, (_event, filename) => jobsChanged(hook, filename)),
+	);
+	hook.watcher?.unref();
+	hook.watcher?.on("error", (error: unknown) => {
+		keptSink(hook).add({ channel, error });
 		hook.watcher?.close();
 		// Without events the listing is read on every sweep again.
 		hook.watcher = undefined;
@@ -618,21 +762,22 @@ function stopAtShutdown(pi: Pick<PiApi, "on">, hook: WakeSession): void {
 			if (!hook.active && !hook.sweepTimer) {
 				return hookSettled(hook);
 			}
+			const { projectRoot } = hook;
+			const ui = hook.session?.ui;
 			hook.watcher?.close();
 			hook.watcher = undefined;
 			for (const pending of hook.pendingDeliveries.values()) {
-				try {
-					atomicWriteSync(join(pending.claim, "live"), "closed\n");
-				} catch {
-					// The claim may already have been confirmed or recovered.
-				}
+				const failures = deliveryFailures(hook, pending.owner, claimedJob(pending.claim));
+				bestEffortSync(failures, "a wake's claim", () => closeClaim(pending.claim));
 			}
 			hook.pendingDeliveries.clear();
 			hook.activeDeliveries.clear();
 			hook.limitEnd = undefined;
 			retire(hook, false);
 			releaseHerdr(hook);
-			return hookSettled(hook);
+			const written =
+				projectRoot === undefined ? Promise.resolve() : keepFailures(hook, projectRoot, ui, "session_shutdown");
+			return written.then(() => hookSettled(hook));
 		}),
 	);
 }
@@ -714,20 +859,36 @@ function registerLimenCommand(pi: Pick<PiApi, "registerCommand">, hook: WakeSess
 function hookSettled(hook: WakeSession): Promise<void> {
 	return Promise.all([hook.registrations, ...hook.herdrCalls]).then(() => undefined);
 }
+/**
+ * Marks the claim `claim` closed at the session's end, so another session recovers it at once; a claim confirmed or
+ * recovered since is gone, no failure.
+ */
+function closeClaim(claim: string): void {
+	try {
+		atomicWriteSync(join(claim, "live"), "closed\n");
+	} catch (error) {
+		if (!missingPath(error)) {
+			throw error;
+		}
+	}
+}
+/** Runs Herdr with `args`; Herdr reporting is advisory, so a call that cannot start is the process's side failure. */
 function herdrCall(hook: WakeSession, args: readonly string[]): void {
-	if (!hook.herdr) {
+	const target = hook.herdr;
+	if (!target) {
 		return;
 	}
 	const call = Promise.withResolvers<void>();
-	try {
-		execFile(hook.herdr.binary, args, { timeout: 2_000, killSignal: "SIGKILL" }, () => {
+	const child = bestEffortSync(keptSink(hook), "Herdr", () =>
+		execFile(target.binary, args, { timeout: 2_000, killSignal: "SIGKILL" }, () => {
 			hook.herdrCalls.delete(call.promise);
 			call.resolve();
-		}).unref();
-	} catch {
-		// Herdr reporting is advisory; durable state remains on disk.
+		}),
+	);
+	if (child === undefined) {
 		return;
 	}
+	child.unref();
 	hook.herdrCalls.add(call.promise);
 }
 function herdrReport(hook: WakeSession, body: string, title: string, pulses: readonly Pulse[] = []): void {
@@ -800,31 +961,32 @@ function stopTimers(hook: WakeSession): void {
 	}
 	hook.changeTimer = undefined;
 }
+/**
+ * Turns the status line off for `reason` and notes it once in the project's `.limen/log`; a note that cannot be written
+ * is the process's side failure, and delivery and the liveness stamp go on.
+ */
 function dropFooter(hook: WakeSession, reason: string): void {
 	hook.footerAlive = false;
 	hook.statusBody = "";
-	if (hook.footerNoted || !hook.limenDir) {
+	const limenDir = hook.limenDir;
+	if (hook.footerNoted || !limenDir) {
 		return;
 	}
 	hook.footerNoted = true;
-	try {
+	bestEffortSync(keptSink(hook), "the status line's note", () =>
 		appendFileSync(
-			join(hook.limenDir, "log"),
+			join(limenDir, "log"),
 			`[limen ${new Date().toISOString()}] coordinator status line disabled: ${reason}; wake delivery remains active\n`,
-		);
-	} catch {
-		// Delivery and the liveness stamp remain the durable signals when this note cannot be written.
-	}
+		),
+	);
 }
+/** Sets the status line to `value`; a status line that cannot be set turns off, and its failure is kept (T-01). */
 function setStatus(hook: WakeSession, value: string | undefined): void {
-	if (!hook.session || !hook.footerAlive) {
+	const session = hook.session;
+	if (!session || !hook.footerAlive) {
 		return;
 	}
-	try {
-		hook.session.ui.setStatus("limen", value);
-	} catch {
-		dropFooter(hook, "setStatus failed");
-	}
+	bestEffortSync(footerLost(hook, "setStatus failed"), "the status line", () => session.ui.setStatus("limen", value));
 }
 function retire(hook: WakeSession, reportHerdr = true): void {
 	hook.active = false;
@@ -860,7 +1022,7 @@ function reopenAll(hook: WakeSession): void {
  * nothing of a session that is not the coordinator's, which hears none (A-033).
  */
 function leftFor(hook: WakeSession, job: string): ReturnType<typeof deliveryLeft> {
-	const left = undamaged(job, () => deliveryLeft(job), "nothing");
+	const left = undamaged(job, () => deliveryLeft(job)) ?? "nothing";
 	return left === "owed" && !hook.coordinator ? "nothing" : left;
 }
 // The oldest share of settled records is checked again; one that still owes nothing moves to the back unobserved.
@@ -914,7 +1076,7 @@ function finishedNow(hook: WakeSession, jobs: string, running: readonly string[]
 	if (hook.finishedCache && hook.finishedCache.key === key && Date.now() < hook.finishedCache.until) {
 		return hook.finishedCache.jobs;
 	}
-	const found = finishedJobs(jobs);
+	const found = finishedJobs(jobs, keptSink(hook));
 	hook.finishedCache = { key, until: Date.now() + CACHE_REFRESH_MS, jobs: found };
 	return found;
 }
@@ -981,13 +1143,20 @@ function injectWake(hook: WakeSession, message: string, announce: () => void = (
 	const wake: PiCustomMessage = { customType: WAKE_TYPE, content: message, display: true };
 	return Promise.resolve(hook.pi.sendMessage(wake, WAKE_SEND));
 }
+/**
+ * The callbacks of a delivery of `message` whose claim lies in `folder`, a job's or, for `owner` "project", a
+ * project's wake folder; its side failures go to `deliveryFailures`.
+ */
 function deliveryCallbacks(
 	hook: WakeSession,
+	folder: string,
 	message: string,
 	blocked: () => void,
 	owner: PendingDelivery["owner"] = "job",
 ): DeliveryCallbacks {
+	const failures = deliveryFailures(hook, owner, folder);
 	return {
+		failures,
 		blocked,
 		protected(claim) {
 			const pending = hook.pendingDeliveries.get(claim);
@@ -1007,7 +1176,7 @@ function deliveryCallbacks(
 				errored: false,
 				settled: false,
 			});
-			refreshClaim(claim);
+			bestEffortSync(failures, "a wake's heartbeat", () => refreshClaim(claim));
 		},
 		accepted(claim) {
 			const pending = hook.pendingDeliveries.get(claim);
@@ -1024,11 +1193,7 @@ function deliveryCallbacks(
 }
 /** Notifies `text` in the session's chat; a chat that cannot take it turns the status line off and the wakes go on. */
 function toast(hook: WakeSession, text: string): void {
-	try {
-		hook.session?.ui.notify(text, "info");
-	} catch {
-		dropFooter(hook, "ui.notify failed");
-	}
+	say(hook, hook.session?.ui, text, "info");
 }
 /**
  * Whether the finished job's completion may go out as this session's: the job still owes it (`completionOwed`, by
@@ -1055,7 +1220,7 @@ function sendCompletion(hook: WakeSession, jobs: string, id: string, state: stri
 	}
 	const blocked = () => toast(hook, `limen: ${label} wake was unconfirmed twice; automatic delivery stopped (${id})`);
 	const eligible = () => {
-		if (recoverClaims(job, (claim) => hook.pendingDeliveries.has(claim))) {
+		if (recoverClaims(job, deliveryFailures(hook, "job", job), (claim) => hook.pendingDeliveries.has(claim))) {
 			blocked();
 		}
 		return completionEligible(hook, jobs, id);
@@ -1063,7 +1228,7 @@ function sendCompletion(hook: WakeSession, jobs: string, id: string, state: stri
 	// The wake text reads the record again; a record damaged since then sends nothing. A damaged progress file only
 	// leaves out whether the job produced nothing. The land it states is read once, for the wake and its toast.
 	const land = state === "done" ? statedLand(job) : null;
-	const message = undamaged(job, () => completionWake(job, GUARDED_READS, land), "");
+	const message = undamaged(job, () => completionWake(job, GUARDED_READS, land)) ?? "";
 	if (!message) {
 		return false;
 	}
@@ -1075,7 +1240,7 @@ function sendCompletion(hook: WakeSession, jobs: string, id: string, state: stri
 			// Toast every sent wake — steers alone are easy to miss on a busy coordinator, and workers' steer inbox is not
 			// this session.
 			injectWake(hook, message, () => toast(hook, completionToast(state, label, id, record?.question?.id, land))),
-		deliveryCallbacks(hook, message, blocked),
+		deliveryCallbacks(hook, job, message, blocked),
 	);
 	if (routed) {
 		notifyHerdr(hook, job, id, state, label, branch, slot);
@@ -1106,16 +1271,18 @@ function sendSummary(hook: WakeSession, jobs: string, ids: readonly string[]): v
 	};
 	for (const { job, id } of entries) {
 		const eligible = () => {
-			if (recoverClaims(job, (claim) => hook.pendingDeliveries.has(claim))) {
+			if (recoverClaims(job, deliveryFailures(hook, "job", job), (claim) => hook.pendingDeliveries.has(claim))) {
 				blocked();
 			}
 			return completionEligible(hook, jobs, id);
 		};
 		// One summary is one wake, so its jobs make no Herdr notification each (`notifyHerdr` takes this mark).
-		const claim = () => claimDelivery(job, hook.sessionId, eligible, send, deliveryCallbacks(hook, message, blocked));
-		if (undamaged(job, claim, false)) {
-			claimMarker(job, "herdr", hook.sessionId);
-		}
+		const callbacks = deliveryCallbacks(hook, job, message, blocked);
+		undamaged(job, () => {
+			if (claimDelivery(job, hook.sessionId, eligible, send, callbacks)) {
+				claimMarker(job, "herdr", hook.sessionId);
+			}
+		});
 	}
 }
 function sendAdvisory(hook: WakeSession, jobs: string, id: string): boolean {
@@ -1140,7 +1307,7 @@ function sendAdvisory(hook: WakeSession, jobs: string, id: string): boolean {
 	const blocked = () =>
 		toast(hook, `limen: ${label} advisory wake was unconfirmed twice; automatic delivery stopped (${id})`);
 	const eligible = () => {
-		if (recoverClaims(job, (claim) => hook.pendingDeliveries.has(claim))) {
+		if (recoverClaims(job, deliveryFailures(hook, "job", job), (claim) => hook.pendingDeliveries.has(claim))) {
 			blocked();
 		}
 		const now = recordOf(job);
@@ -1154,7 +1321,7 @@ function sendAdvisory(hook: WakeSession, jobs: string, id: string): boolean {
 		slot,
 		eligible,
 		() => injectWake(hook, message, () => toast(hook, `limen: ${label} · advisory (${id})`)),
-		deliveryCallbacks(hook, message, blocked),
+		deliveryCallbacks(hook, job, message, blocked),
 	);
 	if (routed) {
 		notifyHerdr(hook, job, id, "advisory", label, branch, slot);
@@ -1173,13 +1340,19 @@ function sendStart(hook: WakeSession, jobs: string, id: string, record: JobRecor
 	const label = record.label || id;
 	const blocked = () => toast(hook, `limen: ${label} start notice was unconfirmed twice; delivery stopped (${id})`);
 	const eligible = () => {
-		if (recoverClaims(job, (claim) => hook.pendingDeliveries.has(claim))) {
+		if (recoverClaims(job, deliveryFailures(hook, "job", job), (claim) => hook.pendingDeliveries.has(claim))) {
 			blocked();
 		}
 		const now = recordOf(job);
 		return now?.state === "running" && now.queued === null && !now.owedWake && onlyClaimOf(job, slot);
 	};
-	return claimDelivery(job, slot, eligible, () => injectWake(hook, message), deliveryCallbacks(hook, message, blocked));
+	return claimDelivery(
+		job,
+		slot,
+		eligible,
+		() => injectWake(hook, message),
+		deliveryCallbacks(hook, job, message, blocked),
+	);
 }
 /**
  * What the coordinator hears of the running job `id`: its start once it left the start queue, its start notice, and
@@ -1232,18 +1405,28 @@ function observe(hook: WakeSession, jobs: string, id: string): void {
  * advisory or a start notice: owed on the record of the job whose folder holds its claim, with the reset the turn
  * named, then its claim released with no attempt spent, so the job's wakes wait for the seat sweep, which releases
  * them after the reset. A record that cannot take it spends the attempt as before, with the reason in the job's log
- * (T-01).
+ * (T-01). No one awaits this write, so it ends in `bestEffort` (R-234 Decision 3 (2)).
  */
-function oweWake(pending: PendingDelivery, limit: LimitEnd): void {
+function oweWake(hook: WakeSession, pending: PendingDelivery, limit: LimitEnd): void {
 	const owed = { since: new Date(limit.at).toISOString(), resetAt: limit.resetAt };
-	void writeOwedWake(claimedJob(pending.claim), (earlier) => earlier ?? owed)
-		.then(() => releaseOwedClaim(pending.claim))
-		.catch((error: unknown) => {
-			const reason = error instanceof Error ? error.message : String(error);
-			if (recordUnconfirmed(pending.claim, `wake turn ended on the subscription limit; owing it failed: ${reason}`)) {
-				pending.blocked();
-			}
-		});
+	const unowed: SyncSideFailureSink = {
+		add: ({ error }) =>
+			countUnconfirmed(hook, pending, `wake turn ended on the subscription limit; owing it failed: ${reasonOf(error)}`),
+	};
+	void bestEffort(unowed, "an owed wake", async () => {
+		await writeOwedWake(claimedJob(pending.claim), (earlier) => earlier ?? owed);
+		releaseOwedClaim(pending.claim);
+	});
+}
+/**
+ * Counts the wake of `pending` unconfirmed for `reason` (`recordUnconfirmed`), and says so when that stops its
+ * retries; a count that fails is the wake's side failure.
+ */
+function countUnconfirmed(hook: WakeSession, pending: PendingDelivery, reason?: string): void {
+	const failures = deliveryFailures(hook, pending.owner, claimedJob(pending.claim));
+	if (bestEffortSync(failures, "a wake's attempt", () => recordUnconfirmed(pending.claim, failures, reason)) === true) {
+		pending.blocked();
+	}
 }
 /**
  * A project's wake that a turn ended on the subscription limit could not take (R-134 Change 4): a project keeps no
@@ -1261,13 +1444,14 @@ function confirmDeliveries(hook: WakeSession): void {
 			continue;
 		}
 		if (!pending.errored && pending.entered && pending.answered) {
-			confirmClaim(pending.claim, pending.delivered);
+			const failures = deliveryFailures(hook, pending.owner, claimedJob(pending.claim));
+			bestEffortSync(failures, "a wake's receipt", () => confirmClaim(pending.claim, pending.delivered));
 		} else if (hook.limitEnd && pending.owner === "project") {
 			holdProjectWakes(hook, pending, hook.limitEnd);
 		} else if (hook.limitEnd) {
-			oweWake(pending, hook.limitEnd);
-		} else if (recordUnconfirmed(pending.claim)) {
-			pending.blocked();
+			oweWake(hook, pending, hook.limitEnd);
+		} else {
+			countUnconfirmed(hook, pending);
 		}
 		hook.pendingDeliveries.delete(pending.claim);
 	}
@@ -1286,33 +1470,32 @@ function countLostWakes(hook: WakeSession): void {
 		if (!pending.accepted || pending.entered || now - pending.sentAt < CLAIM_STALE_MS) {
 			continue;
 		}
-		if (recordUnconfirmed(pending.claim, LOST_WAKE)) {
-			pending.blocked();
-		}
+		countUnconfirmed(hook, pending, LOST_WAKE);
 		hook.pendingDeliveries.delete(pending.claim);
 	}
 }
+/** Writes the heartbeat of each claim this session holds; one that cannot be written is its wake's side failure. */
 function refreshPendingClaims(hook: WakeSession): void {
 	for (const pending of hook.pendingDeliveries.values()) {
-		refreshClaim(pending.claim);
+		const failures = deliveryFailures(hook, pending.owner, claimedJob(pending.claim));
+		bestEffortSync(failures, "a wake's heartbeat", () => refreshClaim(pending.claim));
 	}
 }
+/**
+ * Stamps the project's `.limen/last-sweep`, which reads an absent or stale stamp as no listener (F043), so a stamp
+ * that cannot be written claims no liveness, and its failure is the process's side failure.
+ */
 function stampSweep(hook: WakeSession): void {
-	if (!hook.limenDir || Date.now() - hook.lastSweepAt < CLAIM_STALE_MS) {
+	const limenDir = hook.limenDir;
+	if (!limenDir || Date.now() - hook.lastSweepAt < CLAIM_STALE_MS) {
 		return;
 	}
 	hook.lastSweepAt = Date.now();
-	try {
-		atomicWriteSync(
-			join(hook.limenDir, "last-sweep"),
-			`${new Date(hook.lastSweepAt).toISOString()}\n${hook.sessionId}\n`,
-		);
-	} catch {
-		// F043 treats an absent or stale stamp as no listener; never claim liveness we could not write.
-	}
+	const stamp = `${new Date(hook.lastSweepAt).toISOString()}\n${hook.sessionId}\n`;
+	bestEffortSync(keptSink(hook), "the sweep's stamp", () => atomicWriteSync(join(limenDir, "last-sweep"), stamp));
 }
 function sweep(hook: WakeSession): void {
-	if (!hook.active || !hook.session || !hook.jobsDir) {
+	if (!hook.active || !hook.session || !hook.jobsDir || hook.projectRoot === undefined) {
 		return;
 	}
 	if (hook.sweeping) {
@@ -1320,14 +1503,42 @@ function sweep(hook: WakeSession): void {
 		return;
 	}
 	hook.sweeping = true;
-	void finishSweep(hook, hook.jobsDir);
+	void runSweep(hook, hook.jobsDir, hook.projectRoot, hook.session.ui);
+}
+/**
+ * Runs one sweep of the jobs `jobs` of the project at `root`, then the next one asked for meanwhile. No one awaits a
+ * sweep, so a failure of it ends in `bestEffort` with the process's sink, the chat `ui` and the refusal file, and so
+ * do the failures its steps kept (`keepFailures`): each is named and the next sweep runs, and none reaches Pi
+ * (R-234 Decision 3 (2)).
+ */
+async function runSweep(
+	hook: WakeSession,
+	jobs: string,
+	root: string,
+	ui: Pick<PiContext["ui"], "notify">,
+): Promise<void> {
+	const generation = hook.sessionGeneration;
+	const failed = processFailures(hook, root, ui, SWEEP_EVENT);
+	try {
+		await bestEffort(failed, "the sweep", () => finishSweep(hook, jobs, root, ui));
+		await keepFailures(hook, root, ui, SWEEP_EVENT);
+	} finally {
+		hook.sweeping = false;
+		if (hook.active && (generation !== hook.sessionGeneration || hook.sweepAgain)) {
+			hook.sweepAgain = false;
+			sweep(hook);
+		}
+	}
 }
 /** The first tick of a session observes each running job with an advisory, so a note set before it is heard. */
 function observeAdvisories(hook: WakeSession, jobs: string, running: readonly string[]): void {
 	for (const id of running) {
-		if (recordOf(join(jobs, id))?.advisory) {
-			observe(hook, jobs, id);
-		}
+		// A job's damage is named and the others go on (N8), as in `observeEach`.
+		undamaged(join(jobs, id), () => {
+			if (recordOf(join(jobs, id))?.advisory) {
+				observe(hook, jobs, id);
+			}
+		});
 	}
 }
 /**
@@ -1340,9 +1551,11 @@ function observeEach(hook: WakeSession, jobs: string, ids: readonly string[]): v
 	const running: string[] = [];
 	for (const id of ids) {
 		const job = join(jobs, id);
-		if (hook.coordinator && stateOf(jobs, id) === "running" && !routable(job)) {
-			enrollLegacyRunning(job);
-		}
+		undamaged(job, () => {
+			if (hook.coordinator && stateOf(jobs, id) === "running" && !routable(job)) {
+				enrollLegacyRunning(job);
+			}
+		});
 		const left = leftFor(hook, job);
 		if (left === "nothing") {
 			hook.settled.add(id);
@@ -1356,16 +1569,17 @@ function observeEach(hook: WakeSession, jobs: string, ids: readonly string[]): v
 	if (hook.startOfDeliveries && !hook.muted) {
 		hook.startOfDeliveries = false;
 		// A job another session's claim holds is left to that claim, which delivers it (R-132 Decision 10, F2).
-		const free = oldestFirst.filter((id) =>
-			undamaged(join(jobs, id), () => onlyClaimOf(join(jobs, id), hook.sessionId), false),
+		const free = oldestFirst.filter(
+			(id) => undamaged(join(jobs, id), () => onlyClaimOf(join(jobs, id), hook.sessionId)) === true,
 		);
 		if (free.length > SUMMARY_ABOVE) {
 			sendSummary(hook, jobs, free);
 		}
 	}
 	for (const id of [...oldestFirst, ...running]) {
-		// A receipt folder that does not read is the job's damage, named once; the other jobs go on (F4).
-		undamaged(join(jobs, id), () => observe(hook, jobs, id), undefined);
+		// Any failure of one job, a receipt folder that does not read among them, is its damage, named once; the other
+		// jobs go on (F4, N8).
+		undamaged(join(jobs, id), () => observe(hook, jobs, id));
 		// Observing can claim or deliver, so the verdict is read again.
 		if (leftFor(hook, join(jobs, id)) === "nothing") {
 			hook.settled.add(id);
@@ -1382,15 +1596,16 @@ function nameProjectWake(hook: WakeSession, key: string, line: string, folder?: 
 	}
 	hook.namedProjectWakes.add(key);
 	if (folder === undefined) {
-		hook.session?.ui.notify(`limen: ${line}`, "warning");
+		say(hook, hook.session?.ui, `limen: ${line}`, "warning");
 		return;
 	}
-	try {
-		appendWakeLog(folder, line);
-	} catch (error) {
-		const reason = error instanceof Error ? error.message : String(error);
-		hook.session?.ui.notify(`limen: ${line}; its log could not be written: ${reason}`, "warning");
-	}
+	// A log that cannot be written is the process's failure, named in the chat and the refusal file with the line.
+	const unlogged: SyncSideFailureSink = {
+		add: ({ error }) => {
+			hook.kept.push({ field: "project wakes", message: `${line}; its log could not be written: ${reasonOf(error)}` });
+		},
+	};
+	bestEffortSync(unlogged, "a project's wake log", () => appendWakeLog(folder, line));
 }
 /**
  * Sends the project's wake `wake` of the project at `root` as this session's (R-134 Change 4), as a job's completion
@@ -1422,13 +1637,13 @@ function sendProjectWake(hook: WakeSession, root: string, wake: ProjectWake): bo
 	}
 	const blocked = () => toast(hook, `limen: the ${wake.kind} wake of ${short} was unconfirmed twice; delivery stopped`);
 	const eligible = () => {
-		if (recoverClaims(folder, (claim) => hook.pendingDeliveries.has(claim))) {
+		if (recoverClaims(folder, keptSink(hook), (claim) => hook.pendingDeliveries.has(claim))) {
 			blocked();
 		}
 		return onlyClaimOf(folder, slot);
 	};
 	const send = () => injectWake(hook, message, () => toast(hook, `limen: the ${wake.kind} wake of ${short}`));
-	return claimDelivery(folder, slot, eligible, send, deliveryCallbacks(hook, message, blocked, "project"));
+	return claimDelivery(folder, slot, eligible, send, deliveryCallbacks(hook, folder, message, blocked, "project"));
 }
 /**
  * After a sweep's job wakes, the project's own wakes that no session of the coordinator heard (R-134 Change 4), each
@@ -1436,29 +1651,31 @@ function sendProjectWake(hook: WakeSession, root: string, wake: ProjectWake): bo
  * named once in the chat, and a wake folder whose receipts do not read is named once too.
  */
 function observeProjectWakes(hook: WakeSession, root: string): void {
-	let found: ReturnType<typeof projectWakes>;
-	try {
-		found = projectWakes(root);
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
-			nameProjectWake(hook, error.message, `the project's wakes do not read: ${error.message}`);
-			return;
-		}
-		throw error;
+	// Any failure of the project's wakes, a folder of them that does not read among them, is named once, and the jobs'
+	// wakes go on (T-01).
+	const unread: SyncSideFailureSink = {
+		add: ({ error }) => {
+			const reason = reasonOf(error);
+			nameProjectWake(hook, reason, `the project's wakes do not read: ${reason}`);
+		},
+	};
+	const found = bestEffortSync(unread, "the project's wakes", () => projectWakes(root));
+	if (found === undefined) {
+		return;
 	}
 	for (const line of found.damaged) {
 		nameProjectWake(hook, line, `no project's wake: ${line}`);
 	}
 	for (const wake of found.wakes.filter(({ folder }) => !hook.settledProjectWakes.has(folder))) {
-		try {
-			sendProjectWake(hook, root, wake);
-		} catch (error) {
-			if (!(error instanceof LimenError && error.code === "BAD_DATA")) {
-				throw error;
-			}
-			hook.settledProjectWakes.add(wake.folder);
-			nameProjectWake(hook, wake.folder, `the ${wake.kind} wake in ${wake.folder} does not read: ${error.message}`);
-		}
+		// A wake that fails is named once and left for good; the wakes after it go on.
+		const failed: SyncSideFailureSink = {
+			add: ({ error }) => {
+				hook.settledProjectWakes.add(wake.folder);
+				const line = `the ${wake.kind} wake in ${wake.folder} does not read: ${reasonOf(error)}`;
+				nameProjectWake(hook, wake.folder, line);
+			},
+		};
+		bestEffortSync(failed, "a project's wake", () => sendProjectWake(hook, root, wake));
 	}
 }
 /**
@@ -1469,70 +1686,78 @@ function observeProjectWakes(hook: WakeSession, root: string): void {
 function startDeliveries(hook: WakeSession, jobs: string): void {
 	for (const jobId of jobFoldersSync(jobs)) {
 		const job = join(jobs, jobId);
-		const record = recordOf(job);
-		if (record?.state !== "running") {
-			continue;
-		}
-		if (!routable(job)) {
-			enrollLegacyRunning(job);
-		}
-		if (record.identity?.pid && record.queued === null) {
-			claimMarker(job, "started", hook.sessionId);
-			hook.startedEarlier.add(jobId);
-		}
+		// One job's failure is its damage, named once; the others are attached (N8).
+		undamaged(job, () => attachRunning(hook, job, jobId));
 	}
 	hook.coordinator = true;
 	hook.startOfDeliveries = true;
 	reopenAll(hook);
 	sweep(hook);
 }
-async function finishSweep(hook: WakeSession, jobs: string): Promise<void> {
+/**
+ * Attaches the job `jobId` in `job` to the coordinator's start of deliveries when it runs: a job an older Limen made
+ * becomes routable, and one that left the start queue before this session began has its start as old news here.
+ */
+function attachRunning(hook: WakeSession, job: string, jobId: string): void {
+	const record = recordOf(job);
+	if (record?.state !== "running") {
+		return;
+	}
+	if (!routable(job)) {
+		enrollLegacyRunning(job);
+	}
+	if (record.identity?.pid && record.queued === null) {
+		claimMarker(job, "started", hook.sessionId);
+		hook.startedEarlier.add(jobId);
+	}
+}
+/**
+ * One sweep of the jobs `jobs` of the project at `root`: it delivers what each job and the project owe this session,
+ * one job's failure as that job's damage (`undamaged`), then shows the status line and names each damage found, in
+ * the chat `ui` and the process's refusal file, each through `bestEffort`, so neither stops the sweep (N8). Any other
+ * failure ends the sweep and goes to its caller (`runSweep`).
+ */
+async function finishSweep(
+	hook: WakeSession,
+	jobs: string,
+	root: string,
+	ui: Pick<PiContext["ui"], "notify">,
+): Promise<void> {
 	const generation = hook.sessionGeneration;
 	hook.injectedThisSweep = false;
 	refreshPendingClaims(hook);
 	stampSweep(hook);
-	try {
-		// Watch events invalidate individual records; a rolling refresh recovers missed events and manual wake repair.
-		if (Date.now() >= hook.cacheExpiresAt) {
-			hook.listing = undefined;
-			hook.cacheExpiresAt = Date.now() + CACHE_REFRESH_MS;
-		}
-		refreshSettled(hook, jobs);
-		const { observe: ids, running } = collectSweep(jobs, jobIds(hook, jobs), hook.settled);
-		if (hook.initialSweep) {
-			hook.initialSweep = false;
-			observeAdvisories(hook, jobs, running);
-		}
-		// The tick reaps nothing: only the seat sweep finalizes a dead job (T-04, R-032), from outside every job's scope.
-		// It still delivers only once the code that started it has run to its end, as it did while it awaited the reap
-		// here: a handler that starts a tick, such as `/limen on` with its notice, finishes before a wake goes out.
-		await Promise.resolve();
-		if (!hook.active || generation !== hook.sessionGeneration) {
-			return;
-		}
-		// Counted here, at the time the sends below read, so a wake counted now is sent again by this sweep.
-		countLostWakes(hook);
-		observeEach(hook, jobs, ids);
-		if (hook.projectRoot !== undefined) {
-			observeProjectWakes(hook, hook.projectRoot);
-		}
-		await updateStatus(
-			hook,
-			jobs,
-			running.filter((id) => stateOf(jobs, id) === "running"),
-			generation,
-		);
-		for (const line of damagedFiles(hook.reportedDamage)) {
-			hook.session?.ui.notify(line, "warning");
-		}
-	} catch {
-		// Display and delivery are advisory; durable state remains on disk.
-	} finally {
-		hook.sweeping = false;
-		if (hook.active && (generation !== hook.sessionGeneration || hook.sweepAgain)) {
-			hook.sweepAgain = false;
-			sweep(hook);
-		}
+	// Watch events invalidate individual records; a rolling refresh recovers missed events and manual wake repair.
+	if (Date.now() >= hook.cacheExpiresAt) {
+		hook.listing = undefined;
+		hook.cacheExpiresAt = Date.now() + CACHE_REFRESH_MS;
+	}
+	refreshSettled(hook, jobs);
+	const { observe: ids, running } = collectSweep(jobs, jobIds(hook, jobs), hook.settled);
+	if (hook.initialSweep) {
+		hook.initialSweep = false;
+		observeAdvisories(hook, jobs, running);
+	}
+	// The tick reaps nothing: only the seat sweep finalizes a dead job (T-04, R-032), from outside every job's scope.
+	// It still delivers only once the code that started it has run to its end, as it did while it awaited the reap
+	// here: a handler that starts a tick, such as `/limen on` with its notice, finishes before a wake goes out.
+	await Promise.resolve();
+	if (!hook.active || generation !== hook.sessionGeneration) {
+		return;
+	}
+	// Counted here, at the time the sends below read, so a wake counted now is sent again by this sweep.
+	countLostWakes(hook);
+	observeEach(hook, jobs, ids);
+	observeProjectWakes(hook, root);
+	const failed = processFailures(hook, root, ui, SWEEP_EVENT);
+	const shown = running.filter((id) => stateOf(jobs, id) === "running");
+	await bestEffort(failed, "the status line", () => updateStatus(hook, jobs, shown, generation));
+	await bestEffort(failed, "the notice of damaged files", () => nameDamage(hook, root, ui));
+}
+/** Names each job folder with a damaged file found since the last notice, once, in the chat and the refusal file. */
+async function nameDamage(hook: WakeSession, root: string, ui: Pick<PiContext["ui"], "notify">): Promise<void> {
+	for (const message of damagedFiles(hook.reportedDamage)) {
+		await keepFailure(hook, root, ui, { event: SWEEP_EVENT, field: "jobs", message });
 	}
 }
 function scheduleSweep(hook: WakeSession): void {
@@ -1612,18 +1837,14 @@ export function progressFilename(filename: string | null): boolean {
 	const parts = filename.replaceAll("\\", "/").replace(TEMPORARY_NAME, "").split("/");
 	return parts.length === 2 && isProgressName(parts[1] ?? "");
 }
-/** Why the hook does nothing in this project: a job folder of an older Limen (D-057 (6)); undefined when it can run. */
+/**
+ * Why the hook does nothing in this project: a job folder of an older Limen (D-057 (6)), whose refusal NOT_MIGRATED the
+ * check gives as a value; undefined when it can run. Any other failure of the listing is the session start's own, which
+ * goes to Pi (T-01, R-234 Decision 5).
+ */
 function notMigratedReason(jobs: string): string | undefined {
-	try {
-		jobFoldersSync(jobs);
-		return undefined;
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "NOT_MIGRATED") {
-			return notMigratedNotice(error);
-		}
-		// A folder the hook cannot list is handled where the hook makes it; this check only names an older record.
-		return undefined;
-	}
+	const refusal = migrationRefusalSync(jobs);
+	return refusal === undefined ? undefined : notMigratedNotice(refusal);
 }
 /**
  * The note of a project an older Limen recorded. It names the refusal's `next` only when there is one, since `next`
@@ -1634,33 +1855,34 @@ export function notMigratedNotice(error: LimenError): string {
 	return `limen: wakes are off in this project: ${error.message}; run ${first}limen migrate, then reload this coordinator session (/reload): the hook checks only at session start`;
 }
 /**
- * Each job folder whose record or progress file the hook read as damaged in this session, with the error, so that it
- * reports each one once (T-01). A session start clears it with the session's reported set, so a file repaired since is
- * not named again, and one still damaged is named once more.
+ * Each job folder whose files the hook found damaged in this session, with the error, so that it reports each one once
+ * (T-01): a damaged record or progress file, and any other failure of the job's files, such as EACCES on its result
+ * (N8). A session start clears it with the session's reported set, so a file repaired since is not named again, and
+ * one still damaged is named once more.
  */
 const damaged = new Map<string, string>();
+/** The sink of the job folder `job`'s damage: it keeps the failure's message for `damagedFiles`. */
+function damageOf(job: string): SyncSideFailureSink {
+	return {
+		add: ({ error }) => {
+			damaged.set(job, reasonOf(error));
+		},
+	};
+}
 /**
- * What `read` gives for the job folder `job`; when a file it reads is damaged, `instead`, so one bad file does not stop
- * the wakes and the status line of every other job, and `damagedFiles` names it.
+ * What `read` gives for the job folder `job`; when it fails, for any reason, undefined, so one job's damage does not
+ * stop the wakes and the status line of every other job, and `damagedFiles` names it (N8, R-234 Decision 3).
  */
-function undamaged<T>(job: string, read: () => T, instead: T): T {
-	try {
-		return read();
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
-			damaged.set(job, error.message);
-			return instead;
-		}
-		throw error;
-	}
+function undamaged<T>(job: string, read: () => T): T | undefined {
+	return bestEffortSync(damageOf(job), "job files", read);
 }
 /** The job's record; a damaged one counts as none here (`undamaged`). */
 function recordOf(job: string): JobRecord | undefined {
-	return undamaged(job, () => readRecordSync(job), undefined);
+	return undamaged(job, () => readRecordSync(job));
 }
 /** The job's progress; a damaged one counts as none here (`undamaged`). */
 function progressOf(job: string): Progress | undefined {
-	return undamaged(job, () => readProgressSync(job), undefined);
+	return undamaged(job, () => readProgressSync(job));
 }
 /** How a wake's text reads a job folder here: through the damage guard, so a damaged file reads as none (T-01). */
 const GUARDED_READS: WakeReads = { record: recordOf, progress: progressOf };
@@ -1678,7 +1900,7 @@ function damagedFiles(reported: Set<string>): string[] {
 	for (const [job] of fresh) {
 		reported.add(job);
 	}
-	return fresh.map(([job, message]) => `limen: a file of job ${basename(job)} is damaged: ${message}`);
+	return fresh.map(([job, message]) => `a file of job ${basename(job)} is damaged: ${message}`);
 }
 /** The job line: each running job with its pulse, then each finished job with its state, until it lands or closes. */
 async function jobDisplay(
@@ -1738,8 +1960,12 @@ async function jobDisplay(
 function answersFor(record: JobRecord | undefined): record is JobRecord {
 	return Boolean(record && isTerminal(record.state) && !record.group && !record.migrated);
 }
-/** Finished jobs the project's coordinator still answers for: terminal, not landed, and not closed. */
-function finishedJobs(jobs: string): FinishedJob[] {
+/**
+ * Finished jobs the project's coordinator still answers for: terminal, not landed, and not closed. Git's answer of
+ * which branches landed is a side channel: when it fails, its failure goes to `failures` and the jobs stay visible
+ * rather than silently dropped.
+ */
+function finishedJobs(jobs: string, failures: SyncSideFailureSink): FinishedJob[] {
 	const root = dirname(dirname(jobs));
 	// The seat sweep's daily close of leftover Herdr tabs and this line share one rule: a job leaves once every feature it
 	// names is done, dropped or archived (`closedJobFeatures`).
@@ -1775,18 +2001,18 @@ function finishedJobs(jobs: string): FinishedJob[] {
 		candidates.filter(({ landable, branch }) => landable && branch),
 		({ repo }) => repo,
 	)) {
-		try {
-			const unlanded = unlandedBranches(
+		const unlanded = bestEffortSync(failures, "git's landed branches", () =>
+			unlandedBranches(
 				repo ? join(root, repo) : root,
 				group.map(({ branch }) => branch),
-			);
-			for (const job of group) {
-				if (!unlanded.has(job.branch)) {
-					landed.add(job.id);
-				}
+			),
+		);
+		// Git state unknown: the job stays visible rather than silently dropped.
+		const branches = unlanded ?? new Set(group.map(({ branch }) => branch));
+		for (const job of group) {
+			if (!branches.has(job.branch)) {
+				landed.add(job.id);
 			}
-		} catch {
-			// Git state unknown: the job stays visible rather than silently dropped.
 		}
 	}
 	return candidates.filter(({ id }) => !landed.has(id));

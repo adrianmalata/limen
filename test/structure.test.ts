@@ -403,10 +403,15 @@ test("T-27: no file in src/, hook/, bin/, seat/ or test/ casts a value as unknow
 	);
 });
 
-/** The module of T-01's one best-effort function, `bestEffort`, whose handlers the handler scan does not count. */
+/** The module of T-01's best-effort functions, whose handlers the handler scan does not count. */
 const SIDE_MODULE = "src/side.ts";
-/** The codes of an expected absence (T-01): a missing path (`ENOENT`, `ENOTDIR`) and a dead process (`ESRCH`). */
-const ABSENCE_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "ESRCH"]);
+/** T-01's best-effort functions in `SIDE_MODULE`: `bestEffort`, and `bestEffortSync` for synchronous code (R-234 Decision 3). */
+const BEST_EFFORT: ReadonlySet<string> = new Set(["bestEffort", "bestEffortSync"]);
+/**
+ * The codes of an expected condition (T-01): a missing path (`ENOENT`, `ENOTDIR`), a dead process (`ESRCH`), and an
+ * exclusive claim that another process took (`EEXIST`, R-234 Decision 3 (3)).
+ */
+const ABSENCE_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "ESRCH", "EEXIST"]);
 
 /** Whether `node`, inside any parentheses, is the identifier `name`; never when `name` is undefined. */
 function isNamed(node: ts.Expression | undefined, name: string | undefined): boolean {
@@ -433,9 +438,9 @@ function readsCode(node: ts.Expression, name: string | undefined): boolean {
 }
 
 /**
- * Whether `condition` is an absence check of the caught error named `name` (R-240 Decisions 1 and 3): `hasCode(name,
- * c)`, `codeOf(name) === c` or `name.code === c` with `c` a code of `ABSENCE_CODES`, or `missingPath(name)`, alone or
- * joined by `||`.
+ * Whether `condition` is an absence check of the caught error named `name` (R-240 Decisions 1 and 3), or the check
+ * of a claim another process took (R-234 Decision 3 (3)): `hasCode(name, c)`, `codeOf(name) === c` or `name.code ===
+ * c` with `c` a code of `ABSENCE_CODES`, or `missingPath(name)`, alone or joined by `||`.
  */
 function isAbsenceCheck(condition: ts.Expression, name: string | undefined): boolean {
 	const node = unwrapped(condition);
@@ -573,7 +578,7 @@ function handlerOf(node: ts.Node): Handler | undefined {
  * The line of each handler of the code `text` at `path` that can end without a throw (T-01, R-240 Decisions 1 and 3):
  * a way out of its block other than a throw, or the block's end, is reached while no absence check of the caught error
  * holds. A rejection handler that is no function with a block counts, since the scan cannot see whether it throws, and
- * so does every form `flowOf` does not read; a handler of `bestEffort` in src/side.ts does not.
+ * so does every form `flowOf` does not read; a handler of a best-effort function in src/side.ts does not.
  */
 function throwlessHandlers(path: string, text: string): number[] {
 	const kind = path.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS;
@@ -581,7 +586,7 @@ function throwlessHandlers(path: string, text: string): number[] {
 	const lines: number[] = [];
 	const visit = (node: ts.Node): void => {
 		const handler = handlerOf(node);
-		if (handler && !(path === SIDE_MODULE && enclosingFunction(node) === "bestEffort")) {
+		if (handler && !(path === SIDE_MODULE && BEST_EFFORT.has(enclosingFunction(node)))) {
 			const flow = handler.block ? flowOfAll(handler.block.statements, "any", handler.name) : undefined;
 			if (flow === undefined || flow.leaves || flow.next === "any") {
 				lines.push(source.getLineAndCharacterOfPosition(handler.at.getStart(source)).line + 1);
@@ -599,7 +604,7 @@ test("the handler scan counts a handler that can end without a throw, by its end
 		"try { run(); } catch (error) { log(error); }",
 		"try { run(); } catch (error) { if (ready) { return; } throw error; }",
 		"for (const x of xs) { try { run(x); } catch (error) { if (ready) { continue; } throw error; } }",
-		'try { run(); } catch (error) { if (hasCode(error, "EEXIST")) { return; } throw error; }',
+		'try { run(); } catch (error) { if (hasCode(error, "EACCES")) { return; } throw error; }',
 		'try { run(); } catch (error) { if (missingPath(error) || hasCode(error, "ELOOP")) { return; } throw error; }',
 		"try { run(); } catch (error) { if (missingPath(error) && ready) { return; } throw error; }",
 		'try { run(); } catch (error) { if (hasCode(other, "ENOENT")) { return; } throw error; }',
@@ -625,6 +630,8 @@ test("the handler scan does not count a handler whose every way out but a throw 
 		"try { run(); } catch (error) { log(error); throw new Wrapped(error); }",
 		"try { run(); } catch (error) { if (ready) { throw error; } else { throw new Wrapped(error); } }",
 		'try { run(); } catch (error) { if (hasCode(error, "ENOENT")) { return; } throw error; }',
+		'try { run(); } catch (error) { if (hasCode(error, "EEXIST")) { return; } throw error; }',
+		'try { run(); } catch (error) { if (hasCode(error, "EEXIST") || missingPath(error)) { return false; } throw error; }',
 		'for (const x of xs) { try { run(x); } catch (error) { if (hasCode(error, "ESRCH")) { continue; } throw error; } }',
 		'try { run(); } catch (error) { if (codeOf(error) === "ENOTDIR" || error.code === "ENOENT") { log(); return; } throw error; }',
 		'try { run(); } catch (error) { if (!hasCode(error, "ENOENT")) { throw error; } }',
@@ -641,10 +648,13 @@ test("the handler scan does not count a handler whose every way out but a throw 
 	);
 });
 
-test("the handler scan does not count a handler of bestEffort in src/side.ts, and counts one of another function there", () => {
-	const side =
-		"export async function bestEffort() { try { run(); } catch {} }\nfunction other() { try { run(); } catch {} }";
-	assert.deepEqual(throwlessHandlers(SIDE_MODULE, side), [2]);
+test("the handler scan does not count a handler of bestEffort or bestEffortSync in src/side.ts, and counts one of another function there", () => {
+	const side = [
+		"export async function bestEffort() { try { run(); } catch {} }",
+		"export function bestEffortSync() { try { run(); } catch {} }",
+		"function other() { try { run(); } catch {} }",
+	].join("\n");
+	assert.deepEqual(throwlessHandlers(SIDE_MODULE, side), [3]);
 });
 
 /**
@@ -654,19 +664,16 @@ test("the handler scan does not count a handler of bestEffort in src/side.ts, an
  */
 const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"hook/communication.ts": 2,
-	"hook/finish.ts": 1,
 	"hook/statusline.ts": 1,
-	"hook/steering.ts": 8,
-	"hook/wake.ts": 20,
 	"seat/alerts.ts": 12,
 	"seat/bridge-contract.ts": 1,
 	"seat/coordinator.ts": 1,
 	"seat/deploy.ts": 2,
 	"seat/egress-proxy.ts": 3,
 	"seat/egress.ts": 3,
-	"seat/engine-setup.ts": 3,
-	"seat/github-setup.ts": 2,
-	"seat/main-watch.ts": 4,
+	"seat/engine-setup.ts": 2,
+	"seat/github-setup.ts": 1,
+	"seat/main-watch.ts": 3,
 	"seat/owner-channel.ts": 10,
 	"seat/registries.ts": 3,
 	"seat/research-account.ts": 5,
@@ -695,12 +702,11 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/job/result.ts": 2,
 	"src/job/spawning.ts": 4,
 	"src/job/statistics.ts": 1,
-	"src/job/steer-inbox.ts": 2,
+	"src/job/steer-inbox.ts": 1,
 	"src/job/stopping.ts": 1,
 	"src/job/unlanded.ts": 1,
 	"src/job/usage.ts": 1,
-	"src/job/wake-delivery.ts": 11,
-	"src/lock.ts": 2,
+	"src/lock.ts": 1,
 	"src/main.ts": 2,
 	"src/operation.ts": 1,
 	"src/parser.ts": 1,
@@ -709,7 +715,6 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/picture/picture-serve.ts": 2,
 	"src/platform/linux.ts": 6,
 	"src/platform/systemd-units.ts": 1,
-	"src/project/check-records.ts": 1,
 	"src/project/inherit.ts": 2,
 	"src/project/main-move.ts": 1,
 	"src/project/model-prices.ts": 1,
@@ -720,7 +725,6 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/research/engine-run.ts": 5,
 	"src/research/fetch.ts": 2,
 	"src/research/requests.ts": 1,
-	"src/research/runs.ts": 2,
 	"src/runtime/foreign-work.ts": 4,
 	"src/runtime/launcher.ts": 1,
 	"src/runtime/pi-api.ts": 2,
@@ -733,7 +737,7 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/runtime/resuming.ts": 2,
 	"src/runtime/start-queue.ts": 4,
 	"src/runtime/stream.ts": 1,
-	"src/runtime/sweeping.ts": 8,
+	"src/runtime/sweeping.ts": 7,
 	"src/runtime/wrapper.ts": 1,
 };
 
@@ -2500,7 +2504,7 @@ test("the code-check scan finds a check by hand and an unlisted type outside its
  * the coordinator's wake hook reads its project's (R-022 Open point 1, R-051 Change 4).
  */
 const JOB_FOLDER_READERS: Readonly<Record<string, readonly string[]>> = {
-	"hook/wake.ts": ["jobFoldersSync"],
+	"hook/wake.ts": ["jobFoldersSync", "migrationRefusalSync"],
 	"src/job/reference.ts": ["jobFolderNames", "archivedJobs"],
 	"src/job/migration.ts": ["jobFolderNames"],
 	"src/job/statistics.ts": ["jobFolderNames", "archivedJobs"],

@@ -4681,7 +4681,7 @@ Columns:
 | R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
-| R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-235, R-240 | M | delegated | night | — | — | — | active |
+| R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-235, R-240 | M | delegated | night | — | — | — | done |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | planned |
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | planned |
@@ -5973,6 +5973,14 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   class that marks one project's failed publication for `publishProject`'s `RUN_INCOMPLETE` line and never reaches the
   renderer. R-238, which takes the remaining sites, types the read through `unreadablePath` with a test that fails
   before it, and ends `ChannelFailure` in Limen's error type or keeps it with a reason in its `outcome.md`.
+- R-238 (R-234 `review.md` → Round 2, notes 1 and 2; R-234 `outcome.md` → Open point 3; D-092; T-01): a side
+  failure can be recorded more than once. The steering hook's timer adds a kept failure on every walk with no check
+  for a repeat, so a failure that lasts while no Pi event comes grows its list without bound and `keepFailures` drains
+  the copies one at a time (`hook/steering.ts`); two `keepFailures` calls at once may record one failure twice, if Pi
+  runs the `tool_result` handlers of parallel tool calls at once (unchecked); and `recordSideFailure`
+  (`src/job/record.ts`) writes the record before the log line, so each retry of a failed log append adds the failure
+  to `sideFailures` again. R-238 keeps one entry per failure, drains in one pass and records a failure once, each with
+  a test that fails before it.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6972,7 +6980,12 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 session and its `claude`). R-227's night defaults, its Decisions 3 and 4, are listed for Adrian to confirm;
 `/tmp/r227-check.txt` does not exist, so R-227 left no stray file. R-234's facts checked again at `c61ac6f7`: R-227
 changed none of its four files, and `recordSideFailure` of `src/job/record.ts` moved four lines up, which its
-`ticket.md` now cites. R-234 is `active`.
+`ticket.md` now cites. R-234 is `done` (review `FAIL` in round 1 with one blocking finding, fixed; `PASS` in round 2;
+its `BLOCKED` settled as Decision 3, `bestEffortSync`, with T-01's dated entry); round 2's notes 1 and 2 and the
+outcome's Open point 3 went to the note of R-238. While R-234 ran, the session drafted R-236's and R-228's `ticket.md`
+in `.night/drafts/` (`R-236-start-queue-failures-ticket.md`, `R-228-root-ownership-walk-ticket.md`), to check at
+HEAD before they enter the repository; R-236's handler forms follow R-234's (the scan reads `EEXIST`, not yet
+`ENOTEMPTY` or a Limen code).
 
 Next (for `limen-rebuild-123`, the handover of `limen-rebuild-122` after D-273's night, 2026-12-16, about 09:15; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 14 tickets left, 12 delegated and 2 pair):
@@ -6981,8 +6994,7 @@ Next (for `limen-rebuild-123`, the handover of `limen-rebuild-122` after D-273's
 1. D-273's night is over (`--until 08:00`; runs 1–3 did R-226, R-233, R-231, R-232 and R-235, each ended `no-ticket`;
    run 4 did R-227 and ended `end-time`, so R-234 stays `ready`, a delegated ticket for the day (D-054 (1)); list
    R-227's night defaults, Decisions 3 and 4, for Adrian to confirm, and `/tmp/r227-check.txt` among the stray files
-   of item 3). By day, R-234 first by the protocol (its `ticket.md` written at `610ffb19`; check its facts again at
-   HEAD). Then R-236's and R-228's `ticket.md`, by the main session itself (D-161 (b)), from the facts that two read-only
+   of item 3). R-234 is `done`. Then R-236's and R-228's `ticket.md`, by the main session itself (D-161 (b)), from the facts that two read-only
    subagents gathered at `e683ea81` in `.night/drafts/R-236-facts.md` and `.night/drafts/R-228-facts.md`, checked again
    at HEAD: R-228's predate R-227, which changed `github-doctor.ts`, `github-poller.ts` and `seat/github-setup.ts`.
    Then stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-226–R-239 in their dependency order, R-082 (the last of its

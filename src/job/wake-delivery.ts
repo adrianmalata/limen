@@ -4,13 +4,16 @@ import { appendInPlaceSync, atomicRenameSync, atomicWriteSync, TEMPORARY_NAME } 
 import { refusedValue } from "../boundary.ts";
 import { limitMilliseconds } from "../limit-registry.ts";
 import { limitMs } from "../project/limits.ts";
-import { hasCode } from "../system-error.ts";
+import { bestEffort, bestEffortSync, type SyncSideFailureSink } from "../side.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import { isTerminal } from "./job.ts";
 import { ADVISORY_SOURCES, type AdvisorySource, type JobRecord, newestRun, readRecordSync } from "./record.ts";
 
 // The notify/ record of who heard a job: claims, delivered slots, unconfirmed attempts, and the ready marker. Every job
 // of a project belongs to its registered coordinator, whichever session or shell spawned it (A-033), so a slot names
-// the session that heard the wake, and the family of the slot says whether the wake is heard at all.
+// the session that heard the wake, and the family of the slot says whether the wake is heard at all. A claim, a mark or
+// a receipt another process took first (`EEXIST`) or removed first (`missingPath`) is an expected condition; any other
+// failure goes to the caller, and a side channel's, such as a log line's, to the caller's sink (T-01, R-234).
 export const CLAIM_STALE_MS = 30_000;
 const WAKE_ATTEMPTS = 2;
 /** How long a finished job's wake waits for a coordinator before the alerts ring `no-coordinator` (A-033). */
@@ -91,6 +94,8 @@ export function completionStopped(job: string, claims = completionSlots(claimSlo
 	);
 }
 export type DeliveryCallbacks = {
+	/** Where a side channel's failure of this delivery goes, such as its log line's or a rejected injection's (T-01). */
+	readonly failures: SyncSideFailureSink;
 	readonly blocked: () => void;
 	readonly protected: (claim: string) => boolean;
 	readonly pending: (claim: string, delivered: string) => void;
@@ -112,7 +117,7 @@ export function claimDelivery(
 	mkdirSync(join(job, "notify", "claims"), { recursive: true });
 	mkdirSync(join(job, "notify", "delivered"), { recursive: true });
 	if (!callbacks.protected(claim)) {
-		const recovered = recoverClaim(claim);
+		const recovered = recoverClaim(claim, callbacks.failures);
 		if (recovered) {
 			callbacks.released(claim);
 		}
@@ -120,21 +125,12 @@ export function claimDelivery(
 			callbacks.blocked();
 		}
 	}
-	if (existsSync(delivered) || existsSync(claim)) {
-		return false;
-	}
-	try {
-		mkdirSync(claim);
-		atomicWriteSync(join(claim, "owner"), `${process.pid}\n${new Date().toISOString()}\n`);
-	} catch {
+	if (existsSync(delivered) || existsSync(claim) || !newClaim(claim)) {
 		return false;
 	}
 	if (existsSync(delivered)) {
-		try {
-			appendWakeLog(job, `dropped duplicate wake for ${slot}`);
-		} catch {
-			// The released claim is the durable fact.
-		}
+		// The released claim is the durable fact; a log line that cannot be written is the delivery's side failure.
+		bestEffortSync(callbacks.failures, "wake log", () => appendWakeLog(job, `dropped duplicate wake for ${slot}`));
 		rmSync(claim, { recursive: true, force: true });
 		return false;
 	}
@@ -147,66 +143,135 @@ export function claimDelivery(
 	callbacks.pending(claim, delivered);
 	const reject = () => {
 		callbacks.released(claim);
-		if (recordUnconfirmed(claim, "wake injection failed")) {
+		if (recordUnconfirmed(claim, callbacks.failures, "wake injection failed")) {
 			callbacks.blocked();
 		}
 	};
-	try {
-		const injected = send();
-		if (injected === false) {
+	const accept = () => {
+		if (!existsSync(claim)) {
 			callbacks.released(claim);
-			rmSync(claim, { recursive: true, force: true });
-			return false;
+			return;
 		}
-		const accept = () => {
-			if (!existsSync(claim)) {
-				callbacks.released(claim);
-				return;
-			}
-			atomicWriteSync(join(claim, "accepted"), "1\n");
-			callbacks.accepted(claim);
-		};
-		if (injected instanceof Promise) {
-			injected.then(accept, reject);
-		} else {
+		atomicWriteSync(join(claim, "accepted"), "1\n");
+		callbacks.accepted(claim);
+	};
+	// A rejected injection is the delivery's side failure, and it spends the attempt as it did (`reject`).
+	let rejected = false;
+	const injection: SyncSideFailureSink = {
+		add: (failure) => {
+			rejected = true;
+			callbacks.failures.add(failure);
+		},
+	};
+	const injected = bestEffortSync(injection, "wake injection", () => {
+		const sent = send();
+		if (sent === undefined) {
 			accept();
 		}
-		return true;
-	} catch {
+		return sent;
+	});
+	if (rejected) {
 		reject();
 		return false;
 	}
-}
-function recoverClaim(claim: string): "released" | "blocked" | undefined {
-	try {
-		if (!existsSync(claim) || existsSync(join(claim, "blocked"))) {
-			return undefined;
-		}
-		if (Date.now() - statSync(claim).mtimeMs < CLAIM_STALE_MS) {
-			return undefined;
-		}
-		if (existsSync(join(claim, "accepted"))) {
-			const live = join(claim, "live");
-			if (text(live) !== "closed" && existsSync(live) && Date.now() - statSync(live).mtimeMs < CLAIM_STALE_MS) {
-				return undefined;
-			}
-			if (recordUnconfirmed(claim)) {
-				return "blocked";
-			}
-			return existsSync(claim) ? undefined : "released";
-		}
+	if (injected === false) {
+		callbacks.released(claim);
 		rmSync(claim, { recursive: true, force: true });
-		return "released";
-	} catch {
-		// Another coordinator recovered it first.
+		return false;
 	}
-	return undefined;
+	if (injected instanceof Promise) {
+		// No one awaits this promise, so it ends in `bestEffort` with the delivery's sink (R-234 Decision 3 (2)).
+		void bestEffort(callbacks.failures, "wake injection", () =>
+			acceptOnce(injected, accept, reject, callbacks.failures),
+		);
+	}
+	return true;
 }
+/**
+ * Takes the claim `claim` for this process: its folder, then its owner. False when another process made the folder
+ * first; any other failure goes to the caller, and a claim left without its owner is recovered once it is stale.
+ */
+function newClaim(claim: string): boolean {
+	try {
+		mkdirSync(claim);
+	} catch (error) {
+		if (hasCode(error, "EEXIST")) {
+			return false;
+		}
+		throw error;
+	}
+	atomicWriteSync(join(claim, "owner"), `${process.pid}\n${new Date().toISOString()}\n`);
+	return true;
+}
+/**
+ * Accepts the wake `injected` once Pi took it (`accept`); when Pi rejects it, or the acceptance fails, that failure
+ * goes to `failures` and the attempt is spent (`reject`), as a rejection that came at once is.
+ */
+async function acceptOnce(
+	injected: Promise<void>,
+	accept: () => void,
+	reject: () => void,
+	failures: SyncSideFailureSink,
+): Promise<void> {
+	let rejected = false;
+	const injection: SyncSideFailureSink = {
+		add: (failure) => {
+			rejected = true;
+			failures.add(failure);
+		},
+	};
+	await bestEffort(injection, "wake injection", async () => {
+		await injected;
+		accept();
+	});
+	if (rejected) {
+		reject();
+	}
+}
+/**
+ * Recovers the stale claim `claim` of a dead owner: an unaccepted one is released, an accepted one whose heartbeat is
+ * stale spends one attempt (`recordUnconfirmed`, whose side failures go to `failures`). A claim another coordinator
+ * recovered or confirmed first is gone, which is no failure.
+ */
+function recoverClaim(claim: string, failures: SyncSideFailureSink): "released" | "blocked" | undefined {
+	try {
+		return staleClaim(claim, failures);
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	}
+}
+function staleClaim(claim: string, failures: SyncSideFailureSink): "released" | "blocked" | undefined {
+	if (!existsSync(claim) || existsSync(join(claim, "blocked"))) {
+		return undefined;
+	}
+	if (Date.now() - statSync(claim).mtimeMs < CLAIM_STALE_MS) {
+		return undefined;
+	}
+	if (existsSync(join(claim, "accepted"))) {
+		const live = join(claim, "live");
+		if (text(live) !== "closed" && existsSync(live) && Date.now() - statSync(live).mtimeMs < CLAIM_STALE_MS) {
+			return undefined;
+		}
+		if (recordUnconfirmed(claim, failures)) {
+			return "blocked";
+		}
+		return existsSync(claim) ? undefined : "released";
+	}
+	rmSync(claim, { recursive: true, force: true });
+	return "released";
+}
+/** Writes the heartbeat of the claim `claim`; a claim confirmed or recovered since the sweep read it is gone, no failure. */
 export function refreshClaim(claim: string): void {
 	try {
 		atomicWriteSync(join(claim, "live"), `${new Date().toISOString()}\n`);
-	} catch {
-		// A missing claim was confirmed or recovered between the sweep and this heartbeat.
+	} catch (error) {
+		if (missingPath(error)) {
+			return;
+		}
+		throw error;
 	}
 }
 function attemptsPath(claim: string): string {
@@ -220,38 +285,54 @@ function attemptCount(file: string): number {
 		.split("\n")
 		.reduce((sum, line) => sum + Number(line), 0);
 }
+/**
+ * Counts one unsuccessful attempt of the claim `claim` for `reason`, once however many processes count it, and releases
+ * the claim, or keeps it blocked for a human once the attempts are used up; whether this count blocked it. A claim
+ * gone, already blocked or already counted by another process counts nothing. The attempt's log line is a side
+ * channel: the counted allowance and the retained claim are the durable facts, so a line that cannot be written goes
+ * to `failures` (T-01).
+ */
 export function recordUnconfirmed(
 	claim: string,
+	failures: SyncSideFailureSink,
 	reason = "wake turn errored, aborted or remained unconfirmed",
 ): boolean {
+	if (!existsSync(claim) || existsSync(join(claim, "blocked"))) {
+		return false;
+	}
+	if (!markOnce(join(claim, "unsuccessful"), "1\n")) {
+		return false;
+	}
+	const attemptsFile = attemptsPath(claim);
+	mkdirSync(dirname(attemptsFile), { recursive: true });
+	// Append atomically: competing subscribers must not overwrite each other's failure.
+	appendFileSync(attemptsFile, "1\n");
+	const attempts = unsuccessfulAttempts(claim);
+	if (attempts < WAKE_ATTEMPTS) {
+		rmSync(claim, { recursive: true, force: true });
+	} else if (
+		!markOnce(join(claim, "blocked"), `automatic retries stopped after ${WAKE_ATTEMPTS} unsuccessful attempts\n`)
+	) {
+		return false;
+	}
+	const stopped = attempts >= WAKE_ATTEMPTS ? "; automatic retries stopped; claim retained for human recovery" : "";
+	const line = `${reason}; unsuccessful wake attempt ${attempts}/${WAKE_ATTEMPTS}${stopped}`;
+	bestEffortSync(failures, "wake log", () => appendWakeLog(claimedJob(claim), line));
+	return attempts >= WAKE_ATTEMPTS;
+}
+/**
+ * Writes the mark `path` of a claim with `text` exclusively: false when another process wrote it first or removed
+ * the claim, so a mark is counted once; any other failure goes to the caller.
+ */
+function markOnce(path: string, text: string): boolean {
 	try {
-		if (!existsSync(claim) || existsSync(join(claim, "blocked"))) {
+		atomicWriteSync(path, text, { exclusive: true });
+		return true;
+	} catch (error) {
+		if (hasCode(error, "EEXIST") || missingPath(error)) {
 			return false;
 		}
-		atomicWriteSync(join(claim, "unsuccessful"), "1\n", { exclusive: true });
-		const attemptsFile = attemptsPath(claim);
-		mkdirSync(dirname(attemptsFile), { recursive: true });
-		// Append atomically: competing subscribers must not overwrite each other's failure.
-		appendFileSync(attemptsFile, "1\n");
-		const attempts = unsuccessfulAttempts(claim);
-		if (attempts < WAKE_ATTEMPTS) {
-			rmSync(claim, { recursive: true, force: true });
-		} else {
-			atomicWriteSync(
-				join(claim, "blocked"),
-				`automatic retries stopped after ${WAKE_ATTEMPTS} unsuccessful attempts\n`,
-				{ exclusive: true },
-			);
-		}
-		try {
-			const stopped = attempts >= WAKE_ATTEMPTS ? "; automatic retries stopped; claim retained for human recovery" : "";
-			appendWakeLog(claimedJob(claim), `${reason}; unsuccessful wake attempt ${attempts}/${WAKE_ATTEMPTS}${stopped}`);
-		} catch {
-			// The allowance and retained claim remain authoritative if logging fails.
-		}
-		return attempts >= WAKE_ATTEMPTS;
-	} catch {
-		return false;
+		throw error;
 	}
 }
 /** The job folder of the claim `claim`, `<job>/notify/claims/<slot>`. */
@@ -265,6 +346,10 @@ export function claimedJob(claim: string): string {
 export function releaseOwedClaim(claim: string): void {
 	rmSync(claim, { recursive: true, force: true });
 }
+/**
+ * Records the accepted claim `claim` delivered at `delivered`; a claim another coordinator confirmed or recovered first
+ * is gone, no failure, and any other failure goes to the caller.
+ */
 export function confirmClaim(claim: string, delivered: string): void {
 	try {
 		if (
@@ -279,8 +364,11 @@ export function confirmClaim(claim: string, delivered: string): void {
 		} else {
 			rmSync(claim, { recursive: true, force: true });
 		}
-	} catch {
-		// Another coordinator confirmed or recovered it first.
+	} catch (error) {
+		if (missingPath(error)) {
+			return;
+		}
+		throw error;
 	}
 }
 /** The slots delivered so far; the temp of a delivery write in progress, or left by a crash, is none. */
@@ -307,25 +395,40 @@ export function slotsIn(folder: string): string[] {
 		throw refusedValue(folder, { field: "", expected: "a folder Limen can read", got });
 	}
 }
-export function recoverClaims(job: string, protectedClaim: (claim: string) => boolean = () => false): boolean {
+/**
+ * Recovers each stale claim of `job` but those `protectedClaim` keeps (`recoverClaim`); whether one became blocked. A
+ * side channel's failure of a recovery goes to `failures`.
+ */
+export function recoverClaims(
+	job: string,
+	failures: SyncSideFailureSink,
+	protectedClaim: (claim: string) => boolean = () => false,
+): boolean {
 	let blocked = false;
 	for (const slot of claimSlots(job)) {
 		const claim = join(job, "notify", "claims", slot);
-		if (!protectedClaim(claim) && recoverClaim(claim) === "blocked") {
+		if (!protectedClaim(claim) && recoverClaim(claim, failures) === "blocked") {
 			blocked = true;
 		}
 	}
 	return blocked;
 }
+/**
+ * Writes the marker `slot` of `kind` for `job` once: true for the process that wrote it, false when another process
+ * took it first; any other failure goes to the caller.
+ */
 export function claimMarker(job: string, kind: string, slot: string): boolean {
 	const root = join(job, "notify", kind);
 	mkdirSync(root, { recursive: true });
 	try {
 		atomicWriteSync(join(root, slot), "1\n", { exclusive: true });
-		return true;
-	} catch {
-		return false;
+	} catch (error) {
+		if (hasCode(error, "EEXIST")) {
+			return false;
+		}
+		throw error;
 	}
+	return true;
 }
 export function deliveryExists(job: string, slot: string): boolean {
 	return existsSync(join(job, "notify", "delivered", slot));
@@ -353,8 +456,11 @@ export function enrollLegacyRunning(job: string): void {
 	mkdirSync(join(job, "notify"), { recursive: true });
 	try {
 		atomicWriteSync(join(job, "notify", "ready"), "1\n", { exclusive: true });
-	} catch {
+	} catch (error) {
 		// Another coordinator enrolled it first.
+		if (!hasCode(error, "EEXIST")) {
+			throw error;
+		}
 	}
 }
 /**

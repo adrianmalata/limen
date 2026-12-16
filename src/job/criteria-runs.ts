@@ -140,7 +140,7 @@ async function parentRuns(
 	const named: SideFailureSink = {
 		add: ({ channel, error }) => {
 			const message = `the record of the parent job ${parent} could not be read, so the run is made anew: ${thrownText(error)}`;
-			failures.add({ channel, error: new Error(message, { cause: error }) });
+			return failures.add({ channel, error: new Error(message, { cause: error }) });
 		},
 	};
 	const read = await bestEffort(named, "criteria run", () => readRecord(join(dirname(jobDir), parent)));

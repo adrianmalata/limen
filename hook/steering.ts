@@ -13,7 +13,7 @@ import {
 import { join } from "node:path";
 import { atomicRenameSync, atomicWriteSync } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
-import { readRecordSync, TEAM_ROLE } from "../src/job/record.ts";
+import { readRecordSync, recordSideFailure, TEAM_ROLE } from "../src/job/record.ts";
 import { ORIGIN_PREFIX, type SteerEnvelope, steerEnvelope } from "../src/job/steer-inbox.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
@@ -27,7 +27,8 @@ import {
 	recorded,
 } from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
-import { codeOf, missingPath } from "../src/system-error.ts";
+import { bestEffortSync, type SideError, type SyncSideFailureSink, sideFailure } from "../src/side.ts";
+import { codeOf, hasCode, missingPath } from "../src/system-error.ts";
 
 const CLAIM_STALE_MS = 30_000;
 
@@ -67,7 +68,12 @@ const inToolResult = (): void => {};
  * envelope (src/job/steer-inbox.ts), and in a review job any entry but Limen's notice, is not delivered: it moves to
  * `steer/rejected/` with a line in the job's log, and the entries after it still go (A-028). Only a job's session holds
  * it (src/runtime/hook-set.ts, A-082), whatever the switches say, so in a coordinator's the factory returns before it
- * reads any switch or registers a handler (R-044 Decision 19 F3).
+ * reads any switch or registers a handler (R-044 Decision 19 F3). A side channel that fails, such as an entry's move to
+ * `steer/rejected/` or a step after its hand-over, is the job's side failure: the walk keeps it in memory and goes on,
+ * and the handler of the job's next event writes it into the job's record and log, once per session, before its walk
+ * hands anything over, and so does the session's end (T-01, R-234 Decisions 1, 3 and 4). So a write that fails throws
+ * before a hand-over, never after one, whose text would be lost with the handler's patch, and the entries wait in the
+ * inbox until the write succeeds.
  */
 export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">): void {
 	markHookStart("steering");
@@ -77,7 +83,14 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 	let watcher: FSWatcher | undefined;
 	let sweepTimer: NodeJS.Timeout | undefined;
 	let changeTimer: NodeJS.Timeout | undefined;
-	const state: SteeringSession = { jobDir: undefined, role: null, held: false, finished: false };
+	const state: SteeringSession = {
+		jobDir: undefined,
+		role: null,
+		held: false,
+		finished: false,
+		failures: [],
+		named: new Set<string>(),
+	};
 	const steer = steerTo(pi);
 	const stop = () => {
 		watcher?.close();
@@ -91,10 +104,14 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 		}
 		changeTimer = undefined;
 		Object.assign(state, { jobDir: undefined, held: false, finished: false });
+		state.failures.length = 0;
+		state.named.clear();
 	};
+	// A timer's walk has no caller to throw to, so its own failure is kept with the walk's side failures.
 	const sweep = () => {
-		if (state.jobDir) {
-			walkInbox(state.jobDir, state.role, state.held ? steer : undefined);
+		const job = state.jobDir;
+		if (job) {
+			bestEffortSync(kept(state), "steer walk", () => walkInbox(job, state, state.held ? steer : undefined));
 		}
 	};
 	const scheduleSweep = () => {
@@ -109,7 +126,7 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 	};
 	pi.on(
 		"session_start",
-		recorded(() => {
+		recorded(async () => {
 			stop();
 			const root = transport("LIMEN_CONTEXT_ROOT");
 			const id = transport("LIMEN_JOB_ID");
@@ -120,44 +137,26 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 			if (!existsSync(job)) {
 				return;
 			}
-			// The role is written once when the job is created, so one read serves the session; a record that does not
-			// read throws its BAD_DATA to Pi, and the hook takes no entry of the inbox in this session (T-01).
-			state.role = readRecordSync(job)?.role ?? null;
-			try {
-				mkdirSync(join(job, "steer", "inbox"), { recursive: true });
-				mkdirSync(join(job, "steer", "delivered"), { recursive: true });
-				atomicWriteSync(join(job, "steer", "ready"), "1\n", { exclusive: true });
-			} catch {
-				if (!existsSync(join(job, "steer", "ready"))) {
-					return;
-				}
-			}
-			state.jobDir = job;
-			try {
-				watcher = watch(join(job, "steer"), { recursive: true }, scheduleSweep);
-				watcher.unref();
-				watcher.on("error", () => {
-					watcher?.close();
-					watcher = undefined;
-				});
-			} catch {
-				// Polling still moves the entries that are not delivered.
-			}
+			readyInbox(job, state);
+			// Without the watcher the timer still moves the entries that are not delivered.
+			const watched = bestEffortSync(kept(state), "steer watcher", () =>
+				watch(join(job, "steer"), { recursive: true }, scheduleSweep),
+			);
+			watched?.unref();
+			watched?.on("error", (error: unknown) => {
+				kept(state).add({ channel: "steer watcher", error });
+				watcher?.close();
+				watcher = undefined;
+			});
+			watcher = watched;
 			sweepTimer = setInterval(sweep, 500);
 			sweepTimer.unref();
 			sweep();
+			await keepFailures(state);
 		}),
 	);
 	steerInToolResults(pi, state);
-	pi.on(
-		"turn_end",
-		recorded((raw: unknown) => {
-			if (state.jobDir) {
-				steerAtTurnEnd(steer, raw, state.jobDir, state.role);
-			}
-		}),
-	);
-	pi.on("session_shutdown", recorded(stop));
+	steerAtTurnEndsAndStop(pi, state, steer, stop);
 	// Only the group hook holds a run open at its end, and it loads only in a member's session, so in any other session
 	// Pi ends a run as before, with no handler of this hook at that end.
 	if (ownHooks().includes("group-peer")) {
@@ -168,9 +167,107 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 /**
  * What the hook keeps of its session: the job's folder once its inbox is ready, the role its record names, whether the
  * group hook holds the job's run open at its end now, and whether the job called `finish`, which ends it, so that no
- * end of a run is held for a steer after it (R-149 Decision 3).
+ * end of a run is held for a steer after it (R-149 Decision 3); the side failures its walks kept that no write took
+ * yet, and each one written in this session, so a failure each walk meets again is written once (T-01).
  */
-type SteeringSession = { jobDir: string | undefined; role: string | null; held: boolean; finished: boolean };
+type SteeringSession = {
+	jobDir: string | undefined;
+	role: string | null;
+	held: boolean;
+	finished: boolean;
+	readonly failures: SideError[];
+	readonly named: Set<string>;
+};
+
+/** The sink of the session `state`'s side failures: it keeps each one until a handler writes it (`keepFailures`). */
+function kept(state: SteeringSession): SyncSideFailureSink {
+	return {
+		add: (failure) => {
+			state.failures.push(failure);
+		},
+	};
+}
+
+/**
+ * Writes each side failure the session `state` kept into the job's record and its log (`recordSideFailure`), once per
+ * session, in order, and awaits each write: a failed one is the handler's failure, which Pi names, and it stays kept with
+ * those after it, so the next event writes it again before its walk hands anything over (R-234 Decisions 1 and 4).
+ */
+async function keepFailures(state: SteeringSession): Promise<void> {
+	const job = state.jobDir;
+	for (let failure = state.failures[0]; job !== undefined && failure !== undefined; failure = state.failures[0]) {
+		const entry = sideFailure(failure);
+		const key = `${entry.channel}: ${entry.message}`;
+		if (!state.named.has(key)) {
+			await recordSideFailure(job, entry);
+			state.named.add(key);
+		}
+		const written = state.failures.indexOf(failure);
+		if (written !== -1) {
+			state.failures.splice(written, 1);
+		}
+	}
+}
+
+/** Writes the inbox's ready mark `path` once; one an earlier session of the job wrote stays as it is. */
+function markReady(path: string): void {
+	try {
+		atomicWriteSync(path, "1\n", { exclusive: true });
+	} catch (error) {
+		if (!hasCode(error, "EEXIST")) {
+			throw error;
+		}
+	}
+}
+
+/**
+ * Makes the inbox of `job` ready for the session `state`: the role its record names, its folders and its ready mark.
+ * The role is written once when the job is created, so one read serves the session; a record that does not read throws
+ * its BAD_DATA to Pi, and so does an inbox the hook cannot make, its main path's failure (T-01), and the hook takes no
+ * entry of the inbox in this session.
+ */
+function readyInbox(job: string, state: SteeringSession): void {
+	state.role = readRecordSync(job)?.role ?? null;
+	mkdirSync(join(job, "steer", "inbox"), { recursive: true });
+	mkdirSync(join(job, "steer", "delivered"), { recursive: true });
+	markReady(join(job, "steer", "ready"));
+	state.jobDir = job;
+}
+
+/**
+ * Hands the entries of the session `state` to `steer` at a turn's end (`steerAtTurnEnd`), after the side failures its
+ * walks kept are written, and at the session's end writes those left, then stops its watcher and timers (`stop`).
+ */
+function steerAtTurnEndsAndStop(
+	pi: Pick<PiApi, "on">,
+	state: SteeringSession,
+	steer: (sent: string) => void,
+	stop: () => void,
+): void {
+	pi.on(
+		"turn_end",
+		recorded(async (raw: unknown) => {
+			if (!state.jobDir) {
+				return;
+			}
+			await keepFailures(state);
+			// The session may have ended while the write ran, and then no walk goes.
+			if (state.jobDir) {
+				steerAtTurnEnd(steer, raw, state.jobDir, state);
+			}
+		}),
+	);
+	pi.on(
+		"session_shutdown",
+		recorded(async () => {
+			try {
+				await keepFailures(state);
+			} finally {
+				stop();
+			}
+		}),
+	);
+}
 
 /** The hand-over of an entry as a steer: Pi queues it while a run is active and takes it at its next poll of the queue. */
 function steerTo(pi: Pick<PiApi, "sendUserMessage">): (sent: string) => void {
@@ -179,12 +276,14 @@ function steerTo(pi: Pick<PiApi, "sendUserMessage">): (sent: string) => void {
 
 /**
  * Ends each tool result in the session `state` with the entries pending then (`resultWithSteers`), but the result of
- * `finish`, which ends the job, so that result stays as it is and no end of a run is held after it.
+ * `finish`, which ends the job, so that result stays as it is and no end of a run is held after it. The side failures
+ * the session kept are written first, so a write that fails throws before an entry is handed over, and the patch of
+ * one handed over always returns (R-234 Decision 4).
  */
 function steerInToolResults(pi: Pick<PiApi, "on">, state: SteeringSession): void {
 	pi.on(
 		"tool_result",
-		recorded((raw: unknown) => {
+		recorded(async (raw: unknown) => {
 			if (!state.jobDir) {
 				return undefined;
 			}
@@ -194,7 +293,9 @@ function steerInToolResults(pi: Pick<PiApi, "on">, state: SteeringSession): void
 				state.finished = true;
 				return undefined;
 			}
-			return resultWithSteers(event, state.jobDir, state.role);
+			await keepFailures(state);
+			// The session may have ended while the write ran, and then no walk goes.
+			return state.jobDir === undefined ? undefined : resultWithSteers(event, state.jobDir, state);
 		}),
 	);
 }
@@ -204,16 +305,22 @@ function steerInToolResults(pi: Pick<PiApi, "on">, state: SteeringSession): void
  * until Pi goes on with the run (`agent_start`) or settles it (D-258 (1)): the group hook, whose handler Pi awaits after
  * this one (`core/extensions/runner.js:767-787`), holds that end open while a worker of the job's team runs, and gives
  * way to a steer in Pi's queue (R-207 Decision 4). The end of a worker's run, of a run that failed or was aborted, and
- * of any run after `finish` is not held, so it stays as before.
+ * of any run after `finish` is not held, so it stays as before. The side failures the session kept are written before
+ * the end is held, so a write that fails throws before an entry is handed over (R-234 Decision 4).
  */
 function steerWhileHeld(pi: Pick<PiApi, "on">, state: SteeringSession, steer: (sent: string) => void): void {
 	pi.on(
 		"agent_before_settle",
-		recorded((raw: unknown): undefined => {
+		recorded(async (raw: unknown): Promise<undefined> => {
 			const { outcome } = piEvent("agent_before_settle", raw);
-			if (state.jobDir && state.role === TEAM_ROLE && outcome === "completed" && !state.finished) {
+			if (!state.jobDir || state.role !== TEAM_ROLE || outcome !== "completed" || state.finished) {
+				return undefined;
+			}
+			await keepFailures(state);
+			// The session may have ended while the write ran, and then no walk goes.
+			if (state.jobDir) {
 				state.held = true;
-				walkInbox(state.jobDir, state.role, steer);
+				walkInbox(state.jobDir, state, steer);
 			}
 			return undefined;
 		}),
@@ -226,12 +333,15 @@ function steerWhileHeld(pi: Pick<PiApi, "on">, state: SteeringSession, steer: (s
 }
 
 /**
- * The patch of the tool result `event` of a tool other than `finish` in the session of `job`, whose record names
- * `role`: its content with each pending entry after the tool's own parts, one text part each; none when no entry was
- * handed over.
+ * The patch of the tool result `event` of a tool other than `finish` in the session `state` of `job`: its content with
+ * each pending entry after the tool's own parts, one text part each; none when no entry was handed over.
  */
-function resultWithSteers(event: PiToolResultEvent, job: string, role: string | null): PiToolResultPatch | undefined {
-	const handed = walkInbox(job, role, inToolResult);
+function resultWithSteers(
+	event: PiToolResultEvent,
+	job: string,
+	state: SteeringSession,
+): PiToolResultPatch | undefined {
+	const handed = walkInbox(job, state, inToolResult);
 	if (handed.length === 0) {
 		return undefined;
 	}
@@ -243,69 +353,74 @@ function resultWithSteers(event: PiToolResultEvent, job: string, role: string | 
 }
 
 /**
- * Hands each pending entry of `job`, whose record names `role`, to `steer` at the end of the turn `raw` when its
- * message made no tool call and Pi's loop goes on after it; a turn with tool results goes on to the model, whose next
- * tool result carries the entry.
+ * Hands each pending entry of `job` in the session `state` to `steer` at the end of the turn `raw` when its message
+ * made no tool call and Pi's loop goes on after it; a turn with tool results goes on to the model, whose next tool
+ * result carries the entry.
  */
-function steerAtTurnEnd(steer: (sent: string) => void, raw: unknown, job: string, role: string | null): void {
+function steerAtTurnEnd(steer: (sent: string) => void, raw: unknown, job: string, state: SteeringSession): void {
 	const { message, toolResults } = piEvent("turn_end", raw);
 	if (toolResults.length > 0 || ENDING_STOPS.includes(message.stopReason ?? "")) {
 		return;
 	}
-	walkInbox(job, role, steer);
+	walkInbox(job, state, steer);
 }
 
 /**
- * Walks the inbox of `job`, whose record names `role`, in its order, and gives the texts it handed over, in that order:
- * an entry a claim shows delivered leaves the inbox, an entry not to be delivered moves to `steer/rejected/`, and with
+ * Walks the inbox of `job` in the session `state` in its order, and gives the texts it handed over, in that order: an
+ * entry a claim shows delivered leaves the inbox, an entry not to be delivered moves to `steer/rejected/`, and with
  * `handOver` every other entry is claimed, handed over and recorded delivered; without it such an entry stays for the
  * next tool result, turn's end or held end of a run. The walk stops at an entry it could not claim or hand over, so no
- * later entry overtakes it.
+ * later entry overtakes it. An entry's side channel that fails is kept in `state` and the walk goes on (`settle`). A
+ * failure of the walk itself, such as a listing of the inbox that fails, other than a missing inbox, goes to its caller
+ * until an entry is handed over; after that it ends the walk and is kept in `state`, so the texts handed over reach
+ * the caller (R-234 Decision 4).
  */
-function walkInbox(job: string, role: string | null, handOver?: (sent: string) => void): string[] {
+function walkInbox(job: string, state: SteeringSession, handOver?: (sent: string) => void): string[] {
 	const handed: string[] = [];
-	try {
-		for (const name of pendingNames(job)) {
-			if (!settle(job, name, role, handOver, handed)) {
-				break;
-			}
+	for (const name of pendingNames(job)) {
+		const goesOn =
+			handed.length === 0
+				? settle(job, name, state, handOver, handed)
+				: bestEffortSync(kept(state), "steer walk", () => settle(job, name, state, handOver, handed));
+		if (goesOn !== true) {
+			break;
 		}
-	} catch {
-		// Delivery is advisory: the entry whose step failed stays for a later point, and each text handed over before it
-		// is accepted already, so it stays in `handed`.
 	}
 	return handed;
 }
 
 /**
- * Settles the inbox entry `name` of `job`, whose record names `role`: it leaves the inbox when a claim shows it
- * delivered, moves to `steer/rejected/` when it is not to be delivered, and with `handOver` it is claimed, handed over,
- * accepted, added to `handed` and recorded delivered; whether the walk goes on to the next entry. A rejected entry does
- * not stop it (R-053 Decision 5), a failed claim or hand-over does, and the entry stays for a later point.
+ * Settles the inbox entry `name` of `job` in the session `state`: it leaves the inbox when a claim shows it delivered,
+ * moves to `steer/rejected/` when it is not to be delivered, and with `handOver` it is claimed, handed over, accepted,
+ * added to `handed` and recorded delivered; whether the walk goes on to the next entry. A rejected entry does not stop
+ * it (R-053 Decision 5), and neither does a move to `steer/rejected/` that fails; a claim another walk holds stops it,
+ * and so does a failed claim or hand-over, whose entry stays for a later point. Each side channel that fails is the
+ * job's side failure (`kept`, T-01).
  */
 function settle(
 	job: string,
 	name: string,
-	role: string | null,
+	state: SteeringSession,
 	handOver: ((sent: string) => void) | undefined,
 	handed: string[],
 ): boolean {
 	const inbox = join(job, "steer", "inbox", name);
 	const claim = join(job, "steer", "claims", name);
 	const delivered = join(job, "steer", "delivered", name);
+	const failures = kept(state);
 	mkdirSync(join(job, "steer", "claims"), { recursive: true });
 	mkdirSync(join(job, "steer", "delivered"), { recursive: true });
-	recoverClaim(claim, delivered);
+	bestEffortSync(failures, "steer claim recovery", () => recoverClaim(claim, delivered));
 	if (existsSync(delivered)) {
 		rmSync(inbox, { force: true });
 		return true;
 	}
-	const entry = inboxEntry(job, name, role);
+	const entry = inboxEntry(job, name, state.role);
 	if (entry === undefined) {
 		return true;
 	}
 	if ("rejected" in entry) {
-		reject(job, name, entry.rejected);
+		bestEffortSync(failures, "steer rejection", () => reject(job, name, entry.rejected));
 		return true;
 	}
 	if (handOver === undefined) {
@@ -313,26 +428,44 @@ function settle(
 	}
 	const { from, text } = entry.envelope;
 	const sent = `${ORIGIN_PREFIX[from]} ${text}`;
-	try {
-		mkdirSync(claim);
-		atomicWriteSync(join(claim, "owner"), `${process.pid}\n${new Date().toISOString()}\n`);
-		atomicWriteSync(join(claim, "text"), `${sent}\n`);
-	} catch {
+	if (bestEffortSync(failures, "steer claim", () => takeClaim(claim, sent)) !== true) {
 		return false;
 	}
-	try {
+	const accepted = bestEffortSync(failures, "steer hand-over", () => {
 		handOver(sent);
 		atomicWriteSync(join(claim, "accepted"), "1\n");
-	} catch {
+		return true;
+	});
+	if (accepted !== true) {
 		rmSync(claim, { recursive: true, force: true });
 		return false;
 	}
 	// Handed over and accepted: a claim with `accepted` counts as delivered (`recoverClaim`), so a step below that fails
 	// leaves the text handed over and the claim to be recovered, and the entry is delivered once.
 	handed.push(sent);
-	atomicRenameSync(claim, delivered);
-	rmSync(inbox, { force: true });
-	logLine(job, `steered: ${preview(text)}`);
+	bestEffortSync(failures, "steer receipt", () => {
+		atomicRenameSync(claim, delivered);
+		rmSync(inbox, { force: true });
+		logLine(job, `steered: ${preview(text)}`);
+	});
+	return true;
+}
+
+/**
+ * Takes the claim `claim` of an entry whose text is `sent`: its folder, its owner and its text. False when another walk
+ * made the folder first; any other failure goes to the caller.
+ */
+function takeClaim(claim: string, sent: string): boolean {
+	try {
+		mkdirSync(claim);
+	} catch (error) {
+		if (hasCode(error, "EEXIST")) {
+			return false;
+		}
+		throw error;
+	}
+	atomicWriteSync(join(claim, "owner"), `${process.pid}\n${new Date().toISOString()}\n`);
+	atomicWriteSync(join(claim, "text"), `${sent}\n`);
 	return true;
 }
 
@@ -353,16 +486,16 @@ function inboxEntry(job: string, name: string, role: string | null): Entry | und
 		const kind = found.isDirectory() ? "a folder" : found.isSymbolicLink() ? "a link" : "another kind of file";
 		return { rejected: `${shown}: expected a regular file, got ${kind}` };
 	}
-	let text: string;
-	try {
-		text = readFileSync(path, "utf8");
-	} catch (error) {
-		if (missingPath(error)) {
-			return undefined;
-		}
-		// A read that throws would end the walk and hold every later entry (R-053 Decision 7): the entry is refused,
-		// with the read's error in its log line.
-		return { rejected: `${shown}: expected a readable file, got ${codeOf(error) ?? String(error)}` };
+	// A read that throws would end the walk and hold every later entry (R-053 Decision 7): the entry is refused, with
+	// the read's error in its log line, which names the failure (T-01).
+	const unread: SideError[] = [];
+	const text = bestEffortSync({ add: (failure) => unread.push(failure) }, "steer entry", () => entryText(path));
+	const [failure] = unread;
+	if (failure !== undefined) {
+		return { rejected: `${shown}: expected a readable file, got ${codeOf(failure.error) ?? String(failure.error)}` };
+	}
+	if (text === undefined) {
+		return undefined;
 	}
 	const envelope = steerEnvelope(shown, text.trim());
 	if (envelope instanceof LimenError) {
@@ -392,42 +525,68 @@ function reject(job: string, name: string, why: string): void {
 	logLine(job, `steer rejected: ${why}; moved to steer/rejected/${kept}`);
 }
 
+/** The text of the inbox entry at `path`; undefined once the entry is gone. */
+function entryText(path: string): string | undefined {
+	try {
+		return readFileSync(path, "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	}
+}
+
 /** Appends `text` to the job's log as one line of Limen's. */
 function logLine(job: string, text: string): void {
 	appendFileSync(join(job, "log"), `[limen ${new Date().toISOString()}] ${text}\n`);
 }
 
+/** The names of the entries in the job's inbox, in their order; none when the inbox is gone. */
 function pendingNames(job: string): string[] {
+	let names: string[];
 	try {
-		return readdirSync(join(job, "steer", "inbox"))
-			.filter((name) => /^\d+$/.test(name))
-			.sort((left, right) => Number(left) - Number(right));
-	} catch {
-		return [];
+		names = readdirSync(join(job, "steer", "inbox"));
+	} catch (error) {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	}
+	return names.filter((name) => /^\d+$/.test(name)).sort((left, right) => Number(left) - Number(right));
+}
+
+/**
+ * Recovers the stale claim `claim` of a dead walk: an accepted one counts as delivered at `delivered`, any other is
+ * released. A claim another walk recovered first is gone, no failure; any other failure goes to the caller.
+ */
+function recoverClaim(claim: string, delivered: string): void {
+	try {
+		staleClaim(claim, delivered);
+	} catch (error) {
+		if (!missingPath(error)) {
+			throw error;
+		}
 	}
 }
 
-function recoverClaim(claim: string, delivered: string): void {
-	try {
-		if (!existsSync(claim)) {
-			return;
-		}
-		const age = Date.now() - statSync(claim).mtimeMs;
-		if (age < CLAIM_STALE_MS) {
-			return;
-		}
-		if (existsSync(join(claim, "accepted"))) {
-			if (!existsSync(delivered)) {
-				atomicRenameSync(claim, delivered);
-			} else {
-				rmSync(claim, { recursive: true, force: true });
-			}
-			return;
-		}
-		rmSync(claim, { recursive: true, force: true });
-	} catch {
-		// Another sweep recovered it first.
+function staleClaim(claim: string, delivered: string): void {
+	if (!existsSync(claim)) {
+		return;
 	}
+	const age = Date.now() - statSync(claim).mtimeMs;
+	if (age < CLAIM_STALE_MS) {
+		return;
+	}
+	if (existsSync(join(claim, "accepted"))) {
+		if (!existsSync(delivered)) {
+			atomicRenameSync(claim, delivered);
+		} else {
+			rmSync(claim, { recursive: true, force: true });
+		}
+		return;
+	}
+	rmSync(claim, { recursive: true, force: true });
 }
 
 /** The first line of a steer's `text` as the job's log names it, cut to its bound with a visible ellipsis (T-10). */

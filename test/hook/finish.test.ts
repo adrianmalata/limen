@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import limenFinish from "../../hook/finish.ts";
+import { readRecordSync } from "../../src/job/record.ts";
 import type { PiTool, PiToolOutput } from "../../src/runtime/pi-api.ts";
 import { withEnvironment } from "../environment.ts";
+import { writeRecord } from "../plant.ts";
 
 const JOB_ID = "2026-11-27-finish-1a2b3c4d";
 
@@ -73,4 +75,23 @@ test("a finish call writes no line to the job's log", async (t) => {
 	const job = await jobSession(t);
 	await finish("The handoff.");
 	assert.equal(await readFile(join(job, "log"), "utf8"), "");
+});
+
+// T-01: a result that could not be written was lost with no trace ("only the handoff text is lost"), so nothing named
+// why a job that called finish has no result.
+test("a finish call whose result cannot be written keeps the failure in the job's record and log, and still ends the session", async (t) => {
+	const job = await jobSession(t);
+	await writeRecord(job, { state: "running" });
+	await mkdir(join(job, "result"));
+	const { output, shutdowns } = await finish("The handoff.");
+	const log = (await readFile(join(job, "log"), "utf8")).split("\n").filter(Boolean);
+	assert.deepEqual(
+		{
+			answer: output.content,
+			shutdowns,
+			channels: (readRecordSync(job)?.sideFailures ?? []).map(({ channel }) => channel),
+			log: log.map((line) => /^\[limen [^\]]+\] result: E[A-Z]+: /.test(line)),
+		},
+		{ answer: [{ type: "text", text: "done" }], shutdowns: 1, channels: ["result"], log: [true] },
+	);
 });

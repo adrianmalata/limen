@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import limenSteering from "../../hook/steering.ts";
+import { readRecordSync } from "../../src/job/record.ts";
 import { enqueueSteer } from "../../src/job/steer-inbox.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import { writeRecord } from "../plant.ts";
@@ -339,6 +340,53 @@ test("a rejected entry does not hold the entries after it: the next one ends the
 	const hook = await session(t);
 	const delivered = appended(await hook.toolResult()).length;
 	assert.deepEqual({ delivered, names: deliveredNames(job) }, { delivered: 1, names: ["0002"] });
+});
+
+// N9 (T-01): a move to steer/rejected that threw ended the walk in its catch-all with no line anywhere, so the entries
+// after it waited and nothing named why.
+test("a rejected entry whose move to steer/rejected fails is the job's side failure once, and the next entry ends the tool result", async (t) => {
+	const job = await jobSession(t, "worker");
+	await plantEntry(job, "0001", "check the logs\n");
+	await enqueueSteer(job, "coordinator", "fix the test first");
+	await writeFile(join(job, "steer", "rejected"), "a file where the folder goes\n");
+	const hook = await session(t);
+	const delivered = appended(await hook.toolResult()).length;
+	await hook.turnEnd();
+	assert.deepEqual(
+		{
+			delivered,
+			names: deliveredNames(job),
+			inbox: inboxNames(job),
+			failures: (readRecordSync(job)?.sideFailures ?? []).map(({ channel }) => channel),
+			log: logLines(job).filter((line) => line.startsWith("steer rejection: ")).length,
+		},
+		{ delivered: 1, names: ["0002"], inbox: ["0001"], failures: ["steer rejection"], log: 1 },
+	);
+});
+
+// R-234 Decision 4 (review round 1, finding 1): the handler wrote the walk's side failures after the walk had moved an
+// entry to steer/delivered, so a log that could not be appended threw, Pi dropped the patch, and a steer counted as
+// delivered never reached the model.
+test("a job's log that cannot be appended keeps the handed entry in the tool result, and the next tool result throws before it hands over another", async (t) => {
+	const job = await jobSession(t, "worker");
+	await enqueueSteer(job, "coordinator", "fix the test first");
+	await mkdir(join(job, "log"));
+	const hook = await session(t);
+	const handed = appended(await hook.toolResult());
+	await enqueueSteer(job, "coordinator", "then the docs");
+	await assert.rejects(hook.toolResult(), { code: "EISDIR" });
+	const waiting = { inbox: inboxNames(job), delivered: deliveredNames(job) };
+	await rm(join(job, "log"), { recursive: true });
+	const later = appended(await hook.toolResult());
+	assert.deepEqual(
+		{ handed, waiting, later, log: logLines(job).filter((line) => line.startsWith("steer receipt: ")).length },
+		{
+			handed: [{ type: "text", text: "Coordinator correction: fix the test first" }],
+			waiting: { inbox: ["0002"], delivered: ["0001"] },
+			later: [{ type: "text", text: "Coordinator correction: then the docs" }],
+			log: 1,
+		},
+	);
 });
 
 // R-053 Decision 7 (F1): a read that failed threw out of the delivery, whose catch ends it, so every later steer waited.

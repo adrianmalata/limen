@@ -28,6 +28,10 @@ adrian-rebuild/tools/taste-digest.mjs --out adrian-rebuild/taste-digest.md`; `ch
   `bestEffort` and outside an explicit absence check, and brings that count to zero; a catch that rethrows or wraps
   the error stays where it is. The letter would move about 200 catches that already rethrow into helpers, with no
   change in what they do.
+- 2026-12-16 (R-234 `ticket.md` → Decision 3, settled by `limen-rebuild-123` under D-183 and D-186): a side channel
+  in synchronous code goes through `bestEffortSync(sink, channel, work): T | undefined` of `src/side.ts`, the one
+  module of best effort, whose sink's `add` is synchronous; the caller's next asynchronous step writes what the sink
+  collected. Making a hook's synchronous chain asynchronous would change when its wakes and steers go.
 
 ### T-02 Exit codes are failure classes
 - Rule: 0 success, also "nothing to do"; 1 refusal: a code-checked condition is not met, with the reason and the next

@@ -29,6 +29,7 @@ import {
 	refreshClaim,
 } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
+import type { SideError } from "../../src/side.ts";
 
 /** A job folder in the OS temporary folder, removed after the test. */
 function jobFolder(t: TestContext): string {
@@ -68,8 +69,10 @@ test("receiptFamily gives each advisory source its own family, an older advisory
 	]);
 });
 
+/** A sink of a delivery's side failures that the test does not watch. */
+const UNWATCHED = { add() {} };
 /** Callbacks of a delivery that the test does not watch. */
-const QUIET = { blocked() {}, protected: () => false, pending() {}, accepted() {}, released() {} };
+const QUIET = { failures: UNWATCHED, blocked() {}, protected: () => false, pending() {}, accepted() {}, released() {} };
 
 // The D-092 note: the attempt counter's family is per source, so the queue's failed wakes do not spend the stall's.
 test("an advisory source whose two attempts went unconfirmed does not stop the delivery of another source's", (t) => {
@@ -77,7 +80,7 @@ test("an advisory source whose two attempts went unconfirmed does not stop the d
 	const queue = join(job, "notify", "claims", "_advisory.queue.s1");
 	for (let attempt = 0; attempt < 2; attempt += 1) {
 		mkdirSync(queue, { recursive: true });
-		recordUnconfirmed(queue);
+		recordUnconfirmed(queue, UNWATCHED);
 	}
 	const sent: string[] = [];
 	const routed = claimDelivery(
@@ -149,6 +152,25 @@ test("BAD_DATA: a wake's log line is refused for a log with a second name, and n
 	assert.equal(readFileSync(other, "utf8"), "kept\n");
 });
 
+// T-01: the log line of a counted attempt that could not be written was lost ("The allowance and retained claim remain
+// authoritative if logging fails"), so nothing named it; the attempt still counts.
+test("an unconfirmed attempt whose log line cannot be written is counted, and the log's failure reaches the sink", (t) => {
+	const job = jobFolder(t);
+	const claim = join(job, "notify", "claims", "s1");
+	mkdirSync(claim, { recursive: true });
+	mkdirSync(join(job, "log"));
+	const failures: SideError[] = [];
+	const stopped = recordUnconfirmed(claim, { add: (failure) => failures.push(failure) });
+	assert.deepEqual(
+		[
+			stopped,
+			readFileSync(join(job, "notify", "unconfirmed", "_completion"), "utf8"),
+			failures.map(({ channel }) => channel),
+		],
+		[false, "1\n", ["wake log"]],
+	);
+});
+
 // T-01, R-132 Decision 10 (F4): every error of the read counted as no delivery, so a folder the alerts' account cannot
 // read made a delivered wake look owed.
 test("deliveredSlots and claimSlots read a missing folder as none and throw BAD_DATA naming a folder they cannot read", (t) => {
@@ -202,6 +224,7 @@ async function job(t: TestContext) {
 				return send();
 			},
 			{
+				failures: UNWATCHED,
 				blocked: () => events.push(`${name} blocked`),
 				protected: () => false,
 				pending: () => {},
@@ -254,10 +277,14 @@ test("after two unsuccessful attempts the claim stays blocked for a human and no
 		for (const name of ["a", "b"]) {
 			assert.equal(listen(name, fail), failure === "errored turn", failure);
 			if (failure === "errored turn") {
-				recordUnconfirmed(claim);
+				recordUnconfirmed(claim, UNWATCHED);
 			}
 		}
-		assert.deepEqual([listen("c"), recoverClaims(dir), sends()], [false, false, 2], `${failure}: stays blocked`);
+		assert.deepEqual(
+			[listen("c"), recoverClaims(dir, UNWATCHED), sends()],
+			[false, false, 2],
+			`${failure}: stays blocked`,
+		);
 		assert.ok(existsSync(join(claim, "blocked")), failure);
 		assert.deepEqual(readdirSync(join(dir, "notify", "delivered")), []);
 		if (failure === "rejected injection") {
