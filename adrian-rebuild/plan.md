@@ -4678,8 +4678,8 @@ Columns:
 | R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | planned |
 | R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | planned |
 | R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | planned |
-| R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | planned |
-| R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | planned |
+| R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | ready |
+| R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | ready |
 | R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-240 | M | delegated | night | — | — | — | planned |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | planned |
@@ -6961,47 +6961,28 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-15/16, until 08:00, started 22:54 by `night.mjs`, D-273): `log-previous` moved 1 paragraph of the
-section to `state-log.md` (`limen-rebuild-121`'s entry). HEAD `ac61a53e` = `origin/adrian-rebuild`, a clean tree.
-The `ready` tickets R-226 and R-233, in that order (protocol step 1).
-- R-226 `done` (commit `R-226:`), started at `ac61a53e` (no change of `seat`, `src`, `test`, `docs`, `hook`, `bin` or
-  `templates` since `e2f7d7f3`, where its facts were checked). The five other seat tools throw `LimenError`,
-  `SeatFailure` is gone, the seat's plain errors are `INTERNAL` (with the stack printed) or the research spool's
-  `BAD_DATA`, and the start tool's two reads end `PATH_UNREADABLE`. Two review rounds, each `PASS`: round 1's five
-  notes; **settled by this run under D-186, Adrian's to overturn** (`ticket.md` → Decision 2): notes 2, 3, 5 and part
-  of 4 fixed in round 2 with the main session's own T-25 (2) finding (one `placeSystemUnits` in `seat/units.ts` for
-  the five tools with units, the GitHub setup's included; one `worstFailure` in `src/outcome.ts`; the renderer's tests
-  in `test/seat/tool-outcome.test.ts`; deploy's internal failure tested), notes 1 and 4's other part unchanged with
-  reasons (`review.md`); round 2 no finding. Thirteen implementer deviations (`outcome.md`), among them the spool
-  entry already exit 4 (Deviation 1), the scan's class from its worst failure (2) and egress's placement message
-  words (11). Open points 1 and 2 (`namedRoot`'s second read, `ChannelFailure`) to R-238's notes. Gate 4316/4316,
-  tools 872/872; `fails-before.mjs` 113 of 489 at HEAD. No night default.
-- R-233 `done` (commit `R-233:`), started at `62d0fca5` (no change of `hook/`, `test/hook/`, `test/structure.test.ts`
-  or the wake modules of `src/job/` since `e2f7d7f3`). `limenWake` is a 14-line factory over one `WakeSession`,
-  registering its handlers and the `limen` command through named functions in `e2f7d7f3`'s order; every part stays in
-  `hook/wake.ts`, nothing moves to `src/`; `DEBT_SUPPRESSIONS` loses its entry, `THROWLESS_HANDLERS` keeps
-  `hook/wake.ts`: 20. Review `PASS` in round 1 (a word diff against `e2f7d7f3` shows only the state prefix, the
-  argument, return types and the formatter's wraps); notes 2 and 3 fixed in `outcome.md`, notes 1 and 4 unchanged
-  with reasons (`review.md`). Gate 4316/4316, tools 872/872, the wake hook's tests unchanged; no `fails-before.mjs`
-  (AC-6). No night default.
-- End: `no-ticket` (about 02:00): no `ready` ticket of stage 9 is left; R-227 (after R-226) and R-234 (after R-233)
-  are now unblocked and `planned`, without `ticket.md`. No question in `.night/questions.md` from this run. Stage 9
-  has 18 tickets left (16 delegated, 2 pair), so no gate summary.
+`limen-rebuild-121` (2026-12-16, between the night's runs): run 1 of D-273's night ended `no-ticket` at 01:55 with
+R-226 and R-233 `done` and no question (its entry, now in `state-log.md`); `log-previous` moved it. R-231's and
+R-232's `ticket.md`, drafted in `.night/drafts/` during run 1 at `ac61a53e`, checked at `29a404c3`: none of their
+files changed in the night (`git diff --stat ac61a53e HEAD` over them is empty; `test/structure.test.ts` lost only
+R-233's debt entry), so both are `ready`. Context at 39 %, below D-167's bound, so this session restarts the night
+itself (D-227 (2)) after D-024's preflight, `--until 08:00`; R-232's facts are checked again by the night after R-231.
 
 Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
-goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 20 tickets left, 18
+goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 18 tickets left, 16
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. The night of D-273 (`--until 08:00`, R-226 and R-233): while `night.mjs` holds `.night/lock` the day session only
-   reads and drafts R-231's, R-232's and R-235's `ticket.md` in `.night/drafts/` (D-102 (1)); at the runner's end
+1. The night of D-273 (`--until 08:00`; run 1 did R-226 and R-233, run 2 takes R-231 and R-232): while `night.mjs`
+   holds `.night/lock` the day session only reads and drafts R-235's, R-227's and R-234's `ticket.md` in
+   `.night/drafts/` (D-102 (1)); at the runner's end
    (D-227) it settles the `.night/questions.md` entries that fail the question threshold (D-183, D-186), checks the
    drafts at the new HEAD, writes their `ticket.md`, makes them `ready`, commits, pushes, repeats D-024's preflight
    (`node --test adrian-rebuild/tools/test-night.mjs adrian-rebuild/tools/test-handover.mjs`, no `.night/lock` and no
    `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing
    `rebuild-implementer` and `rebuild-reviewer`) and starts `nohup node adrian-rebuild/tools/night.mjs --until 08:00`
    again with stdout and stderr appended to `adrian-rebuild/.night/launcher.log` while it is before 08:00 (D-102 (2));
-   R-227 after R-226 and R-234 after R-233 join the drafts. A handover only between runs (D-102 (5)).
+   A handover only between runs (D-102 (5)).
    Then stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-226–R-239 in their dependency order, R-082 (the last of its
    parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
    session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
