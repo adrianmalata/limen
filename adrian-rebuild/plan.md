@@ -6968,41 +6968,24 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-16, until 08:00, started 01:57 by `night.mjs`, run 2 of D-273, restarted by `limen-rebuild-121`):
-`log-previous` moved 1 paragraph of the section to `state-log.md` (`limen-rebuild-121`'s entry). HEAD `e46186d6` =
-`origin/adrian-rebuild`, a clean tree; no code changed since `29a404c3`, where R-231's and R-232's facts were checked.
-The `ready` tickets R-231 and R-232, in that order (protocol step 1).
-- R-231 `done` (commit `R-231:`). `group share`, `group close` and `steer` are `operationHandler`s on the runner
-  (share and close under the group's launch lock, steer under the job's lock), with typed refusals, the group's events,
-  marker and receipts read through validators; the run file keeps `GROUP_RECORD` and one cast by R-206 Decisions 11
-  and 12 (Deviation 5, the cast left for R-082). Round 1: reply 1 rejected by `review-verdict.mjs` (two findings in
-  three parts), reply 2 `PASS` with four notes; **settled by this run under D-186, Adrian's to overturn** (`ticket.md`
-  → Decision 1): `STEER_INBOX_FULL` is a refusal (exit 1) raised in steer's validate, which holds a free entry number,
-  not the ticket's transient class (T-02, T-38 (1)); notes 2–4 unchanged with reasons. Round 2 `PASS`, two notes
-  unchanged; note 1 (a deadline notice taking the last number inside steer's apply ends exit 5) is a new single note
-  for R-235 in `## Tickets`. The round-1 implementer wrote code before tests and ran `fails-before.mjs` itself
-  (`review.md`). Gate 4332/4332, tools 872/872; `fails-before.mjs` 22 of 277 at HEAD. No night default.
-- R-232 `done` (commit `R-232:`), started at `515f1d67`, its facts checked again there (none of its files changed
-  since `29a404c3`; the registry's two comments moved to `:930` and `:1690`, a fact line added to `ticket.md`).
-  `init`, `workspace init`, `ticket new` and `migrate` are `operationHandler`s (a new setup lock `.limen/init`, the
-  ticket-number lock, `jobsLock`), with twelve typed refusals (two in `src/picture/ticket-map.ts` beyond the ticket's
-  list, Deviation 1) and N13's named requests. Round 1 `PASS`, four notes; **settled by this run under D-186, Adrian's
-  to overturn** (`ticket.md` → Decision 1): `again` of `initProject`, `initWorkspace` and their operations is `string |
-  null`, default `null`, since the group fixture passes none; notes 1, 3 and 4 fixed in `outcome.md` only. Round 2
-  `PASS`, no finding. Behaviour changes named in `outcome.md` → Deviation 5: two openings of a ticket at once (`ticket
-  new`, `decide --answers`) end the loser in `STATE_CHANGED`; `migrate` plans every step before its first write.
-  Gate 4349/4349, tools 872/872; `fails-before.mjs` 24 of 492 at HEAD (round 2 changed no test file). No night default.
-- End: `no-ticket` (06:21, `status.json` written then): no `ready` ticket of stage 9 is left; no ticket was unblocked by R-231 or R-232
-  alone (R-239 waits for R-230 too). No question in `.night/questions.md` from this run. Stage 9 has 16 tickets left
-  (14 delegated, 2 pair), so no gate summary.
+`limen-rebuild-121` (2026-12-16, about 06:25, in the gap after run 2 of D-273's night): run 2 ended `no-ticket` at
+06:21 with R-231 and R-232 `done` and no question (its entry, now in `state-log.md`); `log-previous` moved it.
+R-235's `ticket.md` was drafted during run 2 at `e46186d6` (`.night/drafts/R-235-wrapper-steps-best-effort-ticket.md`,
+with N4 and R-240's note for R-235); it lacks the note that run 2 added for R-235 (`## Tickets` → "R-235 (R-231
+`review.md` → Round 2, note 1 …"). Context at 41 %, past D-167's lower bound, so this session hands over to
+`limen-rebuild-122` in the gap after this commit (D-227 (2), D-102 (5)), which restarts the night.
 
-Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
-goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 16 tickets left, 14
-delegated and 2 pair):
+Next (for `limen-rebuild-122`, the handover of `limen-rebuild-121` in the gap after run 2 of D-273's night,
+2026-12-16, about 06:25; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 16 tickets left, 14 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. The night of D-273 (`--until 08:00`; run 1 did R-226 and R-233, run 2 R-231 and R-232, both ended `no-ticket`): while `night.mjs`
-   holds `.night/lock` the day session only reads and drafts R-235's, R-227's and R-234's `ticket.md` in
+1. First, while it is before 08:00, the restart of D-273's night (`--until 08:00`; run 1 did R-226 and R-233, run 2
+   R-231 and R-232, both ended `no-ticket`): check R-235's draft (`.night/drafts/R-235-wrapper-steps-best-effort-ticket.md`)
+   at HEAD, add to its Problem and Change the note of `## Tickets` that starts "R-235 (R-231 `review.md` → Round 2,
+   note 1", write it as `adrian-rebuild/R-235-wrapper-steps-best-effort/ticket.md` with its Polish summary's state,
+   make R-235 `ready`, commit, push, repeat D-024's preflight and restart the night as below; no ticket starts after
+   08:00. While `night.mjs` holds `.night/lock` the session only reads and drafts R-227's and R-234's `ticket.md` in
    `.night/drafts/` (D-102 (1)); at the runner's end
    (D-227) it settles the `.night/questions.md` entries that fail the question threshold (D-183, D-186), checks the
    drafts at the new HEAD, writes their `ticket.md`, makes them `ready`, commits, pushes, repeats D-024's preflight
@@ -7040,8 +7023,8 @@ delegated and 2 pair):
    session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
    once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
    is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-121` is
-   `limen-rebuild-122`. A new file goes into the index only after a round's `compare --git` and out of it again before
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-122` is
+   `limen-rebuild-123`. A new file goes into the index only after a round's `compare --git` and out of it again before
    the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
    parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
    into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
