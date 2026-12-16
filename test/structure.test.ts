@@ -681,8 +681,8 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/integrations/github-review.ts": 1,
 	"src/integrations/herdr.ts": 9,
 	"src/job/continuation.ts": 3,
-	"src/job/criteria-runs.ts": 5,
-	"src/job/finalize.ts": 10,
+	"src/job/criteria-runs.ts": 4,
+	"src/job/finalize.ts": 6,
 	"src/job/group-control.ts": 3,
 	"src/job/group-rounds.ts": 1,
 	"src/job/land-conditions.ts": 2,
@@ -734,7 +734,7 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/runtime/start-queue.ts": 4,
 	"src/runtime/stream.ts": 1,
 	"src/runtime/sweeping.ts": 8,
-	"src/runtime/wrapper.ts": 10,
+	"src/runtime/wrapper.ts": 1,
 };
 
 /**
@@ -932,7 +932,7 @@ const WRITE_EXCEPTIONS: readonly WriteException[] = [
 	},
 	{
 		path: "src/runtime/wrapper.ts",
-		inside: "runInternalJob",
+		inside: "startEngine",
 		primitives: ["appendFile"],
 		what: "the engine's stderr in the job's log",
 		why: JOB_LOG_APPEND,
@@ -3210,8 +3210,6 @@ const DEBT_SUPPRESSIONS: readonly string[] = [
 	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
 	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
 	"src/runtime/recovery.ts: lint/complexity/noExcessiveCognitiveComplexity",
-	"src/runtime/wrapper.ts: lint/complexity/noExcessiveCognitiveComplexity",
-	"src/runtime/wrapper.ts: lint/complexity/noExcessiveLinesPerFunction",
 ];
 
 test("the suppression scan finds a suppression with no reason and one whose reason holds a debt word in any case, and skips a reason, a longer word, a string and other comments", () => {

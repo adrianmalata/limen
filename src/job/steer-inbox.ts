@@ -40,7 +40,9 @@ const LAST_NUMBER = 9_999;
 /**
  * Queues one steer of `from` for the job's steering hook, as its envelope; returns the entry's number. A job with no
  * number left is refused with STEER_INBOX_FULL (`inboxFull`) before the first write, its inbox folder's included, as
- * the wrapper's and the research run's deadline notices call it with no validate before it (R-231 Decision 1).
+ * the wrapper's and the research run's deadline notices call it with no validate before it (R-231 Decision 1). Those
+ * notices take no lock of the job, so `limen steer`'s apply can meet that refusal after its re-read under the lock,
+ * which it ends in STATE_CHANGED (src/job/steer-delivery.ts, R-235 Decision 1).
  */
 export async function enqueueSteer(jobDir: string, from: SteerOrigin, text: string): Promise<string> {
 	const first = await freeNumber(jobDir);

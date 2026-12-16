@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { engineEnvironment, type TransportName, testKnob, transport } from "../config.ts";
 import { finalizeJob, isFailedStopReason, type JobEnd, requestedEnd } from "../job/finalize.ts";
-import { jobMembership } from "../job/group-cabinet.ts";
+import { type GroupIdentity, jobMembership } from "../job/group-cabinet.ts";
 import { formatDuration } from "../job/job.ts";
 import { recordStartState } from "../job/read-only.ts";
 import {
@@ -16,6 +16,7 @@ import {
 	limitReset,
 	readRecord,
 	refusalDetail,
+	type SideFailure,
 	textFile,
 	transition,
 	writeProgress,
@@ -24,10 +25,11 @@ import { enqueueSteer } from "../job/steer-inbox.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { platform, type SignalResult } from "../platform/platform.ts";
 import { limitCount } from "../project/limits.ts";
+import { bestEffort, listSink, type SideFailureSink, sideFailure } from "../side.ts";
 import { askedJudgments } from "../spec/acceptance.ts";
 import { hasCode } from "../system-error.ts";
 import { CONTEXT_FILE } from "./context-message.ts";
-import { argvFor, jobProfile } from "./engine.ts";
+import { argvFor, type EngineProfile, jobProfile } from "./engine.ts";
 import { noLoginFailure, stderrFirstLine } from "./engine-login.ts";
 import { hookEntry, hookSet } from "./hook-set.ts";
 import { setUpJob, worktreeMissing } from "./job-setup.ts";
@@ -117,8 +119,11 @@ export function deadlineSteer(timeoutMs: number, percent: number): { readonly at
 	const at = Math.round((timeoutMs * percent) / 100);
 	return { at, minutes: Math.max(1, Math.round((timeoutMs - at) / 60_000)) };
 }
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: internal job runner
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: same split as the line above
+/**
+ * The job's wrapper, in named steps (R-235): the checks before it runs anything (`scopeChecked`), its one transition to
+ * running and its wait in the start queue (`startedRunning`), its setup and the check that its engine can start
+ * (`launchable`), and the engine's run (`runEngine`). The steps and the wrapper's handlers share one `WrapperRun`.
+ */
 export async function runInternalJob(): Promise<void> {
 	const jobDir = requiredEnvironment("LIMEN_JOB_DIR");
 	const worktree = requiredEnvironment("LIMEN_WORKTREE");
@@ -126,6 +131,45 @@ export async function runInternalJob(): Promise<void> {
 	const jobId = requiredEnvironment("LIMEN_JOB_ID");
 	const label = transport("LIMEN_LABEL") || jobId;
 	const membership = await jobMembership(jobDir);
+	const scope = await scopeChecked(jobDir, jobId, membership);
+	if (scope === undefined) {
+		return;
+	}
+	const run = wrapperRun(jobDir);
+	forwardTerm(run);
+	const record = await readRecord(jobDir);
+	const profile = jobProfile(record);
+	if (!(await startedRunning(run, membership, scope))) {
+		return;
+	}
+	// The engine's environment, which --prepare gets too: it is the project's code, as the engine's tools are (R-087 (c)).
+	const environment = engineEnvironment(process.env, { LIMEN_JOB: "1", LIMEN_JOB_ID: jobId });
+	// The forwarded TERM reaches --prepare, which runs in this process group; the check before the spawn ends the job.
+	if (transport("LIMEN_SETUP") === "1") {
+		await setUpJob(jobDir, worktree, environment);
+	}
+	const launch = await launchable(jobDir, worktree, record);
+	if (typeof launch === "string") {
+		const failure = { kind: "launch", detail: launch } as const;
+		await finalizeJob(jobDir, { state: "failed", failure }, { sideFailures: run.sideFailures });
+		return;
+	}
+	const { cgroup } = scope;
+	await runEngine(run, { worktree, taskFile, label, record, profile, launch, membership, cgroup, environment });
+}
+
+/** The unit and the cgroup of a job's systemd user scope (A-029). */
+type JobScope = { readonly unit: string; readonly cgroup: string };
+
+/**
+ * The checks before the wrapper runs anything: a group member whose group stopped or passed its deadline ends `failed`,
+ * kind `timeout`, and a wrapper outside its job's scope ends the job `failed`, kind `launch`; else the scope it runs in.
+ */
+async function scopeChecked(
+	jobDir: string,
+	jobId: string,
+	membership: GroupIdentity | undefined,
+): Promise<JobScope | undefined> {
 	if (
 		membership &&
 		(membership.run.stopped || Date.now() >= (membership.member?.deadline ?? membership.run.deadline))
@@ -133,7 +177,7 @@ export async function runInternalJob(): Promise<void> {
 		// A group's deadline is the job's time limit, so its end before the engine starts is a timeout (D-095).
 		const detail = "group deadline or stop before engine launch";
 		await finalizeJob(jobDir, { state: "failed", failure: { kind: "timeout", detail } });
-		return;
+		return undefined;
 	}
 	// The spawner started this process in the job's own scope (A-029); outside it, the job's end could not reach what
 	// the engine leaves behind, so the job fails before it runs anything.
@@ -142,171 +186,253 @@ export async function runInternalJob(): Promise<void> {
 	if (!cgroup?.endsWith(`/${unit}`)) {
 		const detail = `not in its scope: the wrapper runs in cgroup ${cgroup ?? "unknown"}, not ${unit}`;
 		await finalizeJob(jobDir, { state: "failed", failure: { kind: "launch", detail } });
-		return;
+		return undefined;
 	}
-	const failLog = (error: unknown) =>
-		appendLimenLog(jobDir, `log write failed: ${error instanceof Error ? error.message : String(error)}`).catch(
-			() => {},
-		);
-	// The wrapper got a TERM from outside: a stop's, a manual `kill`'s or systemd's. Only the stop request in the record
-	// tells a stop from the others (A-052).
-	let termed = false;
-	// The wrapper has sent its own process group a TERM, forwarded or at its own end of the engine; that TERM comes back
-	// to it.
-	let groupTermed = false;
-	// Why the wrapper ended the engine itself: a limit that ran out, or a worker's question (`endEngine`).
-	let ownEnd: string | undefined;
-	let tools = 0;
-	let pending = Promise.resolve();
-	const note = (line: string) => {
-		pending = pending.then(() => appendLimenLog(jobDir, line)).catch(failLog);
+	return { unit, cgroup };
+}
+
+/**
+ * What the wrapper's steps and its handlers share (R-235 → Risk): each reads a field when it acts, never a copy taken
+ * before, so a step sees what a handler changed meanwhile, the TERM's flag or the end the wrapper chose.
+ */
+type WrapperRun = {
+	readonly jobDir: string;
+	/** Where each side write of the wrapper puts its failure (T-01): kept for the job's end, and logged at once. */
+	readonly sink: SideFailureSink;
+	/** The failures `sink` kept, which the job's end writes into the record's `sideFailures` with its terminal state. */
+	readonly sideFailures: readonly SideFailure[];
+	/** Aborted by the TERM handler, which ends the start queue's wait. */
+	readonly stop: AbortController;
+	/**
+	 * The wrapper got a TERM from outside: a stop's, a manual `kill`'s or systemd's. Only the stop request in the record
+	 * tells a stop from the others (A-052).
+	 */
+	termed: boolean;
+	/**
+	 * The wrapper has sent its own process group a TERM, forwarded or at its own end of the engine; that TERM comes back
+	 * to it.
+	 */
+	groupTermed: boolean;
+	/** Why the wrapper ended the engine itself: a limit that ran out, or a worker's question (`endEngine`). */
+	ownEnd: string | undefined;
+	/** The job's end the wrapper chose itself (`endEngine`), which its run waits for once the engine ended. */
+	ownTermination: Promise<void>;
+	/** The writes to the job's log in their order: Limen's lines, the engine's events and its stderr. */
+	pending: Promise<void>;
+	/** The engine's process, once it started. */
+	engine: ChildProcess | undefined;
+	/** The tool calls the engine started, which the tool-call cap counts. */
+	tools: number;
+};
+
+/**
+ * A wrapper's state before its job runs. Its sink keeps each side failure in the list the job's end writes, and queues
+ * one line of it in the job's log, so a tick's failure shows while the job runs (T-01); the failure of that line is
+ * kept with no line of its own, so a log that takes no line ends the chain there.
+ */
+function wrapperRun(jobDir: string): WrapperRun {
+	const sideFailures: SideFailure[] = [];
+	const kept = listSink(sideFailures);
+	const run: WrapperRun = {
+		jobDir,
+		sink: {
+			add: (failure) => {
+				const entry = sideFailure(failure);
+				sideFailures.push(entry);
+				const line = `side failure: ${entry.channel}: ${entry.message}`;
+				run.pending = run.pending.then(() => appendLine(kept, jobDir, line));
+			},
+		},
+		sideFailures,
+		stop: new AbortController(),
+		termed: false,
+		groupTermed: false,
+		ownEnd: undefined,
+		ownTermination: Promise.resolve(),
+		pending: Promise.resolve(),
+		engine: undefined,
+		tools: 0,
 	};
-	let engineProcess: ChildProcess | undefined;
-	const stop = new AbortController();
-	// A-020: the first TERM from outside goes on to the whole group once, the engine and its children that did not leave
-	// it, and the engine gets the grace before its KILL. The KILL goes to the engine's pid, not to the group, so the
-	// wrapper lives on to record the end (R-026, Deviation 1). No TERM disarms a limit: one that runs out in the grace
-	// ends the job with its own failure, as the first finisher (A-019).
+	return run;
+}
+
+/** Appends `line` to the job's log through T-01's best-effort function, so a failed append goes to `sink`. */
+async function appendLine(sink: SideFailureSink, jobDir: string, line: string): Promise<void> {
+	await bestEffort(sink, "log", () => appendLimenLog(jobDir, line));
+}
+
+/** Queues `line` for the job's log after the writes before it (`WrapperRun.pending`). */
+function queueLine(run: WrapperRun, line: string): void {
+	run.pending = run.pending.then(() => appendLine(run.sink, run.jobDir, line));
+}
+
+/**
+ * The wrapper's TERM handler (A-020): the first TERM from outside goes on to the whole group once, the engine and its
+ * children that did not leave it, and the engine gets the grace before its KILL. The KILL goes to the engine's pid, not
+ * to the group, so the wrapper lives on to record the end (R-026, Deviation 1). No TERM disarms a limit: one that runs
+ * out in the grace ends the job with its own failure, as the first finisher (A-019).
+ */
+function forwardTerm(run: WrapperRun): void {
 	process.on("SIGTERM", () => {
-		if (groupTermed) {
+		if (run.groupTermed) {
 			return;
 		}
-		groupTermed = true;
-		termed = true;
-		stop.abort();
+		run.groupTermed = true;
+		run.termed = true;
+		run.stop.abort();
 		const group = `process group ${process.pid}`;
-		note(signalLine("SIGTERM received", "TERM", group, platform.signalProcessGroup(process.pid, "SIGTERM")));
+		queueLine(run, signalLine("SIGTERM received", "TERM", group, platform.signalProcessGroup(process.pid, "SIGTERM")));
 		// An engine that has not started never starts after the TERM (`endBeforeEngine`). The engine's handle keeps this
 		// process alive while it runs, so the timer needs no hold of its own.
-		const current = engineProcess;
+		const current = run.engine;
 		if (current?.pid) {
 			const pid = current.pid;
 			setTimeout(() => {
 				// Until Node has reaped the engine, its pid is not free for another process.
 				if (current.exitCode === null && current.signalCode === null) {
-					note(signalLine("TERM grace elapsed", "KILL", `engine ${pid}`, platform.signalProcess(pid, "SIGKILL")));
+					const killed = platform.signalProcess(pid, "SIGKILL");
+					queueLine(run, signalLine("TERM grace elapsed", "KILL", `engine ${pid}`, killed));
 				}
 			}, stopGraceMs()).unref();
 		}
 	});
-	/**
-	 * Ends the job before its engine started, after a TERM or with a stop request in the record; `stage` says where it
-	 * stood. The record is read after the TERM, and `limen stop` writes its request before its TERM.
-	 */
-	const endBeforeEngine = async (stage: string) => {
-		await pending;
-		await finalizeJob(jobDir, signalledEnding(await readRecord(jobDir), "SIGTERM", stage));
-	};
-	const record = await readRecord(jobDir);
-	const profile = jobProfile(record);
+}
+
+/**
+ * Ends the job before its engine started, after a TERM or with a stop request in the record; `stage` says where it
+ * stood. The record is read after the TERM, and `limen stop` writes its request before its TERM.
+ */
+async function endBeforeEngine(run: WrapperRun, stage: string): Promise<void> {
+	await run.pending;
+	const ending = signalledEnding(await readRecord(run.jobDir), "SIGTERM", stage);
+	await finalizeJob(run.jobDir, ending, { sideFailures: run.sideFailures });
+}
+
+/**
+ * The job's one transition to running and its wait in the start queue; true when its engine may start. A job that
+ * another process ended first, or whose folder went while it waited, ends here with nothing written; a TERM in the
+ * queue ends it as `endBeforeEngine` does, and a wait past the gate file's failAfter ends it `failed`, kind `queue`.
+ */
+async function startedRunning(
+	run: WrapperRun,
+	membership: GroupIdentity | undefined,
+	{ unit, cgroup }: JobScope,
+): Promise<boolean> {
 	// A group member runs on its group's deadline, so it starts at once.
-	const queued = membership ? undefined : await enterStartQueue(jobDir);
+	const queued = membership ? undefined : await enterStartQueue(run.jobDir);
 	// The handshake is the one transition to running, with this process's identity (A-056), its scope (A-029) and, for a
 	// queued job, its place in the queue. Spawn waits for it, not for the queue or setup, so it returns before prune and
 	// --prepare run.
 	// A job stopped or ended before it ran is no longer starting: the transition does not apply, and no engine starts.
 	// The peak CPU share stays null until this wrapper ends the job, so a job another process ends keeps null (M-09).
 	const scope = { unit, cgroup, memoryPeakBytes: null, cpuMicroseconds: null, oomKills: null, cpuPeakPercent: null };
-	const running = await transition(jobDir, {
+	const running = await transition(run.jobDir, {
 		from: ["starting"],
 		to: "running",
 		set: { identity: await processIdentity(), queued: queued ?? null, scope },
 	});
 	if (!running) {
-		return;
+		return false;
 	}
-	const queueEnd = queued ? await waitForStart(jobDir, stop.signal) : "started";
+	const queueEnd = queued ? await waitForStart(run.jobDir, run.stop.signal) : "started";
 	// A job whose folder went while it was queued has no record to end and no engine to start (D-063 (3)).
 	if (queueEnd === "gone") {
-		return;
+		return false;
 	}
 	// Only the TERM handler ends the queue's wait.
 	if (queueEnd === "stopped") {
-		await endBeforeEngine(" while queued");
-		return;
+		await endBeforeEngine(run, " while queued");
+		return false;
 	}
 	// A wait past the gate file's failAfter ends the job failed, kind `queue`, unless a stop asked for its end first
 	// (A-036, A-052); no engine starts after it.
 	if (typeof queueEnd === "object") {
-		await pending;
+		await run.pending;
 		const queueFailure: JobEnd = { state: "failed", failure: { kind: "queue", detail: queueEnd.failed } };
-		await finalizeJob(jobDir, signalledEnding(await readRecord(jobDir), null) ?? queueFailure);
+		const ending = signalledEnding(await readRecord(run.jobDir), null) ?? queueFailure;
+		await finalizeJob(run.jobDir, ending, { sideFailures: run.sideFailures });
+		return false;
+	}
+	return true;
+}
+
+/** What the engine's run takes from the steps before it. */
+type EngineStart = {
+	readonly worktree: string;
+	readonly taskFile: string;
+	readonly label: string;
+	readonly record: JobRecord | undefined;
+	readonly profile: EngineProfile;
+	readonly launch: JobRole;
+	readonly membership: GroupIdentity | undefined;
+	readonly cgroup: string;
+	readonly environment: NodeJS.ProcessEnv;
+};
+
+/** What the wrapper's handlers and its end read besides `WrapperRun` once its engine can start. */
+type EngineRun = {
+	readonly run: WrapperRun;
+	readonly seen: Seen;
+	/** The scope's CPU time from the engine's start to its end: the stall rule and the peak CPU share (A-059, M-09). */
+	readonly samples: ScopeSamples;
+	/** The engine has exited and the last of its stream is in the job's files: what the end of the scope waits for. */
+	readonly settled: PromiseWithResolvers<void>;
+	/** Whether the engine has ended, which a tick of the samples reads. */
+	ended: boolean;
+};
+
+/**
+ * The engine's run: its time limit, its argv, its start unless a TERM or a stop request came during the setup, the
+ * wrapper's limits while it runs (`armLimits`), and its end (`endOfEngine`).
+ */
+async function runEngine(run: WrapperRun, start: EngineStart): Promise<void> {
+	const timeoutMs = engineTimeout(start.membership);
+	const engine: EngineRun = {
+		run,
+		seen: nothingSeen(),
+		samples: scopeSamples(run.jobDir, start.cgroup, run.sink),
+		settled: Promise.withResolvers<void>(),
+		ended: false,
+	};
+	const [program, ...args] = await engineArgv(run.jobDir, start);
+	const parser = createStreamParser();
+	// A TERM or a stop request before this point ends the job here, during its setup, and no engine starts after it
+	// (A-020): `termed` is read after the record's read, and nothing waits between it and the spawn, so no TERM can come
+	// between them.
+	const requestedInSetup = (await readRecord(run.jobDir))?.stopRequested;
+	if (requestedInSetup || run.termed) {
+		await endBeforeEngine(run, " during setup");
 		return;
 	}
-	// The engine's environment, which --prepare gets too: it is the project's code, as the engine's tools are (R-087 (c)).
-	const childEnvironment = engineEnvironment(process.env, { LIMEN_JOB: "1", LIMEN_JOB_ID: jobId });
-	// The forwarded TERM reaches --prepare, which runs in this process group; the check before the spawn ends the job.
-	if (transport("LIMEN_SETUP") === "1") {
-		await setUpJob(jobDir, worktree, childEnvironment);
-	}
-	const launch = await launchable(jobDir, worktree, record);
-	if (typeof launch === "string") {
-		await finalizeJob(jobDir, { state: "failed", failure: { kind: "launch", detail: launch } });
-		return;
-	}
-	// The timeout and a group deadline count from engine start, so time in the start queue never counts against them.
-	// Only spawn and continue set it, for the route's time limit or a group deadline: a spawner's own variable never
-	// reaches here.
+	const started = startEngine(engine, parser, { program, args, cwd: start.worktree, env: start.environment });
+	await appendLine(run.sink, run.jobDir, `worker started, time limit ${formatDuration(timeoutMs)}`);
+	const disarm = armLimits(engine, start.record, timeoutMs);
+	const result = await started.outcome;
+	engine.ended = true;
+	disarm();
+	applyEvents(engine, parser.flush());
+	await run.pending;
+	await endOfEngine(engine, result, (current) =>
+		engineEnding(result, engine.seen, current, start.profile.id, started.stderrLine()),
+	);
+}
+
+/**
+ * The engine's time limit in milliseconds, counted from its start, so time in the start queue never counts against it,
+ * nor against a group's deadline. Only spawn and continue set it, for the route's time limit or a group deadline: a
+ * spawner's own variable never reaches here.
+ */
+function engineTimeout(membership: GroupIdentity | undefined): number {
 	const configured = transport("LIMEN_TIMEOUT_MS");
 	const configuredTimeout = configured ? Number(configured) : DEFAULT_TIMEOUT_MS;
-	const timeoutMs = membership
+	return membership
 		? Math.max(1, Math.min(configuredTimeout, (membership.member?.deadline ?? membership.run.deadline) - Date.now()))
 		: configuredTimeout;
-	let ownTermination = Promise.resolve();
-	// The engine has exited and the last of its stream is in the job's files: what the end of the scope waits for.
-	const settled = Promise.withResolvers<void>();
-	// The scope's CPU time from the engine's start to its end: the stall rule and the peak CPU share (A-059, M-09).
-	const samples = scopeSamples(jobDir, cgroup, failLog);
-	// The wrapper ends the engine itself, for `why`, and the job as `end` says: a limit that runs out ends it with its own
-	// kind (A-016 (1)), `timeout`, `tool-cap` or `stall`; a worker's question ends it `done`, which the record's question
-	// makes `needs-decision` (T-05 (1)). The first of them wins.
-	const endEngine = (end: JobEnd, why: string) => {
-		if (ownEnd) {
-			return;
-		}
-		ownEnd = why;
-		const graceEnd = Date.now() + stopGraceMs();
-		ownTermination = (async () => {
-			// This TERM comes back to the wrapper too, and its handler leaves it alone: this end has its own grace.
-			groupTermed = true;
-			const sent = platform.signalProcessGroup(process.pid, "SIGTERM");
-			// The line names the TERM's result, as the TERM handler's do (T-01). A failed write of it goes to `failLog`,
-			// which writes a `log write failed` line and gives up when that write fails too.
-			await appendLimenLog(jobDir, signalLine(why, "TERM", `process group ${process.pid}`, sent)).catch(failLog);
-			// The group gets its grace after the TERM; then the end of the job's scope kills what is left, the engine
-			// included when it ignored the TERM, and this wrapper with it (A-029). A KILL of this group would end the
-			// wrapper before it ends its scope, so it is only the fallback for an end of the scope that failed: then the
-			// engine still ends, and this wrapper's wait for it with it.
-			await finalizeJob(jobDir, end, {
-				beforeScopeEnd: () => settledBy(settled.promise, graceEnd),
-				onScopeNotEnded: () => platform.signalProcessGroup(process.pid, "SIGKILL"),
-				cpuPeakPercent: samples.peak(),
-			});
-		})();
-	};
-	const exhaust = (failure: DetectedFailure) => endEngine({ state: "failed", failure }, failure.detail);
-	const provider = transport("LIMEN_PROVIDER");
-	const model = transport("LIMEN_MODEL");
-	const thinking = transport("LIMEN_THINKING");
-	// The engine's program is the Node that runs this wrapper, its first word Pi's CLI file in root's install (R-127).
-	const [program, ...args] = argvFor(profile, {
-		jobDir,
-		label,
-		tools: launch.tools,
-		skills: launch.skills,
-		extensions: [
-			...hookSet({ session: "job", member: Boolean(await jobMembership(jobDir)) }).map((hook) => hookEntry(hook)),
-			...(await readWorkerExtensions(jobDir, record)),
-		],
-		...(provider ? { provider } : {}),
-		...(model ? { model } : {}),
-		...(thinking ? { thinking } : {}),
-		...(transport("LIMEN_CONTINUE") === "1"
-			? { continueValue: (await readFile(taskFile, "utf8")).trim() }
-			: { taskFile }),
-	});
-	const parser = createStreamParser();
-	const seen: Seen = {
+}
+
+/** What the wrapper has seen of a stream before its first event. */
+function nothingSeen(): Seen {
+	return {
 		activity: "",
 		activityAt: 0,
 		assistant: "",
@@ -318,128 +444,246 @@ export async function runInternalJob(): Promise<void> {
 		toolCalls: 0,
 		progress: 0,
 	};
-	const apply = (events: readonly StreamEvent[]) => {
-		pending = pending
-			.then(() =>
-				recordEvents(
-					jobDir,
-					events,
-					() => {
-						tools += 1;
-						if (tools >= runningLimit(toolCallCap, exhaust)) {
-							exhaust({ kind: "tool-cap", detail: `tool-call cap reached after ${tools} calls` });
-						}
-						return tools;
-					},
-					seen,
-				),
-			)
-			.then(async () => {
-				const asked = ownEnd === undefined ? await askedQuestion(jobDir, seen) : undefined;
-				if (asked !== undefined) {
-					endEngine({ state: "done", detail: `the worker asked ${asked} with limen ask` }, `question ${asked} asked`);
-				}
-			})
-			.catch(failLog);
-	};
-	// A TERM or a stop request before this point ends the job here, during its setup, and no engine starts after it
-	// (A-020): `termed` is read after the record's read, and nothing waits between it and the spawn, so no TERM can come
-	// between them.
-	const requestedInSetup = (await readRecord(jobDir))?.stopRequested;
-	if (requestedInSetup || termed) {
-		await endBeforeEngine(" during setup");
-		return;
-	}
-	const child = spawn(program, args, {
-		cwd: worktree,
-		stdio: ["ignore", "pipe", "pipe"],
-		env: childEnvironment,
+}
+
+/**
+ * The engine's argv for the job of `jobDir`: its role's tools and skills, the hooks of a job's session and the worker's
+ * extensions, its route, and its task or, for a continuation, the task's text as the value to continue with.
+ */
+async function engineArgv(jobDir: string, start: EngineStart): Promise<readonly [string, ...string[]]> {
+	const provider = transport("LIMEN_PROVIDER");
+	const model = transport("LIMEN_MODEL");
+	const thinking = transport("LIMEN_THINKING");
+	// The engine's program is the Node that runs this wrapper, its first word Pi's CLI file in root's install (R-127).
+	return argvFor(start.profile, {
+		jobDir,
+		label: start.label,
+		tools: start.launch.tools,
+		skills: start.launch.skills,
+		extensions: [
+			...hookSet({ session: "job", member: Boolean(await jobMembership(jobDir)) }).map((hook) => hookEntry(hook)),
+			...(await readWorkerExtensions(jobDir, start.record)),
+		],
+		...(provider ? { provider } : {}),
+		...(model ? { model } : {}),
+		...(thinking ? { thinking } : {}),
+		...(transport("LIMEN_CONTINUE") === "1"
+			? { continueValue: (await readFile(start.taskFile, "utf8")).trim() }
+			: { taskFile: start.taskFile }),
 	});
-	engineProcess = child;
+}
+
+/** The engine's program, its words, its working folder and its environment. */
+type EngineCommand = {
+	readonly program: string;
+	readonly args: readonly string[];
+	readonly cwd: string;
+	readonly env: NodeJS.ProcessEnv;
+};
+
+/** The engine once started: how it ends, and the first line of its stderr. */
+type StartedEngine = { readonly outcome: Promise<EngineOutcome>; readonly stderrLine: () => string };
+
+/**
+ * Starts the engine in this process group and sends its stream into the job's files: stdout's events through
+ * `applyEvents`, stderr whole into the log.
+ */
+function startEngine(
+	engine: EngineRun,
+	parser: ReturnType<typeof createStreamParser>,
+	command: EngineCommand,
+): StartedEngine {
+	const { run, seen } = engine;
+	const child = spawn(command.program, command.args, {
+		cwd: command.cwd,
+		stdio: ["ignore", "pipe", "pipe"],
+		env: command.env,
+	});
+	run.engine = child;
 	// A pipe can cut a multi-byte UTF-8 letter between two chunks; the stream's decoder keeps the cut bytes for the next one.
 	child.stdout?.setEncoding("utf8");
-	child.stdout?.on("data", (chunk: string) => apply(parser.push(chunk)));
+	child.stdout?.on("data", (chunk: string) => applyEvents(engine, parser.push(chunk)));
 	// The first line of stderr, bounded, beside the whole in the log: Pi's no-login end names its cause there (A-116).
 	const stderrLine = stderrFirstLine();
 	child.stderr?.on("data", (chunk: Buffer | string) => {
 		seen.progress += 1;
 		stderrLine.add(chunk);
-		pending = pending.then(() => appendFile(`${jobDir}/log`, chunk.toString())).catch(failLog);
+		run.pending = run.pending.then(() =>
+			bestEffort(run.sink, "log", () => appendFile(`${run.jobDir}/log`, chunk.toString())),
+		);
 	});
 	// Whether the wrapper got a TERM is taken once, at the engine's exit: a TERM after it reached no engine and changes
 	// nothing (A-019), also while a process the engine left still holds its pipes. The outcome waits for `close`, so the
 	// last of the stream is read first (the D-092 note).
 	let termedAtExit: boolean | undefined;
 	const outcome = new Promise<EngineOutcome>((resolve) => {
-		child.once("error", (error) => resolve({ code: null, signal: null, error, termed }));
+		child.once("error", (error) => resolve({ code: null, signal: null, error, termed: run.termed }));
 		child.once("exit", () => {
-			termedAtExit = termed;
+			termedAtExit = run.termed;
 		});
-		child.once("close", (code, signal) => resolve({ code, signal, termed: termedAtExit ?? termed }));
+		child.once("close", (code, signal) => resolve({ code, signal, termed: termedAtExit ?? run.termed }));
 	});
-	await appendLimenLog(jobDir, `worker started, time limit ${formatDuration(timeoutMs)}`);
-	let engineEnded = false;
+	return { outcome, stderrLine: () => stderrLine.line() };
+}
+
+/**
+ * Records a batch of the engine's events in the job's files after the writes before it, then ends the engine when its
+ * worker asked a question with `limen ask` (`askedQuestion`); a failure of either is a side failure (T-01).
+ */
+function applyEvents(engine: EngineRun, events: readonly StreamEvent[]): void {
+	const { run, seen } = engine;
+	run.pending = run.pending.then(() =>
+		bestEffort(run.sink, "engine events", async () => {
+			await recordEvents(run.jobDir, events, () => countedTool(engine), seen);
+			const asked = run.ownEnd === undefined ? await askedQuestion(run.jobDir, seen) : undefined;
+			if (asked !== undefined) {
+				endEngine(
+					engine,
+					{ state: "done", detail: `the worker asked ${asked} with limen ask` },
+					`question ${asked} asked`,
+				);
+			}
+		}),
+	);
+}
+
+/** Counts one tool start; the start that reaches the published copy's tool-call cap ends the job, kind `tool-cap`. */
+function countedTool(engine: EngineRun): number {
+	const { run } = engine;
+	run.tools += 1;
+	if (run.tools >= runningLimit(toolCallCap, (failure) => exhaust(engine, failure))) {
+		exhaust(engine, { kind: "tool-cap", detail: `tool-call cap reached after ${run.tools} calls` });
+	}
+	return run.tools;
+}
+
+/**
+ * The wrapper's limits while its engine runs (A-016 (1), A-059): a sample of the scope at each tick, with the stall
+ * rule, the time limit, and one steer before it. Gives what clears them at the engine's end.
+ */
+function armLimits(engine: EngineRun, record: JobRecord | undefined, timeoutMs: number): () => void {
+	const { run, seen } = engine;
 	// The stall's tool and its progress key, from the pending calls: the tool count, the pending calls, and the count of
 	// stderr chunks and non-JSON stdout lines, so any of them moving is progress (R-036 fact 3, R-108).
 	const tickContext: TickContext = {
-		pendingTool: () => pendingProgress(seen.pending, tools, seen.progress),
-		ended: () => ownEnd !== undefined || engineEnded,
-		stall: (detail) => exhaust({ kind: "stall", detail }),
-		windowMs: () => runningLimit(toolStallMs, exhaust),
+		pendingTool: () => pendingProgress(seen.pending, run.tools, seen.progress),
+		ended: () => run.ownEnd !== undefined || engine.ended,
+		stall: (detail) => exhaust(engine, { kind: "stall", detail }),
+		windowMs: () => runningLimit(toolStallMs, (failure) => exhaust(engine, failure)),
 	};
-	void samples.tick(tickContext);
+	void engine.samples.tick(tickContext);
 	const stallTimer = setInterval(() => {
-		void samples.tick(tickContext);
+		void engine.samples.tick(tickContext);
 	}, stallTickMs());
-	const timeout = setTimeout(() => exhaust({ kind: "timeout", detail: `timeout after ${timeoutMs}ms` }), timeoutMs);
+	const timeout = setTimeout(
+		() => exhaust(engine, { kind: "timeout", detail: `timeout after ${timeoutMs}ms` }),
+		timeoutMs,
+	);
 	// A model cannot see the clock; one steer before the timeout lets it leave a commit, a verdict or a report. It is
-	// Limen's notice (`limen-deadline`), the one steer a review job's hook delivers (A-028).
+	// Limen's notice (`limen-deadline`), the one steer a review job's hook delivers (A-028). It takes no lock of the job,
+	// so a coordinator's steer whose number it takes ends in STATE_CHANGED (src/job/steer-delivery.ts, R-235 Decision 1).
 	const steer = deadlineSteer(timeoutMs, limitValue("deadline-steer-percent"));
 	const steerTimer = setTimeout(() => {
-		if (ownEnd) {
+		if (run.ownEnd) {
 			return;
 		}
-		void enqueueSteer(jobDir, "limen-deadline", deadlineSteerText(record, steer.minutes)).catch(failLog);
+		const text = deadlineSteerText(record, steer.minutes);
+		void bestEffort(run.sink, "deadline steer", () => enqueueSteer(run.jobDir, "limen-deadline", text));
 	}, steer.at);
-	const result = await outcome;
-	engineEnded = true;
-	clearTimeout(timeout);
-	clearTimeout(steerTimer);
-	clearInterval(stallTimer);
-	apply(parser.flush());
-	await pending;
-	if (seen.stop) {
-		await transition(jobDir, { from: ["running"], set: { stopReason: seen.stop } });
-		await appendLimenLog(jobDir, `assistant ${seen.stop}`).catch(() => {});
+	return () => {
+		clearTimeout(timeout);
+		clearTimeout(steerTimer);
+		clearInterval(stallTimer);
+	};
+}
+
+/**
+ * The wrapper ends the engine itself, for `why`, and the job as `end` says: a limit that runs out ends it with its own
+ * kind (A-016 (1)), `timeout`, `tool-cap` or `stall`; a worker's question ends it `done`, which the record's question
+ * makes `needs-decision` (T-05 (1)). The first of them wins.
+ */
+function endEngine(engine: EngineRun, end: JobEnd, why: string): void {
+	const { run } = engine;
+	if (run.ownEnd) {
+		return;
 	}
-	settled.resolve();
-	if (ownEnd) {
-		await ownTermination;
+	run.ownEnd = why;
+	run.ownTermination = terminated(engine, end, why, Date.now() + stopGraceMs());
+}
+
+/** Ends the engine and the job for the limit that ran out with `failure` (`endEngine`). */
+function exhaust(engine: EngineRun, failure: DetectedFailure): void {
+	endEngine(engine, { state: "failed", failure }, failure.detail);
+}
+
+/**
+ * The wrapper's own end of its engine and its job (`endEngine`): a TERM to its process group, then the job's end, whose
+ * end of the scope waits for the engine's until `graceEnd`.
+ */
+async function terminated(engine: EngineRun, end: JobEnd, why: string, graceEnd: number): Promise<void> {
+	const { run } = engine;
+	// This TERM comes back to the wrapper too, and its handler leaves it alone: this end has its own grace.
+	run.groupTermed = true;
+	const sent = platform.signalProcessGroup(process.pid, "SIGTERM");
+	// The line names the TERM's result, as the TERM handler's do (T-01); a failed write of it is a side failure.
+	await appendLine(run.sink, run.jobDir, signalLine(why, "TERM", `process group ${process.pid}`, sent));
+	// The group gets its grace after the TERM; then the end of the job's scope kills what is left, the engine
+	// included when it ignored the TERM, and this wrapper with it (A-029). A KILL of this group would end the
+	// wrapper before it ends its scope, so it is only the fallback for an end of the scope that failed: then the
+	// engine still ends, and this wrapper's wait for it with it.
+	await finalizeJob(run.jobDir, end, {
+		beforeScopeEnd: () => settledBy(engine.settled.promise, graceEnd),
+		onScopeNotEnded: () => platform.signalProcessGroup(process.pid, "SIGKILL"),
+		cpuPeakPercent: engine.samples.peak(),
+		sideFailures: run.sideFailures,
+	});
+}
+
+/**
+ * The engine's end, once its stream is in the job's files: the stop reason it gave, then, unless the wrapper ended it
+ * itself, the job's end, which a stop request, a TERM or a signal decides, else the engine's own exit (`exited`, which
+ * takes the record the end reads).
+ */
+async function endOfEngine(
+	engine: EngineRun,
+	result: EngineOutcome,
+	exited: (record: JobRecord | undefined) => JobEnd,
+): Promise<void> {
+	const { run, seen } = engine;
+	if (seen.stop) {
+		await transition(run.jobDir, { from: ["running"], set: { stopReason: seen.stop } });
+		await appendLine(run.sink, run.jobDir, `assistant ${seen.stop}`);
+	}
+	engine.settled.resolve();
+	if (run.ownEnd) {
+		await run.ownTermination;
 		return;
 	}
 	// Pi exits 143 on a TERM rather than dying by it (E-17), so a TERM the wrapper got by its engine's end names the end.
 	// The record is read after that end, so it holds every stop request written before its TERM (A-052). An exit code
 	// alone, as Pi's 143 after a TERM sent to it alone, is no signal and keeps kind `exit`.
-	await endGate(jobDir);
+	await endGate(run.jobDir);
 	// The last sample, for the rate since the last tick when it lies half a tick or more after it; after the gate, so a
 	// test reaches it alone.
-	await samples.last();
-	const current = await readRecord(jobDir);
+	await engine.samples.last();
+	const current = await readRecord(run.jobDir);
 	const ending = signalledEnding(current, result.termed ? "SIGTERM" : result.signal);
-	const options = { cpuPeakPercent: samples.peak() };
+	const options = { cpuPeakPercent: engine.samples.peak(), sideFailures: run.sideFailures };
 	if (ending) {
 		// The detail names the stop, the TERM or the signal, not how the engine ended, so the log keeps that: Pi's exit 143
 		// after a TERM (E-17).
-		note(engineEndLine(result));
-		await pending;
-		await finalizeJob(jobDir, ending, options);
+		queueLine(run, engineEndLine(result));
+		await run.pending;
+		await finalizeJob(run.jobDir, ending, options);
 		return;
 	}
 	// A `finish` handoff already in `result` outranks the words the model wrote after it.
-	if (!result.error && result.code === 0 && seen.assistant && !(await textFile(`${jobDir}/result`))) {
-		await atomicWrite(`${jobDir}/result`, `${seen.assistant}\n`).catch(() => {});
+	if (!result.error && result.code === 0 && seen.assistant && !(await textFile(`${run.jobDir}/result`))) {
+		await bestEffort(run.sink, "result", () => atomicWrite(`${run.jobDir}/result`, `${seen.assistant}\n`));
 	}
-	await finalizeJob(jobDir, engineEnding(result, seen, current, profile.id, stderrLine.line()), options);
+	// The log's lines of the side failures since the engine's end come before the job's last line.
+	await run.pending;
+	await finalizeJob(run.jobDir, exited(current), options);
 }
 /**
  * The role table's entry of the job's role when its engine can start, or why it cannot, which ends the job `failed`,
@@ -722,9 +966,10 @@ type TickContext = {
  * pending, sets the record's advisory, source `stall`, once per distinct text, and the log gets each distinct text of
  * every failed read, the last sample's included, once per run (T-01); the note clears once a tick reads the scope with
  * a tool pending, or no tool is pending. A tick that comes while the one before it still runs is skipped; a failure of
- * a tick goes to `failed`.
+ * a tick or of the sample at the engine's end goes to `sink` through T-01's best-effort function, channel `scope
+ * samples`, so neither ends the job (R-235, N4).
  */
-function scopeSamples(jobDir: string, cgroup: string, failed: (error: unknown) => Promise<void>) {
+function scopeSamples(jobDir: string, cgroup: string, sink: SideFailureSink) {
 	const cores = platform.coreTimes().length;
 	// A rate counts toward the peak over half a tick or more, so the end's sample just after a tick gives none (G1).
 	const minimumMs = stallTickMs() / 2;
@@ -792,11 +1037,9 @@ function scopeSamples(jobDir: string, cgroup: string, failed: (error: unknown) =
 	return {
 		/** One tick: a sample, and the stall rule while a tool is pending. */
 		tick(wrapper: TickContext): Promise<void> {
-			running ??= observe(wrapper)
-				.catch(failed)
-				.finally(() => {
-					running = undefined;
-				});
+			running ??= bestEffort(sink, "scope samples", () => observe(wrapper)).finally(() => {
+				running = undefined;
+			});
 			return running;
 		},
 		/**
@@ -805,15 +1048,19 @@ function scopeSamples(jobDir: string, cgroup: string, failed: (error: unknown) =
 		 */
 		async last(): Promise<void> {
 			await running;
-			const unread = unreadLine((await sample()).unread);
-			if (unread !== undefined) {
-				await logOnce(unread);
-			}
+			await bestEffort(sink, "scope samples", async () => {
+				const unread = unreadLine((await sample()).unread);
+				if (unread !== undefined) {
+					await logOnce(unread);
+				}
+			});
 		},
 		/** The largest CPU share between two samples so far, null before a second one. */
 		peak: (): number | null => peak,
 	};
 }
+/** The wrapper's samples of its scope (`scopeSamples`). */
+type ScopeSamples = ReturnType<typeof scopeSamples>;
 
 /** Resolves once `done` does, or once `deadline` (epoch milliseconds) passes when that comes first. */
 async function settledBy(done: Promise<void>, deadline: number): Promise<void> {

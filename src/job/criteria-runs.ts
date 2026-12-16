@@ -30,6 +30,7 @@ import { runScope, startCriterion, startLimen } from "../runtime/launcher.ts";
 import { removeTrash, removeWorktree, worktreeRootOf } from "../runtime/pruning.ts";
 import { KILL_WAIT_MS, stopGraceMs } from "../runtime/reap.ts";
 import { jobRole } from "../runtime/roles.ts";
+import { bestEffort, type SideFailureSink } from "../side.ts";
 import { CHECK_TIMEOUT_MINUTES, type Criterion, GATE_ID } from "../spec/acceptance.ts";
 import { worktreeLock } from "./creation.ts";
 import { freshOutputFolder, openOutput, outputTail, ranMark, resultFailed } from "./criteria-output.ts";
@@ -42,7 +43,6 @@ import {
 	type Runner,
 	type RunOutcome,
 	readRecord,
-	type SideFailure,
 	writeCriteriaRun,
 } from "./record.ts";
 import { type JobReference, resolveJob } from "./reference.ts";
@@ -95,12 +95,13 @@ function isFinal(run: CriteriaRun): boolean {
  * and its role writes, since a read-only role changes no tip (A-081); else the run of its branch's tip, `pending`, with
  * the runner's scope chosen now, so the sweep finds it when that runner is lost; or, when its parent's run at the same
  * tip passed or failed, that run, naming the job it is of. A tip that cannot be read is the environment's failure,
- * which the end writes as a side failure; a parent record that cannot be read goes to `failures` (`parentRuns`).
+ * which the end writes as a side failure; a parent record that cannot be read goes to `failures`, the end's sink of
+ * side failures (src/side.ts, `parentRuns`).
  */
 export async function dueRun(
 	jobDir: string,
 	record: JobRecord,
-	failures: SideFailure[],
+	failures: SideFailureSink,
 ): Promise<CriteriaRun | undefined> {
 	if (record.ticket === undefined || jobRole(record.role ?? "worker")?.readOnly !== false || !record.branch) {
 		return undefined;
@@ -124,19 +125,25 @@ export async function dueRun(
 /**
  * The criteria runs of the parent of the job of `jobDir`, whose record is `record`: none for a job with no parent or
  * whose parent's folder holds no record. They serve only to copy a final run, so a parent record that cannot be read
- * gives none, and its failure, which names the parent, goes to `failures`; the job's run is then made anew, never lost
- * (T-01, R-159 review round 1 note 7).
+ * gives none, and its failure, which names the parent, goes to `failures` through T-01's best-effort function; the
+ * job's run is then made anew, never lost (T-01, R-159 review round 1 note 7).
  */
-async function parentRuns(jobDir: string, record: JobRecord, failures: SideFailure[]): Promise<readonly CriteriaRun[]> {
+async function parentRuns(
+	jobDir: string,
+	record: JobRecord,
+	failures: SideFailureSink,
+): Promise<readonly CriteriaRun[]> {
 	const { parent } = record;
 	if (!parent) {
 		return [];
 	}
-	const read = await readRecord(join(dirname(jobDir), parent)).catch((error: unknown) => {
-		const message = `the record of the parent job ${parent} could not be read, so the run is made anew: ${thrownText(error)}`;
-		failures.push({ channel: "criteria run", message, at: new Date().toISOString() });
-		return undefined;
-	});
+	const named: SideFailureSink = {
+		add: ({ channel, error }) => {
+			const message = `the record of the parent job ${parent} could not be read, so the run is made anew: ${thrownText(error)}`;
+			failures.add({ channel, error: new Error(message, { cause: error }) });
+		},
+	};
+	const read = await bestEffort(named, "criteria run", () => readRecord(join(dirname(jobDir), parent)));
 	return read?.criteriaRuns ?? [];
 }
 

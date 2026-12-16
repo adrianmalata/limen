@@ -6,11 +6,12 @@
 // (R-132). A steer is an operation of T-38 (src/operation.ts): its validate refuses before anything is written, and its
 // apply writes the envelope under the job's lock, which every write of the job's record takes, its end too.
 import { setTimeout as delay } from "node:timers/promises";
-import { type Operation, runOperation, type StateView } from "../operation.ts";
+import { type Operation, runOperation, type StateView, stateChanged } from "../operation.ts";
 import { type CommandText, LimenError, refused, usageError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { limenRoot } from "../project/git.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
+import { hasCode } from "../system-error.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";
 import { enqueueSteer, freeNumber, inboxFull } from "./steer-inbox.ts";
 
@@ -46,7 +47,8 @@ export async function steerJobs(
  * nothing (STEER_NOT_READY), and that an entry number is left (STEER_INBOX_FULL, a refusal: no number is ever freed).
  * Its apply runs under the job's lock, so a job that ended, whose process went or whose last number a deadline notice
  * took after validate ends the steer in STATE_CHANGED, and the envelope never lands in the inbox of a job that no
- * longer reads it.
+ * longer reads it. A deadline notice takes no lock of the job, so it can take the last number after the re-read too;
+ * the STEER_INBOX_FULL that `enqueueSteer` then throws inside apply ends the steer in STATE_CHANGED as well (`steered`).
  */
 export function steerOperation(
 	query: JobArgument,
@@ -88,9 +90,26 @@ export function steerOperation(
 			return { id, jobDir, message };
 		},
 		lock: ({ jobDir }) => ({ folder: jobDir }),
-		apply: async (plan) => ({ ...plan, entry: await enqueueSteer(plan.jobDir, "coordinator", plan.message) }),
+		apply: async (plan) => ({ ...plan, entry: await steered(plan) }),
 		again,
 	};
+}
+
+/**
+ * Writes the envelope of `plan` into its job's inbox and gives the entry's number. A STEER_INBOX_FULL there is a fact
+ * that changed after the re-read under the job's lock: a deadline notice, which takes no lock of the job, took the last
+ * number (R-235 Decision 1). So the steer ends in STATE_CHANGED with `next` null, which the runner makes the same
+ * steer, whose rerun refuses in validate; any other failure of the write stays what it is (T-01).
+ */
+async function steered(plan: SteerPlan): Promise<string> {
+	try {
+		return await enqueueSteer(plan.jobDir, "coordinator", plan.message);
+	} catch (error) {
+		if (hasCode(error, "STEER_INBOX_FULL")) {
+			throw stateChanged(`the free steer entry numbers of job ${plan.id}`);
+		}
+		throw error;
+	}
 }
 
 /**

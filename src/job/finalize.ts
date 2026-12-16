@@ -4,8 +4,10 @@
 // scope's readings, unless the finisher read them before it ended the scope itself, as the reaper does
 // (src/runtime/reap.ts), with the peak CPU share a job's wrapper measured (M-09); an OOM kill those readings count
 // names a signal death's or a reaped wrapper's failure `oom` (A-052), and an end on the subscription limit of a job's
-// last resume is `quota-exhausted` (src/job/quota.ts). A side channel that fails there is written with the terminal
-// state in `sideFailures`. A read-only role's `done` end becomes `failed`, kind `read-only-violation`, when its
+// last resume is `quota-exhausted` (src/job/quota.ts). A side channel that fails there goes through T-01's one
+// best-effort function (src/side.ts) into a list, which the terminal transition writes into `sideFailures` with the
+// terminal state, after those the finisher kept while the job ran (the wrapper's, R-235). A read-only role's `done` end
+// becomes `failed`, kind `read-only-violation`, when its
 // worktree or its own branch changed since its start state, or when that cannot be proven (src/job/read-only.ts,
 // A-081); any other end keeps its cause and logs the difference. A reviewer that ends `done` gets its reply parsed into
 // its record's `review` in that same transition, from its result and its record's candidate and criteria
@@ -31,6 +33,7 @@ import { settleJobTab } from "../integrations/herdr.ts";
 import { platform, type ScopeReadings } from "../platform/platform.ts";
 import { commitList } from "../project/git.ts";
 import { jobScope } from "../runtime/launcher.ts";
+import { bestEffort, listSink } from "../side.ts";
 import { askedOf, carriedAnswer } from "./carry-over.ts";
 import { dueRun, projectOf, startPendingRun } from "./criteria-runs.ts";
 import { dueFiling, startPendingFiling } from "./filing.ts";
@@ -106,6 +109,12 @@ export type FinalizeOptions = {
 	 * record's `scope` with the readings; without it, the scope's own value stays, null for a job another process ends.
 	 */
 	readonly cpuPeakPercent?: number | null;
+	/**
+	 * The side failures the finisher kept while the job ran, the wrapper's (src/runtime/wrapper.ts, T-01), which the
+	 * terminal transition writes into `sideFailures` before the end's own. The list is read in that transition, so a
+	 * failure the finisher keeps until then is written too. None by default.
+	 */
+	readonly sideFailures?: readonly SideFailure[];
 };
 
 /** The readings of a job's scope just before its end, with the side failure of a read that failed (T-01). */
@@ -113,13 +122,12 @@ export type ScopeRead = { readonly readings: ScopeReadings; readonly failures: r
 
 /** Reads the readings of the scope `record` names, while its processes still hold it; a record without one has none. */
 export async function readScope(record: JobRecord): Promise<ScopeRead> {
-	if (!record.scope) {
-		return { readings: UNREAD, failures: [] };
-	}
-	return platform.scopeReadings(record.scope.cgroup).then(
-		(readings) => ({ readings, failures: [] }),
-		(error: unknown) => ({ readings: UNREAD, failures: [sideFailure("scope readings", error)] }),
-	);
+	const failures: SideFailure[] = [];
+	const { scope } = record;
+	const readings = scope
+		? await bestEffort(listSink(failures), "scope readings", () => platform.scopeReadings(scope.cgroup))
+		: undefined;
+	return { readings: readings ?? UNREAD, failures };
 }
 
 /**
@@ -139,10 +147,8 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 	const detail = end.state === "failed" ? end.failure.detail : end.detail;
 	const readOnlyLine = requested.state !== "done" && effect?.kind === "changed" ? `read-only: ${effect.detail}` : "";
 	const sideFailures: SideFailure[] = [];
-	const commits = await countedCommits(jobDir, record).catch((error: unknown) => {
-		sideFailures.push(sideFailure("commit count", error));
-		return null;
-	});
+	const sink = listSink(sideFailures);
+	const commits = (await bestEffort(sink, "commit count", () => countedCommits(jobDir, record))) ?? null;
 	// The scope's readings just before the transition, while its processes still hold it (`memory.peak` goes with it).
 	const { readings, failures } = options.readings ?? (await readScope(record));
 	sideFailures.push(...failures);
@@ -163,7 +169,7 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 				: `${state}: ${detail}`;
 			const lines = readOnlyLine ? [readOnlyLine, line] : [line];
 			for (const one of lines) {
-				await appendLimenLog(jobDir, one).catch((error: unknown) => sideFailures.push(sideFailure("log", error)));
+				await bestEffort(sink, "log", () => appendLimenLog(jobDir, one));
 			}
 		},
 		set: (current) => {
@@ -177,7 +183,12 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 				commits,
 				// A job that ends while it waits leaves the queue here, its wait kept with the time it left (A-036).
 				...queueLeft(current, new Date().toISOString()),
-				sideFailures: [...current.sideFailures, ...sideFailures, ...(done ? due.failures : [])],
+				sideFailures: [
+					...current.sideFailures,
+					...(options.sideFailures ?? []),
+					...sideFailures,
+					...(done ? due.failures : []),
+				],
 				...(current.scope ? { scope: { ...current.scope, ...readings, ...peak } } : {}),
 				...declaredFields(requested),
 				...(done ? doneFields(jobDir, current, due.run) : {}),
@@ -232,10 +243,8 @@ async function dueEnd(
 	if (endState(end, record) !== "done") {
 		return { run: undefined, failures };
 	}
-	const run = await dueRun(jobDir, record, failures).catch((error: unknown) => {
-		failures.push(sideFailure("criteria run", error));
-		return undefined;
-	});
+	const sink = listSink(failures);
+	const run = await bestEffort(sink, "criteria run", () => dueRun(jobDir, record, sink));
 	return { run, failures };
 }
 
@@ -373,9 +382,6 @@ async function countedCommits(jobDir: string, record: JobRecord): Promise<string
 	return commits ? commits.split("\n") : [];
 }
 
-function sideFailure(channel: string, error: unknown): SideFailure {
-	return { channel, message: message(error), at: new Date().toISOString() };
-}
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }

@@ -6,8 +6,8 @@
 // group, a TERM or a signal without a stop request ends a job failed, a TERM after the engine ended changes nothing,
 // the tests' end gate holds a wrapper only in test mode, the engine's argv appends nothing to Pi's system prompt, a job
 // folder without its context message starts no engine, a read-only role's start state before its engine, the 80 %
-// steer's text per role and its time, and the limits it reads from the project's published copy at each use, or ends
-// its job without one.
+// steer's text per role and its time, the limits it reads from the project's published copy at each use, or ends its
+// job without one, and a side write that fails, the end's sample or the deadline steer, as a side failure of the record.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -248,7 +248,7 @@ test("A-086: a job's engine starts with no --append-system-prompt in its argv", 
 
 // T-01, D-095 (R-044 Decision 20 G2): a limits file that turns unreadable while the job runs is the wrapper's own
 // failure, so the job ends failed, kind internal, naming the file, the published copy's (R-137); the tool start whose
-// cap read failed is still recorded, its log line and its count, and no "log write failed" line hides the cause.
+// cap read failed is still recorded, its log line and its count, and no side failure's line hides the cause (R-235).
 test("a limits file that becomes unreadable while the job runs ends it failed, kind internal, naming the file, and loses no event", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -265,7 +265,7 @@ test("a limits file that becomes unreadable while the job runs ends it failed, k
 		[
 			failure?.kind,
 			(failure?.detail ?? "").startsWith(`${link}/.agents/limen/limits.json cannot be read: EISDIR`),
-			log.includes("log write failed"),
+			log.includes("side failure"),
 			log.split("\n").includes("bash echo one"),
 			readProgressSync(jobDir(p, id))?.toolCalls,
 		],
@@ -291,7 +291,7 @@ test("NO_PUBLISHED_COPY: a published copy that goes while the job runs ends it f
 		[
 			failure?.kind,
 			(failure?.detail ?? "").includes(`no published copy of the project ${p.root}: ${link} is missing`),
-			log.includes("log write failed"),
+			log.includes("side failure"),
 			log.split("\n").includes("bash echo one"),
 			readProgressSync(jobDir(p, id))?.toolCalls,
 		],
@@ -913,6 +913,56 @@ test("a read of the scope's CPU time that fails at the engine's end is logged on
 	const line = `tool stall observation uncertain: scope CPU unavailable: ${stat} is missing`;
 	const lines = jobFile(p, id, "log").split("\n");
 	assert.deepEqual([lines.filter((each) => each.endsWith(`] ${line}`)).length, jobRecord(p, id)?.advisory], [1, null]);
+});
+
+// T-01, R-235 (N4): the sample at the engine's end awaited its log line with no catch, so a failed read and a failed log
+// append at once rejected the wrapper, and a job whose engine exited 0 ended failed, kind internal. The test gate
+// LIMEN_END_GATE (D-029) holds the wrapper after its engine ended, so cpu.stat and the log break only for its end, by the
+// order of events (T-31 (4)); a folder in the log's place fails every append, also for root.
+test("a job whose engine exits 0 while the end's sample read and the log append both fail ends done, with its side failures in record.json and limen show", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const gate = join(p.parent, "end-gate");
+	const id = spawnJob(p, "say all done", [], { env: { LIMEN_END_GATE: gate } });
+	const waiting = "engine ended; waiting for the test gate";
+	assert.equal(await within(jobDir(p, id), () => jobFile(p, id, "log").includes(waiting), END_BOUND_MS), true);
+	rmSync(cpuStat(p, id));
+	const log = join(jobDir(p, id), "log");
+	rmSync(log);
+	mkdirSync(log);
+	writeFileSync(gate, "");
+	assert.equal(waitJob(p, id), "done");
+	const side = jobRecord(p, id)?.sideFailures ?? [];
+	const shown = limen(p, ["show", id]).stdout;
+	assert.deepEqual(
+		{
+			channels: [...new Set(side.map(({ channel }) => channel))],
+			eisdir: side.every(({ message }) => message.startsWith("EISDIR")),
+			shown: shown.includes("side-failures") && shown.includes("scope samples: EISDIR"),
+		},
+		{ channels: ["scope samples", "log"], eisdir: true, shown: true },
+		shown,
+	);
+});
+
+// T-01, R-235: the deadline steer's failed write went only to a log line. Every entry number is taken before the steer
+// comes at 80 % of the 1 s limit, so its write refuses, and the timeout ends the job after it: the wrapper's steer
+// timer is due before its timeout's, and Node runs due timers in their order (T-31 (4)).
+test("a deadline steer whose write fails is a side failure that the job's record holds with its end", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await workerTimeout(p, "1s");
+	const id = spawnJob(p, "block");
+	mkdirSync(join(jobDir(p, id), "steer", "delivered", "9999"), { recursive: true });
+	assert.equal(waitJob(p, id), "failed");
+	const record = jobRecord(p, id);
+	assert.deepEqual(
+		[
+			record?.failure?.kind,
+			record?.sideFailures.map(({ channel, message }) => [channel, message.includes("every entry number up to 9999")]),
+		],
+		["timeout", [["deadline steer", true]]],
+	);
 });
 
 // A-052: only a stop request in the record makes a stop, also before the engine starts; a TERM without one fails the job.

@@ -1,6 +1,6 @@
 // src/job/steer-delivery.ts: only the registered coordinator steers, a review job takes no steer, a steer goes into
 // the job's inbox as one coordinator envelope, and a job that stops running or whose last entry number is taken after
-// the steer's checks gets none.
+// the steer's checks, or after their re-read, gets none.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -8,14 +8,14 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { steerJobs } from "../../src/job/steer-delivery.ts";
+import { steerJobs, steerOperation } from "../../src/job/steer-delivery.ts";
 import { enqueueSteer } from "../../src/job/steer-inbox.ts";
 import { validated } from "../../src/operation.ts";
 import { type CommandText, LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { withEnvironment } from "../environment.ts";
 import { registerThisProcess, repository, writeRecord } from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+import { type Snapshot, snapshot } from "../snapshot.ts";
 
 const ID = "2026-12-02-steer-1a2b3c4d";
 /** The output of a steer that a test does not read. */
@@ -101,8 +101,6 @@ test("the registered coordinator's steer of a running worker writes one coordina
 // T-38 (2): the steer's apply reads the job's process again under the job's lock, which the job's end takes as well, so
 // a job whose process went after validate gets no envelope that no hook would ever read.
 test("STATE_CHANGED: a steer whose job's process ended between validate and apply exits 3, names the same steer and leaves the snapshot identical", async (t) => {
-	// Imported here, so that the file's other tests run on a tree that has no such export, and fail by what they check.
-	const { steerOperation } = await import("../../src/job/steer-delivery.ts");
 	const { root, child } = await runningJob(t, "worker");
 	await registerThisProcess(root);
 	const again = `limen steer ${ID} 'fix the test first'`;
@@ -119,8 +117,6 @@ test("STATE_CHANGED: a steer whose job's process ended between validate and appl
 // job's lock, so a deadline notice of the wrapper, which takes no lock of the job, that took the last number in between
 // ends the steer before it writes.
 test("STATE_CHANGED: a steer whose job's last entry number a notice took between validate and apply exits 3, names the same steer and leaves the snapshot identical", async (t) => {
-	// Imported here, so that the file's other tests run on a tree that has no such export, and fail by what they check.
-	const { steerOperation } = await import("../../src/job/steer-delivery.ts");
 	const { root, job } = await runningJob(t, "worker");
 	await registerThisProcess(root);
 	await mkdir(join(job, "steer", "delivered", "9998"), { recursive: true });
@@ -130,4 +126,34 @@ test("STATE_CHANGED: a steer whose job's last entry number a notice took between
 	const changed = snapshot(root);
 	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
 	assert.deepEqual(snapshot(root), changed);
+});
+
+// T-38 (2), R-235 Decision 1: a deadline notice takes no lock of the job, so it can take the last entry number after the
+// steer's re-read under that lock, inside apply. That is a fact that changed since the checks, not Limen's own fault
+// (T-02), so the steer ends as a re-read that finds it ends, and its rerun refuses in validate.
+test("STATE_CHANGED: a steer whose job's last entry number a notice took after the re-read under the job's lock exits 3, names the same steer and leaves the snapshot identical", async (t) => {
+	const { root, job } = await runningJob(t, "worker");
+	await registerThisProcess(root);
+	await mkdir(join(job, "steer", "delivered", "9998"), { recursive: true });
+	const again = `limen steer ${ID} 'fix the test first'`;
+	const operation = steerOperation({ word: ID }, "fix the test first", root, again);
+	const taken: Snapshot[] = [];
+	// The runner calls apply once it has read every held fact again under the job's lock: the notice comes right there.
+	// Both snapshots are taken while that lock is held, so its file is in each.
+	const late: typeof operation = {
+		...operation,
+		apply: async (plan) => {
+			await enqueueSteer(job, "limen-deadline", "1 min left before the timeout: commit your work now.");
+			taken.push(snapshot(root));
+			try {
+				return await operation.apply(plan);
+			} finally {
+				taken.push(snapshot(root));
+			}
+		},
+	};
+	const checked = await validated(late);
+	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
+	// Two snapshots: the re-read passed and the steer's own apply ran, after the notice.
+	assert.deepEqual([taken.length, taken[1]], [2, taken[0]]);
 });

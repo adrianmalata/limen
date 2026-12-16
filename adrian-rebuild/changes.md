@@ -1888,3 +1888,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-232
 - Rollback: git revert $(git log --format=%H --grep='^R-232:' adrian-rebuild --)
+
+## 2026-12-16 R-235 The job wrapper is split into named steps, and its side channels go through one best-effort function
+- What: new `src/side.ts` (`bestEffort(sink, channel, work)`, `SideFailureSink`, `sideFailure`, `listSink`; no named function inside `bestEffort`, so the handler scan needs no change); `src/runtime/wrapper.ts`: `failLog` goes, `runInternalJob` becomes named steps (`scopeChecked`, `wrapperRun`, `startedRunning`, `runEngine`, `startEngine`, `armLimits`, `endOfEngine`) over one `WrapperRun` and one `EngineRun`, with no `biome-ignore`; every side write (`log`, `engine events`, `scope samples` with the end's sample of N4, `deadline steer`, `result`) goes through `bestEffort` into a sink that keeps the failure for `finalizeJob` and queues a `side failure: <channel>: …` line; `src/job/finalize.ts` (`sideFailures` option written with the terminal state; `commit count`, `log`, `criteria run` and the scope readings through `bestEffort`), `src/job/criteria-runs.ts` (`dueRun` takes the sink); `src/job/steer-delivery.ts`: a STEER_INBOX_FULL inside `limen steer`'s apply ends in STATE_CHANGED (Decision 1), comments there and in `steer-inbox.ts`; tests `test/side.test.ts` (new), `test/runtime/wrapper.test.ts`, `test/job/steer-delivery.test.ts`; the ratchets of `test/structure.test.ts` fall (throwless handlers of wrapper 10→1, finalize 10→6, criteria-runs 5→4; `DEBT_SUPPRESSIONS` loses both entries of the wrapper)
+- Why: T-01, T-27, T-38 (2), D-092, D-269 (1), (5); row R-235 of the R-082 inventory (E10, 2 of 7); note N4, R-240's note 3, R-231's note
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-235.gate` → exit 0 (4355/4355, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-235.fails` → exit 0 (9 of 152 fail at HEAD: the three new tests, `test/side.test.ts` and five ratchets); review PASS in round 1
+- Measurement: measured
+- Commit: R-235
+- Rollback: git revert $(git log --format=%H --grep='^R-235:' adrian-rebuild --)
