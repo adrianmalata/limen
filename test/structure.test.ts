@@ -3226,7 +3226,6 @@ function suppressionsOf(path: string, text: string): { readonly unreasoned: stri
  * R-082 empties the list (T-27 (1)'s stage 6 condition).
  */
 const DEBT_SUPPRESSIONS: readonly string[] = [
-	"hook/wake.ts: lint/complexity/noExcessiveLinesPerFunction",
 	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
 	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
 	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",

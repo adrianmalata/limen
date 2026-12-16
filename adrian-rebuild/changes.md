@@ -1864,3 +1864,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-226
 - Rollback: git revert $(git log --format=%H --grep='^R-226:' adrian-rebuild --)
+
+## 2026-12-16 R-233 The wake hook's factory is split into named parts
+- What: `hook/wake.ts`: `limenWake` is a 14-line factory that makes one `WakeSession` (the former `let`s, sets and maps of the factory, read at call time) and registers its seven handlers and the `limen` command through named functions in `e2f7d7f3`'s order; every inner function is a module function that takes the state; no `biome-ignore` left; `test/structure.test.ts`: `DEBT_SUPPRESSIONS` loses `hook/wake.ts`'s entry
+- Why: T-27, D-269 (1), (3); row R-233 of the R-082 inventory (E10, 1 of 7)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-233.gate` → exit 0 (4316/4316, tools 872/872), every test of the wake hook unchanged; no fails-before (no mechanism of Limen changes, AC-6); review PASS in round 1
+- Measurement: measured
+- Commit: R-233
+- Rollback: git revert $(git log --format=%H --grep='^R-233:' adrian-rebuild --)

@@ -4680,7 +4680,7 @@ Columns:
 | R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | planned |
 | R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | planned |
 | R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | planned |
-| R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | ready |
+| R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-240 | M | delegated | night | — | — | — | planned |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | planned |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | planned |
@@ -6976,6 +6976,17 @@ The `ready` tickets R-226 and R-233, in that order (protocol step 1).
   entry already exit 4 (Deviation 1), the scan's class from its worst failure (2) and egress's placement message
   words (11). Open points 1 and 2 (`namedRoot`'s second read, `ChannelFailure`) to R-238's notes. Gate 4316/4316,
   tools 872/872; `fails-before.mjs` 113 of 489 at HEAD. No night default.
+- R-233 `done` (commit `R-233:`), started at `62d0fca5` (no change of `hook/`, `test/hook/`, `test/structure.test.ts`
+  or the wake modules of `src/job/` since `e2f7d7f3`). `limenWake` is a 14-line factory over one `WakeSession`,
+  registering its handlers and the `limen` command through named functions in `e2f7d7f3`'s order; every part stays in
+  `hook/wake.ts`, nothing moves to `src/`; `DEBT_SUPPRESSIONS` loses its entry, `THROWLESS_HANDLERS` keeps
+  `hook/wake.ts`: 20. Review `PASS` in round 1 (a word diff against `e2f7d7f3` shows only the state prefix, the
+  argument, return types and the formatter's wraps); notes 2 and 3 fixed in `outcome.md`, notes 1 and 4 unchanged
+  with reasons (`review.md`). Gate 4316/4316, tools 872/872, the wake hook's tests unchanged; no `fails-before.mjs`
+  (AC-6). No night default.
+- End: `no-ticket` (about 02:00): no `ready` ticket of stage 9 is left; R-227 (after R-226) and R-234 (after R-233)
+  are now unblocked and `planned`, without `ticket.md`. No question in `.night/questions.md` from this run. Stage 9
+  has 18 tickets left (16 delegated, 2 pair), so no gate summary.
 
 Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 20 tickets left, 18

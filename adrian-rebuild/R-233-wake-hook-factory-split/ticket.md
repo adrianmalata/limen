@@ -2,7 +2,7 @@
 1200 linii w jednej funkcji z tłumieniem lintu „split pending”) dzieli się na nazwane części ze wspólnym stanem w
 jednym typie, jak w `hook/steering.ts`, bez zmiany zachowania. Tłumienie znika z kodu i z listy długów
 `DEBT_SUPPRESSIONS`; testy poza skanami `test/structure.test.ts` się nie zmieniają, bo zachowanie zostaje. Stan:
-napisany 15.12 przy `e2f7d7f3`. -->
+napisany 15.12 przy `e2f7d7f3`, zamknięty 16.12 w nocy D-273 (recenzja PASS w rundzie 1). -->
 
 # R-233 The wake hook's factory is split into named parts
 Vision: V-1
