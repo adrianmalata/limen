@@ -1716,7 +1716,7 @@ const PICTURE: readonly Entry[] = [
 		summary: "serve this project's job activity on 127.0.0.1 at /activity.json and /events",
 		schema: [{ flag: "port", value: "port", about: "the port; default 4747" }, { removed: "dir" }],
 		ids: [],
-		refuses: refusals(MODULE_SWITCH, ["NOT_A_PROJECT"]),
+		refuses: refusals(MODULE_SWITCH, ["NOT_A_PROJECT", "BAD_PORT"]),
 		example: "limen picture serve --port 4747",
 		handler: pictureServeCommand,
 	},

@@ -23,6 +23,7 @@ import { basename, isAbsolute, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
 import {
 	at,
+	type BadData,
 	isoTime,
 	matching,
 	nullOr,
@@ -129,11 +130,19 @@ export async function readCopy(layout: CopyLayout): Promise<Copy | undefined> {
  * and the prompt readers share (R-133 Decision 6).
  */
 function linkedCommit(layout: CopyLayout, target: string): string {
-	const sha = target.slice(`.${layout.id}-`.length);
-	if (target !== treeName(layout, sha) || !SHA1_ID.test(sha)) {
-		throw refusedValue(layout.link, { field: "", expected: `a link to .${layout.id}-<commit>`, got: target });
+	const sha = commitOfLink(layout, target);
+	if (sha instanceof LimenError) {
+		throw sha;
 	}
 	return sha;
+}
+
+/** `linkedCommit`'s answer with its BAD_DATA as a value, for `limen status`'s line of the copy (`copyGap`). */
+function commitOfLink(layout: CopyLayout, target: string): string | BadData {
+	const sha = target.slice(`.${layout.id}-`.length);
+	return target !== treeName(layout, sha) || !SHA1_ID.test(sha)
+		? refusedValue(layout.link, { field: "", expected: `a link to .${layout.id}-<commit>`, got: target })
+		: sha;
 }
 
 /**
@@ -164,11 +173,19 @@ export function promptRoot(projectRoot: string): string {
 export type MissingCopy = { readonly link: string; readonly target: string | undefined };
 
 /**
- * The published copy of the project at `projectRoot` while it is missing, as `promptRoot` finds it, for the line of
- * `limen status`; undefined while the link names a folder. Damaged data throws BAD_DATA, as in `promptRoot`.
+ * The published copy of the project at `projectRoot` while it is missing, as `promptRoot` finds it; undefined while
+ * the link names a folder. Damaged data throws BAD_DATA, as in `promptRoot`.
  */
 export function missingCopy(projectRoot: string): MissingCopy | undefined {
 	return missingOf(copyLayout(realpathSync(projectRoot)));
+}
+
+/**
+ * `missingCopy` for the line of `limen status`, with damaged data at the link (BAD_DATA) given as a value, so the rest
+ * of the summary still prints (R-133 Decision 11); any other failed read throws, as in `promptRoot`.
+ */
+export function missingCopyOrDamage(projectRoot: string): MissingCopy | BadData | undefined {
+	return copyGap(copyLayout(realpathSync(projectRoot)));
 }
 
 /**
@@ -178,11 +195,26 @@ export function missingCopy(projectRoot: string): MissingCopy | undefined {
  * 12 F5).
  */
 export function missingOf(layout: CopyLayout): MissingCopy | undefined {
-	const target = linkTarget(layout);
+	const gap = copyGap(layout);
+	if (gap instanceof LimenError) {
+		throw gap;
+	}
+	return gap;
+}
+
+/** `missingOf`'s answer with the link's BAD_DATA as a value (`linkState`, `commitOfLink`). */
+function copyGap(layout: CopyLayout): MissingCopy | BadData | undefined {
+	const target = linkState(layout);
 	if (target === undefined) {
 		return { link: layout.link, target: undefined };
 	}
-	linkedCommit(layout, target);
+	if (target instanceof LimenError) {
+		return target;
+	}
+	const commit = commitOfLink(layout, target);
+	if (commit instanceof LimenError) {
+		return commit;
+	}
 	return isFolder(layout.link) ? undefined : { link: layout.link, target };
 }
 
@@ -200,22 +232,32 @@ function isFolder(path: string): boolean {
 
 /**
  * What the link of `layout` names, the one reader of the link: undefined when there is no link; BAD_DATA naming its
- * path for an entry there that is no link (`readlink`'s EINVAL: a plain file or a folder), as a link to anything but a
- * tree of the project is (`linkedCommit`, R-133 Decision 11); any other failed read is the file system's.
+ * path for an entry there that is no link (a plain file or a folder), as a link to anything but a tree of the project
+ * is (`linkedCommit`, R-133 Decision 11); any other failed read is the file system's.
  */
 function linkTarget(layout: CopyLayout): string | undefined {
-	try {
-		return readlinkSync(layout.link);
-	} catch (error) {
-		if (hasCode(error, "ENOENT")) {
-			return undefined;
-		}
-		if (hasCode(error, "EINVAL")) {
-			const expected = `a link to .${layout.id}-<commit>`;
-			throw refusedValue(layout.link, { field: "", expected, got: "another kind of file" });
-		}
-		throw error;
+	const target = linkState(layout);
+	if (target instanceof LimenError) {
+		throw target;
 	}
+	return target;
+}
+
+/**
+ * `linkTarget`'s answer with its BAD_DATA as a value: the entry at the link's path is looked at first (`lstat`), so an
+ * absent one and one that is no link are each a value; a read of the link that fails after that look is the file
+ * system's.
+ */
+function linkState(layout: CopyLayout): string | undefined | BadData {
+	const entry = lstatSync(layout.link, { throwIfNoEntry: false });
+	if (entry === undefined) {
+		return undefined;
+	}
+	if (!entry.isSymbolicLink()) {
+		const expected = `a link to .${layout.id}-<commit>`;
+		return refusedValue(layout.link, { field: "", expected, got: "another kind of file" });
+	}
+	return readlinkSync(layout.link);
 }
 
 /**

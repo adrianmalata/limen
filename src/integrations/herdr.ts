@@ -1,24 +1,26 @@
 // Herdr, the terminal multiplexer Limen's jobs and coordinators run in: a job's watch, log and diff tabs, their places
 // recorded in the job's folder, `limen open`, the one close of a job's recorded tabs that the seat sweep, `limen land`,
-// `limen ticket done` and `limen abandon` share (R-103), and the seat's notifications.
+// `limen ticket done` and `limen abandon` share (R-103), and the seat's notifications. Each Herdr call's outcome is a
+// value (`herdrAnswer`): its answer read by a validator of src/boundary.ts, or its failure, HERDR_FAILED or BAD_DATA.
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { atomicWrite } from "../atomic-write.ts";
-import { shownField } from "../boundary.ts";
+import { arrayOf, at, matching, object, optional, parseJson, shownField, type Validator } from "../boundary.ts";
 import { testKnob } from "../config.ts";
 import { closedJobFeatures, isTerminal } from "../job/job.ts";
 import { type JobRecord, jobFolders, readRecord } from "../job/record.ts";
 import { type JobReference, resolveJob } from "../job/reference.ts";
 import { runOperation } from "../operation.ts";
-import { environmentError, refused } from "../outcome.ts";
+import { environmentError, LimenError, refused } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { limenRoot } from "../project/git.ts";
 import { startOutsideJob } from "../runtime/launcher.ts";
+import { bestEffort, type SideError, type SideFailureSink } from "../side.ts";
 import { closedFeatures } from "../spec/lanes.ts";
-import { hasCode } from "../system-error.ts";
+import { missingPath } from "../system-error.ts";
 
 export type HerdrPlace = {
 	readonly workspace: string;
@@ -58,10 +60,14 @@ export async function settleJobTab(jobDir: string): Promise<void> {
 	if (!herdr) {
 		return skip(jobDir, "herdr is not available");
 	}
-	const closer = `import { closeJobTab } from ${JSON.stringify(import.meta.url)}; await closeJobTab(${JSON.stringify(herdr)}, ${JSON.stringify(jobDir)}, ${JSON.stringify(place.tab)});`;
+	// The closer has no caller, so its sink of the log's lines rejects: a line the log does not take ends the closer
+	// with that failure, after its close (T-01), as a failed append ends a job's finisher.
+	const sink = "{ add: ({ error }) => Promise.reject(error) }";
+	const closer = `import { closeJobTab } from ${JSON.stringify(import.meta.url)}; await closeJobTab(${JSON.stringify(herdr)}, ${JSON.stringify(jobDir)}, ${JSON.stringify(place.tab)}, Number.POSITIVE_INFINITY, ${sink});`;
 	const args = ["--no-warnings", "--input-type=module", "--eval", closer];
-	await startOutsideJob(process.execPath, args, { env: process.env }).catch((error: unknown) =>
-		skip(jobDir, `tab close could not start: ${error instanceof Error ? error.message : String(error)}`),
+	// The close is a side channel of the job's end (A-029): a closer that does not start is a line of the job's log.
+	await bestEffort(skipSink(jobDir), "tab close could not start", () =>
+		startOutsideJob(process.execPath, args, { env: process.env }),
 	);
 }
 
@@ -86,37 +92,38 @@ function callBound(deadline: number): number {
 }
 
 /**
- * The closer of a job's tab: close the tab, retry a refusal once, and record the result in the job log. Returns whether
- * the tab is closed, also when Herdr had closed it already; false when it stays open after the retry. Each call ends
- * by `deadline` too, and a refusal with no time left for its retry is not tried again.
+ * The closer of a job's tab: close the tab, retry a refusal once, and record the result in the job log, whose lines go
+ * through `sink` (`noteTabClose`). Returns whether the tab is closed, also when Herdr had closed it already; false when
+ * it stays open after the retry. Each call ends by `deadline` too, and a refusal with no time left for its retry is not
+ * tried again.
  */
 export async function closeJobTab(
 	herdr: string,
 	jobDir: string,
 	tab: string,
-	deadline = Number.POSITIVE_INFINITY,
+	deadline: number,
+	sink: SideFailureSink,
 ): Promise<boolean> {
-	const note = (message: string) => noteTabClose(jobDir, tab, message);
+	const note = (message: string) => noteTabClose(jobDir, tab, message, sink);
 	let refusal = "";
 	for (const attempt of [1, 2]) {
-		try {
-			call(herdr, ["tab", "close", tab], callBound(deadline));
+		const closed = herdrAnswer(herdr, ["tab", "close", tab], DONE, callBound(deadline));
+		if (closed === true) {
 			await note(attempt === 1 ? "closed" : "closed on retry");
 			return true;
-		} catch (error) {
-			if (hasCode(error, "tab_not_found")) {
-				await note("already closed");
-				return true;
-			}
-			refusal = error instanceof Error ? error.message : String(error);
-			if (attempt === 1 && deadline - Date.now() <= RETRY_MS) {
-				await note(`failed with no time left for a retry (${refusal})`);
-				return false;
-			}
-			if (attempt === 1) {
-				await note(`refused (${refusal}); retrying once`);
-				await delay(RETRY_MS);
-			}
+		}
+		if (herdrCodeOf(closed) === "tab_not_found") {
+			await note("already closed");
+			return true;
+		}
+		refusal = closed.message;
+		if (attempt === 1 && deadline - Date.now() <= RETRY_MS) {
+			await note(`failed with no time left for a retry (${refusal})`);
+			return false;
+		}
+		if (attempt === 1) {
+			await note(`refused (${refusal}); retrying once`);
+			await delay(RETRY_MS);
 		}
 	}
 	await note(`failed after one retry (${refusal})`);
@@ -185,8 +192,9 @@ type RecordedTab = {
  * coordinator's among them; a run from a Herdr pane also leaves its own `HERDR_TAB_ID`. A tab that closes, or that
  * Herdr no longer lists, is marked closed in its place's folder, so no later close asks about it; one that stays open
  * is not (Decision 23 (a)). Each line names the tab as `named` does; a tab id, a job name and Herdr's error text reach
- * the coordinator's model, so each is escaped (`shownField`; z. 15, R-101 review round 2, G1). A tab it reaches no
- * more before `deadline` asks Herdr nothing and comes back in `unreached`.
+ * the coordinator's model, so each is escaped (`shownField`; z. 15, R-101 review round 2, G1). A line of the close that
+ * the job's log does not take is a line here too, after the tab's own (T-01). A tab it reaches no more before
+ * `deadline` asks Herdr nothing and comes back in `unreached`.
  */
 async function closeRecordedTabs(
 	herdr: string,
@@ -205,19 +213,28 @@ async function closeRecordedTabs(
 			unreached.push(recorded);
 			continue;
 		}
+		const unlogged: SideError[] = [];
+		const sink = {
+			add: (failure: SideError) => {
+				unlogged.push(failure);
+			},
+		};
 		const listed = listedTab(herdr, recorded.tab, deadline);
 		if (listed === undefined) {
 			// The closer's word for a tab Herdr does not find goes to the job's log (R-103, review round 1, F2).
-			await noteTabClose(recorded.jobDir, recorded.tab, "already closed");
+			await noteTabClose(recorded.jobDir, recorded.tab, "already closed", sink);
 			await markClosed(recorded);
 		} else if ("unread" in listed) {
 			lines.push(`${named(recorded)} stays open: herdr tab get failed (${shownField(listed.unread)})`);
 		} else if (listed.label === recorded.label || listed.label.startsWith(`${recorded.label} · `)) {
-			const closed = await closeJobTab(herdr, recorded.jobDir, recorded.tab, deadline);
+			const closed = await closeJobTab(herdr, recorded.jobDir, recorded.tab, deadline, sink);
 			if (closed) {
 				await markClosed(recorded);
 			}
 			lines.push(closed ? `closed ${named(recorded)}` : `${named(recorded)} did not close; its log says why`);
+		}
+		for (const { error } of unlogged) {
+			lines.push(`${named(recorded)} has no line in its job's log: ${shownField(wordsOf(error))}`);
 		}
 	}
 	return { lines, unreached };
@@ -236,13 +253,12 @@ async function recordedTabs(jobDir: string, record: JobRecord | undefined): Prom
 }
 
 /**
- * The line of a tab's close in the job's log, `herdr tab close <tab>: <message>`; a log that cannot take it loses the
- * line, as the closer's lines always did, since the close's result is the caller's line too.
+ * The line of a tab's close in the job's log, `herdr tab close <tab>: <message>`, a side channel of the close (T-01):
+ * a log that cannot take it hands its failure to `sink`, and the close goes on, since its result is the caller's line.
  */
-function noteTabClose(jobDir: string, tab: string, message: string): Promise<void> {
-	return appendFile(`${jobDir}/log`, `[limen ${new Date().toISOString()}] herdr tab close ${tab}: ${message}\n`).catch(
-		() => {},
-	);
+async function noteTabClose(jobDir: string, tab: string, message: string, sink: SideFailureSink): Promise<void> {
+	const line = `[limen ${new Date().toISOString()}] herdr tab close ${tab}: ${message}\n`;
+	await bestEffort(sink, "the job's log", () => appendFile(`${jobDir}/log`, line));
 }
 
 /** Marks the place of `recorded` as holding a tab Limen found closed, by its tab id. */
@@ -290,8 +306,12 @@ export async function openDiffTab(input: {
 }): Promise<string> {
 	const { herdr } = input;
 	const recorded = await readPlace(input.jobDir, "diff");
-	if (recorded && tabExists(herdr, recorded.tab)) {
-		call(herdr, ["tab", "focus", recorded.tab]);
+	const there = recorded === undefined ? false : tabThere(herdr, recorded.tab);
+	if (there instanceof LimenError) {
+		await skip(input.jobDir, `the recorded diff tab's check failed, so a new one opens: ${there.message}`);
+	}
+	if (recorded && there === true) {
+		call(herdr, ["tab", "focus", recorded.tab], DONE);
 		return `focused ${input.label} diff`;
 	}
 	const place = await createTab({
@@ -308,7 +328,7 @@ export async function openDiffTab(input: {
 		record: "diff",
 		strict: true,
 	});
-	call(herdr, ["pane", "run", place.pane, input.hunk, ...input.args]);
+	call(herdr, ["pane", "run", place.pane, input.hunk, ...input.args], DONE);
 	return `opened ${input.label} diff`;
 }
 
@@ -335,19 +355,22 @@ export async function openJob(cwd: string, query: JobReference): Promise<string>
 	});
 }
 
-/** The apply of `limen open`: focuses the job's recorded tab, or opens one that shows its log and records its place. */
+/**
+ * The apply of `limen open`: focuses the job's recorded tab, or opens one that shows its log and records its place. A
+ * check or a focus of the recorded tab that fails is a line of the job's log, and a new tab opens.
+ */
 async function openJobPlace(input: OpenPlan): Promise<string> {
 	const { herdr } = input;
 	const record = await readRecord(input.jobDir);
 	const label = record?.label || basename(input.jobDir);
 	const recorded = await readPlace(input.jobDir);
-	try {
-		if (recorded && tabExists(herdr, recorded.tab)) {
-			call(herdr, ["tab", "focus", recorded.tab]);
-			return `focused ${label}`;
-		}
-	} catch (error) {
-		await skip(input.jobDir, error instanceof Error ? error.message : String(error));
+	const there = recorded === undefined ? false : tabThere(herdr, recorded.tab);
+	const focused = recorded && there === true ? herdrAnswer(herdr, ["tab", "focus", recorded.tab], DONE) : there;
+	if (focused === true) {
+		return `focused ${label}`;
+	}
+	if (focused instanceof LimenError) {
+		await skip(input.jobDir, focused.message);
 	}
 	const state = record?.state ?? "done";
 	await createTab({
@@ -437,21 +460,19 @@ async function leftoverTabs(root: string): Promise<RecordedTab[][]> {
 
 /**
  * The label Herdr lists the tab `tab` with, read within `TAB_CALL_MS` and by `deadline`; undefined when Herdr lists no
- * such tab, and the failure's words when the read fails another way, so the caller names it (T-01).
+ * such tab, and the failure's words when the read fails another way or its answer does not read, so the caller names
+ * it (T-01).
  */
 function listedTab(
 	herdr: string,
 	tab: string,
 	deadline: number,
 ): { readonly label: string } | { readonly unread: string } | undefined {
-	try {
-		const label = asRecord(asRecord(call(herdr, ["tab", "get", tab], callBound(deadline))).tab).label;
-		return { label: typeof label === "string" ? label : "" };
-	} catch (error) {
-		return hasCode(error, "tab_not_found")
-			? undefined
-			: { unread: error instanceof Error ? error.message : String(error) };
+	const label = herdrAnswer(herdr, ["tab", "get", tab], TAB_LABEL, callBound(deadline));
+	if (!(label instanceof LimenError)) {
+		return { label };
 	}
+	return herdrCodeOf(label) === "tab_not_found" ? undefined : { unread: label.message };
 }
 
 /** A tab to open for a job: its job, its label and folder, the log it shows, its mode, and the place it records. */
@@ -474,8 +495,8 @@ type NewTab = {
 
 /**
  * Opens the tab `input` names and records its place. A watch tab of a job's start is a side channel, so a failure
- * there is a line in the job's log and gives undefined (A-029); for `limen open` and `limen diff` (`strict`) the tab is
- * the command's work, so a failure ends it as the environment's, HERDR_FAILED (T-01).
+ * there is a line in the job's log and gives undefined (A-029, T-01's `bestEffort`); for `limen open` and `limen diff`
+ * (`strict`) the tab is the command's work, so a failure ends it as the environment's, HERDR_FAILED (T-01).
  */
 function createTab(input: NewTab & { readonly strict: true }): Promise<HerdrPlace>;
 function createTab(input: NewTab): Promise<HerdrPlace | undefined>;
@@ -485,18 +506,19 @@ async function createTab(input: NewTab): Promise<HerdrPlace | undefined> {
 		await skip(input.jobDir, "herdr is not available");
 		return;
 	}
+	if (!input.strict) {
+		return bestEffort(skipSink(input.jobDir), "the tab did not open", () => openTab(herdr, input));
+	}
 	try {
 		return await openTab(herdr, input);
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		if (input.strict) {
-			throw environmentError(
-				"HERDR_FAILED",
-				`herdr did not open the tab of job ${shownField(basename(input.jobDir))}: ${shownField(message)}`,
-				null,
-			);
-		}
-		await skip(input.jobDir, message);
+		throw new LimenError({
+			class: "environment",
+			code: "HERDR_FAILED",
+			message: `herdr did not open the tab of job ${shownField(basename(input.jobDir))}: ${shownField(wordsOf(error))}`,
+			next: null,
+			cause: error,
+		});
 	}
 }
 
@@ -508,23 +530,10 @@ async function openTab(herdr: string, input: NewTab): Promise<HerdrPlace> {
 		input.workspaceCwd ?? input.cwd,
 		input.role ?? (record?.role || (record?.candidate ? "reviewer" : "worker")),
 	);
-	const created = call(herdr, [
-		"tab",
-		"create",
-		"--workspace",
-		workspace,
-		"--label",
-		input.label,
-		"--cwd",
-		input.cwd,
-		input.focus ? "--focus" : "--no-focus",
-	]);
-	const place: HerdrPlace = {
-		workspace,
-		tab: id(created, "tab", "tab_id"),
-		pane: id(created, "root_pane", "pane_id"),
-		mode: input.mode,
-	};
+	const focus = input.focus ? "--focus" : "--no-focus";
+	const args = ["tab", "create", "--workspace", workspace, "--label", input.label, "--cwd", input.cwd, focus];
+	const { tab, pane } = call(herdr, args, CREATED_TAB);
+	const place: HerdrPlace = { workspace, tab, pane, mode: input.mode };
 	await recordPlace(input.jobDir, place, input.record);
 	if (seeded) {
 		advisoryCall(herdr, ["tab", "close", seeded]);
@@ -535,6 +544,7 @@ async function openTab(herdr: string, input: NewTab): Promise<HerdrPlace> {
 			input.follow
 				? ["pane", "run", place.pane, "tail", "-f", input.logPath]
 				: ["pane", "run", place.pane, "tail", "-n", "+1", input.logPath],
+			DONE,
 		);
 	}
 	return place;
@@ -552,7 +562,11 @@ export function herdrBinary(): string | undefined {
 	return platform.programOnPath("herdr");
 }
 
-/** A created workspace is seeded with one empty tab; `seeded` names it so the first job tab can replace it. */
+/**
+ * The role space of `role` for the folder `cwd`, made when Herdr lists none. A created workspace is seeded with one
+ * empty tab; `seeded` names it so the first job tab can replace it. Two spaces of one name are Herdr's state that no
+ * tab can be placed in, HERDR_FAILED (T-02, exit 4).
+ */
 function ensureWorkspace(
 	herdr: string,
 	cwd: string,
@@ -561,42 +575,27 @@ function ensureWorkspace(
 	const root = realpathSync(cwd);
 	// Herdr has no immutable root field. Qualify the label; an unqualified legacy space proves nothing.
 	const name = `${basename(root)} ${role}s · ${root}`;
-	const listed = asRecord(call(herdr, ["workspace", "list"])).workspaces;
-	let workspace: unknown;
-	let matches = 0;
-	if (Array.isArray(listed)) {
-		for (const item of listed) {
-			const row = asRecord(item);
-			if (row.label !== name) {
-				continue;
-			}
-			matches++;
-			workspace = row.workspace_id;
-		}
-	}
+	const { matches, workspace } = call(herdr, ["workspace", "list"], spacesNamed(name));
 	if (matches > 1) {
-		throw new Error(`ambiguous Herdr role space: ${name} (${matches} matches)`);
+		throw environmentError("HERDR_FAILED", `ambiguous Herdr role space: ${name} (${matches} matches)`);
 	}
-	if (matches && (typeof workspace !== "string" || !workspace)) {
-		throw new Error(`Herdr role space has no workspace ID: ${name}`);
-	}
-	if (typeof workspace === "string") {
+	if (workspace !== undefined) {
 		return { workspace };
 	}
-	const created = call(herdr, ["workspace", "create", "--cwd", root, "--label", name, "--no-focus"]);
-	const seeded = asRecord(asRecord(created).tab).tab_id;
-	return {
-		workspace: id(created, "workspace", "workspace_id"),
-		...(typeof seeded === "string" && seeded ? { seeded } : {}),
-	};
+	const created = call(herdr, ["workspace", "create", "--cwd", root, "--label", name, "--no-focus"], CREATED_SPACE);
+	return { workspace: created.workspace, ...(created.seeded === undefined ? {} : { seeded: created.seeded }) };
 }
 
-function tabExists(herdr: string, tab: string): boolean {
-	try {
-		return Boolean(id(call(herdr, ["tab", "get", tab]), "tab", "tab_id"));
-	} catch {
-		return false;
+/**
+ * Whether Herdr lists the tab `tab`: false for its `tab_not_found`, and the failure of the read, or of its answer, as
+ * a value, which its caller names.
+ */
+function tabThere(herdr: string, tab: string): boolean | LimenError {
+	const listed = herdrAnswer(herdr, ["tab", "get", tab], TAB_LISTED);
+	if (listed === true) {
+		return true;
 	}
+	return herdrCodeOf(listed) === "tab_not_found" ? false : listed;
 }
 
 function advisoryCall(herdr: string, args: readonly string[]): void {
@@ -604,39 +603,125 @@ function advisoryCall(herdr: string, args: readonly string[]): void {
 	spawnSync(herdr, args, { stdio: "ignore", timeout: 2_000 });
 }
 
-function call(herdr: string, args: readonly string[], timeout = 180_000): unknown {
+/** One Herdr call that must succeed: its answer, read by `validator`, or its failure thrown (`herdrAnswer`). */
+function call<T>(herdr: string, args: readonly string[], validator: Validator<T>, timeout?: number): T {
+	const answer = herdrAnswer(herdr, args, validator, timeout);
+	if (answer instanceof LimenError) {
+		throw answer;
+	}
+	return answer;
+}
+
+/** A Herdr call that failed: HERDR_FAILED with Herdr's own words, and the code its answer names, such as `tab_not_found`. */
+type HerdrFailure = LimenError & { readonly herdrCode: string | undefined };
+
+/**
+ * One Herdr call within `timeout`, its outcome as a value with no handler (T-01): its answer's `result`, or the whole
+ * answer when it holds none, read by `validator` (T-27 (2)); HERDR_FAILED with Herdr's words when the call does not run
+ * or exits with another code than 0; BAD_DATA, naming the call, when its answer does not read.
+ */
+function herdrAnswer<T>(
+	herdr: string,
+	args: readonly string[],
+	validator: Validator<T>,
+	timeout = 180_000,
+): T | LimenError {
 	const result = spawnSync(herdr, args, { encoding: "utf8", timeout });
 	if (result.error) {
-		throw result.error;
+		return herdrFailed(result.error.message, undefined);
 	}
 	if (result.status !== 0) {
 		const raw = result.stderr.trim() || result.stdout.trim() || `herdr ${args[0]} failed`;
-		try {
-			const err = asRecord(asRecord(JSON.parse(raw)).error);
-			const message = typeof err.message === "string" && err.message ? err.message : raw;
-			const code = typeof err.code === "string" && err.code ? err.code : undefined;
-			throw Object.assign(new Error(message), code ? { code } : {});
-		} catch (error) {
-			if (error instanceof Error && error.message !== raw) {
-				throw error;
-			}
+		const said = parseJson("herdr's error", raw, HERDR_ERROR);
+		return said instanceof LimenError ? herdrFailed(raw, undefined) : herdrFailed(said.message ?? raw, said.code);
+	}
+	return parseJson(`herdr ${args.join(" ")}`, result.stdout || "{}", inResult(validator));
+}
+
+/** HERDR_FAILED with `message`, Herdr's words, and `herdrCode`, the code Herdr's answer names. */
+function herdrFailed(message: string, herdrCode: string | undefined): HerdrFailure {
+	return Object.assign(environmentError("HERDR_FAILED", message), { herdrCode });
+}
+
+/** The code Herdr's answer names for the failed call `failure`; none for a failure of another kind. */
+function herdrCodeOf(failure: LimenError): string | undefined {
+	return "herdrCode" in failure && typeof failure.herdrCode === "string" ? failure.herdrCode : undefined;
+}
+
+/** Herdr's answer read by `validator`: the `result` it holds, or the whole answer when it holds none. */
+function inResult<T>(validator: Validator<T>): Validator<T> {
+	return (value, field) => {
+		const result = object()(value, field).get("result");
+		return result === undefined || result === null ? validator(value, field) : validator(result, at(field, "result"));
+	};
+}
+
+/** The field `key` of the object `value` found at `field`, read by `validator` at its own place. */
+function member<T>(value: unknown, field: string, key: string, validator: Validator<T>): T {
+	return validator(object()(value, field).get(key), at(field, key));
+}
+
+/** A text that is not empty, as Herdr's ids are. */
+const ID = matching(/^[\s\S]+$/, "an id that is not empty");
+/** An answer whose content the caller does not read; it must still be JSON. */
+const DONE: Validator<true> = () => true;
+/** `tab get`'s answer of a tab that Herdr lists: its `tab.tab_id`. */
+const TAB_LISTED: Validator<true> = (value, field) => {
+	member(value, field, "tab", (tab, place) => member(tab, place, "tab_id", ID));
+	return true;
+};
+/** `tab get`'s label of the tab, "" when its answer holds none as text. */
+const TAB_LABEL: Validator<string> = (value, field) => {
+	const label = member(value, field, "tab", (tab, place) => object()(tab, place).get("label"));
+	return typeof label === "string" ? label : "";
+};
+/** `tab create`'s answer: the new tab's id and its root pane's. */
+const CREATED_TAB: Validator<{ readonly tab: string; readonly pane: string }> = (value, field) => ({
+	tab: member(value, field, "tab", (tab, place) => member(tab, place, "tab_id", ID)),
+	pane: member(value, field, "root_pane", (pane, place) => member(pane, place, "pane_id", ID)),
+});
+/** `workspace create`'s answer: the new space's id, and the id of the tab Herdr seeds it with, when it names one. */
+const CREATED_SPACE: Validator<{ readonly workspace: string; readonly seeded: string | undefined }> = (
+	value,
+	field,
+) => {
+	const workspace = member(value, field, "workspace", (space, place) => member(space, place, "workspace_id", ID));
+	const tab = member(value, field, "tab", optional(object()));
+	const seeded = tab?.get("tab_id");
+	return { workspace, seeded: typeof seeded === "string" && seeded !== "" ? seeded : undefined };
+};
+
+/** `workspace list`'s spaces labelled `name`: how many, and the id of the last one, which must be one. */
+function spacesNamed(name: string): Validator<{ readonly matches: number; readonly workspace: string | undefined }> {
+	return (value, field) => {
+		const rows = member(value, field, "workspaces", optional(arrayOf(object()))) ?? [];
+		const named = [...rows.entries()].filter(([, row]) => row.get("label") === name);
+		const last = named.at(-1);
+		if (last === undefined) {
+			return { matches: 0, workspace: undefined };
 		}
-		throw new Error(raw);
-	}
-	const parsed: unknown = JSON.parse(result.stdout || "{}");
-	return asRecord(parsed).result ?? parsed;
+		const [index, row] = last;
+		const place = at(at(at(field, "workspaces"), String(index)), "workspace_id");
+		return { matches: named.length, workspace: ID(row.get("workspace_id"), place) };
+	};
 }
 
-function id(result: unknown, object: string, field: string): string {
-	const value = asRecord(asRecord(result)[object])[field];
-	if (typeof value !== "string" || !value) {
-		throw new Error(`herdr response missing ${object}.${field}`);
-	}
-	return value;
-}
+/** Herdr's error answer: its `error`'s message and code, each when it is text that is not empty. */
+const HERDR_ERROR: Validator<{ readonly message: string | undefined; readonly code: string | undefined }> = (
+	value,
+	field,
+) => {
+	const error = member(value, field, "error", object());
+	const text = (key: string) => {
+		const said = error.get(key);
+		return typeof said === "string" && said !== "" ? said : undefined;
+	};
+	return { message: text("message"), code: text("code") };
+};
 
-function asRecord(value: unknown): Record<string, unknown> {
-	return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+/** The words of a thrown value: an error's message, or the value as text. */
+function wordsOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -666,13 +751,27 @@ async function readPlace(jobDir: string, record?: "diff"): Promise<HerdrPlace | 
 	return { workspace, tab, pane, mode };
 }
 
+/** The trimmed text of a place's file, "" when it is gone; any other failure of the read goes on (T-01). */
 function text(path: string): Promise<string> {
 	return readFile(path, "utf8").then(
 		(value) => value.trim(),
-		() => "",
+		(error: unknown) => {
+			if (missingPath(error)) {
+				return "";
+			}
+			throw error;
+		},
 	);
 }
 
 function skip(jobDir: string, message: string): Promise<void> {
 	return appendFile(`${jobDir}/log`, `[limen ${new Date().toISOString()}] herdr skipped: ${message}\n`);
+}
+
+/**
+ * The sink of a job's Herdr side channels (A-029): each failure is a `herdr skipped: <channel>: <message>` line of the
+ * job's log, whose write the side channel awaits, so a log that does not take it is the caller's failure (T-01).
+ */
+function skipSink(jobDir: string): SideFailureSink {
+	return { add: ({ channel, error }) => skip(jobDir, `${channel}: ${wordsOf(error)}`) };
 }

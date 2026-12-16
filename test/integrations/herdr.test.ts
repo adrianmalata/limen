@@ -1,7 +1,8 @@
 // src/integrations/herdr.ts: the one close of a job's recorded Herdr tabs, which the seat sweep's daily step and land,
 // ticket done and abandon share, against a fake Herdr that keeps its tabs in a state file: which recorded tabs it
-// closes, which it leaves, what a tab that will not close and a seat without Herdr give, each on one line, the mark of
-// a tab it found closed, and the bound of the daily close.
+// closes, which it leaves, what a tab that will not close, an answer that does not read, a job log that takes no line
+// and a seat without Herdr give, each on one line, a place that does not read, the mark of a tab it found closed, and
+// the bound of the daily close.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -238,6 +239,43 @@ test("the close of one job's tabs names a tab that does not close, and leaves it
 		[await closeJobTabs(dir), existsSync(join(dir, "herdr", "closed"))],
 		[[`the Herdr tab w1:t1 of job ${ID} did not close; its log says why`], false],
 	);
+});
+
+// T-27 (2): Herdr's answer is data from outside, so it reads through a validator; JSON.parse's own words named no file.
+test("a leftover tab whose Herdr answer to tab get holds no JSON stays open on a line that names the answer and what it expected", async (t) => {
+	const { root, closes } = await project(t, { "w1:t1": { label: "F012 demo · done" } }, { garbled: ["w1:t1"] });
+	await finishedJob(root, ID, "F012 demo", { log: "w1:t1" });
+	const lines = await closeLeftoverTabs(root);
+	assert.deepEqual([lines.length, closes()], [1, []]);
+	assert.match(
+		lines[0] ?? "",
+		new RegExp(
+			`^the leftover Herdr tab w1:t1 of job ${ID} stays open: herdr tab get failed \\(herdr tab get w1:t1: expected JSON, got `,
+		),
+	);
+});
+
+// T-01: a line the job's log does not take was lost; the close's own line names it, and the tab still closes.
+test("the close of one job's tabs whose job log cannot take its line names that on a line, and closes and marks the tab", async (t) => {
+	const { root, closes } = await project(t, { "w1:t1": { label: "F013 next · done" } });
+	const dir = await finishedJob(root, ID, "F013 next", { log: "w1:t1" });
+	await mkdir(join(dir, "log"));
+	const lines = await closeJobTabs(dir);
+	assert.deepEqual(
+		[lines[0], lines.length, closes(), readFileSync(join(dir, "herdr", "closed"), "utf8")],
+		[`closed the Herdr tab w1:t1 of job ${ID}`, 2, ["w1:t1"], "w1:t1\n"],
+	);
+	assert.match(lines[1] ?? "", new RegExp(`^the Herdr tab w1:t1 of job ${ID} has no line in its job's log: EISDIR`));
+});
+
+// T-01: a place file that does not read for another reason than its absence read as no place, so its tab stayed open.
+test("the close of one job's tabs fails with the read's error when a file of its recorded place is a folder", async (t) => {
+	const { root, calls } = await project(t, { "w1:t1": { label: "F013 next · done" } });
+	const dir = await finishedJob(root, ID, "F013 next", { log: "w1:t1" });
+	await rm(join(dir, "herdr", "tab"));
+	await mkdir(join(dir, "herdr", "tab"));
+	await assert.rejects(closeJobTabs(dir), { code: "EISDIR" });
+	assert.deepEqual(calls(), []);
 });
 
 // R-103 Decision 21: absence is no failure (T-01), so the caller's step is done.

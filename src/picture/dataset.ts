@@ -30,8 +30,8 @@ export async function readDataset(dir: string): Promise<{ files: PictureFile[]; 
 	const diagnostics: Diagnostic[] = [];
 	const sources: string[] = [];
 	for (const name of DATA_DIRS) {
-		const entries = await readdir(join(dir, name), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-			if (error.code === "ENOENT") {
+		const entries = await readdir(join(dir, name), { withFileTypes: true }).catch((error: unknown) => {
+			if (hasCode(error, "ENOENT")) {
 				return [];
 			}
 			throw error;

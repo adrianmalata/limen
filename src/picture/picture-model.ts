@@ -728,7 +728,7 @@ function commonRecord(file: FileReading, id: string, kind: string, prefix: strin
 		),
 		source,
 		lines: file.lines,
-		meta: Object.create(null) as Record<string, unknown>,
+		meta: emptyMeta(),
 		body: "",
 		summary: "",
 		parent: null,
@@ -759,6 +759,14 @@ function commonRecord(file: FileReading, id: string, kind: string, prefix: strin
 		diag("warn", "node.unknown-kind", message, source, id, lineOf(file, "kind"));
 	}
 	return rec;
+}
+
+/**
+ * A record's metadata with no prototype, so a field of a map file named `__proto__` or `constructor` is a field like
+ * any other. `Object.create` gives no type of its own, and this return type is the one it takes.
+ */
+function emptyMeta(): Record<string, unknown> {
+	return Object.create(null);
 }
 
 /**

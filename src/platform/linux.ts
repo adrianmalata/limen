@@ -12,14 +12,15 @@
 // colon separates. This is the only code that runs those programs or reads that hierarchy (A-083,
 // test/structure.test.ts). The parsers, and the reader of one folder of the process tree, are exported so that tests
 // read fixture text instead of the machine.
-import { execFileSync, type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { cpus, homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { testKnob } from "../config.ts";
+import { environmentError } from "../outcome.ts";
 import { readOptional } from "../project/inherit.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import type {
 	AccountProcess,
 	AclCopy,
@@ -205,30 +206,41 @@ export function parseUnitFiles(text: string): UnitFiles {
 	};
 }
 
+/**
+ * The identity in `/proc/<pid>/stat`: absent when the process tree has no such folder, or the process ended while it
+ * was read (ESRCH); any other failure of the read goes on (T-01), where it read as unavailable.
+ */
 async function processInfo(pid: number): Promise<ProcessQueryOutcome> {
 	if (!Number.isSafeInteger(pid) || pid <= 0) {
 		return { kind: "unavailable" };
 	}
-	try {
-		return parseStat(pid, await readFile(`/proc/${pid}/stat`, "utf8"));
-	} catch (error) {
-		return hasCode(error, "ENOENT") ? { kind: "absent" } : { kind: "unavailable" };
-	}
+	const text = await readFile(`/proc/${pid}/stat`, "utf8").catch((error: unknown) => {
+		if (missingPath(error) || hasCode(error, "ESRCH")) {
+			return undefined;
+		}
+		throw error;
+	});
+	return text === undefined ? { kind: "absent" } : parseStat(pid, text);
 }
 
+/**
+ * The name `ps` gives the program of `pid`; "" when it cannot say, as its exit code tells: a process that is gone, or
+ * a `ps` that did not run (the platform's contract, src/platform/platform.ts). The one caller names the spawner's
+ * parent with it, a description that holds no part when it is "" (src/job/creation.ts).
+ */
 function commandName(pid: number): string {
-	try {
-		const shown = execFileSync("ps", ["-o", "comm=", "-p", String(pid)], {
-			encoding: "utf8",
-			timeout: COMMAND_NAME_TIMEOUT_MS,
-		});
-		return shown.trim().split("\n", 1)[0]?.trim() ?? "";
-	} catch {
-		return "";
-	}
+	const shown = spawnSync("ps", ["-o", "comm=", "-p", String(pid)], {
+		encoding: "utf8",
+		timeout: COMMAND_NAME_TIMEOUT_MS,
+	});
+	return shown.status === 0 ? (shown.stdout.trim().split("\n", 1)[0]?.trim() ?? "") : "";
 }
 
-/** kill(2) on `target`: a pid, or a process group as its negative id. */
+/**
+ * kill(2) on `target`: a pid, or a process group as its negative id. kill(2) says that no such process is left only by
+ * ESRCH, and that one is there and another account owns it only by EPERM, so both are its answers; any other failure
+ * goes on (test/structure.test.ts lists this handler among the exceptions of R-240 Decision 1).
+ */
 function signalTarget(target: number, signal: NodeJS.Signals | 0): SignalResult {
 	try {
 		process.kill(target, signal);
@@ -283,7 +295,11 @@ async function startInScope(start: ScopedStart): Promise<ScopedProcess> {
 	const pid = child.pid ?? 0;
 	const failure = pid > 0 ? await commandRuns(pid, ended, start.ran) : "it has no pid";
 	if (failure !== undefined) {
-		throw new Error(`${SYSTEMD_RUN} did not run ${start.command} in the user scope ${start.unit}: ${failure}`);
+		// The host's user manager or systemd-run did not make the scope: the environment's failure (T-02, exit 4).
+		throw environmentError(
+			"SCOPE_START_FAILED",
+			`${SYSTEMD_RUN} did not run ${start.command} in the user scope ${start.unit}: ${failure}`,
+		);
 	}
 	return { pid, ended };
 }
@@ -447,16 +463,14 @@ function ownCgroup(): string | undefined {
 
 /**
  * The processes of the cgroup `cgroup` alone: the pids its `cgroup.procs` lists, one a line, which the kernel keeps. A
- * folder or a file that is gone, and anything else that does not read, is unreadable with why, since the reader then
- * cannot tell that no other process is left (T-01).
+ * folder or a file that is gone, or a file that holds no pid, is unreadable with why, since the reader then cannot tell
+ * that no other process is left; any other failure of the read goes on (T-01).
  */
 function cgroupProcesses(cgroup: string): CgroupProcesses {
 	const path = `${cgroupFolder(cgroup)}/cgroup.procs`;
-	let text: string;
-	try {
-		text = readFileSync(path, "utf8");
-	} catch (error) {
-		return { kind: "unreadable", detail: error instanceof Error ? error.message : String(error) };
+	const text = cgroupTextSync(path);
+	if (text === undefined) {
+		return { kind: "unreadable", detail: `${path} is missing` };
 	}
 	const lines = text.split("\n").filter((line) => line.trim() !== "");
 	const pids = lines.map((line) => Number(line.trim()));
@@ -468,18 +482,17 @@ function cgroupProcesses(cgroup: string): CgroupProcesses {
 
 /**
  * Whether a process is in the cgroup `cgroup` or below it: the `populated` line of its `cgroup.events`, which the
- * kernel keeps; a folder that is gone holds none, and anything else that does not read says why.
+ * kernel keeps; a folder that is gone holds none, and a folder whose file is gone, or holds no such line, is
+ * unreadable with why. Any other failure of the read goes on (T-01).
  */
 function cgroupPopulated(cgroup: string): CgroupContent {
 	const folder = cgroupFolder(cgroup);
-	let events: string;
-	try {
-		if (statSync(folder, { throwIfNoEntry: false }) === undefined) {
-			return { kind: "empty" };
-		}
-		events = readFileSync(`${folder}/cgroup.events`, "utf8");
-	} catch (error) {
-		return { kind: "unreadable", detail: error instanceof Error ? error.message : String(error) };
+	if (statSync(folder, { throwIfNoEntry: false }) === undefined) {
+		return { kind: "empty" };
+	}
+	const events = cgroupTextSync(`${folder}/cgroup.events`);
+	if (events === undefined) {
+		return { kind: "unreadable", detail: `${folder}/cgroup.events is missing` };
 	}
 	const populated = parseKeyed(events, "populated");
 	if (populated === 1 || populated === 0) {
@@ -503,16 +516,12 @@ async function scopeReadings(cgroup: string): Promise<ScopeReadings> {
 
 /**
  * The `usage_usec` of the cgroup `cgroup`'s own `cpu.stat`, the one file a job's wrapper reads at every tick (A-059):
- * a file that is gone, one that holds no such line and one that does not read are each unreadable, with why (T-01).
+ * a file that is gone and one that holds no such line are each unreadable, with why; any other failure of the read
+ * goes on (T-01), to the wrapper's side channel of the scope's samples (src/runtime/wrapper.ts).
  */
 async function cpuTime(cgroup: string): Promise<CpuTime> {
 	const path = `${cgroupFolder(cgroup)}/cpu.stat`;
-	let text: string | undefined;
-	try {
-		text = await cgroupText(path);
-	} catch (error) {
-		return { kind: "unreadable", detail: error instanceof Error ? error.message : String(error) };
-	}
+	const text = await cgroupText(path);
 	if (text === undefined) {
 		return { kind: "unreadable", detail: `${path} is missing` };
 	}
@@ -587,6 +596,18 @@ async function cgroupText(path: string): Promise<string | undefined> {
 		}
 		throw error;
 	});
+}
+
+/** `cgroupText` with no wait, for a reader whose caller takes its answer at once. */
+function cgroupTextSync(path: string): string | undefined {
+	try {
+		return readFileSync(path, "utf8");
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		throw error;
+	}
 }
 
 function coreTimes(): readonly CoreTimes[] {

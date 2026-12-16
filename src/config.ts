@@ -16,6 +16,7 @@
  * (R-056), and which the coordinator's start requires while the egress rule is installed (A-106).
  */
 import { join } from "node:path";
+import { LimenError } from "./outcome.ts";
 
 type Transport = {
 	readonly kind: "transport";
@@ -305,10 +306,18 @@ const NOUNS: Readonly<Record<Kind, string>> = {
 	removed: "a removed name",
 };
 
-/** The value of `name` in the environment; a name of another kind, or none, is a plain error. */
+/**
+ * The value of `name` in the environment. The types give each reader only names of its kind, so a name of another
+ * kind, or none, is a defect of Limen's code: an internal error (T-02, exit 5) with no next.
+ */
 function read(name: string, kind: Kind): string | undefined {
 	if (ENTRIES.get(name)?.kind !== kind) {
-		throw new Error(`${name} is not ${NOUNS[kind]} of src/config.ts`);
+		throw new LimenError({
+			class: "internal",
+			code: "CONFIG_NAME_UNKNOWN",
+			message: `${name} is not ${NOUNS[kind]} of src/config.ts`,
+			next: null,
+		});
 	}
 	return process.env[name];
 }

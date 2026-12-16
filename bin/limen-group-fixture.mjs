@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { object, parseJson } from "../src/boundary.ts";
+import { LimenError } from "../src/outcome.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import { COPY_INSTALL, projectName } from "../src/project/published-copy.ts";
 import { PLANT_ROUTES } from "../src/project/routes.ts";
@@ -46,10 +48,18 @@ await initProject(root, false, { line: (text) => console.log(text), diagnostic: 
 const TEAMS = 3;
 /** The command that runs the fixture's tests: the ticket's one Check and the project's gate command. */
 const TESTS = "npm test";
-/** The owner file at `path` that `limen init` wrote, with `change` applied, written back as init writes it. */
+/**
+ * The owner file at `path` that `limen init` wrote, with `change` applied, written back as init writes it. The file is
+ * read by a validator of src/boundary.ts (T-27 (2)), so one that holds no JSON object ends the fixture with BAD_DATA,
+ * naming it, before anything is written.
+ */
 async function ownerFile(path, change) {
 	const file = `${root}/${path}`;
-	await writeFile(file, `${JSON.stringify(change(JSON.parse(await readFile(file, "utf8"))), null, 2)}\n`);
+	const fields = parseJson(file, await readFile(file, "utf8"), object());
+	if (fields instanceof LimenError) {
+		throw fields;
+	}
+	await writeFile(file, `${JSON.stringify(change(Object.fromEntries(fields)), null, 2)}\n`);
 }
 // A group's teams are the entries of the team list of the published routes file, in order (R-208 Change 2). Each is
 // the route `limen init` wrote for the worker, which the seat's own login runs, so the fixture names no provider

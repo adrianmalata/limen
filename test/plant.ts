@@ -2079,7 +2079,8 @@ export async function installHook(p: Plant, name: string, body: string): Promise
  * A fake Herdr: `workspace list` lists the role spaces of the state file, none at first, and `workspace create` adds
  * one, `w<N>`; `tab create` opens the tab `t<N>` with its pane `p<N>`; `tab get <tab>` answers the tab and its label
  * from the state file, or `tab_not_found` once it is closed or unknown, or fails with the state's `unread` text for
- * the tab; `tab close <tab>` closes it, or refuses with `busy` while the state's `refuse` holds it; `status --json`
+ * the tab, or answers a line that is no JSON, with exit code 0, for a tab of the state's `garbled`; `tab close <tab>`
+ * closes it, or refuses with `busy` while the state's `refuse` holds it; `status --json`
  * names the socket `h.sock` beside it, which a test may serve; with `hang` set every call waits until it is killed,
  * and with `hang` set to "ignoring SIGTERM" no SIGTERM ends it, only SIGKILL does, and it adds its pid as a line of
  * `pids` beside it. Every call is a line of `calls.jsonl` beside it. A call writes the state file whole, by a rename,
@@ -2112,6 +2113,7 @@ else if (noun + " " + verb === "workspace create") {
 	save();
 	ok({ tab: { tab_id: "t" + n }, root_pane: { pane_id: "p" + n } });
 } else if (noun + " " + verb === "tab get" && unread !== undefined) fail("unavailable", unread);
+else if (noun + " " + verb === "tab get" && (state.garbled ?? []).includes(tab)) console.log("tab " + tab + " is fine");
 else if (noun + " " + verb === "tab get") row && !row.closed ? ok({ tab: { tab_id: tab, label: row.label } }) : fail("tab_not_found");
 else if (noun + " " + verb === "tab close") {
 	if (!row || row.closed) fail("tab_not_found");
@@ -2130,6 +2132,7 @@ export type HerdrState = {
 	readonly tabs: Readonly<Record<string, { readonly label: string }>>;
 	readonly refuse?: readonly string[];
 	readonly unread?: Readonly<Record<string, string>>;
+	readonly garbled?: readonly string[];
 	readonly hang?: true | "ignoring SIGTERM";
 };
 

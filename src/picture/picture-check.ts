@@ -72,9 +72,14 @@ async function pictureSources(cwd: string, dir: string | undefined): Promise<{ p
 	return { picture, root };
 }
 
-/** `dir` when it holds the plant file, else the `.limen/picture` below it; a folder with neither has no map. */
+/**
+ * `dir` when it holds the plant file, else the `.limen/picture` below it; a folder with neither has no map. A `dir`
+ * that is no folder, or is not there, holds no plant file; a folder whose map files do not read ends the check with
+ * that failure (T-01), where it read as one with no map.
+ */
 async function mapFolder(dir: string): Promise<string> {
-	const dataset = await readDataset(dir).catch(() => undefined);
+	const folder = statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
+	const dataset = folder ? await readDataset(dir) : undefined;
 	if (dataset?.files.some((file) => parseFrontmatter(file.text).data.kind === "plant")) {
 		return dir;
 	}

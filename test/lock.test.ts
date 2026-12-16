@@ -330,6 +330,26 @@ test("LOCK_LOST: a release leaves a lock that no longer holds the holder's token
 	assert.deepEqual([error.class, error.code, EXIT_CODES[error.class]], ["environment", "LOCK_LOST", 4]);
 });
 
+// T-01: the release after a failed operation kept no word of its own failure; the operation's error stays the error,
+// with the release's failure added to it, so neither hides the other.
+test("a failed operation whose lock was replaced while it ran fails with its own error, which also names the release's LOCK_LOST", async (t) => {
+	const guarded = registry(t);
+	const path = lockPath(guarded);
+	const foreign = `${JSON.stringify(deadRecord("b".repeat(32)))}\n`;
+	const error = await rejection(() =>
+		withLock(guarded, async () => {
+			writeFileSync(path, foreign);
+			throw new LimenError({ class: "environment", code: "GIT_FAILED", message: "the operation failed", next: null });
+		}),
+	);
+	assert.ok(error instanceof LimenError, String(error));
+	assert.deepEqual([error.class, error.code, readFileSync(path, "utf8")], ["environment", "GIT_FAILED", foreign]);
+	assert.match(
+		error.message,
+		new RegExp(`^the operation failed\\nthe release of the lock after it failed too: ${path} no longer holds the lock`),
+	);
+});
+
 /**
  * Asserts that a call on the lock of a dead owner's record whose `field` holds `value` ends with BAD_DATA naming the
  * lock file and that field, without running its operation and without touching the lock.

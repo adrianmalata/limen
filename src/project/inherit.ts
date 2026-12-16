@@ -2,6 +2,7 @@ import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testKnob } from "../config.ts";
+import { missingPath } from "../system-error.ts";
 
 /**
  * The Limen package whose files Limen reads and names: the one this module runs from, root's install on the seat, so no
@@ -21,23 +22,34 @@ const HOOK_COPIES = [
 	".omp/extensions/limen-steering.ts",
 ] as const;
 
+/**
+ * Removes each copy of an older Limen's hooks from the project at `root`, where Pi would load it, and gives the paths it
+ * removed. An absent copy is the state it wants; a copy it cannot remove ends it with that failure (T-01), since the copy
+ * would stay where Pi loads it.
+ */
 export function removeHookCopies(root: string): readonly string[] {
 	const removed: string[] = [];
 	for (const path of HOOK_COPIES) {
 		try {
 			unlinkSync(join(root, path));
 			removed.push(path);
-		} catch {
-			// Absent is the desired state.
+		} catch (error) {
+			if (!missingPath(error)) {
+				throw error;
+			}
 		}
 	}
 	return removed;
 }
 
+/** The text of the file at `path`, or undefined when nothing is there; any other failure of the read goes on (T-01). */
 export function readOptional(path: string): string | undefined {
 	try {
 		return readFileSync(path, "utf8");
-	} catch {
-		return undefined;
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
 	}
 }

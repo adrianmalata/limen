@@ -47,7 +47,11 @@ function mismatch(field: string, expected: string, got: unknown): never {
 	throw new Mismatch(field, expected, got);
 }
 
-/** The value `validator` gives, or the mismatch it threw; any other error goes on, since it is not about the data. */
+/**
+ * The value `validator` gives, or the mismatch it threw; any other error goes on, since it is not about the data. A
+ * validator reports a refused value only by throwing, so this handler gives it back as a value, one of the exceptions
+ * of R-240 Decision 1 that test/structure.test.ts lists.
+ */
 function attempt<T>(validator: Validator<T>, value: unknown, field: string): T | Mismatch {
 	try {
 		return validator(value, field);
@@ -160,7 +164,9 @@ function knownFields(known: readonly string[]): string {
 
 /**
  * `text` from `file`, a path or a name, parsed as JSON and checked by `validator`: the typed value, or the typed error.
- * A text that is not JSON gives an empty field and the expectation "JSON".
+ * A text that is not JSON gives an empty field and the expectation "JSON", with JSON.parse's error as its cause:
+ * JSON.parse says so only by throwing, so its handler is one of the exceptions of R-240 Decision 1 that
+ * test/structure.test.ts lists.
  */
 export function parseJson<T>(file: string, text: string, validator: Validator<T>, shown: Shown = {}): T | BadData {
 	let parsed: unknown;
@@ -393,14 +399,20 @@ export function either<A, B>(first: Validator<A>, second: Validator<B>): Validat
 	};
 }
 
-/** The `--timeout` form of `parseDuration` (`src/job/job.ts`), such as 90s, 20m or 2h, as milliseconds. */
+/**
+ * The `--timeout` form of `parseDuration` (`src/job/job.ts`), such as 90s, 20m or 2h, as milliseconds. Its refusal of
+ * another text becomes this field's mismatch; any other error goes on.
+ */
 export function duration(value: unknown, field: string): number {
 	if (typeof value !== "string") {
 		return mismatch(field, DURATION, value);
 	}
 	try {
 		return parseDuration(value);
-	} catch {
-		return mismatch(field, DURATION, value);
+	} catch (error) {
+		if (error instanceof LimenError) {
+			throw new Mismatch(field, DURATION, value);
+		}
+		throw error;
 	}
 }

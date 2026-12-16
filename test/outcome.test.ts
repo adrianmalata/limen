@@ -1,6 +1,6 @@
 // src/outcome.ts: the final line, the one error type and the client function, alone and through bin/limen.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 // The choice R-226 moved here is read through the namespace, so this file loads at the commit before it, and its test
@@ -17,7 +17,7 @@ import {
 	readOutcome,
 } from "../src/outcome.ts";
 import { readOutcome as readChecked, outputText as textChecked } from "./final-line.ts";
-import { limen, type Plant, plant } from "./plant.ts";
+import { jobDir, limen, type Plant, plant, writeRecord } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
 const JOB = "2026-11-19-f001-demo-1a2b3c4d";
@@ -284,15 +284,20 @@ test("JOB_NOT_FOUND: show of a well-formed id that names no job exits 2 with lim
 	);
 });
 
-test("UNTYPED: a refusal that carries no type of its own exits 1 with code UNTYPED", async (t) => {
-	// A port picture serve cannot take is one of the author's untyped refusals (R-082 types them); a group member's land
-	// was the example until R-103 typed it, and a ticket's blank title until R-232 did.
-	const own = await plant({ modules: ["picture"] });
+test("UNTYPED: a failure that carries no type of its own exits 1 with code UNTYPED", async (t) => {
+	// A read of the file system that fails for another reason than its absence carries no class of its own until R-082
+	// maps such a failure (4(b)3): here the summary's read of a job's recorded Herdr tab, a folder. A port picture serve
+	// cannot take was the example until R-238 typed it, a group member's land until R-103 did, and a ticket's blank
+	// title until R-232 did.
+	const own = await plant();
 	t.after(() => own.cleanup());
-	const run = limen(own, ["picture", "serve", "--port", "http"]);
+	const dir = jobDir(own, "2026-12-16-tabbed-1a2b3c4d");
+	await writeRecord(dir, { state: "done", label: "tabbed", finishedAt: new Date().toISOString() });
+	mkdirSync(join(dir, "herdr", "tab"), { recursive: true });
+	const run = limen(own, ["status"]);
 	assert.equal(run.status, 1, run.stderr);
 	assert.deepEqual(readChecked(run), { class: "refused", code: "UNTYPED", next: null });
-	assert.equal(textChecked(run), 'invalid picture serve port "http"; give a number from 0 to 65535\n');
+	assert.match(textChecked(run), /^EISDIR: illegal operation on a directory, read '\S+\/herdr\/tab'\n$/);
 });
 
 test("limen status ends its stdout with the success line", () => {

@@ -1,4 +1,5 @@
-// `servePicture` serves job activity only: `/activity.json` and `/events` from a jobs root, with no map anywhere.
+// `servePicture` serves job activity only: `/activity.json` and `/events` from a jobs root, with no map anywhere, and
+// names a port that another server holds.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -7,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { arrayOf, at, type BadData, object, parseJson } from "../../src/boundary.ts";
+import { LimenError } from "../../src/outcome.ts";
 import { servePicture } from "../../src/picture/picture-serve.ts";
 import { writeRecord } from "../plant.ts";
 
@@ -134,6 +136,19 @@ test("a request with another Host answers 403", async () => {
 	const response = await open(port, "/activity.json", "rebound.example:80");
 	await body(response);
 	assert.equal(response.statusCode, 403);
+});
+
+// T-02: a port another server holds is the environment's (exit 4), where it was an untyped refusal (exit 1).
+test("PORT_IN_USE: a serve on the port another server holds fails as the environment's, and names the port", async () => {
+	const failure = await servePicture({ jobsRoot: join(root, ".limen", "jobs"), port }).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	assert.ok(failure instanceof LimenError, String(failure));
+	assert.deepEqual(
+		[failure.class, failure.code, failure.next, failure.message],
+		["environment", "PORT_IN_USE", null, `port ${port} on 127.0.0.1 is in use; pass another --port`],
+	);
 });
 
 test("close() ends an open event stream and stops listening", async (t) => {

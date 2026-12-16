@@ -1960,3 +1960,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-239
 - Rollback: git revert $(git log --format=%H --grep='^R-239:' adrian-rebuild --)
+
+## 2026-12-17 R-238 Herdr, the status summary, Picture and the platform name their failures and parse through validators
+- What: `src/integrations/herdr.ts` (Herdr's answers through validators, `herdrAnswer` and `tabThere` as values, the close's log lines through a sink, `HERDR_FAILED` and `BAD_DATA` for its throws); `src/project/summary.ts` (the agent and tab lists through validators, explicit absence checks, the per-repository Git line through `bestEffortSync`); `src/project/inherit.ts`, `published-copy.ts`; `src/picture/` (activity, check, serve with `BAD_PORT` and `PORT_IN_USE`, dataset, model, primary checkout); `src/platform/linux.ts` (`SCOPE_START_FAILED`, the `/proc` and cgroup reads end on any failure but absence), `systemd-units.ts` (`PACKAGE_ROOT_INVALID`, `UNIT_DIRECTIVE_INVALID`, `UNIT_HEADER_INVALID`); `src/config.ts` (`CONFIG_NAME_UNKNOWN`); `src/lock.ts` (a failed release joins the operation's error); `src/boundary.ts`; `src/project/git.ts` (`REPO_MISSING`, class environment, for a gone workspace repository); `src/registry.ts`; `bin/limen-group-fixture.mjs`; `docs/commands.md`; tests of these modules, `test/project/inherit.test.ts` (new), `test/plant.ts`; ratchets of `test/structure.test.ts` (untyped throws 12→1, `JSON_PARSE` 6→0, runtime casts 11→5, ten files' handlers to none, `ERRNO_TYPED` gone, `HANDLER_EXCEPTIONS` with three entries)
+- Why: T-01, T-02, T-25, T-27, D-092, D-269 (1), (3), (5) (open points 7, 10 and 11), D-275; row R-238 of the R-082 inventory; R-237 `outcome.md` → Open point 3
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-238.gate` → exit 0 (4497/4497, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-238.fails` → exit 0 (28 of 412 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-238
+- Rollback: git revert $(git log --format=%H --grep='^R-238:' adrian-rebuild --)

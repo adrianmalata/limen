@@ -1,6 +1,7 @@
-import { open, readdir, stat } from "node:fs/promises";
+import { type FileHandle, open, readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { type GroupRun, readRun } from "../job/group-cabinet.ts";
+import { object, parseJson } from "../boundary.ts";
+import { type GroupRun, presentRun } from "../job/group-cabinet.ts";
 import { isTerminal } from "../job/job.ts";
 import {
 	type JobRecord,
@@ -12,10 +13,11 @@ import {
 	TEAM_ROLE,
 } from "../job/record.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
-import { LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { ownerState, startingJob } from "../runtime/liveness.ts";
+import { bestEffort, type SideFailureSink } from "../side.ts";
 import { ticketNumbersIn } from "../spec/ticket-number.ts";
+import { missingPath } from "../system-error.ts";
 
 export type LiveState =
 	| "starting"
@@ -225,9 +227,10 @@ export function namedWork(label: string, id: string): string[] {
 
 /**
  * Reads every job folder below `jobsRoot`, a project's `.limen/jobs`, and the runs of the project's groups beside it.
- * Keeps what never changes between reads: owner checks, models, long-finished jobs.
+ * Keeps what never changes between reads: owner checks, models, long-finished jobs. A group's tree is a side channel of
+ * the page, so a run that does not read gives no tree and its failure goes to `sink` (T-01).
  */
-export function activityReader(jobsRoot: string): (now?: number) => Promise<LiveSnapshot> {
+export function activityReader(jobsRoot: string, sink: SideFailureSink): (now?: number) => Promise<LiveSnapshot> {
 	const owners = new Map<string, boolean>();
 	const models = new Map<string, string>();
 	const settled = new Set<string>();
@@ -244,7 +247,7 @@ export function activityReader(jobsRoot: string): (now?: number) => Promise<Live
 			}),
 		);
 		const jobs = read.filter((job): job is LiveJob => job !== undefined);
-		const runs = await groupRuns(dirname(dirname(jobsRoot)), jobs);
+		const runs = await groupRuns(dirname(dirname(jobsRoot)), jobs, sink);
 		return { at: new Date(now).toISOString(), jobs: linkJobs(jobs, runs).sort(byPage), groups: groupTrees(jobs, runs) };
 	};
 }
@@ -312,21 +315,15 @@ function countStates(states: readonly LiveState[]): StateCount {
 
 /**
  * The run of every group of the project at `root` that a shown job belongs to, read by the one read of a run file
- * (`readRun`, T-25 (1)), which waits on no pipe and maps each member's role through the one mapping of the team's role,
- * so a run written before R-208 names its team jobs `team` (`recordedRole`, R-208 Decision 6). A run that does not read,
- * any typed error of its read, or whose teams are no list shows no tree; an error no read gives goes up (T-01).
+ * (`presentRun`, T-25 (1)), which waits on no pipe and maps each member's role through the one mapping of the team's
+ * role, so a run written before R-208 names its team jobs `team` (`recordedRole`, R-208 Decision 6). A run that is gone,
+ * or whose teams are no list, shows no tree; so does one that does not read, whose failure goes to `sink`, since a
+ * group's tree is a side channel of the page (T-01).
  */
-async function groupRuns(root: string, jobs: readonly LiveJob[]): Promise<GroupRecord[]> {
+async function groupRuns(root: string, jobs: readonly LiveJob[], sink: SideFailureSink): Promise<GroupRecord[]> {
 	const ids = [...new Set(jobs.flatMap((job) => (job.group ? [job.group] : [])))];
 	const runs = await Promise.all(
-		ids.map((id) =>
-			readRun(root, id, "record").catch((error: unknown) => {
-				if (error instanceof LimenError) {
-					return undefined;
-				}
-				throw error;
-			}),
-		),
+		ids.map((id) => bestEffort(sink, `the run of group ${id}`, () => presentRun(root, id, "record"))),
 	);
 	return runs.filter((run): run is GroupRun => run !== undefined && Array.isArray(run.teams));
 }
@@ -409,8 +406,17 @@ async function commandDetail(dir: string, lastTool: string): Promise<string> {
 	return line ? line.slice(lastTool.length + 1).slice(0, limitValue("tool-detail-characters")) : "";
 }
 
+/**
+ * The newest session file of the job at `dir`; none for a job with no session folder yet. A folder that cannot be
+ * listed for another reason ends the read (T-01).
+ */
 async function sessionFile(dir: string): Promise<string | undefined> {
-	const names = await readdir(join(dir, "session")).catch(() => []);
+	const names = await readdir(join(dir, "session")).catch((error: unknown) => {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	});
 	const newest = names
 		.filter((name) => name.endsWith(".jsonl") && !name.startsWith("."))
 		.sort()
@@ -420,7 +426,8 @@ async function sessionFile(dir: string): Promise<string | undefined> {
 
 /**
  * Pi writes a `model_change` entry near the start of the session file once the first message lands, with the model
- * in `provider` and `modelId`.
+ * in `provider` and `modelId`. Each line is read by a validator (T-27 (2)); a line that does not read as such an entry,
+ * one cut at the read's end among them, names no model.
  */
 async function sessionModel(id: string, session: string | undefined, models: Map<string, string>): Promise<string> {
 	const known = models.get(id);
@@ -432,33 +439,57 @@ async function sessionModel(id: string, session: string | undefined, models: Map
 		if (!line.includes('"model_change"')) {
 			continue;
 		}
-		try {
-			const entry = JSON.parse(line) as { type?: unknown; provider?: unknown; modelId?: unknown };
-			const pi = typeof entry.modelId === "string" && typeof entry.provider === "string";
-			const model = pi ? `${entry.provider}/${entry.modelId}` : "";
-			if (entry.type === "model_change" && model) {
-				models.set(id, model);
-				return model;
-			}
-		} catch {}
+		const model = parseJson(session, line, modelOfEntry);
+		if (typeof model === "string" && model) {
+			models.set(id, model);
+			return model;
+		}
 	}
 	return "";
 }
 
+/**
+ * The model a session's entry names, `<provider>/<modelId>`, when it is a `model_change` entry whose two fields are
+ * text; "" for any other object. A value that is no object is refused.
+ */
+function modelOfEntry(value: unknown, field: string): string {
+	const entry = object()(value, field);
+	const [type, provider, modelId] = [entry.get("type"), entry.get("provider"), entry.get("modelId")];
+	return type === "model_change" && typeof provider === "string" && typeof modelId === "string"
+		? `${provider}/${modelId}`
+		: "";
+}
+
+/** The newest change time of `paths`, 0 for one that is gone; a stat that fails for another reason ends the read. */
 async function newestChange(paths: readonly string[]): Promise<number> {
 	const times = await Promise.all(
 		paths.map((path) =>
 			stat(path).then(
 				(info) => info.mtimeMs,
-				() => 0,
+				(error: unknown) => {
+					if (missingPath(error)) {
+						return 0;
+					}
+					throw error;
+				},
 			),
 		),
 	);
 	return Math.max(0, ...times);
 }
 
+/** The file at `path` open for reading; undefined when it is gone. Any other failure of the open ends the read (T-01). */
+async function openIfThere(path: string): Promise<FileHandle | undefined> {
+	return open(path, "r").catch((error: unknown) => {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	});
+}
+
 async function headText(path: string, bytes: number): Promise<string> {
-	const handle = await open(path, "r").catch(() => undefined);
+	const handle = await openIfThere(path);
 	if (!handle) {
 		return "";
 	}
@@ -472,7 +503,7 @@ async function headText(path: string, bytes: number): Promise<string> {
 }
 
 async function tail(path: string, bytes: number): Promise<string> {
-	const handle = await open(path, "r").catch(() => undefined);
+	const handle = await openIfThere(path);
 	if (!handle) {
 		return "";
 	}

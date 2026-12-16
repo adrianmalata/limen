@@ -18,11 +18,23 @@ import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { shownField } from "../boundary.ts";
+import {
+	arrayOf,
+	at,
+	boolean,
+	nullOr,
+	numberIn,
+	object,
+	optionalFields,
+	parseJson,
+	shownField,
+	string,
+	type Validator,
+} from "../boundary.ts";
 import { ignoredSettings } from "../config.ts";
 import { coordinatorRefusals } from "../integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../integrations/herdr.ts";
-import { type GroupIdentity, jobMembership } from "../job/group-cabinet.ts";
+import { type GroupRun, presentRun } from "../job/group-cabinet.ts";
 import { DEAD_WRAPPER, isTerminal } from "../job/job.ts";
 import { orderedJobs, renderJobDirectory, shownState } from "../job/listing.ts";
 import {
@@ -43,6 +55,8 @@ import { questionLines } from "../owner/questions.ts";
 import { platform } from "../platform/platform.ts";
 import { SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER } from "../platform/systemd-units.ts";
 import { queuedQuestions } from "../research/requests.ts";
+import { bestEffortSync, type SyncSideFailureSink } from "../side.ts";
+import { missingPath } from "../system-error.ts";
 import { wrappedView } from "../word-cut.ts";
 import {
 	gitCommonDir,
@@ -57,27 +71,79 @@ import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
 import { FOREIGN_STEP, mainGuardState } from "./main-guard.ts";
 import { ownerParts } from "./owner-view.ts";
-import { copyLayout, type MissingCopy, missingCopy } from "./published-copy.ts";
+import { copyLayout, missingCopyOrDamage } from "./published-copy.ts";
 import { heldBranches } from "./replaying.ts";
 
 /** The window of `limen status`: a job that ended longer ago counts under Older (T-10). */
 const RECENT_MS = limitMilliseconds("status-days");
 
+/** The trimmed text of the file at `path`, "" when it is gone; any other failure of the read ends the summary (T-01). */
 const text = (path: string) =>
 	readFile(path, "utf8").then(
 		(value) => value.trim(),
-		() => "",
+		(error: unknown) => {
+			if (missingPath(error)) {
+				return "";
+			}
+			throw error;
+		},
 	);
 
+/** An agent of Herdr's agent list as the summary reads it (T-27 (2)): each field absent, null or of its type. */
 type Agent = {
-	pane_id?: string;
-	tab_id?: string;
-	cwd?: string;
-	agent_status?: string;
-	interactive_ready?: boolean;
-	name?: string;
+	readonly pane_id?: string | null;
+	readonly tab_id?: string | null;
+	readonly cwd?: string | null;
+	readonly agent_status?: string | null;
+	readonly interactive_ready?: boolean | null;
+	readonly name?: string | null;
 };
-type Tab = { tab_id?: string; label?: string; number?: number; agent_status?: string };
+/** A tab of Herdr's tab list as the summary reads it, each field absent, null or of its type. */
+type Tab = {
+	readonly tab_id?: string | null;
+	readonly label?: string | null;
+	readonly number?: number | null;
+	readonly agent_status?: string | null;
+};
+
+/** The readers of an agent's fields; Herdr's agent list may hold more fields, which the summary does not read. */
+const AGENT_FIELDS = {
+	pane_id: nullOr(string),
+	tab_id: nullOr(string),
+	cwd: nullOr(string),
+	agent_status: nullOr(string),
+	interactive_ready: nullOr(boolean),
+	name: nullOr(string),
+};
+/** The readers of a tab's fields, as `AGENT_FIELDS` reads an agent's. */
+const TAB_FIELDS = {
+	tab_id: nullOr(string),
+	label: nullOr(string),
+	number: nullOr(numberIn({})),
+	agent_status: nullOr(string),
+};
+
+/**
+ * The list `name` of Herdr's answer `value`, read by `item`: the one its `result` holds, else the one at its top, as
+ * Herdr's versions give it; undefined when it holds neither.
+ */
+function herdrList<T>(name: string, item: Validator<T>): Validator<readonly T[] | undefined> {
+	return (value, field) => {
+		const answer = object()(value, field);
+		const result = answer.get("result");
+		const inResult = result === undefined || result === null ? undefined : object()(result, at(field, "result"));
+		const [list, place] =
+			inResult?.get(name) === undefined
+				? [answer.get(name), at(field, name)]
+				: [inResult.get(name), at(at(field, "result"), name)];
+		return list === undefined ? undefined : arrayOf(item)(list, place);
+	};
+}
+
+/** An agent of Herdr's agent list, its fields read by `AGENT_FIELDS`. */
+const agentOf: Validator<Agent> = (value, field) => optionalFields(object()(value, field), field, AGENT_FIELDS);
+/** A tab of Herdr's tab list, its fields read by `TAB_FIELDS`. */
+const tabOf: Validator<Tab> = (value, field) => optionalFields(object()(value, field), field, TAB_FIELDS);
 
 type Finished = {
 	readonly id: string;
@@ -103,6 +169,8 @@ type JobFiles = {
 	readonly ticket: string | undefined;
 	/** Whether `limen abandon` gave up on the job: its record holds the `abandoned` marker (A-002). */
 	readonly abandoned: boolean;
+	/** The group the record names, none for a job of no group. */
+	readonly group: string | undefined;
 };
 /**
  * What `limen status` shows: with `all` every record, and the rows of the jobs; with `ticket`, a number such as F001,
@@ -382,14 +450,9 @@ async function jobRows(root: string, jobsRoot: string, ids: readonly string[]): 
  * message. Empty while the copy is there.
  */
 function copyLines(root: string): string[] {
-	let missing: MissingCopy | undefined;
-	try {
-		missing = missingCopy(root);
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
-			return [`BAD_DATA: ${copyLayout(realpathSync(root)).link} is no link to a published tree`];
-		}
-		throw error;
+	const missing = missingCopyOrDamage(root);
+	if (missing instanceof LimenError) {
+		return [`BAD_DATA: ${copyLayout(realpathSync(root)).link} is no link to a published tree`];
 	}
 	if (missing === undefined) {
 		return [];
@@ -539,6 +602,7 @@ async function readJobFiles(dir: string): Promise<JobFiles> {
 		stuck: stuckLine(record),
 		ticket: record?.ticket,
 		abandoned: record?.abandoned !== undefined,
+		group: record?.group ?? undefined,
 	};
 }
 
@@ -564,15 +628,20 @@ async function scanJob(scan: Scan, id: string): Promise<void> {
 		scan.running.push(await runningJobLine(scan, id, job));
 		return;
 	}
-	const group = isTerminal(job.state) ? await openGroupMembership(dir, scan.root) : undefined;
-	if (group?.run.closed) {
+	const group = isTerminal(job.state) ? openGroupRun(dir, scan.root, job.group) : undefined;
+	if (group?.closed) {
 		return;
 	}
 	const finishedAt =
 		Date.parse(job.ended) ||
 		(await stat(dir).then(
 			(value) => value.mtimeMs,
-			() => 0,
+			(error: unknown) => {
+				if (missingPath(error)) {
+					return 0;
+				}
+				throw error;
+			},
 		));
 	if (!scan.all && scan.now - finishedAt > RECENT_MS) {
 		scan.older += 1;
@@ -584,9 +653,9 @@ async function scanJob(scan: Scan, id: string): Promise<void> {
 	}
 	if (group) {
 		if (job.branch) {
-			const candidate = scan.groups.get(group.run.id) ?? { feature: group.run.feature, branches: new Set<string>() };
+			const candidate = scan.groups.get(group.id) ?? { feature: group.feature, branches: new Set<string>() };
 			candidate.branches.add(`${job.repo}:${job.branch}`);
-			scan.groups.set(group.run.id, candidate);
+			scan.groups.set(group.id, candidate);
 		}
 		return;
 	}
@@ -645,29 +714,25 @@ function runningAttention(record: ShownJob): string {
 		.join(" · ");
 }
 
-/** The group a finished job belongs to, if its run is readable and in this plant. */
-async function openGroupMembership(dir: string, root: string): Promise<GroupIdentity | undefined> {
-	try {
-		const group = await jobMembership(dir);
-		if (
-			group &&
-			(group.run.root !== root ||
-				typeof group.run.feature !== "string" ||
-				!group.run.feature.trim() ||
-				typeof group.run.closed !== "boolean")
-		) {
-			return undefined;
-		}
-		return group;
-	} catch {
-		// Unreadable membership must not hide a recoverable branch.
-		return undefined;
-	}
+/**
+ * The run of the group `group` that the finished job at `dir` belongs to, read by the one read of a run file
+ * (`presentRun`, T-25 (1)), when it lists the job, belongs to this project and names its feature and whether it is
+ * closed; undefined otherwise, so the job's branch shows as its own and no recoverable branch hides. A run that is gone
+ * is that absence; one that does not read ends the summary with its typed error (T-01), as the unlanded work's read of
+ * the same run does (src/job/unlanded.ts).
+ */
+function openGroupRun(dir: string, root: string, group: string | undefined): GroupRun | undefined {
+	const run = group === undefined ? undefined : presentRun(root, group, "record");
+	const listed = run?.members.some((member) => `${root}/.limen/jobs/${member.id}` === dir) === true;
+	const named = typeof run?.feature === "string" && run.feature.trim() !== "" && typeof run.closed === "boolean";
+	return listed && named && run?.root === root ? run : undefined;
 }
 
 /**
  * Asks Git which finished branches are unlanded: a done job is a candidate, a failed or stopped one is listed apart,
  * and a job in `needs-decision` shows under the open questions instead, since T-05 names that state (T-18, R-068).
+ * Each repository's answer is a side channel of the summary (T-01): one that Git does not give, its repository gone
+ * among them (REPO_MISSING), is a line of each of its jobs under Unconfirmed jobs, with why, and the rest prints.
  */
 function sortUnlandedBranches(scan: Scan, ready: string[], decide: string[]): void {
 	const byRepo = Map.groupBy(
@@ -675,15 +740,19 @@ function sortUnlandedBranches(scan: Scan, ready: string[], decide: string[]): vo
 		(job) => job.repo,
 	);
 	for (const [repo, jobs] of byRepo) {
-		let unlanded: ReadonlySet<string>;
-		try {
-			unlanded = unlandedBranches(
+		const unknown: SyncSideFailureSink = {
+			add: ({ error }) => {
+				const reason = error instanceof Error ? error.message : String(error);
+				scan.uncertain.push(...jobs.map((job) => `  ${job.label} (${job.id}) · Git unknown: ${reason}`));
+			},
+		};
+		const unlanded = bestEffortSync(unknown, "Git", () =>
+			unlandedBranches(
 				repo ? workspaceRepository(scan.root, repo) : scan.root,
 				jobs.map((job) => job.branch),
-			);
-		} catch (error) {
-			const reason = error instanceof Error ? error.message : String(error);
-			scan.uncertain.push(...jobs.map((job) => `  ${job.label} (${job.id}) · Git unknown: ${reason}`));
+			),
+		);
+		if (unlanded === undefined) {
 			continue;
 		}
 		for (const job of jobs.filter((each) => unlanded.has(each.branch) && each.state !== "needs-decision")) {
@@ -713,39 +782,54 @@ function coordinatorLines(
 		const why = result.error ? "it did not run" : `it exited ${result.status ?? result.signal}`;
 		return [`  unknown (Herdr's agent list failed: ${why})`];
 	}
+	const agents = parseJson("herdr agent list", result.stdout, herdrList("agents", agentOf));
+	if (agents instanceof LimenError) {
+		return agents.expected === "JSON"
+			? ["  unknown (Herdr's agent list did not read as JSON)"]
+			: [`  unknown (Herdr's agent list does not read: ${shownField(agents.message)})`];
+	}
+	if (agents === undefined) {
+		return ["  unknown (Herdr's agent list holds no list of agents)"];
+	}
+	const project = realpathSync(root);
+	const relevant = agents.flatMap((agent) => {
+		const { cwd, tab_id: tab } = agent;
+		if (!cwd || !tab || workers.has(tab) || worktrees.has(cwd)) {
+			return [];
+		}
+		const real = realPathThere(cwd);
+		const path = real === undefined ? undefined : relative(project, real);
+		const here =
+			path !== undefined &&
+			(path === "" || (workspace && path !== ".." && !path.startsWith("../") && !path.startsWith(".limen")));
+		return here ? [{ agent, cwd, tab, elsewhere: real !== project }] : [];
+	});
+	if (!relevant.length) {
+		return ["  none found (not proof of an idle project)"];
+	}
+	const tabs = listTabs(bin, []);
+	return relevant.map(({ agent, cwd, tab: tabId, elsewhere }) => {
+		const tab = tabs?.find((candidate) => candidate.tab_id === tabId);
+		const subject = tabs ? ((tab && tabLabel(tab)) ?? "unlabeled tab") : "tab label unknown";
+		const handle = agent.name ? `handle ${agent.name}` : "no handle";
+		const ready = agent.interactive_ready === false ? " (not interactive)" : "";
+		const where = elsewhere ? ` · ${cwd}` : "";
+		return `  ${subject} · ${handle} · ${agent.agent_status ?? "unknown"}${ready} · ${tabId}${agent.pane_id ? ` ${agent.pane_id}` : ""}${where}`;
+	});
+}
+
+/**
+ * The real path of `path`, or undefined when nothing is there any more, as for an agent whose folder was removed; any
+ * other failure ends the summary (T-01).
+ */
+function realPathThere(path: string): string | undefined {
 	try {
-		const payload = JSON.parse(result.stdout) as { result?: { agents?: Agent[] }; agents?: Agent[] };
-		const agents = payload.result?.agents ?? payload.agents;
-		if (!Array.isArray(agents)) {
-			return ["  unknown (Herdr's agent list holds no list of agents)"];
+		return realpathSync(path);
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
 		}
-		const project = realpathSync(root);
-		const relevant = agents.filter((agent) => {
-			if (!agent.cwd || !agent.tab_id || workers.has(agent.tab_id) || worktrees.has(agent.cwd)) {
-				return false;
-			}
-			let path: string;
-			try {
-				path = relative(project, realpathSync(agent.cwd));
-			} catch {
-				return false;
-			}
-			return path === "" || (workspace && path !== ".." && !path.startsWith("../") && !path.startsWith(".limen"));
-		});
-		if (!relevant.length) {
-			return ["  none found (not proof of an idle project)"];
-		}
-		const tabs = listTabs(bin, []);
-		return relevant.map((agent) => {
-			const tab = tabs?.find((candidate) => candidate.tab_id === agent.tab_id);
-			const subject = tabs ? ((tab && tabLabel(tab)) ?? "unlabeled tab") : "tab label unknown";
-			const handle = agent.name ? `handle ${agent.name}` : "no handle";
-			const ready = agent.interactive_ready === false ? " (not interactive)" : "";
-			const where = agent.cwd && realpathSync(agent.cwd) !== project ? ` · ${agent.cwd}` : "";
-			return `  ${subject} · ${handle} · ${agent.agent_status ?? "unknown"}${ready} · ${agent.tab_id}${agent.pane_id ? ` ${agent.pane_id}` : ""}${where}`;
-		});
-	} catch {
-		return ["  unknown (Herdr's agent list did not read as JSON)"];
+		throw error;
 	}
 }
 
@@ -755,15 +839,15 @@ function tabLabel(tab: Tab): string | undefined {
 	return label && label !== String(tab.number) ? label : undefined;
 }
 
+/**
+ * Herdr's tab list, read by a validator (T-27 (2)); undefined when the list does not run or does not read, so each
+ * coordinator's line says its tab's label is unknown.
+ */
 function listTabs(bin: string, args: readonly string[]): readonly Tab[] | undefined {
 	const result = spawnSync(bin, ["tab", "list", ...args], { encoding: "utf8", timeout: 2_000 });
 	if (result.error || result.status !== 0) {
 		return undefined;
 	}
-	try {
-		const tabs = (JSON.parse(result.stdout) as { result?: { tabs?: Tab[] } }).result?.tabs;
-		return Array.isArray(tabs) ? tabs : undefined;
-	} catch {
-		return undefined;
-	}
+	const tabs = parseJson("herdr tab list", result.stdout, herdrList("tabs", tabOf));
+	return tabs instanceof LimenError ? undefined : tabs;
 }

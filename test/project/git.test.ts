@@ -18,6 +18,7 @@ import {
 	mergeTree,
 	moveHead,
 	runHook,
+	workspaceRepository,
 	worktreeState,
 } from "../../src/project/git.ts";
 import { git, repository } from "../plant.ts";
@@ -342,4 +343,32 @@ test("worktreeState reads a tree with stale stat data without rewriting its inde
 	assert.deepEqual([worktreeState(root), await readFile(index)], ["clean", before]);
 	await writeFile(join(root, "README.md"), "changed\n");
 	assert.deepEqual([worktreeState(root), await readFile(index)], ["dirty", before]);
+});
+
+/** A workspace without Git in a folder of its own, removed after the test, with the child repository `api`. */
+async function workspace(t: TestContext): Promise<string> {
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "limen-workspace-")));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	await repository(join(folder, "api"));
+	await mkdir(join(folder, "plain"));
+	return folder;
+}
+
+// R-237 Open point 3: a record's repository that is gone ended a read with BAD_REPO, a usage error of a command that
+// had no --repo, or with git's own words; it is the environment's, with a code of its own.
+test("REPO_MISSING: workspaceRepository of a child that is gone, or a folder that is no repository's top, is the environment's failure and names it", async (t) => {
+	const root = await workspace(t);
+	const missing = (name: string, what: string) => ({
+		class: "environment",
+		code: "REPO_MISSING",
+		next: null,
+		message: `"${name}" names no Git repository directly below the workspace ${root}: ${join(root, name)} ${what}`,
+	});
+	assert.equal(workspaceRepository(root, "api"), join(root, "api"));
+	assert.throws(() => workspaceRepository(root, "gone"), missing("gone", "does not exist"));
+	assert.throws(
+		() => workspaceRepository(root, "plain"),
+		missing("plain", "is not the top folder of a Git repository"),
+	);
+	assert.throws(() => workspaceRepository(root, "../api"), { class: "usage", code: "BAD_REPO" });
 });

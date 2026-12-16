@@ -18,8 +18,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { atomicRename, atomicWrite } from "./atomic-write.ts";
 import { at, either, isoTime, matching, numberIn, object, optional, parseJson } from "./boundary.ts";
 import { testKnob } from "./config.ts";
-import { LimenError } from "./outcome.ts";
+import { failureOf, LimenError } from "./outcome.ts";
 import { BOOT_ID, type ProcessQueryOutcome, platform } from "./platform/platform.ts";
+import { bestEffort, type SideError } from "./side.ts";
 import { hasCode } from "./system-error.ts";
 
 /** The longest wait for a lock that a live owner holds (D-056 (2)). */
@@ -177,10 +178,12 @@ export async function moveLockedFolder(
 			await atomicRename(folder, to);
 		}
 	} catch (error) {
-		// The rename may have run before a sync failed, so the lock is at one place or the other.
-		await releaseAfterFailure(held);
-		await releaseAfterFailure(moved);
-		throw error;
+		// The rename may have run before a sync failed, so the lock is at one place or the other; one of the two releases
+		// fails for that reason alone, so only a failure of both is the lock's.
+		const [here, there]: [SideError[], SideError[]] = [[], []];
+		await releaseAfterFailure(held, here);
+		await releaseAfterFailure(moved, there);
+		throw afterRelease(error, here.length > 0 && there.length > 0 ? [...here, ...there] : []);
 	}
 	await release(goes ? moved : held);
 	return goes;
@@ -278,8 +281,9 @@ async function lockedAt<T>(path: string, operation: () => Promise<T>, options: L
 	try {
 		value = await operation();
 	} catch (error) {
-		await releaseAfterFailure(held);
-		throw error;
+		const kept: SideError[] = [];
+		await releaseAfterFailure(held, kept);
+		throw afterRelease(error, kept);
 	}
 	// A lock that stays in place blocks every later caller for its wait, so a failed release fails this call.
 	await release(held);
@@ -426,15 +430,39 @@ async function release(held: Held): Promise<void> {
 }
 
 /**
- * The release after a failed operation. The operation's error is the one the caller needs, so a failed release does not
- * replace it; the lock holds this process's record, so the next caller takes it over once this process has ended.
+ * The release after a failed operation, a side channel of that failure (T-01): the operation's error is the one the
+ * caller needs, so a failed release does not replace it, and goes to `kept`, whose failures `afterRelease` adds to it.
+ * The lock holds this process's record, so the next caller takes it over once this process has ended.
  */
-async function releaseAfterFailure(held: Held): Promise<void> {
-	try {
-		await release(held);
-	} catch {
-		// The operation's error follows.
+async function releaseAfterFailure(held: Held, kept: SideError[]): Promise<void> {
+	const sink = {
+		add: (failure: SideError) => {
+			kept.push(failure);
+		},
+	};
+	await bestEffort(sink, "the release of the lock", () => release(held));
+}
+
+/**
+ * The operation's error `error` after its lock's release: as it is when the release went well, else with each kept
+ * failure of the release added to its message, its class, code and next kept, and both thrown values as its cause, so
+ * neither hides the other (as `cleanedUp` of src/operation.ts joins a step's failure and its cleanup's).
+ */
+function afterRelease(error: unknown, kept: readonly SideError[]): unknown {
+	if (kept.length === 0) {
+		return error;
 	}
+	const failure = failureOf(error);
+	const words = kept.map(
+		({ channel, error: why }) => `${channel} after it failed too: ${why instanceof Error ? why.message : String(why)}`,
+	);
+	return new LimenError({
+		class: failure.class,
+		code: failure.code,
+		message: [failure.message, ...words].join("\n"),
+		next: failure.next,
+		cause: new AggregateError([error, ...kept.map((each) => each.error)]),
+	});
 }
 
 /** Whether `owned` is abandoned: an owner that is gone, or an older Limen's folder without an owner past its age. */

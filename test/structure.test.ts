@@ -223,7 +223,7 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 
 // The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1). The baseline is their count at
 // R-240's commit; the parts of R-082 lower it by the refusals they type, and R-082 brings it to zero.
-const UNTYPED_THROWS = 12;
+const UNTYPED_THROWS = 1;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
 	const count = await occurrences(["src", "hook"], "throw new Error(");
 	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
@@ -254,7 +254,7 @@ const RUNTIME = ["src", "hook", "bin", "seat"] as const;
 // T-27 (2): data from outside becomes a typed value only in src/boundary.ts. The baseline is the count of the sites
 // outside it at R-240's commit; the parts of R-082 lower it by the reads they move onto a validator, and R-082 brings
 // it to zero.
-const JSON_PARSE = 6;
+const JSON_PARSE = 0;
 test("T-27: JSON.parse appears in src/, hook/, bin/ and seat/ outside src/boundary.ts as often as its baseline count", async () => {
 	let all = 0;
 	for (const { path, text } of await knownSources(RUNTIME)) {
@@ -385,7 +385,7 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 // T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
 // `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
 // the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`; R-239 left test/ none.
-const CASTS = { runtime: 11, test: 0 } as const;
+const CASTS = { runtime: 5, test: 0 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;
 	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
@@ -629,28 +629,72 @@ function handlerOf(node: ts.Node): Handler | undefined {
 	return { at: handler, block: undefined, name: undefined };
 }
 
+/** A function of one file whose handler the scan does not count, and why that handler loses no error. */
+type HandlerException = { readonly path: string; readonly function: string; readonly reason: string };
+
 /**
- * The line of each handler of the code `text` at `path` that can end without a throw (T-01, R-240 Decisions 1 and 3):
- * a way out of its block other than a throw, or the block's end, is reached while no absence check of the caught error
- * holds. A rejection handler that is no function with a block counts, since the scan cannot see whether it throws, and
- * so does every form `flowOf` does not read; a handler of a best-effort function in src/side.ts does not.
+ * The handlers the scan does not count, each by its file and the function it stands in, with why it ends without a
+ * throw and loses no error: R-240 Decision 1 lists a handler kept on a code that is no absence, or one that gives its
+ * error back as a value, with its reason, and R-082 asserts the rest at zero. Each entry's function must still hold a
+ * handler the scan would count (the test below the scan).
  */
-function throwlessHandlers(path: string, text: string): number[] {
+const HANDLER_EXCEPTIONS: readonly HandlerException[] = [
+	{
+		path: "src/boundary.ts",
+		function: "attempt",
+		reason:
+			"a validator reports a refused value only by throwing its Mismatch, and the one module of T-27 (2) gives it back as a value that checkValue makes BAD_DATA; any other error is thrown on",
+	},
+	{
+		path: "src/boundary.ts",
+		function: "parseJson",
+		reason:
+			"JSON.parse reports a text that is no JSON only by throwing, and the one parse of T-27 (2) gives it back as BAD_DATA, the typed error its caller takes as a value, with the thrown error as its cause",
+	},
+	{
+		path: "src/platform/linux.ts",
+		function: "signalTarget",
+		reason:
+			"kill(2) says that a process exists and another account owns it only by EPERM, which the adapter gives as denied, as ESRCH gives missing; any other failure is thrown on",
+	},
+];
+
+/** A handler the scan counts: its line, and the function it stands in (`enclosingFunction`). */
+type HandlerSite = { readonly line: number; readonly function: string };
+
+/**
+ * Each handler of the code `text` at `path` that can end without a throw (T-01, R-240 Decisions 1 and 3): a way out
+ * of its block other than a throw, or the block's end, is reached while no absence check of the caught error holds. A
+ * rejection handler that is no function with a block counts, since the scan cannot see whether it throws, and so does
+ * every form `flowOf` does not read; a handler of a best-effort function in src/side.ts does not, and neither does one
+ * of a function `exceptions` lists for that file.
+ */
+function throwlessSites(path: string, text: string, exceptions: readonly HandlerException[]): HandlerSite[] {
 	const kind = path.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS;
 	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
-	const lines: number[] = [];
+	const sites: HandlerSite[] = [];
 	const visit = (node: ts.Node): void => {
 		const handler = handlerOf(node);
-		if (handler && !(path === SIDE_MODULE && BEST_EFFORT.has(enclosingFunction(node)))) {
+		const within = handler ? enclosingFunction(node) : "";
+		const listed = exceptions.some((entry) => entry.path === path && entry.function === within);
+		if (handler && !listed && !(path === SIDE_MODULE && BEST_EFFORT.has(within))) {
 			const flow = handler.block ? flowOfAll(handler.block.statements, "any", handler.name) : undefined;
 			if (flow === undefined || flow.leaves || flow.next === "any") {
-				lines.push(source.getLineAndCharacterOfPosition(handler.at.getStart(source)).line + 1);
+				sites.push({
+					line: source.getLineAndCharacterOfPosition(handler.at.getStart(source)).line + 1,
+					function: within,
+				});
 			}
 		}
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
-	return lines;
+	return sites;
+}
+
+/** The line of each handler that `throwlessSites` counts in the code `text` at `path`. */
+function throwlessHandlers(path: string, text: string, exceptions = HANDLER_EXCEPTIONS): number[] {
+	return throwlessSites(path, text, exceptions).map((site) => site.line);
 }
 
 test("the handler scan counts a handler that can end without a throw, by its end, a way out, another code or error, a value, a name or a form it does not read", () => {
@@ -741,6 +785,38 @@ test("the handler scan does not count a handler of bestEffort or bestEffortSync 
 	assert.deepEqual(throwlessHandlers(SIDE_MODULE, side), [3]);
 });
 
+// R-240 Decision 1: a handler kept on a code that is no absence is listed with its reason, by its file and function.
+test("the handler scan does not count a handler of a function its exceptions list for that file, and counts one of another function or file", () => {
+	const text = [
+		'function listed() { try { run(); } catch (error) { if (hasCode(error, "EPERM")) { return; } throw error; } }',
+		'function other() { try { run(); } catch (error) { if (hasCode(error, "EPERM")) { return; } throw error; } }',
+		"const held = () => read().catch(() => undefined);",
+	].join("\n");
+	const exceptions = [{ path: "src/a.ts", function: "listed", reason: "a fixture" }];
+	assert.deepEqual(
+		[throwlessSites("src/a.ts", text, exceptions), throwlessHandlers("src/b.ts", text, exceptions)],
+		[
+			[
+				{ line: 2, function: "other" },
+				{ line: 3, function: "held" },
+			],
+			[1, 2, 3],
+		],
+	);
+});
+
+test("R-240 Decision 1: each listed handler exception names a function of its file that holds a handler the scan would count", async () => {
+	const files = new Map((await knownSources(RUNTIME)).map(({ path, text }) => [path, text]));
+	const stale = HANDLER_EXCEPTIONS.filter((entry) => {
+		const text = files.get(entry.path);
+		return text === undefined || !throwlessSites(entry.path, text, []).some((site) => site.function === entry.function);
+	});
+	assert.deepEqual(
+		stale.map((entry) => `${entry.path}: ${entry.function}`),
+		[],
+	);
+});
+
 /**
  * T-01's ratchet of the handlers that can end without a throw (`throwlessHandlers`): each file of src/, hook/, bin/
  * and seat/ that holds such handlers, with their count at R-240's commit. The scan compares it both ways, so a part of
@@ -763,12 +839,10 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"seat/research-account.ts": 5,
 	"seat/sweep-units.ts": 1,
 	"seat/usage-poll.ts": 4,
-	"src/boundary.ts": 3,
 	"src/integrations/coordinator-refusals.ts": 2,
 	"src/integrations/github-doctor.ts": 5,
 	"src/integrations/github-outbound.ts": 1,
 	"src/integrations/github-poller.ts": 5,
-	"src/integrations/herdr.ts": 9,
 	"src/job/criteria-runs.ts": 4,
 	"src/job/group-control.ts": 3,
 	"src/job/group-rounds.ts": 1,
@@ -781,22 +855,14 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/job/statistics.ts": 1,
 	"src/job/steer-inbox.ts": 1,
 	"src/job/usage.ts": 1,
-	"src/lock.ts": 1,
 	"src/main.ts": 2,
 	"src/operation.ts": 1,
 	"src/parser.ts": 1,
-	"src/picture/activity.ts": 6,
-	"src/picture/picture-check.ts": 1,
-	"src/picture/picture-serve.ts": 2,
-	"src/platform/linux.ts": 6,
-	"src/platform/systemd-units.ts": 1,
-	"src/project/inherit.ts": 2,
 	"src/project/main-move.ts": 1,
 	"src/project/model-prices.ts": 1,
 	"src/project/owner-view.ts": 2,
 	"src/project/project-wake.ts": 4,
 	"src/project/provider-usage.ts": 1,
-	"src/project/summary.ts": 8,
 	"src/research/engine-run.ts": 5,
 	"src/research/fetch.ts": 2,
 	"src/research/requests.ts": 1,
@@ -2625,68 +2691,33 @@ test("the shared-write scan finds a walk's mode test against 0o022 and one throu
 const SYSTEM_ERROR = "src/system-error.ts";
 /** A check of an error's code by hand, and the type that lets a line read one. */
 const CODE_CHECKS = ['"code" in', "NodeJS.ErrnoException"];
-/** A line of the ratchet below: its file and its text without the indentation. */
-type ListedLine = { readonly path: string; readonly text: string };
 /**
- * The lines that type an error as `NodeJS.ErrnoException` to read its code, one entry per line. A ratchet: the list may
- * only shrink, and R-082 brings it to zero, each line through `hasCode`. The scan compares it both ways, so a line that
- * leaves the code leaves the list too.
+ * Each line of `files` outside src/system-error.ts that checks or types an error's code (`CODE_CHECKS`), as
+ * `<path>:<line>: <text>`. The ratchet of such lines (`ERRNO_TYPED`) reached none with R-238, each line through
+ * `hasCode`, so the scan asserts none.
  */
-const ERRNO_TYPED: readonly ListedLine[] = [
-	{
-		path: "src/picture/dataset.ts",
-		text: "const entries = await readdir(join(dir, name), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {",
-	},
-	{ path: "src/picture/picture-serve.ts", text: 'server.once("error", (error: NodeJS.ErrnoException) =>' },
-];
-
-/**
- * The lines of `files` outside src/system-error.ts that check or type an error's code (`CODE_CHECKS`), against the
- * ratchet `listed`, as many times as each is listed: each line it does not list, and each listed line no file holds.
- */
-function codeCheckDrift(files: readonly Code[], listed: readonly ListedLine[]): { added: string[]; gone: string[] } {
-	const key = ({ path, text }: ListedLine) => `${path}: ${text}`;
-	const gone = listed.map(key);
-	const added: string[] = [];
-	for (const held of linesHolding(files, CODE_CHECKS, SYSTEM_ERROR)) {
-		const index = gone.indexOf(key(held));
-		if (index === -1) {
-			added.push(heldText(held));
-		} else {
-			gone.splice(index, 1);
-		}
-	}
-	return { added, gone };
+function codeChecksByHand(files: readonly Code[]): string[] {
+	return linesHolding(files, CODE_CHECKS, SYSTEM_ERROR).map(heldText);
 }
 
 // T-25 (1): the inline checks of a code had drifted apart (an Error only, a list of codes, a cast), so one function
 // reads the code of any thrown object.
-test("T-25: outside src/system-error.ts no file of src/, hook/, bin/ or seat/ checks an error's code by hand, beyond the listed lines", async () => {
-	assert.deepEqual(codeCheckDrift(await knownSources(RUNTIME), ERRNO_TYPED), { added: [], gone: [] });
+test("T-25: outside src/system-error.ts no file of src/, hook/, bin/ or seat/ checks an error's code by hand", async () => {
+	assert.deepEqual(codeChecksByHand(await knownSources(RUNTIME)), []);
 });
 
-test("the code-check scan finds a check by hand and an unlisted type outside its module, and a listed line that went", () => {
-	const kept = 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {';
-	const fixed = "(error: NodeJS.ErrnoException) => {";
-	const listed = [
-		{ path: "src/kept.ts", text: kept },
-		{ path: "src/kept.ts", text: kept },
-		{ path: "src/fixed.ts", text: fixed },
-	];
+test("the code-check scan finds a check by hand and a typed error outside its module, and none through hasCode", () => {
+	const typed = "(error: NodeJS.ErrnoException) => {";
 	const files = [
 		{ path: "src/system-error.ts", text: 'return typeof error === "object" && error !== null && "code" in error;' },
-		{ path: "src/kept.ts", text: `\t${kept}\n\t\t${kept}` },
 		{ path: "src/fixed.ts", text: 'if (hasCode(error, "ENOENT")) {' },
 		{ path: "src/inline.ts", text: 'if ("code" in error && error.code === "ENOENT") {' },
-		{ path: "seat/typed.ts", text: `server.once("error", ${fixed}` },
+		{ path: "seat/typed.ts", text: `server.once("error", ${typed}` },
 	];
-	assert.deepEqual(codeCheckDrift(files, listed), {
-		added: [
-			'src/inline.ts:1: if ("code" in error && error.code === "ENOENT") {',
-			`seat/typed.ts:1: server.once("error", ${fixed}`,
-		],
-		gone: [`src/fixed.ts: ${fixed}`],
-	});
+	assert.deepEqual(codeChecksByHand(files), [
+		'src/inline.ts:1: if ("code" in error && error.code === "ENOENT") {',
+		`seat/typed.ts:1: server.once("error", ${typed}`,
+	]);
 });
 
 /**

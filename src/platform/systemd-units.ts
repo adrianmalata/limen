@@ -16,7 +16,8 @@ import { basename, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
 import type { ProxyValues } from "../config.ts";
 import { limitValue } from "../limit-registry.ts";
-import { environmentError } from "../outcome.ts";
+import { environmentError, LimenError } from "../outcome.ts";
+import { bestEffort, type SideError } from "../side.ts";
 import { hasCode } from "../system-error.ts";
 import { ROOT_NODE } from "./engine-install.ts";
 import { type ManagerCall, platform } from "./platform.ts";
@@ -161,11 +162,17 @@ export function usageUnits(packageRoot: string, proxy: ProxyValues): readonly Un
 	];
 }
 
-/** `packageRoot` without a trailing slash; refused unless it is an absolute path that `ExecStart` holds as one word. */
+/**
+ * `packageRoot` without a trailing slash; refused unless it is an absolute path that `ExecStart` holds as one word.
+ * The root is where the install put Limen, so a root of another form is the environment's (T-02, exit 4).
+ */
 function unitRoot(packageRoot: string): string {
 	const root = packageRoot.replace(/\/+$/, "");
 	if (!ONE_WORD_PATH.test(root)) {
-		throw new Error(`the package root ${JSON.stringify(packageRoot)} is no absolute path ExecStart holds as one word`);
+		throw environmentError(
+			"PACKAGE_ROOT_INVALID",
+			`the package root ${JSON.stringify(packageRoot)} is no absolute path ExecStart holds as one word`,
+		);
 	}
 	return root;
 }
@@ -190,12 +197,18 @@ function proxyDirectives(proxy: ProxyValues): Directive[] {
 	return proxy.map(([name, value]) => ["Environment", environmentLine(name, value)]);
 }
 
-/** The text of `unit`: its header line, then each section with its directives, sections apart by one empty line. */
+/**
+ * The text of `unit`: its header line, then each section with its directives, sections apart by one empty line. Every
+ * header is a constant of Limen's code, so one that is no comment line is an internal error (T-02, exit 5).
+ */
 export function renderUnit(unit: UnitDefinition): string {
 	if (!unit.header.startsWith("# ") || /\p{Cc}/u.test(unit.header) || [...unit.header].length > LINE_LIMIT) {
-		throw new Error(
-			`${unit.file}: the header ${JSON.stringify(unit.header)} is not one comment line of ${LINE_LIMIT} characters`,
-		);
+		throw new LimenError({
+			class: "internal",
+			code: "UNIT_HEADER_INVALID",
+			message: `${unit.file}: the header ${JSON.stringify(unit.header)} is not one comment line of ${LINE_LIMIT} characters`,
+			next: null,
+		});
 	}
 	const sections = unit.sections.map(({ name, directives }) =>
 		[`[${name}]`, ...directives.map((directive) => directiveLine(unit.file, directive))].join("\n"),
@@ -212,11 +225,15 @@ const EMPTY_SETS: ReadonlySet<string> = new Set(["CapabilityBoundingSet"]);
 
 /**
  * `Key=value`; a key of another form, an empty value but of a key of `EMPTY_SETS`, or a control character in it would
- * change what systemd reads.
+ * change what systemd reads. A value comes from the installing shell (its proxy names) or the seat, so one that systemd
+ * cannot read is the environment's (T-02, exit 4).
  */
 function directiveLine(file: string, [key, value]: Directive): string {
 	if (!KEY.test(key) || (value === "" && !EMPTY_SETS.has(key)) || /\p{Cc}/u.test(value)) {
-		throw new Error(`${file}: the directive ${JSON.stringify(key)}=${JSON.stringify(value)} cannot be written`);
+		throw environmentError(
+			"UNIT_DIRECTIVE_INVALID",
+			`${file}: the directive ${JSON.stringify(key)}=${JSON.stringify(value)} cannot be written`,
+		);
 	}
 	return `${key}=${value}`;
 }
@@ -358,19 +375,22 @@ async function writeUnit(file: UnitFile, changed: readonly Placed[], again: stri
 	}
 }
 
-/** Puts each unit back as it was, or removes one that was not there; the words that say how that went. */
+/**
+ * Puts each unit back as it was, or removes one that was not there; the words that say how that went. A unit's put
+ * back is a side channel of the failure that called it (T-01): its own failure is kept, with the unit's path, for the
+ * words, which join that failure's message, and the next unit is put back.
+ */
 async function putBack(units: readonly Placed[]): Promise<string> {
 	const left: string[] = [];
+	const kept = {
+		add: ({ channel, error }: SideError) => {
+			left.push(`${channel} (${reasonOf(error)})`);
+		},
+	};
 	for (const { path, earlier } of units) {
-		try {
-			if (earlier === undefined) {
-				await rm(path, { force: true });
-			} else {
-				await atomicWrite(path, earlier, { mode: 0o644 });
-			}
-		} catch (error) {
-			left.push(`${path} (${reasonOf(error)})`);
-		}
+		await bestEffort(kept, path, () =>
+			earlier === undefined ? rm(path, { force: true }) : atomicWrite(path, earlier, { mode: 0o644 }),
+		);
 	}
 	return left.length === 0
 		? "the units are back as they were"

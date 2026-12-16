@@ -1,7 +1,8 @@
 // `limen picture build`: `--strict` refuses a map with an error diagnostic and writes nothing, its `--json` model
-// included (T-38, D-061), and the model pins the project's open requests (R-080).
+// included (T-38, D-061), and the model pins the project's open requests (R-080); `limen picture serve` refuses a port
+// it cannot take.
 import assert from "node:assert/strict";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -161,6 +162,39 @@ test("PICTURE_NO_MAP: picture build --dir of a folder that does not exist exits 
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, outputText(run).includes(missing), snapshot(p.root)],
 		[1, "PICTURE_NO_MAP", true, before],
+		run.stderr,
+	);
+});
+
+// T-01: a map folder that could not be read for another reason than its absence read as no map at all, PICTURE_NO_MAP.
+test("picture build --dir of a folder whose nodes cannot be listed exits 4 with the listing's failure and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const map = join(p.parent, "locked-map");
+	await mkdir(join(map, "nodes"), { recursive: true });
+	// The folder is empty, so the plant's removal takes it whatever its mode.
+	await chmod(join(map, "nodes"), 0o000);
+	const before = snapshot(p.root);
+	const run = limen(p, ["picture", "build", "--dir", map]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, /EACCES/.test(outputText(run)), snapshot(p.root)],
+		[4, "CHECK_FAILED", true, before],
+		run.stderr,
+	);
+});
+
+// T-02: a port the command cannot take is a usage error (exit 2), where it was an untyped refusal (exit 1).
+test("BAD_PORT: picture serve --port of a word that is no port exits 2 and names the port", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const run = limen(p, ["picture", "serve", "--port", "http"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run)],
+		[
+			2,
+			{ class: "usage", code: "BAD_PORT", next: null },
+			'invalid picture serve port "http"; give a number from 0 to 65535\n',
+		],
 		run.stderr,
 	);
 });

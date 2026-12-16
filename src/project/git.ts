@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { type MainMover, mainMoveEnvironment, transport } from "../config.ts";
 import { SHA1_ID } from "../git-names.ts";
@@ -108,15 +108,23 @@ export function gitCommonDir(cwd: string): string | undefined {
 	const result = git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
 	return result.status === 0 ? result.stdout.trim() : undefined;
 }
+/**
+ * The child repository `name` of the workspace at `workspace`. A name that is no single folder name is a usage error,
+ * BAD_REPO; a name whose folder is not there, or is not the top folder of a Git repository, is the environment's,
+ * REPO_MISSING (T-02, exit 4), since a job's record can name a repository that is gone since its spawn, and a read of
+ * that record had no `--repo` to correct (R-237 Open point 3).
+ */
 export function workspaceRepository(workspace: string, name: string): string {
 	if (!name || basename(name) !== name || name === "." || name === "..") {
 		throw usageError("BAD_REPO", "--repo must name one immediate child repository");
 	}
 	const repository = resolve(workspace, name);
-	if (repoRoot(repository) !== repository) {
-		throw usageError(
-			"BAD_REPO",
-			`--repo ${JSON.stringify(name)} must be a Git repository directly below the workspace`,
+	const folder = statSync(repository, { throwIfNoEntry: false })?.isDirectory() === true;
+	if (!folder || gitToplevel(repository) !== repository) {
+		const what = folder ? "is not the top folder of a Git repository" : "does not exist";
+		throw environmentError(
+			"REPO_MISSING",
+			`${JSON.stringify(name)} names no Git repository directly below the workspace ${workspace}: ${repository} ${what}`,
 		);
 	}
 	return repository;
@@ -223,8 +231,7 @@ function tipLanded(
 ): boolean {
 	const stack = [tip];
 	const visited = new Set<string>();
-	while (stack.length) {
-		const oid = stack.pop() as string;
+	for (let oid = stack.pop(); oid !== undefined; oid = stack.pop()) {
 		const commit = graph.get(oid);
 		if (!commit || visited.has(oid)) {
 			continue;

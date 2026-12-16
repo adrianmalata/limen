@@ -10,7 +10,8 @@
 // that does not run (R-059) and a hook on main that is missing, out of date or not Limen's (R-156); with --ticket it
 // lists only the jobs whose record names that ticket (R-067); every line within 100 characters by one wrap, an
 // abandoned job off the candidates with its label on its branch's line, the project's root in a job's worktree, a
-// head part it cannot read named and the rest printed, and a refused question file (R-189).
+// head part it cannot read named and the rest printed, and a refused question file (R-189); a Herdr agent list that does
+// not read, and a workspace repository that is gone, each named on its line (R-238).
 import assert from "node:assert/strict";
 import {
 	copyFileSync,
@@ -284,6 +285,47 @@ test("limen status says on one line under Coordinator tabs that Herdr's agent li
 		[lines.slice(at + 1).filter((line) => line.startsWith("  ")), lines.filter((line) => /origin/i.test(line))],
 		[["  unknown (Herdr's agent list failed: it exited 1)"], []],
 		run.stdout,
+	);
+});
+
+// T-27 (2): Herdr's agent list is data from outside, so a field of another type is named with its place; before, the
+// agent with it left the list unseen.
+test("limen status names under Coordinator tabs a Herdr agent list whose agent holds a field of another type, with its place", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const herdr = join(p.parent, "herdr");
+	const list = JSON.stringify({ result: { agents: [{ cwd: 5, tab_id: "w1:t9" }] } });
+	writeFileSync(herdr, `#!/bin/sh\necho '${list}'\n`, { mode: 0o755 });
+	const run = limen(p, ["status"], { env: { LIMEN_HERDR: herdr } });
+	assert.equal(run.status, 0, run.stderr);
+	const lines = unwrapped(outputText(run));
+	const at = lines.indexOf("Coordinator tabs:");
+	assert.deepEqual(
+		lines.slice(at + 1).filter((line) => line.startsWith("  ")),
+		[
+			"  unknown (Herdr's agent list does not read: herdr agent list: result.agents.0.cwd: expected null or a string, got 5)",
+		],
+		run.stdout,
+	);
+});
+
+// R-237 Open point 3: a workspace repository that is gone is the environment's, with a code of its own, which the
+// summary names on the job's line, where it named git's words for a folder that is not there.
+test("limen status in a workspace names a finished job whose repository is gone with REPO_MISSING's words under Unconfirmed jobs", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const workspace = await plantedWorkspace(p);
+	const id = "2026-12-16-f001-worker-1a2b3c4d";
+	const finishedAt = new Date().toISOString();
+	const job = { role: "worker", ticket: TICKET, repo: "gone", state: "done", label: "gone repo", finishedAt } as const;
+	await plantedJob(workspace, id, job);
+	const run = limen(p, ["status"], { cwd: workspace });
+	assert.equal(run.status, 0, run.stderr);
+	const lines = unwrapped(outputText(run)).filter((line) => line.startsWith(`  gone repo (${id}) · `));
+	assert.equal(lines.length, 1, run.stdout);
+	assert.match(
+		lines[0] ?? "",
+		/ · Git unknown: "gone" names no Git repository directly below the workspace \/\S+: \/\S+\/gone does not exist$/,
 	);
 });
 

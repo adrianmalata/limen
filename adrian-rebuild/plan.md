@@ -4715,7 +4715,7 @@ Columns:
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | done |
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | done |
-| R-238 | Herdr, the status summary, Picture and the platform name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | ready |
+| R-238 | Herdr, the status summary, Picture and the platform name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | done |
 | R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | done |
 | R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | done |
 | R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
@@ -5882,6 +5882,13 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     annotation on `JSON.parse`'s `any` (`const x: T = JSON.parse(…)`) passes it unchecked: R-082's cast scan counts
     such an annotation too, and the 24 such reads of `test/` in 15 files at R-239's tree (R-239 `outcome.md` → Round
     2 → Open points) read through `src/boundary.ts`'s validators, as R-239 Decision 4 did for its three.
+  - R-082 (R-238 review round 1 notes 1 and 5; R-238 `outcome.md` → Open points 2 and 7; D-092): R-238 lists three
+    handlers in `HANDLER_EXCEPTIONS` (`test/structure.test.ts`: `attempt` and `parseJson` of `src/boundary.ts`,
+    `signalTarget` of `src/platform/linux.ts`), which exempts every handler of a listed function, and its staleness
+    test asks for at least one counted site, so a second throwless handler in one of them moves no ratchet; R-082,
+    which settles the exception lists, pins each entry's count. `src/system-error.ts`'s header still says the platform
+    adapter cannot import `src/outcome.ts` (`src/platform/linux.ts` does since R-238, `systemd-units.ts` did before)
+    and that R-082 moves "the listed lines" onto `hasCode`, though R-238 removed `ERRNO_TYPED`; R-082 rewrites it.
   - R-248 (R-239 review round 1 note 5; D-092): two tests still assert several refusals in one test (T-29 (3)): spawn's
     "each spawn refusal exits with its class's code, names its cause and its own code, and leaves the snapshot
     identical" (`test/cli/spawn.test.ts`; the role, the engine's install, two extension checks and the bridge check)
@@ -7039,22 +7046,18 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-125` (2026-12-16, in the gap after the night's first run, from 23:02 CET): `log-previous` moved the
-night run's entry (R-237 `done` at `88d88f0d`, R-239 `done` at `92767a73`, `no-ticket` at 23:02, no question). The
-session settled D-275 under D-183 and D-186 (R-238's remaining 134 handler sites split into R-249–R-251 along the
-code's seams; R-238's four notes go with their files; stage 9 counts 40 tickets) and wrote the `ticket.md` of R-238,
-R-246, R-247, R-248, R-249, R-250 and R-251 at `92767a73` (R-238 takes R-237's open point 3, R-251 its open point 4,
-R-248 R-239's note; the open points 4 and 5 of the R-083 inventory settled as R-246 Decisions 2 and 3, 7 and 8 as R-247
-Decisions 1 and 2), all seven `ready`. Its drafts in `.night/drafts/` broke the first gate run of R-237 once: D-105 (1)
-counts a new ignored file in the checkout while a gate runs, so the next drafts went to the scratchpad. After this
-commit the session repeats D-024's preflight and restarts the night with the same `--until 08:00` (D-227 (2)).
+Night run (2026-12-16/17, D-274's second run, from 23:05 CET): `log-previous` moved `limen-rebuild-125`'s entry. R-238
+`done` (implementer `DONE` with nine deviations, among them three handlers kept on a new `HANDLER_EXCEPTIONS` list by
+R-240 Decision 1; gate exit 0, 4497/4497, tools 872/872; `fails-before.mjs` exit 0, 28 of 412 fail at `4242f3b3`, one
+the A-066 status test by its copy's path length as R-202 recorded; review PASS in round 1 with seven notes, notes 1
+and 5 to a new R-082 note in `## Tickets`, note 2 to `outcome.md` → Open point 6). No question. Next: R-246.
 
 Next (for the night runs of D-274 and for `limen-rebuild-125`, which restarts them, 2026-12-16, about 23:10; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
-`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 10 tickets left, 8 delegated and 2 pair):
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267–D-272, D-274 and D-275; the night of D-274 runs until
    08:00.
-1. The night (D-274): R-238, R-246, R-247, R-248, R-249, R-250 and R-251 are `ready` (`ticket.md` at `92767a73`), taken
-   in that order by protocol step 1; R-251 depends on R-238, R-249 and R-250, so its facts and counts are checked again
+1. The night (D-274): R-238 is `done`; R-246, R-247, R-248, R-249, R-250 and R-251 are `ready` (`ticket.md` at
+   `92767a73`), taken in that order by protocol step 1; R-251 depends on R-238, R-249 and R-250, so its facts and counts are checked again
    at the HEAD it starts from. R-082 comes last: its `ticket.md` is a day session's (D-161 (b)), from
    `evidence/inventories/R-082.md` §7 and its notes in `## Tickets` (R-239's among them), once R-251 is `done`. R-240's
    ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part that meets a

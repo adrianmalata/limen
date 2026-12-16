@@ -312,15 +312,18 @@ test("setTestKnob turns test mode on for its process, so the knob it sets is rea
 	assert.deepEqual([before, testKnob("LIMEN_HOME"), process.env.LIMEN_TEST_MODE], [undefined, "/fixture", "1"]);
 });
 
-test("each reader returns the value of a name of its kind and refuses a name of another kind or an unknown name", (t) => {
+// T-02: a name of another kind, which the types refuse, can reach a reader only by a defect of Limen's code, so its
+// refusal is an internal error (exit 5) with no next, where it was an untyped refusal (exit 1).
+test("CONFIG_NAME_UNKNOWN: each reader returns the value of a name of its kind and refuses a name of another kind or an unknown name as an internal error", (t) => {
 	withEnvironment(t, { LIMEN_JOB_ID: "job", LIMEN_HOME: "/home", LIMEN_NOT_A_NAME: "1" });
 	assert.deepEqual([transport("LIMEN_JOB_ID"), testKnob("LIMEN_HOME")], ["job", "/home"]);
+	const refusal = (message: RegExp) => ({ class: "internal", code: "CONFIG_NAME_UNKNOWN", next: null, message });
 	// @ts-expect-error LIMEN_HOME is a test knob
-	assert.throws(() => transport("LIMEN_HOME"), { constructor: Error, message: /^LIMEN_HOME is not a transport name/ });
+	assert.throws(() => transport("LIMEN_HOME"), refusal(/^LIMEN_HOME is not a transport name of src\/config\.ts$/));
 	// @ts-expect-error LIMEN_JOB_ID is a transport name
-	assert.throws(() => testKnob("LIMEN_JOB_ID"), { message: /^LIMEN_JOB_ID is not a test knob/ });
+	assert.throws(() => testKnob("LIMEN_JOB_ID"), refusal(/^LIMEN_JOB_ID is not a test knob/));
 	// @ts-expect-error LIMEN_NOT_A_NAME is not registered
-	assert.throws(() => transport("LIMEN_NOT_A_NAME"), { message: /^LIMEN_NOT_A_NAME is not a transport name/ });
+	assert.throws(() => transport("LIMEN_NOT_A_NAME"), refusal(/^LIMEN_NOT_A_NAME is not a transport name/));
 });
 
 test("ignoredSettings lists a removed name and an unknown LIMEN_ name, and nothing for transport or test names", () => {

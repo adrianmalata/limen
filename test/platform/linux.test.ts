@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { LimenError } from "../../src/outcome.ts";
 import {
 	accountProcess,
 	linux,
@@ -23,7 +24,7 @@ import {
 	parseUnitFiles,
 } from "../../src/platform/linux.ts";
 import { withEnvironment } from "../environment.ts";
-import { failingSystemctl, fakeCgroup, fakeSystemd, scopeProcess, systemdCalls } from "../plant.ts";
+import { failingSystemctl, failingSystemdRun, fakeCgroup, fakeSystemd, scopeProcess, systemdCalls } from "../plant.ts";
 
 /** A stat line: the fields after the command are state, parent, group, session, then fields 7-21, start ticks last. */
 const stat = (pid: number, command: string, state: string, startTicks: string) =>
@@ -210,6 +211,34 @@ test("cgroupProcesses gives the pids of a cgroup's cgroup.procs, and is unreadab
 	assert.deepEqual(linux.cgroupProcesses(own), { kind: "read", pids: [4242, 4343] });
 	assert.equal(linux.cgroupProcesses(gone).kind, "unreadable");
 	assert.match(JSON.stringify(linux.cgroupProcesses(odd)), /odd\.service\/cgroup\.procs holds a line that is no pid/);
+});
+
+// T-01: an expected absence is an explicit condition, so a cgroup file that does not read for another reason, here a
+// folder in its place, fails the read, where each read made it the same value as a file that is gone.
+test("cpuTime, cgroupProcesses and cgroupPopulated fail with the read's failure when a cgroup's file is a folder", async (t) => {
+	const own = `${MANAGER}/app.slice/limen-job-2026-12-16-folders-1a2b3c4d.scope`;
+	const root = await cgroupTree(t, own, {});
+	for (const name of ["cpu.stat", "cgroup.procs", "cgroup.events"]) {
+		mkdirSync(join(root, own, name), { recursive: true });
+	}
+	await assert.rejects(linux.cpuTime(own), { code: "EISDIR" });
+	assert.throws(() => linux.cgroupProcesses(own), { code: "EISDIR" });
+	assert.throws(() => linux.cgroupPopulated(own), { code: "EISDIR" });
+});
+
+// T-02: a start that systemd-run did not make is the environment's (exit 4), where it was an untyped refusal (exit 1).
+test("SCOPE_START_FAILED: a start whose systemd-run fails before the command runs is the environment's failure and names the unit", async (t) => {
+	const folder = mkdtempSync(join(tmpdir(), "limen-linux-"));
+	t.after(() => rmSync(folder, { recursive: true, force: true }));
+	withEnvironment(t, { PATH: `${await failingSystemdRun(folder)}:${process.env.PATH ?? ""}` });
+	const start = { unit: "limen-run-2026-12-16.scope", command: "true", args: [], env: process.env };
+	const failure = await linux.startInScope(start).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	assert.ok(failure instanceof LimenError, String(failure));
+	assert.deepEqual([failure.class, failure.code, failure.next], ["environment", "SCOPE_START_FAILED", null]);
+	assert.match(failure.message, /^systemd-run did not run true in the user scope limen-run-2026-12-16\.scope: /);
 });
 
 const UNIT = "limen-job-2026-11-22-scope-1a2b3c4d.scope";

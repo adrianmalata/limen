@@ -199,8 +199,13 @@ test("the service runs the bin/limen of the package root it is given, a trailing
 	);
 });
 
-test("a package root with a space, which ExecStart would read as two words, is refused before a unit holds it", () => {
-	assert.throws(() => sweepUnits("/opt/my limen", []), /one word/);
+// T-02: a root that the install's place gives is the environment's (exit 4), where it was an untyped refusal (exit 1).
+test("PACKAGE_ROOT_INVALID: a package root with a space, which ExecStart would read as two words, is refused as the environment's before a unit holds it", () => {
+	assert.throws(() => sweepUnits("/opt/my limen", []), {
+		class: "environment",
+		code: "PACKAGE_ROOT_INVALID",
+		message: 'the package root "/opt/my limen" is no absolute path ExecStart holds as one word',
+	});
 });
 
 // systemd splits an unquoted Environment= at white space, reads C escapes inside quotes and specifiers after %.
@@ -227,13 +232,18 @@ test("the declared PATH is the platform adapter's constant, the line the service
 	assert.equal(PATH_LINE, `Environment="PATH=${SWEEP_PATH}"`);
 });
 
-test("a unit value with a line break is refused, so a value cannot add a directive of its own", () => {
+// T-02: a value comes from the installing shell or the seat, so a value systemd cannot read is the environment's.
+test("UNIT_DIRECTIVE_INVALID: a unit value with a line break is refused as the environment's, so a value cannot add a directive of its own", () => {
 	const unit = {
 		file: "odd.service",
 		header: "# a unit of the test",
 		sections: [{ name: "Service", directives: [["User", "alerts\nExecStartPre=/bin/sh -c id"]] }],
 	} satisfies UnitDefinition;
-	assert.throws(() => renderUnit(unit), /User/);
+	assert.throws(() => renderUnit(unit), {
+		class: "environment",
+		code: "UNIT_DIRECTIVE_INVALID",
+		message: 'odd.service: the directive "User"="alerts\\nExecStartPre=/bin/sh -c id" cannot be written',
+	});
 });
 
 // R-210 Decision 10 (1): systemd reads an empty CapabilityBoundingSet= as the empty set; any other empty value resets a
@@ -249,13 +259,18 @@ test("an empty value is written only for CapabilityBoundingSet, which systemd re
 	assert.throws(() => renderUnit(unit("ReadWritePaths")), /ReadWritePaths/);
 });
 
-test("a header that is no comment line is refused, so the first line of a unit cannot be a directive", () => {
+// T-02: every header is a constant of Limen's code, so one that is no comment line is Limen's fault, an internal error.
+test("UNIT_HEADER_INVALID: a header that is no comment line is refused as an internal error, so the first line of a unit cannot be a directive", () => {
 	const unit = {
 		file: "odd.service",
 		header: "ExecStartPre=/bin/sh -c id",
 		sections: [{ name: "Service", directives: [["Type", "oneshot"]] }],
 	} satisfies UnitDefinition;
-	assert.throws(() => renderUnit(unit), /header/);
+	assert.throws(() => renderUnit(unit), {
+		class: "internal",
+		code: "UNIT_HEADER_INVALID",
+		message: 'odd.service: the header "ExecStartPre=/bin/sh -c id" is not one comment line of 100 characters',
+	});
 });
 
 /** Two unit files in a new folder of the OS temporary folder, removed after the test; their paths and the folder. */
