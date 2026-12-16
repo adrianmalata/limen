@@ -11469,3 +11469,73 @@ Next (for the night runs of D-274 and for `limen-rebuild-125`, which starts them
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+Night run (2026-12-16/17, D-274, until 08:00, started 17:48 by `night.mjs`): `log-previous` moved `limen-rebuild-125`'s
+entry to `state-log.md`. R-237 is `done`: the implementer's `DONE` after 65 minutes, `compare --git` within its limits;
+the gate's first run passed every test (4440/4440, tools 872/872) and exited 1 only for D-105's check, which named two
+files the day session drafted into `.night/drafts/` while it ran (`D-275-split-R-238.md` and R-238's `ticket.md`
+draft); its second run, after the review, exited 0 (as R-217's did). `fails-before.mjs` exit 0 (17 of 824 fail at
+`7415ef0b`); review PASS in round 1 with eight notes, none blocking: notes 2 and 3 rejected with reasons, notes 1, 5 and
+6 in `outcome.md` → Open points 2–4 (a gone workspace repository's `BAD_REPO` class in `limen show`; the step's git
+read for callers that drop the `BAD_DATA`; a branch with no worktree, not named by the step) for R-238's `ticket.md`
+or the ticket that next edits those parts. No night default, no question. R-239 is `done` (2026-12-17) after two
+rounds: its facts held at `88d88f0d`; the implementer's `DONE` after 55 minutes (it ran `fails-before.mjs` itself, a
+main-session command; the main session's runs count); Decision 2, settled from T-38 (3), (4) under D-183, narrows
+Change 1 to the declared codes; `fails-before.mjs` on every changed test file exits 1, as Decision 1 expects of
+coverage, and on `test/registry.test.ts` alone exits 0. Round 1 PASS with six notes: notes 1, 2 and 6 became
+Decisions 3–5 (the scan holds by its code a test in which it reads no run, so it fails safe; the reads of JSON go
+through `src/boundary.ts`; a header reflowed), fixed by a fresh implementer; note 5 is a new note of R-248 in
+`## Tickets`, and `BAD_PRIORITY` (unreachable, in `UNREACHED`), `REFUSED_AFTER_VALIDATE` and the cast scan's blindness
+to an annotated `JSON.parse` (24 reads of `test/`) a new note of R-082. Round 2: gate exit 0 (4478/4478, tools
+872/872), `fails-before.mjs` on the fixture file exit 0 (5 of 38 fail at `88d88f0d`), review PASS with five notes, all
+unchanged. For `limen-rebuild-125`: R-238's `ticket.md` takes R-237 `outcome.md` → Open points 2–4 where they fall in
+its scope, R-247 is unblocked, and R-248's notes gain R-239's. No night default, no question. The implementers' scratch
+files `node_modules/.rebuild-review/R-237.handlers.mjs` and `R-239.*` are ignored. No other ticket is `ready`, so the
+run ends with the reason `no-ticket` in `.night/status.json`.
+
+Next (for the night runs of D-274 and for `limen-rebuild-125`, which starts them, 2026-12-16, about 17:50; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):
+0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271, D-272 and D-274; the night
+   of D-274 runs until 08:00.
+1. The night (D-274), started by `limen-rebuild-125`: R-237 and R-239 are `ready` (`ticket.md` at `240d0f48`, facts
+   unchanged at HEAD). While it runs the session drafts R-246 (R-241–R-245 `done`) and R-248 (R-083, R-084,
+   R-228 `done`) in `.night/drafts/`, and R-238 after R-237, R-247 after R-239, R-082 last. Each
+   `ticket.md` is the main session's (D-161 (b)), from `evidence/inventories/R-082.md` §7 (R-237, R-239) or `R-083.md`
+   §7 (R-246, R-248) and the notes it maps, with D-269 or D-270 quoted, the facts checked at HEAD and the notes of
+   `## Tickets` it takes named (R-248's are R-146's, R-220's and R-228's). Start with D-024's preflight and `nohup node adrian-rebuild/tools/night.mjs --until
+   08:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. While it runs, write the drafts and restart
+   at an early end with the tickets made `ready` (D-227 (2)). R-240's
+   ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part that meets a
+   handler form the scan misreads changes the scan with its fixture (the scan reads `EEXIST` alone and the pair
+   `EEXIST`/`ENOTEMPTY` as explicit conditions, R-234 Decision 3 (3) and R-236 Decision 3, never a lone `ENOTEMPTY` or
+   a Limen code; `bestEffort` and `bestEffortSync` serve only a side channel, R-234 Decision 5); an implementer's prompt
+   names the gate's private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. A gate takes about 30
+   minutes. After the night the pair tickets R-085 (`day-after`; its dependencies are `done`, so by protocol step 1 its
+   variants sheet goes to Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
+2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
+   the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
+   the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
+   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit; R-228's doctor on an
+   `EACCES` read and on the release's `.git` and `node_modules`. The coordinators were asked to `/quit` (D-247 (2));
+   the group proof repository `limen-group-proof` and the research account stay installed.
+3. `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe folder `/tmp/limen-board-probe-T9rRJX` are
+   stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
+   confirmation of R-227's night defaults (Decisions 3 and 4) and of today's choices settled under D-183 (R-234
+   Decisions 3–6, R-228 Decision 1, R-229 Decision 1, R-230 Decisions 1 and 2, R-236 Decisions 3 and 4).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); build its path
+   list from `git status --porcelain` without trimming the first line, which once cut a path's first letter (the
+   chain stopped at `git add`, nothing committed); after every review round `review-guard.mjs compare` and
+   `review-verdict.mjs` before any edit (protocol step 5); the main session's own `fails-before.mjs` run goes into
+   `outcome.md` → `## Fails before` before the review; a handover at 40–50 % of context at a safe point (D-167, kept by
+   D-220 (1)), never while the night's lock is held (D-102 (5)); a new `snapshot --git` after every change of a reserved
+   path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The handover after
+   `limen-rebuild-125` is `limen-rebuild-126`. A new file goes into the index only after a round's `compare --git` and
+   out of it again before the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and
+   its prompt names the finding form (four parts, ` · ` between them). A tool input decodes ` `-style escapes into the
+   character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).

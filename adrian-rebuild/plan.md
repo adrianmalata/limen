@@ -4067,6 +4067,25 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   between runs at 40–50 % of context (D-167, D-102 (5)). `limen-rebuild-124` makes R-237 and R-239 `ready` and hands over
   before the first start, its context near D-167's bound, so `limen-rebuild-125` starts the night. Check: `.night/status.json`;
   `## State`.
+- 2026-12-16 D-275 (settled by `limen-rebuild-125` under D-183 and D-186, as D-269 (1) split R-082; Adrian's to
+  overturn): (1) **Split of R-238.** D-269 (1) gave R-238 its inventory row and "every site that R-240's scans still
+  count outside R-082's files". At R-237's commit `88d88f0d` the handler scan of D-269 (2) still counts 173 handlers in
+  62 files: 39 in R-238's own files and 134 elsewhere (`seat/` 51; `src/integrations/` but Herdr 13, `src/project/`
+  but the summary and `inherit.ts` 9, `src/research/` 8; `src/job/` 25 in files R-237 did not take, `src/runtime/`
+  21, `hook/` 3, `src/main.ts`, `src/operation.ts` and `src/parser.ts` 4), with one untyped throw
+  (`src/runtime/wrapper.ts`), one `JSON.parse` (`src/runtime/pi-api.ts`) and four casts (`src/job/job.ts` 2,
+  `src/job/group-cabinet.ts`, `src/runtime/stream.ts`) beside them; about four times an M part. It is split
+  along the code's seams: R-238 (M) keeps its inventory row's files; R-249 (M, `delegated`, `night`) every site of
+  `seat/`; R-250 (M, `delegated`, `night`) every site of `src/integrations/` but `herdr.ts`, of `src/research/` and
+  of `src/project/` but R-238's files; R-251 (M, `delegated`, `night`) every site of `src/runtime/`, `src/job/`, `hook/`
+  and the rest of `src/` outside the other parts and R-082's files, so it depends on R-237, R-238, R-249 and R-250; R-082
+  also depends on R-249–R-251. None has a migration, an API or a seat step; each lowers the baselines of the sites it
+  removes (D-269 (3)) and takes R-236's handler forms. (2) R-238's four notes go with their files: R-226's (`seat/`) to
+  R-249; R-228's (the doctor's tools and the four missing-path helpers) and R-229's (`readVisibility`) to R-250;
+  R-234's (side failures recorded once, `hook/steering.ts` and `src/job/record.ts`) to R-251. (3) Stage 9 counts 40
+  tickets, 6 / 33 / 1. Rejected: R-238 whole, about 150 sites in one night ticket; a split by ratchet, which would edit
+  every file twice. Check: `## Tickets` rows R-082, R-238 and R-249–R-251 and their notes; `## Stages` → Stage 9 and
+  the cost table; `## State` → Next.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4321,7 +4340,7 @@ questions; their number cannot be known in advance.
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 37: 6 / 30 / 1 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
+| 9 | a1.0.0 | 40: 6 / 33 / 1 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4436,8 +4455,9 @@ narrowed by D-267 (2)); from D-267 R-220 (fixed text sent again after a compacti
 members' findings only in a tool result). First, from a0.8.0's deployment (D-268), R-222 (the group proof fixture),
 R-223 (a provider with no login names itself) and R-224 (`limen show` of a landed job). From D-269, R-082 in 17
 parts: R-240 (the ratchets at today's counts and two new scans), R-225–R-239 (the seat error type, one module per
-policy, commands onto the runner, named failures, the code tests) and R-082 last (every ratchet at zero). From
-D-270, R-083 in 9 parts: R-083 first (the scans of T-29 and the unit files), R-241–R-245 (the story files), R-246 (no
+policy, commands onto the runner, named failures, the code tests) and R-082 last (every ratchet at zero); from
+D-275, R-238's remaining sites in R-249 (the seat tools), R-250 (GitHub, research and the project) and R-251 (the
+runtime, the job modules R-237 left and the hooks). From D-270, R-083 in 9 parts: R-083 first (the scans of T-29 and the unit files), R-241–R-245 (the story files), R-246 (no
 real waiting), R-247 (the success tests) and R-248 (single tests and opening lines).
 
 ## Tickets
@@ -4695,7 +4715,7 @@ Columns:
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | done |
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | done |
-| R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
+| R-238 | Herdr, the status summary, Picture and the platform name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | ready |
 | R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | done |
 | R-240 | The ratchets count today's sites, and two scans join them: `biome-ignore` debt and catches that end without a throw | 9 | T-27, T-01, T-25, D-269 | R-080, R-241, R-242, R-243, R-244, R-245 | S | delegated | night | — | — | — | done |
 | R-241 | The spawn, Herdr and doorbell scenarios move to the files of their commands and modules | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
@@ -4703,15 +4723,18 @@ Columns:
 | R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-244 | The group story moves to the files of its commands, hook and round modules, with no fixed hold | 9 | T-29, T-31, D-270 | R-083, R-221 | M | delegated | night | — | — | — | done |
 | R-245 | The housekeeping tests move to the seat sweep's and the registry's files, and every other test file is placed | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
-| R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | planned |
-| R-247 | Every registry command has its success test | 9 | T-28, D-076, D-270 | R-230, R-231, R-239, R-241, R-243, R-244 | M | delegated | night | — | — | — | planned |
-| R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | planned |
+| R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | ready |
+| R-247 | Every registry command has its success test | 9 | T-28, D-076, D-270 | R-230, R-231, R-239, R-241, R-243, R-244 | M | delegated | night | — | — | — | ready |
+| R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | ready |
+| R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | ready |
+| R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | ready |
+| R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | ready |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221 | L | pair | day-after | — | — | — | planned |
-| R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240 | M | delegated | night | — | — | — | planned |
+| R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251 | M | delegated | night | — | — | — | planned |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146 | R-080, R-219 | M | pair | day-after | yes | — | — | planned |
@@ -5996,13 +6019,13 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   (exit 5, with its final line since R-225), where the GitHub setup's reads end `PATH_UNREADABLE` (exit 4) naming the
   path. R-226, which brings the seat tools' remaining failures to Limen's error type, types both reads through
   `unreadablePath` (`seat/tool-outcome.ts`), with a test each that fails before it.
-- R-238 (R-226 `outcome.md` → Open points 1 and 2; D-092; T-01): in the start tool (`seat/coordinator.ts`),
+- R-249 (R-226 `outcome.md` → Open points 1 and 2; D-092; T-01): in the start tool (`seat/coordinator.ts`),
   `namedRoot`'s `statSync` of the real path, after a `realpathSync` that passed, still lets a system error end as
   `INTERNAL` (exit 5), which only a race reaches; and `seat/owner-channel.ts` keeps `ChannelFailure`, a private error
   class that marks one project's failed publication for `publishProject`'s `RUN_INCOMPLETE` line and never reaches the
   renderer. R-238, which takes the remaining sites, types the read through `unreadablePath` with a test that fails
   before it, and ends `ChannelFailure` in Limen's error type or keeps it with a reason in its `outcome.md`.
-- R-238 (R-234 `review.md` → Round 2, notes 1 and 2; R-234 `outcome.md` → Open point 3; D-092; T-01): a side
+- R-251 (R-234 `review.md` → Round 2, notes 1 and 2; R-234 `outcome.md` → Open point 3; D-092; T-01): a side
   failure can be recorded more than once. The steering hook's timer adds a kept failure on every walk with no check
   for a repeat, so a failure that lasts while no Pi event comes grows its list without bound and `keepFailures` drains
   the copies one at a time (`hook/steering.ts`); two `keepFailures` calls at once may record one failure twice, if Pi
@@ -6010,7 +6033,7 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   (`src/job/record.ts`) writes the record before the log line, so each retry of a failed log append adds the failure
   to `sideFailures` again. R-238 keeps one entry per failure, drains in one pass and records a failure once, each with
   a test that fails before it.
-- R-238 (R-228 `review.md` → Round 1, notes 4 and 5; D-092; T-12, T-25 (1)): the GitHub doctor runs `getfacl`, `stat`
+- R-250 (R-228 `review.md` → Round 1, notes 4 and 5; D-092; T-12, T-25 (1)): the GitHub doctor runs `getfacl`, `stat`
   and `test -r` (`canRead`, `src/integrations/github-doctor.ts`) as system tools `src/platform/requirements.ts` does
   not declare; and four per-file helpers read a missing path as none (`present` of `src/platform/root-owned.ts`,
   `unlessMissing` of `seat/github-setup.ts`, `whenAbsent` of `src/job/migration.ts`, `whenPresent` of the doctor). R-238
@@ -6018,7 +6041,7 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-248 (R-228 `review.md` → Round 1, note 3; D-092): the release-line test of `test/integrations/github-doctor.test.ts`
   named "…asks to repair one to a file others may write" makes the FIX from a folder at 0777 above a file at 0644; its
   name says so.
-- R-238 (R-229 `review.md` → Round 1, note 4; D-092; T-27 (2)): the GitHub poller reads the repository answer
+- R-250 (R-229 `review.md` → Round 1, note 4; D-092; T-27 (2)): the GitHub poller reads the repository answer
   through the identity validator `anyAnswer` (`src/integrations/github-poller.ts`), so `readVisibility`
   (`src/integrations/github-outbound.ts`) narrows an `unknown`; R-238 gives the answer a shape validator.
 ## Deployment
@@ -7016,48 +7039,32 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-16/17, D-274, until 08:00, started 17:48 by `night.mjs`): `log-previous` moved `limen-rebuild-125`'s
-entry to `state-log.md`. R-237 is `done`: the implementer's `DONE` after 65 minutes, `compare --git` within its limits;
-the gate's first run passed every test (4440/4440, tools 872/872) and exited 1 only for D-105's check, which named two
-files the day session drafted into `.night/drafts/` while it ran (`D-275-split-R-238.md` and R-238's `ticket.md`
-draft); its second run, after the review, exited 0 (as R-217's did). `fails-before.mjs` exit 0 (17 of 824 fail at
-`7415ef0b`); review PASS in round 1 with eight notes, none blocking: notes 2 and 3 rejected with reasons, notes 1, 5 and
-6 in `outcome.md` → Open points 2–4 (a gone workspace repository's `BAD_REPO` class in `limen show`; the step's git
-read for callers that drop the `BAD_DATA`; a branch with no worktree, not named by the step) for R-238's `ticket.md`
-or the ticket that next edits those parts. No night default, no question. R-239 is `done` (2026-12-17) after two
-rounds: its facts held at `88d88f0d`; the implementer's `DONE` after 55 minutes (it ran `fails-before.mjs` itself, a
-main-session command; the main session's runs count); Decision 2, settled from T-38 (3), (4) under D-183, narrows
-Change 1 to the declared codes; `fails-before.mjs` on every changed test file exits 1, as Decision 1 expects of
-coverage, and on `test/registry.test.ts` alone exits 0. Round 1 PASS with six notes: notes 1, 2 and 6 became
-Decisions 3–5 (the scan holds by its code a test in which it reads no run, so it fails safe; the reads of JSON go
-through `src/boundary.ts`; a header reflowed), fixed by a fresh implementer; note 5 is a new note of R-248 in
-`## Tickets`, and `BAD_PRIORITY` (unreachable, in `UNREACHED`), `REFUSED_AFTER_VALIDATE` and the cast scan's blindness
-to an annotated `JSON.parse` (24 reads of `test/`) a new note of R-082. Round 2: gate exit 0 (4478/4478, tools
-872/872), `fails-before.mjs` on the fixture file exit 0 (5 of 38 fail at `88d88f0d`), review PASS with five notes, all
-unchanged. For `limen-rebuild-125`: R-238's `ticket.md` takes R-237 `outcome.md` → Open points 2–4 where they fall in
-its scope, R-247 is unblocked, and R-248's notes gain R-239's. No night default, no question. The implementers' scratch
-files `node_modules/.rebuild-review/R-237.handlers.mjs` and `R-239.*` are ignored. No other ticket is `ready`, so the
-run ends with the reason `no-ticket` in `.night/status.json`.
+`limen-rebuild-125` (2026-12-16, in the gap after the night's first run, from 23:02 CET): `log-previous` moved the
+night run's entry (R-237 `done` at `88d88f0d`, R-239 `done` at `92767a73`, `no-ticket` at 23:02, no question). The
+session settled D-275 under D-183 and D-186 (R-238's remaining 134 handler sites split into R-249–R-251 along the
+code's seams; R-238's four notes go with their files; stage 9 counts 40 tickets) and wrote the `ticket.md` of R-238,
+R-246, R-247, R-248, R-249, R-250 and R-251 at `92767a73` (R-238 takes R-237's open point 3, R-251 its open point 4,
+R-248 R-239's note; the open points 4 and 5 of the R-083 inventory settled as R-246 Decisions 2 and 3, 7 and 8 as R-247
+Decisions 1 and 2), all seven `ready`. Its drafts in `.night/drafts/` broke the first gate run of R-237 once: D-105 (1)
+counts a new ignored file in the checkout while a gate runs, so the next drafts went to the scratchpad. After this
+commit the session repeats D-024's preflight and restarts the night with the same `--until 08:00` (D-227 (2)).
 
-Next (for the night runs of D-274 and for `limen-rebuild-125`, which starts them, 2026-12-16, about 17:50; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
-`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):
-0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271, D-272 and D-274; the night
-   of D-274 runs until 08:00.
-1. The night (D-274), started by `limen-rebuild-125`: R-237 and R-239 are `ready` (`ticket.md` at `240d0f48`, facts
-   unchanged at HEAD). While it runs the session drafts R-246 (R-241–R-245 `done`) and R-248 (R-083, R-084,
-   R-228 `done`) in `.night/drafts/`, and R-238 after R-237, R-247 after R-239, R-082 last. Each
-   `ticket.md` is the main session's (D-161 (b)), from `evidence/inventories/R-082.md` §7 (R-237, R-239) or `R-083.md`
-   §7 (R-246, R-248) and the notes it maps, with D-269 or D-270 quoted, the facts checked at HEAD and the notes of
-   `## Tickets` it takes named (R-248's are R-146's, R-220's and R-228's). Start with D-024's preflight and `nohup node adrian-rebuild/tools/night.mjs --until
-   08:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. While it runs, write the drafts and restart
-   at an early end with the tickets made `ready` (D-227 (2)). R-240's
+Next (for the night runs of D-274 and for `limen-rebuild-125`, which restarts them, 2026-12-16, about 23:10; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 10 tickets left, 8 delegated and 2 pair):
+0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267–D-272, D-274 and D-275; the night of D-274 runs until
+   08:00.
+1. The night (D-274): R-238, R-246, R-247, R-248, R-249, R-250 and R-251 are `ready` (`ticket.md` at `92767a73`), taken
+   in that order by protocol step 1; R-251 depends on R-238, R-249 and R-250, so its facts and counts are checked again
+   at the HEAD it starts from. R-082 comes last: its `ticket.md` is a day session's (D-161 (b)), from
+   `evidence/inventories/R-082.md` §7 and its notes in `## Tickets` (R-239's among them), once R-251 is `done`. R-240's
    ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part that meets a
    handler form the scan misreads changes the scan with its fixture (the scan reads `EEXIST` alone and the pair
    `EEXIST`/`ENOTEMPTY` as explicit conditions, R-234 Decision 3 (3) and R-236 Decision 3, never a lone `ENOTEMPTY` or
    a Limen code; `bestEffort` and `bestEffortSync` serve only a side channel, R-234 Decision 5); an implementer's prompt
    names the gate's private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. A gate takes about 30
-   minutes. After the night the pair tickets R-085 (`day-after`; its dependencies are `done`, so by protocol step 1 its
-   variants sheet goes to Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
+   minutes. While a night runs, a day session writes no new file in the checkout (D-105 (1)): drafts go to its
+   scratchpad. After the night the pair tickets R-085 (`day-after`; its dependencies are `done`, so by protocol step 1
+   its variants sheet goes to Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
 2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
@@ -7065,12 +7072,14 @@ Next (for the night runs of D-274 and for `limen-rebuild-125`, which starts them
    `EACCES` read and on the release's `.git` and `node_modules`. The coordinators were asked to `/quit` (D-247 (2));
    the group proof repository `limen-group-proof` and the research account stay installed.
 3. `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe folder `/tmp/limen-board-probe-T9rRJX` are
-   stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
+   stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); the
+   implementers' scratch files `node_modules/.rebuild-review/R-237.handlers.mjs` and `R-239.*` are ignored and harmless.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
    confirmation of R-227's night defaults (Decisions 3 and 4) and of today's choices settled under D-183 (R-234
-   Decisions 3–6, R-228 Decision 1, R-229 Decision 1, R-230 Decisions 1 and 2, R-236 Decisions 3 and 4).
+   Decisions 3–6, R-228 Decision 1, R-229 Decision 1, R-230 Decisions 1 and 2, R-236 Decisions 3 and 4), of the night's (R-239 Decisions 2–5) and of
+   D-275 with the tickets' own (R-246 Decisions 1–3, R-247 Decisions 1 and 2, R-248 Decisions 1 and 2).
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); build its path
    list from `git status --porcelain` without trimming the first line, which once cut a path's first letter (the
    chain stopped at `git add`, nothing committed); after every review round `review-guard.mjs compare` and
