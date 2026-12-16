@@ -4,16 +4,18 @@
 // and the results in the record; no gate for a branch that touches only spec/ since its merge base with main (R-157),
 // and no command that sets PATH or names the account's home (R-188).
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { JobRecord } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { worktreeRootOf } from "../../src/runtime/pruning.ts";
 import { outputText } from "../final-line.ts";
 import {
 	git,
 	jobDir,
+	jobFile,
 	jobRecord,
 	limen,
 	type Plant,
@@ -129,6 +131,37 @@ test("limen criteria: a worker's done end runs each Check in ID order, then the 
 			started: true,
 			left: false,
 		},
+	);
+});
+
+// R-236 Decision 4: the delete of a run's moved worktree failed with no word, and the folder stayed beside the worktrees.
+test("a run whose moved worktree cannot be deleted names it in the job's log, and its outcome stands", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root deletes a file whatever the folder's mode");
+		return;
+	}
+	const p = await fresh(t);
+	// The Check leaves a folder in the run's worktree that the delete cannot empty.
+	await checkedTicket(p, ["- AC-1 Check: `mkdir held && touch held/file && chmod 500 held`"]);
+	const worktrees = worktreeRootOf(p.root);
+	let id: string;
+	try {
+		id = doneWorker(p);
+	} finally {
+		for (const name of existsSync(worktrees) ? readdirSync(worktrees) : []) {
+			if (existsSync(join(worktrees, name, "held"))) {
+				chmodSync(join(worktrees, name, "held"), 0o755);
+			}
+		}
+	}
+	const log = jobFile(p, id, "log");
+	assert.deepEqual(
+		{
+			outcome: onlyRun(p, id).outcome,
+			line: /^\[limen [^\]]+\] moved worktree: EACCES: permission denied, \S+ .+\.pruned-.+$/m.test(log),
+		},
+		{ outcome: "passed", line: true },
+		log,
 	);
 });
 

@@ -8,7 +8,6 @@
 import { readFileSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import {
 	type BadData,
 	duration,
@@ -21,13 +20,13 @@ import {
 	refusedValue,
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
-import { readRecord, textFile } from "../job/record.ts";
+import { recordOrDamage, textFile } from "../job/record.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { readOptional } from "../project/inherit.ts";
 import { registeredProjects, seatDir } from "../project/seat.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 
 export type StartGate = { readonly cpuIdle: number; readonly memoryFree: number; readonly settleMs: number };
 /** When a wait gets its diagnosis and when it fails, in milliseconds since the job entered the queue (A-036). */
@@ -147,15 +146,23 @@ export function ignoredText(ignored: readonly BadData[]): string {
 	return ignored.map(({ message }) => message).join("; ");
 }
 
-/** CPU idle across all cores over about two seconds, and free memory. `LIMEN_START_READING` names a file that holds
- * both instead; tests and manual checks set the reading there, so the machine's load never decides them. */
-export async function readLoad(signal?: AbortSignal): Promise<Reading> {
+/**
+ * CPU idle across all cores over about two seconds, and free memory; undefined once `stop` ended the sample, a stop
+ * its caller asked for (R-236). `LIMEN_START_READING` names a file that holds both instead; tests and manual checks
+ * set the reading there, so the machine's load never decides them.
+ */
+export async function readLoad(): Promise<Reading>;
+export async function readLoad(stop: AbortSignal): Promise<Reading | undefined>;
+export async function readLoad(stop?: AbortSignal): Promise<Reading | undefined> {
 	const fixed = testKnob("LIMEN_START_READING")?.trim();
 	if (fixed) {
 		return knobReading(fixed);
 	}
 	const before = platform.coreTimes();
-	await delay(SAMPLE_MS, undefined, signal ? { signal } : {});
+	await pause(SAMPLE_MS, stop);
+	if (stop?.aborted) {
+		return undefined;
+	}
 	const after = platform.coreTimes();
 	let idle = 0;
 	let total = 0;
@@ -170,17 +177,41 @@ export async function readLoad(signal?: AbortSignal): Promise<Reading> {
 	return { cpuIdle: total > 0 ? (100 * idle) / total : undefined, memoryFree: memoryFree() };
 }
 /**
- * The reading the test knob's file `path` holds. A file that cannot be read and a body that is not a JSON object both
- * hold no value, so the gate is open: a file rewritten in place is empty for a moment, and the queue's next poll
- * reads its new body, where a throw from the parse ended the waiting job failed, kind internal (A-112, R-212
- * Decision 1).
+ * Waits `ms`, or until `stop` aborts, whichever comes first. It never rejects, so the caller reads a stop it asked for
+ * from `stop.aborted`, and no handler has to tell that stop from a failure (T-01, R-236).
+ */
+export function pause(ms: number, stop?: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		const done = () => {
+			clearTimeout(timer);
+			stop?.removeEventListener("abort", done);
+			resolve();
+		};
+		const timer = setTimeout(done, stop?.aborted ? 0 : ms);
+		stop?.addEventListener("abort", done, { once: true });
+	});
+}
+/**
+ * The reading the test knob's file `path` holds. A missing file holds no value, so the gate is open, and any other
+ * failure of the read ends it, as for a folder at the knob's path (T-01, R-236). A body that is not a JSON object holds
+ * no value either: a file rewritten in place is empty for a moment, and the queue's next poll reads its new body, where
+ * a throw from the parse ended the waiting job failed, kind internal (A-112, R-212 Decision 1).
  */
 async function knobReading(path: string): Promise<Reading> {
-	const read = await readFile(path, "utf8").then(
-		(body) => parseJson(path, body, object()),
-		() => undefined,
-	);
-	const recorded = read === undefined || read instanceof LimenError ? new Map<string, unknown>() : read;
+	let body: string;
+	try {
+		body = await readFile(path, "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			return valuesOf(new Map());
+		}
+		throw error;
+	}
+	const read = parseJson(path, body, object());
+	return valuesOf(read instanceof LimenError ? new Map() : read);
+}
+/** The reading of the fields `recorded` of a reading's file: each value a percentage, else unknown. */
+function valuesOf(recorded: ReadonlyMap<string, unknown>): Reading {
 	return { cpuIdle: percent(recorded.get("cpuIdle")), memoryFree: percent(recorded.get("memoryFree")) };
 }
 /** The share of memory the system can give to new work without swapping. */
@@ -191,10 +222,16 @@ function memoryFree(): number | undefined {
 function percent(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : undefined;
 }
-/** The reading with the gate's values beside it; with the gate off, the reading alone and that the gate is off. */
-export function readingText(reading: Reading | undefined, gate: StartGate | undefined): string {
+/**
+ * The reading with the gate's values beside it; with the gate off, the reading alone and that the gate is off. A
+ * reading's file that holds no reading is named by its typed error in the reading's place (T-01).
+ */
+export function readingText(reading: Reading | BadData | undefined, gate: StartGate | undefined): string {
 	if (!reading) {
 		return "no reading yet";
+	}
+	if (reading instanceof LimenError) {
+		return `no reading: ${reading.message}`;
 	}
 	const shown = (value: number | undefined) => (value === undefined ? "unknown" : `${Math.round(value)}%`);
 	if (!gate) {
@@ -213,25 +250,34 @@ export async function settleLeft(gate: StartGate): Promise<number> {
 	const last = Date.parse(await textFile(join(queueDir(), "last-start")));
 	return Number.isFinite(last) ? Math.max(0, last + gate.settleMs - Date.now()) : 0;
 }
-/** The reading the first waiting job wrote last, which the jobs behind it show. */
-export function lastReading(): Reading | undefined {
+/**
+ * The reading the first waiting job wrote last, which the jobs behind it show: undefined while there is none, and the
+ * typed error of a file that holds no JSON object, which they show in its place (T-27 (2)). Any other failure of the
+ * read ends the poll that reads it (T-01, R-236).
+ */
+export function lastReading(): Reading | BadData | undefined {
+	const path = join(queueDir(), "reading");
+	let body: string;
 	try {
-		const recorded = JSON.parse(readFileSync(join(queueDir(), "reading"), "utf8")) as Record<string, unknown>;
-		return { cpuIdle: percent(recorded.cpuIdle), memoryFree: percent(recorded.memoryFree) };
-	} catch {
-		return undefined;
+		body = readFileSync(path, "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
 	}
+	const read = parseJson(path, body, object());
+	return read instanceof LimenError ? read : valuesOf(read);
 }
 /** The start order of two entries: priority, then queue time, then id. */
 export const startOrder = (a: Entry, b: Entry): number =>
 	a.priority - b.priority || a.queuedAt - b.queuedAt || a.id.localeCompare(b.id);
 
 /**
- * How a reader reads the queue: `strict`, as the seat sweep reads it, and `own`, the id of a waiting wrapper's own job,
- * whose entry `readEntries` judges by its wrapper and its job alone, every other entry also by whether its folder is a
- * job of a registered project.
+ * How a reader reads the queue: `own`, the id of a waiting wrapper's own job, whose entry `readEntries` judges by its
+ * wrapper and its job alone, every other entry also by whether its folder is a job of a registered project.
  */
-type QueueReader = { readonly strict?: boolean; readonly own?: string };
+type QueueReader = { readonly own?: string };
 
 /**
  * The queue in start order, read only: the entries whose wrapper lives, whose folder is a job of a project the seat
@@ -240,9 +286,9 @@ type QueueReader = { readonly strict?: boolean; readonly own?: string };
  * elsewhere holds no other job's start. The entry of the reader's own job (`own`) is judged by its wrapper and its job
  * alone: the rule guards the other jobs' starts, so a job of a project the seat does not register still starts in its
  * turn (R-104 Decision 7). A recycled pid can keep a dead entry until the reaper ends its job; the state check then
- * finds it dead. A missing folder is an empty queue. With `strict`, as the seat sweep reads it, any other failure to
- * list the folder goes on (T-01, review round 2, note 13); the waiting wrappers and `limen seat queue` still read such
- * a folder as empty, until R-082 brings the swallowed errors to zero.
+ * finds it dead. A missing folder is an empty queue, and an entry file gone since the listing is no entry. Every
+ * reader, the seat sweep, the waiting wrappers and `limen seat queue`, ends on any other failure to list the folder or
+ * to read an entry file, which names it (T-01, R-236 Decision 2): a queue read as empty would start a job out of turn.
  */
 export async function readEntries(
 	reader: QueueReader = {},
@@ -250,30 +296,46 @@ export async function readEntries(
 	const folder = join(queueDir(), "entries");
 	const live: Entry[] = [];
 	const dead: string[] = [];
-	const names = await readdir(folder).catch((error: unknown) => {
-		if (reader.strict && !hasCode(error, "ENOENT")) {
-			throw error;
-		}
-		return [] as string[];
-	});
+	const names = await entryNames(folder);
 	// A relative path would name a folder below the reader's working folder, so it names no project.
 	const roots = registeredProjects().filter((root) => isAbsolute(root));
 	for (const name of names) {
-		if (!name.endsWith(".json")) {
-			continue;
-		}
-		const body = await readFile(join(folder, name), "utf8").catch(() => undefined);
+		const path = join(folder, name);
+		const body = await entryText(path);
 		if (body === undefined) {
 			continue;
 		}
-		const entry = parseEntry(body);
+		const entry = parseEntry(path, body);
 		if (entry && (await liveEntry(entry, entry.id === reader.own ? undefined : roots))) {
 			live.push(entry);
 		} else {
-			dead.push(join(folder, name));
+			dead.push(path);
 		}
 	}
 	return { live: live.sort(startOrder), dead };
+}
+
+/** The names of the entry files in the queue's folder `folder`: none when it is missing; any other failure goes on. */
+async function entryNames(folder: string): Promise<string[]> {
+	const names = await readdir(folder).catch((error: unknown) => {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	});
+	return names.filter((name) => name.endsWith(".json"));
+}
+
+/** The text of the entry file `path`; undefined once it is gone since the listing; any other failure goes on (R-236). */
+async function entryText(path: string): Promise<string | undefined> {
+	try {
+		return await readFile(path, "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	}
 }
 
 /**
@@ -331,38 +393,39 @@ export async function queueEntries(): Promise<readonly Entry[]> {
 	return (await readEntries()).live;
 }
 
-function parseEntry(body: string): Entry | undefined {
-	try {
-		const value = JSON.parse(body) as Partial<Entry>;
-		const { id, jobDir, label, priority, queuedAt, pid } = value;
-		if (
-			typeof id === "string" &&
-			typeof jobDir === "string" &&
-			typeof label === "string" &&
-			typeof priority === "number" &&
-			typeof queuedAt === "number" &&
-			typeof pid === "number" &&
-			pid > 0
-		) {
-			return { id, jobDir, label, priority, queuedAt, pid };
-		}
-	} catch {
-		// A malformed entry is removed like a dead one.
+/** The fields of an entry, in the order `parseEntry` reads them. */
+const ENTRY_FIELDS = ["id", "jobDir", "label", "priority", "queuedAt", "pid"] as const;
+
+/**
+ * The entry the file `path` holds in `body`; undefined for a malformed one, which is removed like a dead one. A body
+ * that is no JSON object gives the parse's typed error as a value, which says only that (T-27 (2)).
+ */
+function parseEntry(path: string, body: string): Entry | undefined {
+	const fields = parseJson(path, body, object());
+	if (fields instanceof LimenError) {
+		return undefined;
+	}
+	const [id, jobDir, label, priority, queuedAt, pid] = ENTRY_FIELDS.map((field) => fields.get(field));
+	if (
+		typeof id === "string" &&
+		typeof jobDir === "string" &&
+		typeof label === "string" &&
+		typeof priority === "number" &&
+		typeof queuedAt === "number" &&
+		typeof pid === "number" &&
+		pid > 0
+	) {
+		return { id, jobDir, label, priority, queuedAt, pid };
 	}
 	return undefined;
 }
 
 /**
  * The state of the job an entry names. The queue is the seat's, so the job may belong to any of its projects: a record
- * this Limen cannot read (damaged, or not migrated) ends the entry as a dead job's does, and the job's own commands
- * report the record.
+ * this Limen cannot read (damaged, or not migrated), whose typed error the record's read gives as a value, ends the
+ * entry as a dead job's does, and the job's own commands report the record (R-236, as R-234 Decision 5).
  */
 async function entryState(jobDir: string): Promise<string | undefined> {
-	const record = await readRecord(jobDir).catch((error: unknown) => {
-		if (error instanceof LimenError) {
-			return undefined;
-		}
-		throw error;
-	});
-	return record?.state;
+	const record = await recordOrDamage(jobDir);
+	return record instanceof LimenError ? undefined : record?.state;
 }

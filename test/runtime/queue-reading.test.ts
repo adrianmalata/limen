@@ -3,16 +3,18 @@
 // queue` reads it holds only the live entries of the registered projects' jobs and removes no entry, which the seat
 // sweep removes (R-032, R-104, R-212).
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { chmodSync, readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
 	GATE_FILE,
 	gateOpen,
+	lastReading,
 	queueDir,
 	queueEntries,
 	type Reading,
+	readingText,
 	readLoad,
 	type StartGate,
 	settleLeft,
@@ -151,6 +153,31 @@ test("a start reading whose body is empty, not JSON or no object reads as unknow
 	assert.deepEqual({ missing, read }, { missing: unknown, read: [unknown, unknown, unknown] });
 });
 
+// R-236: a read that failed for any reason held no value, so a folder at the knob's path opened the gate.
+test("a folder at the start reading's path fails the read with EISDIR, which a missing file does not", async (t) => {
+	const home = await queueSeat(t);
+	const folder = join(home, "start-reading.json");
+	await mkdir(folder);
+	withEnvironment(t, { LIMEN_START_READING: folder });
+	await assert.rejects(readLoad(), { code: "EISDIR" });
+});
+
+// R-236: a reading that did not parse read as none, so the jobs behind the first said "no reading yet" for a damaged
+// file.
+test("the reading the jobs behind the first show names a reading file that holds no JSON", async (t) => {
+	const gate = await defaultGate(t);
+	await mkdir(queueDir(), { recursive: true });
+	await writeFile(join(queueDir(), "reading"), "{ not json\n");
+	assert.match(readingText(lastReading(), gate), /^no reading: \S+\/start-queue\/reading: expected JSON, got /);
+});
+
+// R-236: a reading that could not be read for another reason than its absence read as none (T-01).
+test("the reading the jobs behind the first show fails when its path is a folder, with EISDIR", async (t) => {
+	await defaultGate(t);
+	await mkdir(join(queueDir(), "reading"), { recursive: true });
+	assert.throws(() => lastReading(), { code: "EISDIR" });
+});
+
 test('a start-gate.json that is neither "off" nor an object keeps the default gate and names the file', async (t) => {
 	await queueSeat(t, '"on"\n');
 	const { gate, ignored } = startGate();
@@ -180,4 +207,19 @@ test("the queue's entries as seat queue reads them leave out an entry whose fold
 		listed.map((entry) => entry.id),
 		["2026-11-24-live-1a2b3c4d"],
 	);
+});
+
+// R-236: `limen seat queue` read an entries folder it could not list as an empty queue, with no word of why.
+test("the queue's entries as seat queue reads them fail with the reason of an entries folder that cannot be listed", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root lists a folder whatever its mode");
+		return;
+	}
+	const entries = await threeQueueEntries(t);
+	chmodSync(entries, 0o000);
+	try {
+		await assert.rejects(queueEntries(), { code: "EACCES" });
+	} finally {
+		chmodSync(entries, 0o755);
+	}
 });

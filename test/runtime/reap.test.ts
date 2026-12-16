@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -125,6 +125,38 @@ test("the reaper keeps a live owner and finalizes a dead owner and a stranger at
 	await reapDeadJobs(jobs, seen, t0 + 31_000);
 	await reapDeadJobs(jobs, seen, t0 + 91_000);
 	assert.deepEqual([(await readRecord(owner))?.state, (await readRecord(stranger))?.state], ["failed", "failed"]);
+});
+
+/** Writes into the job folder `dir` the recovery claim of the process `pid` that started at `born`, as it takes one. */
+function claimOf(dir: string, pid: number, born: string): string {
+	const claim = join(dir, "recovery");
+	mkdirSync(claim, { recursive: true });
+	writeFileSync(join(claim, `${pid}.${Date.now()}.0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e`), born);
+	return claim;
+}
+
+// R-236: the claim's own steps had no test; the claim of a live process keeps every other reaper off its job, and
+// the claim a dead process left goes to the next reaper.
+test("a recovery claim held by a live process keeps the reaper off its job, and one left by a dead process does not", async (t) => {
+	const { jobs } = await jobsFolder(t);
+	const wrapper = await killedWrapper(t);
+	const mine = await platform.processInfo(process.pid);
+	assert.ok(mine.kind === "present", "this process is present");
+	const held = await running(jobs, "held", wrapper);
+	const left = await running(jobs, "left", wrapper);
+	const claim = claimOf(held, process.pid, mine.process.born);
+	const before = readdirSync(claim);
+	claimOf(left, wrapper.pid ?? 0, wrapper.born ?? "");
+	await reapConfirmed(jobs);
+	assert.deepEqual(
+		{
+			held: (await readRecord(held))?.state,
+			claim: existsSync(claim) ? readdirSync(claim) : [],
+			left: (await readRecord(left))?.state,
+			released: existsSync(join(left, "recovery")),
+		},
+		{ held: "running", claim: before, left: "failed", released: false },
+	);
 });
 
 // The transition to running writes the identity in the same write as the state, so no startup grace keeps it alive.

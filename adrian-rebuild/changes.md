@@ -1936,3 +1936,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-230
 - Rollback: git revert $(git log --format=%H --grep='^R-230:' adrian-rebuild --)
+
+## 2026-12-16 R-236 The start queue, recovery, pruning and the stream reader name their failures
+- What: `src/runtime/queue-reading.ts`, `start-queue.ts`, `recovery.ts` (`claimRecovery` split into named steps, its suppression gone), `pruning.ts`, `stream.ts` (no handler that ends without a throw: each rethrows, reads an explicit condition or goes through `bestEffort`); N3 (every reader of the queue fails on an unreadable entry or listing), N15 (the knob's read fails on anything but a missing file); `src/job/record.ts` (`recordOrDamage`), `src/project/git.ts` (`worktreeChangesOrFailure`); the trash sink through `src/runtime/retiring.ts`, `sweeping.ts`, `src/job/landing.ts`, `abandoning.ts`, `criteria-runs.ts`; the handler scan of `test/structure.test.ts` reads the pair EEXIST and ENOTEMPTY as one condition; tests `test/runtime/queue-reading.test.ts`, `start-queue.test.ts`, `pruning.test.ts`, `retiring.test.ts`, `reap.test.ts`, `stream.test.ts`, `test/cli/seat-sweep.test.ts`, `abandon.test.ts`, `land.test.ts`, `test/job/criteria-runs.test.ts`; ratchets (five files' handlers to none, `JSON_PARSE` 9→6, `CASTS.runtime` 15→11, the recovery suppression gone)
+- Why: T-01, T-27, D-092, D-269 (1)–(3), (5); row R-236 of the R-082 inventory; notes N3, N15 and N9's recovery part; `ticket.md` → Decisions 1–4
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-236.gate` → exit 0 (4432/4432, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-236.fails` → exit 0 (15 of 401 fail at HEAD); review PASS in round 2
+- Measurement: measured
+- Commit: R-236
+- Rollback: git revert $(git log --format=%H --grep='^R-236:' adrian-rebuild --)

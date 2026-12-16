@@ -1,7 +1,7 @@
 // `limen abandon`: a finished job's work goes on limen/abandon/<id>, then its worktree and its Herdr tabs go (A-001).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
@@ -77,6 +77,38 @@ test("limen abandon: a done job's work goes on limen/abandon/<id> above its work
 			git(p.root, "worktree", "list").includes(job.worktree),
 		],
 		[`${job.tip} limen abandon ${job.id}`, job.tip, false, false],
+	);
+});
+
+// R-236 Decision 1: a moved worktree whose delete failed stayed beside the worktrees with no word, and abandon said it
+// removed the worktree.
+test("abandon names a moved worktree it cannot delete on a line of its output, and still exits 0", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root deletes a file whatever the folder's mode");
+		return;
+	}
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const job = doneJob(p);
+	await leaveWork(job.worktree);
+	// The save reads the folder, which the delete cannot empty.
+	chmodSync(join(job.worktree, "new"), 0o500);
+	let run: ReturnType<typeof limen>;
+	try {
+		run = limen(p, ["abandon", job.id]);
+	} finally {
+		const root = dirname(job.worktree);
+		for (const name of readdirSync(root).filter((entry) => entry.startsWith(".pruned-"))) {
+			chmodSync(join(root, name, "new"), 0o755);
+		}
+		if (existsSync(join(job.worktree, "new"))) {
+			chmodSync(join(job.worktree, "new"), 0o755);
+		}
+	}
+	assert.equal(run.status, 0, run.stderr);
+	assert.match(
+		outputText(run),
+		/^kept moved worktree: EACCES: permission denied, \S+ .+\.pruned-.+; the next daily prune deletes it$/m,
 	);
 });
 

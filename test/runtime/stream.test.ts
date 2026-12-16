@@ -81,3 +81,14 @@ test("a tool call's text is its name and its detail joined by a space, and its n
 	assert.equal(toolCallText({ kind: "tool", name: "bash", detail: "sleep 600" }), "bash sleep 600");
 	assert.equal(toolCallText({ kind: "tool", name: "write" }), "write");
 });
+
+// R-236: the parse goes through src/boundary.ts, whose typed error for a text that is no JSON makes the line a log
+// line, as the catch of JSON.parse did.
+test("a line that starts with { and holds no JSON is a log line, whole", () => {
+	const parser = createStreamParser();
+	const lines = ["{ not json", '{"type":"message_end"', "{}}"];
+	assert.deepEqual(
+		lines.map((line) => parser.push(`${line}\n`)),
+		lines.map((line) => [{ kind: "log", line }]),
+	);
+});

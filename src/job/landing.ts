@@ -74,7 +74,8 @@ import { limitsFile, PLANT_LIMITS, plantLimits } from "../project/limits.ts";
 import { moveMain, uncommittedOnMove } from "../project/main-move.ts";
 import { isOwnerPath } from "../project/owner-files.ts";
 import { heldBranch, heldNames } from "../project/replaying.ts";
-import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
+import { deleteLandedBranches, keptLine, trashLine } from "../runtime/pruning.ts";
+import { listSink } from "../side.ts";
 import { BOARD, boardDiffers } from "../spec/board.ts";
 import {
 	boardRefusal,
@@ -105,6 +106,7 @@ import {
 	type JobRecord,
 	type LandClosed,
 	type Landed,
+	type SideFailure,
 	textFile,
 	writeMarker,
 } from "./record.ts";
@@ -864,8 +866,9 @@ function afterMergeFailure(plan: LandPlan, error: unknown, step: AfterMerge): Li
 /**
  * Step `cleaned`: the branch, deleted with the finished worktree that holds it as prune deletes one, unless it holds
  * commits outside the target (`unlandedBranches`, retire's rule, T-25), which keep it (z. 29, D-097 (4) (d)); then the
- * job's recorded Herdr tabs (`closeJobTabs`). A kept branch or worktree and a tab that does not close are each a line,
- * and the step is recorded, since the seat sweep's daily steps take what is left (T-01, R-101).
+ * job's recorded Herdr tabs (`closeJobTabs`). A kept branch or worktree, a moved worktree whose delete failed (R-236
+ * Decision 1) and a tab that does not close are each a line, and the step is recorded, since the seat sweep's daily
+ * steps take what is left (T-01, R-101).
  */
 async function cleanStep(plan: LandPlan, out: CommandText): Promise<void> {
 	const { root, repository, branch } = plan;
@@ -873,8 +876,16 @@ async function cleanStep(plan: LandPlan, out: CommandText): Promise<void> {
 		if (unlandedBranches(repository, [branch]).has(branch)) {
 			out.line(`kept branch ${branch}: it holds commits that ${plan.target} does not`);
 		} else {
-			for (const { branch: name, kept, worktree } of await deleteLandedBranches(root, [{ repository, branch }])) {
+			const trash: SideFailure[] = [];
+			for (const { branch: name, kept, worktree } of await deleteLandedBranches(
+				root,
+				[{ repository, branch }],
+				listSink(trash),
+			)) {
 				out.line(worktree ? keptLine(worktree) : kept ? `kept branch ${name}: ${kept}` : `deleted branch ${name}`);
+			}
+			for (const failure of trash) {
+				out.line(trashLine(failure));
 			}
 		}
 	}

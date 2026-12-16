@@ -1,6 +1,6 @@
 // `limen land`: its merge, its steps merged, closed and cleaned, its run again, and its refusals before the merge.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -82,6 +82,38 @@ test("limen land: a done job lands, and its worktree that holds an untracked fil
 			await readFile(join(worktree, "notes.txt"), "utf8"),
 		],
 		["", branch, "a note the job left\n"],
+	);
+});
+
+// R-236 Decision 4: the cleaned step's delete of the moved worktree failed with no word, and the folder stayed beside the
+// worktrees.
+test("land names a moved worktree its cleaned step cannot delete on a line of its output, and still exits 0", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root deletes a file whatever the folder's mode");
+		return;
+	}
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = spawnJob(p, "write held/file\ncommit");
+	assert.equal(waitJob(p, id), "done");
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	await landable(p, id);
+	// Git keeps no folder's mode, so the worktree stays clean, and the delete cannot empty this folder.
+	chmodSync(join(worktree, "held"), 0o500);
+	let run: Run;
+	try {
+		run = limen(p, ["land", id]);
+	} finally {
+		for (const name of readdirSync(dirname(worktree))) {
+			if (existsSync(join(dirname(worktree), name, "held"))) {
+				chmodSync(join(dirname(worktree), name, "held"), 0o755);
+			}
+		}
+	}
+	assert.equal(run.status, 0, run.stderr);
+	assert.match(
+		outputText(run),
+		/^kept moved worktree: EACCES: permission denied, \S+ .+\.pruned-.+; the next daily prune deletes it$/m,
 	);
 });
 

@@ -30,7 +30,7 @@ import { runScope, startCriterion, startLimen } from "../runtime/launcher.ts";
 import { removeTrash, removeWorktree, worktreeRootOf } from "../runtime/pruning.ts";
 import { KILL_WAIT_MS, stopGraceMs } from "../runtime/reap.ts";
 import { jobRole } from "../runtime/roles.ts";
-import { bestEffort, type SideFailureSink } from "../side.ts";
+import { bestEffort, type SideFailureSink, sideFailure } from "../side.ts";
 import { CHECK_TIMEOUT_MINUTES, type Criterion, GATE_ID } from "../spec/acceptance.ts";
 import { worktreeLock } from "./creation.ts";
 import { freshOutputFolder, openOutput, outputTail, ranMark, resultFailed } from "./criteria-output.ts";
@@ -43,6 +43,7 @@ import {
 	type Runner,
 	type RunOutcome,
 	readRecord,
+	recordSideFailure,
 	writeCriteriaRun,
 } from "./record.ts";
 import { type JobReference, resolveJob } from "./reference.ts";
@@ -514,7 +515,7 @@ async function makePlace(plan: RunPlan, repository: string, place: Place): Promi
 		return left;
 	});
 	if (trash !== undefined) {
-		await removeTrash(trash);
+		await removeTrash(trash, jobSink(plan.jobDir));
 	}
 	await rm(place.temporary, { recursive: true, force: true });
 	await mkdir(place.temporary, { recursive: true, mode: 0o700 });
@@ -528,9 +529,17 @@ async function makePlace(plan: RunPlan, repository: string, place: Place): Promi
 async function removePlace(jobDir: string, repository: string, place: Place): Promise<void> {
 	const trash = await worktreeLock(dirname(jobDir), () => moveWorktreeAside(repository, place));
 	if (trash !== undefined) {
-		await removeTrash(trash);
+		await removeTrash(trash, jobSink(jobDir));
 	}
 	await rm(place.temporary, { recursive: true, force: true });
+}
+
+/**
+ * The sink of a run's moved worktree whose delete fails (R-236 Decision 1): the record's side failures of the job of
+ * `jobDir` while it runs, and its log, which `limen show` names; the next daily prune deletes the worktree again.
+ */
+function jobSink(jobDir: string): SideFailureSink {
+	return { add: (failure) => recordSideFailure(jobDir, sideFailure(failure)) };
 }
 
 /**

@@ -4057,6 +4057,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   beyond category A and leaves the costliest `ticket.md` of the series unreviewed; (c) the three `ticket.md` first,
   the same tickets an hour after (a)'s start; (d) no night. Check: `## Tickets` rows R-226 and R-233; `.night/status.json`;
   `## State`.
+- 2026-12-16 D-274 (Adrian, about 16:00, to `limen-rebuild-124`: "dobrze, tak dla informacji, to dzisiaj robimy przebieg
+  nocny i niech trwa do 8:00, uruchom kiedy ci tylko wygodnie"; D-024's "when Adrian asks" for the night's first
+  start): the night of 2026-12-16/17 runs `--until 08:00`, started by the main session once tickets are `ready`, by
+  D-257's pattern: the session makes the next tickets whose dependencies are `done` `ready` with their `ticket.md`
+  (protocol step 1, D-054 (1)), commits, pushes, runs D-024's preflight and starts `night.mjs`; while it runs, the
+  session drafts the next `ticket.md` files outside the repository (`.night/drafts/`, D-102 (1)), and at the runner's
+  end checks them at the new HEAD, makes them `ready` and restarts with the same `--until` (D-227 (2)), handing over
+  between runs at 40–50 % of context (D-167, D-102 (5)). `limen-rebuild-124` hands over before the first start, its
+  context near D-167's bound with no ticket `ready`, so `limen-rebuild-125` starts the night. Check: `.night/status.json`;
+  `## State`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4683,7 +4693,7 @@ Columns:
 | R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-235, R-240 | M | delegated | night | — | — | — | done |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | done |
-| R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | planned |
+| R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | done |
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | planned |
 | R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
 | R-239 | Every declared code has its `CODE:` test, and every refusal test of a change command compares the snapshot | 9 | T-28, T-38, D-075, D-080, D-269 | R-230, R-231, R-232, R-240 | M | delegated | night | — | — | — | planned |
@@ -5920,6 +5930,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   each job's label (`src/spec/series.ts`, lines 156-157 at `022cb6c5`), while the closed tickets' list of `ticket new
   --estimate` names such a record of the archive on `Not read:` and writes the ticket; R-237, whose `ticket.md` words
   the step for a damaged record from the commands that read one, counts the numbering among them.
+- R-237 (R-236 `review.md` → Round 2, note 1, and `outcome.md` → Open point 3; D-092): the trash line of
+  `src/runtime/pruning.ts` (`trashLine`) says "the next daily prune deletes it", which holds only for trash inside the
+  worktree root, the one folder the daily prune empties; a moved worktree outside it, as the seat sweep's retire makes,
+  stays until a landed-branch delete of that folder empties it. R-237, which rewrites `pruning.ts`, makes the line true:
+  its words, or what the prune empties.
 - R-246 (R-241 `review.md` → Round 1, notes 1 and 3; D-092; T-25): the plant's fake Herdr (`HERDR_FAKE`,
   `test/plant.ts`) writes its state file through a rename but does not serialize a read-modify-write, while its comment
   since R-241 says it handles concurrent calls; and two other fake Herdrs remain, `TAB_HERDR` in
@@ -6988,29 +7003,37 @@ with a copy of `Next`, and keeps `Next`; the session then writes its entry above
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
 `limen-rebuild-124` (2026-12-16, from about 13:55): took over from `limen-rebuild-123` (`close-previous` closed its
-tmux session and its `claude`) and did R-230 by protocol step 1. R-230 `done` (this commit): its `ticket.md` written at `136d21e6`, Decision 1
+tmux session and its `claude`) and did R-230 by protocol step 1. R-230 `done` (`83ebdb2b`): its `ticket.md` written at `136d21e6`, Decision 1
 names the codes (`BAD_NONCE`, `BAD_ANSWER`, `GITHUB_BOUND`, `GITHUB_GROUP`, `GITHUB_DOCTOR_FAILED` new; D-183); gate
 4417/4417; `PASS` in round 1, its note 1 settled as Decision 2 (the two coverage tests), notes 2 and 4 in
-`outcome.md` → Open points (D-092). `OUTSIDE_RUNNER` is empty.
+`outcome.md` → Open points (D-092). `OUTSIDE_RUNNER` is empty. R-236 `done` (this commit): its `ticket.md` from the draft, checked at `83ebdb2b` with
+R-234's forms; the implementer's `BLOCKED` (the recovery claim's form) settled as Decision 3 (D-183: the handler scan
+reads the pair EEXIST and ENOTEMPTY as one condition); review `PASS` in round 1 with a note on missing sink tests,
+added in round 2 by a fresh implementer (Decision 4), `PASS` in round 2; the trash line's wording went to a note of
+R-237 (D-092); gate 4432/4432. Adrian asked for a night until 08:00 (D-274); with no ticket `ready` and the context
+near D-167's bound, the session hands over to `limen-rebuild-125`, which starts it.
 
-Next (for `limen-rebuild-124`, the handover of `limen-rebuild-123`, 2026-12-16, about 14:00; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
-`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 11 tickets left, 9 delegated and 2 pair):
-0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
-   for one in the evening, with the `ready` set and the weekly limit).
-1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-230 first (its dependencies
-   R-228, R-229 and R-240 are `done`), then R-236, whose `ticket.md` draft is `.night/drafts/R-236-start-queue-failures-ticket.md`
-   (written at `0caa3a6f` from `.night/drafts/R-236-facts.md`; check every fact again at HEAD, and take R-234's forms:
-   the handler scan reads `EEXIST` as an explicit condition, not `ENOTEMPTY` or a Limen code, and `bestEffortSync` is
-   only for a side channel, never to sort a main path's errors, R-234 Decision 5), then R-237, R-239, R-238, R-082 (the
-   last of its parts, D-269 (1)), and R-246–R-248. Each part's `ticket.md` is the main session's (D-161 (b)), from
-   `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps, with D-269 or D-270 quoted, the facts
-   checked at HEAD and the notes of `## Tickets` it takes named (R-238's grew today: R-226's, R-234's, R-228's and
-   R-229's). R-240's ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part
-   that meets a handler form the scan misreads changes the scan with its fixture; an implementer's prompt names the
-   gate's private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. A gate takes about 30 minutes. In
-   the evening ask Adrian about a night (`ticket.md` of the next `night` tickets first). Then the pair tickets R-085
-   (`day-after`; its dependencies are `done`, so by protocol step 1 its variants sheet goes to Adrian by day, D-054 (3))
-   and R-081 (last), each with its variants sheet.
+Next (for `limen-rebuild-125`, the handover of `limen-rebuild-124`, 2026-12-16, about 16:45; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):
+0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271, D-272 and D-274; the night
+   of D-274 runs until 08:00.
+1. The night (D-274): make `ready` the tickets whose dependencies are `done`, in protocol step 1's order: R-237 (its
+   dependencies R-227, R-236 and R-240 are `done`), R-239 (R-230, R-231, R-232, R-240), R-246 (R-241–R-245) and R-248
+   (R-083, R-084, R-228); at least two before the first start, so that one blocked ticket does not end the night. Each
+   `ticket.md` is the main session's (D-161 (b)), from `evidence/inventories/R-082.md` §7 (R-237, R-239) or `R-083.md`
+   §7 (R-246, R-248) and the notes it maps, with D-269 or D-270 quoted, the facts checked at HEAD and the notes of
+   `## Tickets` it takes named (R-237's grew today by R-236's trash line; R-248's are R-146's, R-220's and R-228's).
+   R-237's step for a damaged record is D-269 (4) (b)'s, worded from the commands that read one, `ticket new`'s
+   numbering among them. Then commit, push, D-024's preflight and `nohup node adrian-rebuild/tools/night.mjs --until
+   08:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. While it runs, draft the rest in
+   `.night/drafts/` (R-238 after R-237, R-247 after R-239, R-082 last) and restart at an early end (D-227 (2)). R-240's
+   ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part that meets a
+   handler form the scan misreads changes the scan with its fixture (the scan reads `EEXIST` alone and the pair
+   `EEXIST`/`ENOTEMPTY` as explicit conditions, R-234 Decision 3 (3) and R-236 Decision 3, never a lone `ENOTEMPTY` or
+   a Limen code; `bestEffort` and `bestEffortSync` serve only a side channel, R-234 Decision 5); an implementer's prompt
+   names the gate's private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. A gate takes about 30
+   minutes. After the night the pair tickets R-085 (`day-after`; its dependencies are `done`, so by protocol step 1 its
+   variants sheet goes to Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
 2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
@@ -7023,7 +7046,7 @@ Next (for `limen-rebuild-124`, the handover of `limen-rebuild-123`, 2026-12-16, 
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
    confirmation of R-227's night defaults (Decisions 3 and 4) and of today's choices settled under D-183 (R-234
-   Decisions 3–6, R-228 Decision 1, R-229 Decision 1).
+   Decisions 3–6, R-228 Decision 1, R-229 Decision 1, R-230 Decisions 1 and 2, R-236 Decisions 3 and 4).
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); build its path
    list from `git status --porcelain` without trimming the first line, which once cut a path's first letter (the
    chain stopped at `git add`, nothing committed); after every review round `review-guard.mjs compare` and
@@ -7031,7 +7054,7 @@ Next (for `limen-rebuild-124`, the handover of `limen-rebuild-123`, 2026-12-16, 
    `outcome.md` → `## Fails before` before the review; a handover at 40–50 % of context at a safe point (D-167, kept by
    D-220 (1)), never while the night's lock is held (D-102 (5)); a new `snapshot --git` after every change of a reserved
    path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The handover after
-   `limen-rebuild-124` is `limen-rebuild-125`. A new file goes into the index only after a round's `compare --git` and
+   `limen-rebuild-125` is `limen-rebuild-126`. A new file goes into the index only after a round's `compare --git` and
    out of it again before the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and
    its prompt names the finding form (four parts, ` · ` between them). A tool input decodes ` `-style escapes into the
    character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with

@@ -13,10 +13,12 @@ import {
 	queueLeft,
 	readRecord,
 	recordPath,
+	type SideFailure,
 	transition,
 	waitOf,
 } from "../job/record.ts";
 import { LimenError, usageError } from "../outcome.ts";
+import { bestEffort, listSink } from "../side.ts";
 import { hasCode } from "../system-error.ts";
 import { queueDiagnosis } from "./queue-diagnosis.ts";
 import {
@@ -25,6 +27,7 @@ import {
 	gateOpen,
 	ignoredText,
 	lastReading,
+	pause,
 	queueDir,
 	readEntries,
 	readingText,
@@ -123,12 +126,7 @@ async function pollQueue(entry: Entry, wait: Wait, stop: AbortSignal, checked: C
 	while (!(stop.aborted || recordGone())) {
 		await enqueue(entry);
 		const file = startGate();
-		const decision = await decide(entry, file.gate, stop).catch((error: unknown) => {
-			if (stop.aborted) {
-				return undefined;
-			}
-			throw error;
-		});
+		const decision = await decide(entry, file.gate, stop);
 		if (!decision) {
 			return "stopped";
 		}
@@ -159,7 +157,7 @@ async function pollQueue(entry: Entry, wait: Wait, stop: AbortSignal, checked: C
 			}
 			shown = { kind: decision.kind, ahead: decision.ahead, at: Date.now() };
 		}
-		await delay(pollMs(), undefined, { signal: stop }).catch(() => {});
+		await pause(pollMs(), stop);
 	}
 	return checked.gone ? "gone" : "stopped";
 }
@@ -230,7 +228,7 @@ async function leaveQueue(jobDir: string, checked: Checked, failed: boolean): Pr
  * The diagnosis of a wait past diagnoseAfter (A-036), `waited` long: the gate reading, sampled now, and the largest
  * units by memory and CPU (src/runtime/queue-diagnosis.ts), written into the record's `queueWait` and into its
  * `advisory`, which the wake hook delivers to the job's coordinator. Returns the advisory's text once written; undefined
- * when the wait was stopped meanwhile.
+ * when the wait was stopped meanwhile, which ends the reading's sample at once and writes nothing (R-236).
  */
 async function diagnose(
 	jobDir: string,
@@ -239,15 +237,8 @@ async function diagnose(
 	gate: StartGate | undefined,
 	stop: AbortSignal,
 ): Promise<string | undefined> {
-	const diagnosis = await queueDiagnosis(async () => readingText(await readLoad(stop), gate)).catch(
-		(error: unknown) => {
-			if (stop.aborted) {
-				return undefined;
-			}
-			throw error;
-		},
-	);
-	if (diagnosis === undefined) {
+	const diagnosis = await queueDiagnosis(async () => readingText(await readLoad(stop), gate));
+	if (stop.aborted) {
 		return undefined;
 	}
 	const at = new Date().toISOString();
@@ -270,35 +261,28 @@ async function diagnose(
  * failure's line, since the record cannot hold its cause (T-01). The queue is not cleared from the record: the change
  * would fail on the record the check could not read. A step that fails does not replace the failure, as
  * `releaseAfterFailure` (src/lock.ts) keeps an operation's error: the failure keeps its class, code, `next` and cause,
- * and its message also names each step that failed, so no error is lost.
+ * and its message also names each step that failed, so no error is lost. Each step is a side channel of the failure
+ * (T-01), whose own failure its list keeps for the message (R-236 Decision 1).
  */
 async function failureAfterCleanup(jobDir: string, failure: LimenError): Promise<LimenError> {
-	const removal = () => rm(entryPath(basename(jobDir)), { force: true });
-	const line = () => appendLimenLog(jobDir, `start queue: ${failure.message}`);
-	const failed = [
-		await stepError(removal, "its queue entry could not be removed either"),
-		await stepError(line, "the job's log could not take this line either"),
-	].filter((text) => text !== undefined);
+	const failed: SideFailure[] = [];
+	const sink = listSink(failed);
+	await bestEffort(sink, "its queue entry could not be removed either", () =>
+		rm(entryPath(basename(jobDir)), { force: true }),
+	);
+	await bestEffort(sink, "the job's log could not take this line either", () =>
+		appendLimenLog(jobDir, `start queue: ${failure.message}`),
+	);
 	if (failed.length === 0) {
 		return failure;
 	}
 	return new LimenError({
 		class: failure.class,
 		code: failure.code,
-		message: [failure.message, ...failed].join("; "),
+		message: [failure.message, ...failed.map(({ channel, message }) => `${channel}: ${message}`)].join("; "),
 		next: failure.next,
 		cause: failure.cause,
 	});
-}
-
-/** `what` with the error of `step` when the step fails, for the message of the failure it follows; else undefined. */
-async function stepError(step: () => Promise<void>, what: string): Promise<string | undefined> {
-	try {
-		await step();
-		return undefined;
-	} catch (error) {
-		return `${what}: ${error instanceof Error ? error.message : String(error)}`;
-	}
 }
 
 /**
@@ -332,7 +316,11 @@ async function enqueue(entry: Entry): Promise<void> {
 		await atomicWrite(entryPath(entry.id), `${JSON.stringify(entry)}\n`);
 	}
 }
-async function decide(entry: Entry, gate: StartGate | undefined, stop: AbortSignal): Promise<Decision> {
+/**
+ * Whether the job of `entry` starts now, or why it waits, under `gate`; undefined once `stop` ended the sample of the
+ * reading, a stop the wait's caller asked for (R-236).
+ */
+async function decide(entry: Entry, gate: StartGate | undefined, stop: AbortSignal): Promise<Decision | undefined> {
 	const ahead = (await liveEntries(entry.id)).filter(
 		(other) => other.id !== entry.id && startOrder(other, entry) < 0,
 	).length;
@@ -343,6 +331,9 @@ async function decide(entry: Entry, gate: StartGate | undefined, stop: AbortSign
 		return { start: false, kind: "ahead", detail: readingText(lastReading(), gate), ahead };
 	}
 	const reading = await readLoad(stop);
+	if (reading === undefined) {
+		return undefined;
+	}
 	await mkdir(queueDir(), { recursive: true });
 	await atomicWrite(join(queueDir(), "reading"), `${JSON.stringify(reading)}\n`);
 	const detail = readingText(reading, gate);
@@ -402,10 +393,11 @@ async function liveEntries(own: string): Promise<Entry[]> {
 /**
  * Removes every dead, foreign or malformed entry of the start queue, once per run of the seat sweep (R-032), since
  * `limen seat queue` only skips one and a dead wrapper never removes its own; returns how many it removed. A queue
- * folder that cannot be listed for another reason than its absence is the sweep's failure, never an empty queue.
+ * folder that cannot be listed for another reason than its absence, and an entry file that cannot be read for another
+ * reason than its absence, are the sweep's failure, never an empty queue (R-236).
  */
 export async function removeDeadEntries(): Promise<number> {
-	const { dead } = await readEntries({ strict: true });
+	const { dead } = await readEntries();
 	for (const path of dead) {
 		await rm(path, { force: true });
 	}

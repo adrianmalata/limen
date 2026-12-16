@@ -811,6 +811,108 @@ test("a start-queue folder the sweep cannot list fails the run with its reason",
 	assert.match(outputText(run), /^the start queue: EACCES: permission denied, scandir .+entries.+\(STEP_FAILED\)$/m);
 });
 
+// R-236: the sweep skipped an entry file it could not read, neither live nor dead, and said nothing.
+test("a start-queue entry the sweep cannot read fails the run, naming the entry", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root reads a file whatever its mode");
+		return;
+	}
+	const p = await fresh(t);
+	const entries = join(p.parent, ".limen", "start-queue", "entries");
+	await mkdir(entries, { recursive: true });
+	const entry = join(entries, "2026-12-16-locked-1a2b3c4d.json");
+	await writeFile(entry, "{}\n");
+	chmodSync(entry, 0o000);
+	let run: ReturnType<typeof sweep>;
+	try {
+		run = sweep(p);
+	} finally {
+		chmodSync(entry, 0o644);
+	}
+	assert.deepEqual(
+		[run.status, readOutcome(run)],
+		[4, { class: "environment", code: "STEP_FAILED", next: "limen seat sweep" }],
+		run.stderr,
+	);
+	assert.match(
+		outputText(run),
+		/^the start queue: EACCES: permission denied, open .+2026-12-16-locked-1a2b3c4d\.json.+\(STEP_FAILED\)$/m,
+	);
+});
+
+// R-236 Decision 1: a moved worktree whose delete failed stayed with no word, "the next prune tries again".
+test("the daily prune names a moved worktree it cannot delete on its line, and the run writes the stamp", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root deletes a file whatever the folder's mode");
+		return;
+	}
+	const p = await fresh(t);
+	const held = join(p.parent, ".repo-limen-worktrees", ".pruned-1a2b3c4d", "held");
+	await mkdir(held, { recursive: true });
+	await writeFile(join(held, "file"), "a file the delete cannot unlink\n");
+	chmodSync(held, 0o500);
+	let run: ReturnType<typeof sweep>;
+	try {
+		run = sweep(p);
+	} finally {
+		chmodSync(held, 0o755);
+	}
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		{
+			line: /^kept moved worktree: EACCES: permission denied, \S+ .+\.pruned-1a2b3c4d.+; the next daily prune deletes it$/m.test(
+				outputText(run),
+			),
+			stamp: existsSync(stampOf(p)),
+			left: existsSync(join(held, "file")),
+		},
+		{ line: true, stamp: true, left: true },
+		outputText(run),
+	);
+});
+
+// R-236 Decision 4: the retire's delete of the moved worktree that held a landed branch failed with no word. The daily
+// prune takes no worktree outside the worktree root, so of the run's steps only the retire moves this one.
+test("the daily retire names a moved worktree it cannot delete on its line, and the run writes the stamp", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root deletes a file whatever the folder's mode");
+		return;
+	}
+	const p = await fresh(t);
+	const id = spawnJob(p, "write held/file\ncommit");
+	assert.equal(waitJob(p, id), "done");
+	const branch = jobRecord(p, id)?.branch ?? "";
+	const elsewhere = join(p.parent, "elsewhere");
+	const worktree = join(elsewhere, id);
+	await mkdir(elsewhere);
+	git(p.root, "worktree", "move", jobRecord(p, id)?.worktree ?? "", worktree);
+	git(p.root, "merge", "-q", "--no-edit", branch);
+	const landed = { sha: git(p.root, "rev-parse", "HEAD"), at: new Date(Date.now() - 25 * HOUR).toISOString() };
+	await editRecord(jobDir(p, id), () => ({ worktree, landed }));
+	// Git keeps no folder's mode, so the worktree stays clean, and the delete cannot empty this folder.
+	chmodSync(join(worktree, "held"), 0o500);
+	let run: ReturnType<typeof sweep>;
+	try {
+		run = sweep(p);
+	} finally {
+		for (const name of readdirSync(elsewhere)) {
+			if (existsSync(join(elsewhere, name, "held"))) {
+				chmodSync(join(elsewhere, name, "held"), 0o755);
+			}
+		}
+	}
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		{
+			line: /^kept moved worktree: EACCES: permission denied, \S+ .+\/elsewhere\/\.pruned-.+$/m.test(outputText(run)),
+			stamp: existsSync(stampOf(p)),
+			branch: git(p.root, "for-each-ref", "--format=%(refname:short)", `refs/heads/${branch}`),
+		},
+		{ line: true, stamp: true, branch: "" },
+		outputText(run),
+	);
+});
+
 // A temp of src/atomic-write.ts sits beside its target until the link; a leftover one, after a crash, stays.
 test("the sweep rings for a finished job whose delivered folder holds only the temp of a delivery write", async (t) => {
 	const p = await fresh(t);

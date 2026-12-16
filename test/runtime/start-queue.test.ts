@@ -4,7 +4,7 @@
 // sweep removes the dead and foreign entries (R-032, R-104); and only the gate and the jobs ahead hold a job, whatever
 // the seat folder holds (R-102).
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -360,6 +360,32 @@ test("QUEUE_RECORD_UNREADABLE: a queued job whose record check fails ends its wa
 		assert.deepEqual(failureFacts(failure), CHECK_FAILED);
 		assert.match(failure.message, /its queue entry could not be removed either: /);
 	}));
+
+// R-236 Decision 2: a waiting wrapper read an entries folder it could not list as an empty queue, so its job
+// started ahead of the jobs that wait, with no trace of why. The folder can still be searched and written, so the
+// wrapper's own entry stays, and only the listing fails.
+test("a queued job whose queue's entries folder cannot be listed ends its wait with the listing's failure", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root lists a folder whatever its mode");
+		return;
+	}
+	await whileQueued(t, async ({ queue, waiting }) => {
+		const entries = join(queue, "entries");
+		chmodSync(entries, 0o300);
+		try {
+			const end = await Promise.race([
+				waiting.then(
+					(outcome) => `ended ${JSON.stringify(outcome)}`,
+					(error: unknown) => error,
+				),
+				delay(BOUND_MS, "still waiting", { ref: false }),
+			]);
+			assert.ok(hasCode(end, "EACCES"), String(end));
+		} finally {
+			chmodSync(entries, 0o755);
+		}
+	});
+});
 
 // R-032 (a) 4: `limen seat queue` leaves them (test/runtime/queue-reading.test.ts); the seat sweep removes them once per
 // run instead.

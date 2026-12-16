@@ -842,8 +842,16 @@ export async function landedMarkers(root: string): Promise<LandedMarkers> {
  * and BAD_DATA for a file that is no regular file with at most one name, too large, or damaged.
  */
 export async function readRecord(jobDir: string): Promise<JobRecord | undefined> {
-	const text = await guardedText(join(jobDir, RECORD), RECORD_BYTES);
-	return recordFrom(jobDir, text);
+	return thrown(await recordOrDamage(jobDir));
+}
+/**
+ * The record of the job folder `jobDir` as `readRecord` reads it, with the NOT_MIGRATED or BAD_DATA that `readRecord`
+ * throws given as a value, for a caller that judges a record it cannot read itself, as the seat's start queue judges
+ * the job an entry names (R-236, as R-234 Decision 5). Any other failure of the read throws.
+ */
+export async function recordOrDamage(jobDir: string): Promise<JobRecord | undefined | LimenError> {
+	const text = await guardedRead(join(jobDir, RECORD), RECORD_BYTES);
+	return text instanceof LimenError ? text : recordValue(jobDir, text);
 }
 /** `readRecord` for a caller that cannot wait, such as a hook. */
 export function readRecordSync(jobDir: string): JobRecord | undefined {
@@ -857,22 +865,33 @@ export async function readRecordOf(folder: string, id: string): Promise<JobRecor
 	return recordFrom(folder, await guardedText(join(folder, RECORD), RECORD_BYTES), id);
 }
 function recordFrom(jobDir: string, text: string | undefined, id = basename(jobDir)): JobRecord | undefined {
+	return thrown(recordValue(jobDir, text, id));
+}
+/**
+ * The record that `text` holds for the folder `jobDir` of the job `id`, or its typed error, as `recordFrom` reads it.
+ */
+function recordValue(
+	jobDir: string,
+	text: string | undefined,
+	id = basename(jobDir),
+): JobRecord | undefined | LimenError {
 	if (text === undefined) {
-		if (existsSync(join(jobDir, OLD_STATE))) {
-			throw notMigrated(dirname(jobDir), basename(jobDir));
-		}
-		return undefined;
+		return existsSync(join(jobDir, OLD_STATE)) ? notMigrated(dirname(jobDir), basename(jobDir)) : undefined;
 	}
 	const file = join(jobDir, RECORD);
 	const record = parseJson(file, text, recordOf);
-	if (record instanceof LimenError) {
-		throw record;
+	if (record instanceof LimenError || record.id === id) {
+		return record;
 	}
-	if (record.id !== id) {
-		const expected = id === basename(jobDir) ? `the folder's name ${id}` : `the id ${id} of the folder's job`;
-		throw refusedValue(file, { field: "id", expected, got: record.id });
+	const expected = id === basename(jobDir) ? `the folder's name ${id}` : `the id ${id} of the folder's job`;
+	return refusedValue(file, { field: "id", expected, got: record.id });
+}
+/** `value`, thrown when it is the typed error of a read whose caller takes that error as a throw. */
+function thrown<T>(value: T | LimenError): T {
+	if (value instanceof LimenError) {
+		throw value;
 	}
-	return record;
+	return value;
 }
 
 /** The job's progress, or undefined when it has none; BAD_DATA as `readRecord` gives it. */
@@ -958,7 +977,7 @@ export function jobFolderFileStart(path: string, bytes: number): FileStart | und
 	try {
 		descriptor = openSync(path, GUARDED_FLAGS);
 	} catch (error) {
-		return openFailure(path, error);
+		return thrown(openFailure(path, error));
 	}
 	try {
 		const info = fstatSync(descriptor);
@@ -988,6 +1007,10 @@ export function folderThere(folder: string): boolean {
 }
 /** The text of `path` under the read rule: undefined when absent, BAD_DATA for a file of another kind or size. */
 async function guardedText(path: string, limit: number): Promise<string | undefined> {
+	return thrown(await guardedRead(path, limit));
+}
+/** `guardedText` with its BAD_DATA given as a value; any other failure of the read throws. */
+async function guardedRead(path: string, limit: number): Promise<string | undefined | LimenError> {
 	let handle: FileHandle;
 	try {
 		handle = await open(path, GUARDED_FLAGS);
@@ -996,8 +1019,7 @@ async function guardedText(path: string, limit: number): Promise<string | undefi
 	}
 	try {
 		const info = await handle.stat();
-		refuseFile(path, info, limit);
-		return await handle.readFile("utf8");
+		return fileRefusal(path, info, limit) ?? (await handle.readFile("utf8"));
 	} finally {
 		await handle.close();
 	}
@@ -1007,7 +1029,7 @@ function guardedTextSync(path: string, limit: number): string | undefined {
 	try {
 		descriptor = openSync(path, GUARDED_FLAGS);
 	} catch (error) {
-		return openFailure(path, error);
+		return thrown(openFailure(path, error));
 	}
 	try {
 		const info = fstatSync(descriptor);
@@ -1019,27 +1041,35 @@ function guardedTextSync(path: string, limit: number): string | undefined {
 		closeSync(descriptor);
 	}
 }
-/** A missing file is absent; a symlink (ELOOP under O_NOFOLLOW) is refused; any other failure goes on. */
-function openFailure(path: string, error: unknown): undefined {
+/**
+ * A missing file is absent; a symlink (ELOOP under O_NOFOLLOW) is refused, its BAD_DATA given as a value; any other
+ * failure goes on.
+ */
+function openFailure(path: string, error: unknown): undefined | LimenError {
 	if (hasCode(error, "ENOENT")) {
 		return undefined;
 	}
 	if (hasCode(error, "ELOOP")) {
-		throw refusedValue(path, { field: "", expected: "a regular file with one name", got: "a symbolic link" });
+		return refusedValue(path, { field: "", expected: "a regular file with one name", got: "a symbolic link" });
 	}
 	throw error;
 }
 function refuseFile(path: string, info: Stats, limit: number): void {
+	thrown(fileRefusal(path, info, limit));
+}
+/** The BAD_DATA of a file `path`, of status `info`, that the read rule refuses; undefined when it takes it. */
+function fileRefusal(path: string, info: Stats, limit: number): LimenError | undefined {
 	if (!info.isFile()) {
-		throw refusedValue(path, { field: "", expected: "a regular file with one name", got: "another kind of file" });
+		return refusedValue(path, { field: "", expected: "a regular file with one name", got: "another kind of file" });
 	}
 	// No name left is a record a rewrite renamed over after this read opened it: its text is still a whole record.
 	if (info.nlink > 1) {
-		throw refusedValue(path, { field: "", expected: "a regular file with one name", got: `${info.nlink} names` });
+		return refusedValue(path, { field: "", expected: "a regular file with one name", got: `${info.nlink} names` });
 	}
 	if (info.size > limit) {
-		throw refusedValue(path, { field: "", expected: `at most ${limit} bytes`, got: `${info.size} bytes` });
+		return refusedValue(path, { field: "", expected: `at most ${limit} bytes`, got: `${info.size} bytes` });
 	}
+	return undefined;
 }
 
 /** A change of a record (A-019): the states it may start from, the state it moves to, and the fields it sets. */

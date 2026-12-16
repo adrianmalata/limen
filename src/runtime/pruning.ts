@@ -21,6 +21,7 @@ import {
 	jobFolders,
 	readRecord,
 	readRecordOf,
+	type SideFailure,
 	unregisteredArchive,
 } from "../job/record.ts";
 import { jobsLock } from "../job/reference.ts";
@@ -36,7 +37,10 @@ import {
 	unsavedGitlink,
 	workspaceRepository,
 	worktreeChanges,
+	worktreeChangesOrFailure,
 } from "../project/git.ts";
+import { bestEffort, listSink, type SideFailureSink } from "../side.ts";
+import { missingPath } from "../system-error.ts";
 import { startingJob } from "./liveness.ts";
 import { STARTUP_GRACE_MS, scopeHolds } from "./reap.ts";
 
@@ -99,6 +103,16 @@ export function keptLine(kept: PruneKept): string {
 export function heldLine(id: string, step: "prune" | "retire"): string {
 	return `kept job ${shownField(id)} for the next daily ${step}: another process holds its lock`;
 }
+/** The side channel of the delete of a moved worktree (`removeTrash`), as a failure of it names it. */
+const TRASH = "moved worktree";
+/**
+ * The line of a moved worktree whose delete failed, from the side failure its caller's sink kept (R-236 Decision 1): it
+ * stays beside the worktrees, and the next daily prune of that folder deletes it again (`emptyTrash`). The failure's
+ * words are escaped, as they name a path below a folder a job can name.
+ */
+export function trashLine(failure: SideFailure): string {
+	return `kept ${failure.channel}: ${shownField(failure.message)}; the next daily prune deletes it`;
+}
 /**
  * Why the checkout at `path` holds state the project's repository cannot hold: a nested repository whose commit its
  * object store lacks (`unsavedGitlink`), the one rule prune, retire, land and abandon keep a worktree by, like a dirty
@@ -127,14 +141,15 @@ function registeredBelow(path: string, registered: Iterable<string>): string | u
  * holds one (D-107 (4)). Before the first pass it lists the folders that Git does not register in the worktree root of
  * every repository (`projectUnregistered`), since each pass reads the unlanded work of every job of the project, which
  * a job of a repository whose pass comes later can hold (D-162). Returns what it removed or moved, the worktrees it
- * kept, and the job folders it kept because another process held a lock their move needs.
+ * kept, and the job folders it kept because another process held a lock their move needs; a moved worktree whose
+ * delete fails goes to `trash`, the caller's sink (R-236 Decision 1).
  */
-export async function pruneFinishedWorktrees(root: string): Promise<PruneResult> {
+export async function pruneFinishedWorktrees(root: string, trash: SideFailureSink): Promise<PruneResult> {
 	const { repositories, removals, owners, held } = await archiveUnstarted(root, `${root}/.limen/jobs`);
 	const unregistered = await projectUnregistered(repositories);
 	const kept: PruneKept[] = [];
 	for (const repository of repositories) {
-		const pruned = await pruneRepositoryWorktrees(repository, root, owners, unregistered);
+		const pruned = await pruneRepositoryWorktrees({ repository, root, owners, unregistered, trash });
 		removals.push(...pruned.removed);
 		kept.push(...pruned.kept);
 	}
@@ -169,9 +184,14 @@ export type BranchResult = { readonly branch: string; readonly kept?: string; re
  * Deletes each landed `limen/*` branch and the finished worktree that holds it, since Git keeps a checked-out branch.
  * The caller has proven every branch landed. A branch stays while a job that names it keeps it, while a checkout no
  * job recorded holds it, or while the worktree that holds it is dirty (A-001). Decides under the worktree lock, as
- * prune does. Returns why each kept branch stays.
+ * prune does. Returns why each kept branch stays; a moved worktree whose delete fails goes to `trash`, the caller's
+ * sink (R-236 Decision 1).
  */
-export async function deleteLandedBranches(root: string, landed: readonly LandedBranch[]): Promise<BranchResult[]> {
+export async function deleteLandedBranches(
+	root: string,
+	landed: readonly LandedBranch[],
+	trash: SideFailureSink,
+): Promise<BranchResult[]> {
 	const jobsRoot = `${root}/.limen/jobs`;
 	const trashRoots = new Set<string>();
 	const results = await worktreeLock(jobsRoot, async () => {
@@ -184,9 +204,23 @@ export async function deleteLandedBranches(root: string, landed: readonly Landed
 		return decided;
 	});
 	for (const trashRoot of trashRoots) {
-		await emptyTrash(trashRoot);
+		await emptyTrash(trashRoot, trash);
 	}
 	return results;
+}
+/**
+ * The value of `step`, a step of the delete of the landed branch `branch`, a side channel of a land's or a retire's
+ * cleanup (T-01); when it fails, `kept` of the failure's words, so the branch stays and its line names why. A kept
+ * branch hides no work (A-001), and the next land or retire takes it again.
+ */
+async function onLandedBranch<T extends object>(
+	branch: string,
+	step: () => Promise<T>,
+	kept: (words: string) => T,
+): Promise<T> {
+	const failures: SideFailure[] = [];
+	const done = await bestEffort(listSink(failures), `the landed branch ${branch}`, step);
+	return done ?? kept(failures[0]?.message.trim() ?? "");
 }
 /** Deletes one landed branch and moves the finished worktree that holds it out of reach, or says why it stays. */
 async function deleteLandedBranch(
@@ -200,17 +234,20 @@ async function deleteLandedBranch(
 		return decision.result;
 	}
 	const { repository, branch } = target;
-	try {
-		if (decision.holder) {
-			trashRoots.add(dirname(decision.holder));
-			await detach(decision.holder);
-			pruneWorktrees(repository);
-		}
-		deleteBranch(repository, branch);
-		return { branch };
-	} catch (error) {
-		return keptFor(branch, error);
-	}
+	const { holder } = decision;
+	return onLandedBranch(
+		branch,
+		async () => {
+			if (holder) {
+				trashRoots.add(dirname(holder));
+				await detach(holder);
+				pruneWorktrees(repository);
+			}
+			deleteBranch(repository, branch);
+			return { branch };
+		},
+		(kept) => ({ branch, kept }),
+	);
 }
 /** One landed branch's fate: it stays, with why, or it goes with the worktree that holds it, when one does. */
 type BranchDecision =
@@ -238,21 +275,20 @@ async function landedBranchDecision(
 	if (holder?.locked || (path && !use?.worktrees.has(path))) {
 		return stays({ branch, kept: `it is checked out at ${path}${holder?.locked ? ", which is locked" : ""}` });
 	}
-	try {
-		// A Git failure of a check keeps the branch and the worktree too.
-		const job = path ? use?.worktrees.get(path) : undefined;
-		const registered = await Promise.all((checkouts.get(repository) ?? []).map((worktree) => resolved(worktree.path)));
-		const kept = path ? keptHolder({ path, job }, repository, registered) : undefined;
-		return kept
-			? stays({ branch, kept: kept.reason ?? "its worktree holds unlanded work", worktree: kept })
-			: { kind: "goes", holder: path };
-	} catch (error) {
-		return stays(keptFor(branch, error));
-	}
-}
-/** A branch kept because a step on it failed, with the failure's words. */
-function keptFor(branch: string, error: unknown): BranchResult {
-	return { branch, kept: error instanceof Error ? error.message.trim() : String(error) };
+	// A Git failure of a check keeps the branch and the worktree too.
+	return onLandedBranch(
+		branch,
+		async (): Promise<BranchDecision> => {
+			const job = path ? use?.worktrees.get(path) : undefined;
+			const listed = checkouts.get(repository) ?? [];
+			const registered = await Promise.all(listed.map((worktree) => resolved(worktree.path)));
+			const kept = path ? keptHolder({ path, job }, repository, registered) : undefined;
+			return kept
+				? stays({ branch, kept: kept.reason ?? "its worktree holds unlanded work", worktree: kept })
+				: { kind: "goes", holder: path };
+		},
+		(kept) => stays({ branch, kept }),
+	);
 }
 /**
  * The worktree that holds a landed branch, when it must stay, and why: `git status` shows it dirty, whatever job names
@@ -478,14 +514,11 @@ function creationLeft(record: JobRecord | undefined, changed: number): boolean {
  * worktree, and a job that reuses a worktree is created under the same lock. A removal is one rename out of reach
  * there; the slow delete runs after the lock. The read of the unlanded work takes as no checkout the folders Git does
  * not register that this listing finds or that the listing of every repository before the first pass found
- * (`unregistered`, D-162); the pass decides only over this listing's candidates.
+ * (`unregistered`, D-162); the pass decides only over this listing's candidates. A moved worktree whose delete fails
+ * goes to `trash`, the caller's sink (R-236 Decision 1).
  */
-async function pruneRepositoryWorktrees(
-	repository: string,
-	root: string,
-	removedOwners: PruneOwners,
-	unregistered: ReadonlySet<string>,
-): Promise<PassResult> {
+async function pruneRepositoryWorktrees(prune: RepositoryPrune): Promise<PassResult> {
+	const { repository, root, owners: removedOwners, unregistered, trash } = prune;
 	const jobsRoot = `${root}/.limen/jobs`;
 	const worktreeRoot = await resolved(worktreeRootOf(repository));
 	const listed = await removalCandidates(repository, worktreeRoot);
@@ -498,9 +531,21 @@ async function pruneRepositoryWorktrees(
 		pruneWorktrees(repository);
 		return decided;
 	});
-	await emptyTrash(worktreeRoot);
+	await emptyTrash(worktreeRoot, trash);
 	return result;
 }
+/**
+ * One repository's prune of the project at `root`: why the moves into the job archive took each worktree a record
+ * named (`owners`), the folders Git does not register in any repository's worktree root (`unregistered`), and the
+ * caller's sink of a moved worktree whose delete fails (`trash`).
+ */
+type RepositoryPrune = {
+	readonly repository: string;
+	readonly root: string;
+	readonly owners: PruneOwners;
+	readonly unregistered: ReadonlySet<string>;
+	readonly trash: SideFailureSink;
+};
 /** What one repository's prune decides from: its candidates and registered worktrees, and what the jobs keep and own. */
 type PrunePass = {
 	readonly candidates: ReadonlyMap<string, boolean>;
@@ -627,21 +672,19 @@ function keptCandidates(pass: PrunePass): CandidateReads {
  * What `git status` lists in the candidate `path` of `pass` (`worktreeChanges`), or, for a folder Git does not
  * register (`registered` false), the `GIT_FAILED` of a status Git cannot read there, whose message the folder's line
  * carries when it moves (D-139). Any other error, and any error for a registered worktree, is thrown and ends the
- * prune, so work Git cannot read in a checkout never reads as none (A-001).
+ * prune, so work Git cannot read in a checkout never reads as none (A-001). The status read gives its GIT_FAILED as a
+ * value, which only this choice takes (R-236).
  */
 function candidateChanges(
 	pass: PrunePass,
 	path: string,
 	registered: boolean,
 ): readonly string[] | undefined | LimenError {
-	try {
-		return worktreeChanges(path, passJob(pass, path));
-	} catch (error) {
-		if (!registered && error instanceof LimenError && error.code === "GIT_FAILED") {
-			return error;
-		}
-		throw error;
+	const changes = worktreeChangesOrFailure(path, passJob(pass, path));
+	if (registered && changes instanceof LimenError) {
+		throw changes;
 	}
+	return changes;
 }
 /** Whether `path` is one of `folders` or inside one. */
 function within(path: string, folders: Iterable<string>): boolean {
@@ -672,19 +715,16 @@ async function unlandedWorktrees(root: string, unregistered: ReadonlySet<string>
  */
 function unregisteredChanges(unregistered: ReadonlySet<string>): ChangesReader {
 	return (worktree, job) => {
-		try {
-			return worktreeChanges(worktree, job);
-		} catch (error) {
-			if (!(error instanceof LimenError && error.code === "GIT_FAILED")) {
-				throw error;
-			}
-			// The key `resolved` gives a candidate: its real path, or the path itself once nothing is there.
-			const path = existsSync(worktree) ? realpathSync(worktree) : resolve(worktree);
-			if (unregistered.has(path)) {
-				return undefined;
-			}
-			throw error;
+		const changes = worktreeChangesOrFailure(worktree, job);
+		if (!(changes instanceof LimenError)) {
+			return changes;
 		}
+		// The key `resolved` gives a candidate: its real path, or the path itself once nothing is there.
+		const path = existsSync(worktree) ? realpathSync(worktree) : resolve(worktree);
+		if (unregistered.has(path)) {
+			return undefined;
+		}
+		throw changes;
 	};
 }
 /**
@@ -740,7 +780,7 @@ async function removalCandidates(
 			candidates.set(path, true);
 		}
 	}
-	for (const name of await readdir(worktreeRoot).catch(() => [])) {
+	for (const name of await namesIn(worktreeRoot)) {
 		const path = await resolved(resolve(worktreeRoot, name));
 		if (!(name.startsWith(".") || registered.has(path))) {
 			candidates.set(path, false);
@@ -795,12 +835,20 @@ async function worktreeClaims(jobsRoot: string): Promise<{ kept: Set<string>; ow
 	}
 	return { kept, owners };
 }
-/** Moves a worktree out of every job's reach in one rename beside it; false when it is gone already. */
-function detach(path: string): Promise<boolean> {
-	return atomicRename(path, trashPath(path)).then(
-		() => true,
-		() => false,
-	);
+/**
+ * Moves a worktree out of every job's reach in one rename beside it; false when it is gone already. Any other failure
+ * goes on: a worktree that stays where it was is no removal (T-01, R-236).
+ */
+async function detach(path: string): Promise<boolean> {
+	try {
+		await atomicRename(path, trashPath(path));
+		return true;
+	} catch (error) {
+		if (missingPath(error)) {
+			return false;
+		}
+		throw error;
+	}
 }
 /**
  * Removes the worktree at `path` of `repository` as prune removes one, for `limen abandon`: one rename out of reach,
@@ -817,22 +865,42 @@ export async function removeWorktree(repository: string, path: string): Promise<
 function trashPath(path: string): string {
 	return `${dirname(path)}/.pruned-${randomUUID()}`;
 }
-/** Deletes every moved worktree in the folder: this prune's, and any an earlier prune could not finish. */
-async function emptyTrash(folder: string): Promise<void> {
-	for (const name of await readdir(folder).catch(() => [])) {
+/**
+ * Deletes every moved worktree in the folder: this prune's, and any an earlier prune could not finish; one whose delete
+ * fails goes to `trash`, the caller's sink.
+ */
+async function emptyTrash(folder: string, trash: SideFailureSink): Promise<void> {
+	for (const name of await namesIn(folder)) {
 		if (name.startsWith(".pruned-")) {
-			await removeTrash(`${folder}/${name}`);
+			await removeTrash(`${folder}/${name}`, trash);
 		}
 	}
 }
-/** Deletes one moved worktree; a process that still writes there can fail the delete, and the next prune tries again. */
-export async function removeTrash(path: string): Promise<void> {
-	await rm(path, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+/**
+ * Deletes one moved worktree, a side channel of its removal (T-01): a process that still writes there can fail the
+ * delete, whose failure goes to `trash`, the caller's sink, which names it where the caller reports, and the next
+ * daily prune of its folder deletes it again (R-236 Decision 1).
+ */
+export async function removeTrash(path: string, trash: SideFailureSink): Promise<void> {
+	await bestEffort(trash, TRASH, () => rm(path, { recursive: true, force: true, maxRetries: 3 }));
 }
-
-function resolved(path: string): Promise<string> {
-	return realpath(path).then(
-		(value) => value,
-		() => resolve(path),
-	);
+/** The names in the folder `folder`; none when it is missing; any other failure of the listing goes on (T-01). */
+async function namesIn(folder: string): Promise<string[]> {
+	return readdir(folder).catch((error: unknown) => {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	});
+}
+/** The real path of `path`; the path itself, resolved, while nothing is there; any other failure goes on (T-01). */
+async function resolved(path: string): Promise<string> {
+	try {
+		return await realpath(path);
+	} catch (error) {
+		if (missingPath(error)) {
+			return resolve(path);
+		}
+		throw error;
+	}
 }

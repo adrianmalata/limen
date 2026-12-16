@@ -7,9 +7,17 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { withLock } from "../../src/lock.ts";
 import { retireMarkedJobs } from "../../src/runtime/retiring.ts";
+import type { SideFailureSink } from "../../src/side.ts";
 import { jobDir, type Plant, plant, writeRecord } from "../plant.ts";
 
 const HOUR = 60 * 60_000;
+
+/** The sink of a moved worktree whose delete fails, in a test that expects none: such a failure fails the step. */
+const STRICT_TRASH: SideFailureSink = {
+	add: ({ error }) => {
+		throw error;
+	},
+};
 
 /** A fresh plant, removed after the test. */
 async function fresh(t: TestContext): Promise<Plant> {
@@ -33,7 +41,7 @@ test("retire keeps a job whose marker is younger than 24 hours and moves one who
 	const [young, old] = ["2026-11-24-young-1a2b3c4d", "2026-11-23-old-5e6f7a8b"];
 	await abandonedJob(p, young, 23);
 	const at = await abandonedJob(p, old, 25);
-	const { retired } = await retireMarkedJobs(p.root);
+	const { retired } = await retireMarkedJobs(p.root, STRICT_TRASH);
 	const to = join(".limen", "archive", at.slice(0, 7), old);
 	assert.deepEqual(
 		[retired, existsSync(jobDir(p, young)), existsSync(jobDir(p, old)), existsSync(join(p.root, to))],
@@ -47,7 +55,7 @@ test("retire moves a job's folder only under the job's own lock, so while anothe
 	const p = await fresh(t);
 	const id = "2026-11-23-held-1a2b3c4d";
 	const at = await abandonedJob(p, id, 25);
-	const whileHeld = await withLock({ folder: jobDir(p, id) }, () => retireMarkedJobs(p.root));
+	const whileHeld = await withLock({ folder: jobDir(p, id) }, () => retireMarkedJobs(p.root, STRICT_TRASH));
 	assert.deepEqual(
 		[
 			whileHeld.retired,
@@ -57,7 +65,7 @@ test("retire moves a job's folder only under the job's own lock, so while anothe
 		],
 		[[], [id], true, false],
 	);
-	const { retired } = await retireMarkedJobs(p.root);
+	const { retired } = await retireMarkedJobs(p.root, STRICT_TRASH);
 	assert.deepEqual(
 		retired.map((job) => job.id),
 		[id],
@@ -72,7 +80,7 @@ test("retire keeps a landed job whose land has not recorded its cleaned step, an
 	const landed = { sha: "3".repeat(40), at };
 	const closed = { sha: "4".repeat(40), at };
 	await writeRecord(jobDir(p, id), { state: "done", startedAt: at, finishedAt: at, landed, land: { closed } });
-	const kept = await retireMarkedJobs(p.root);
+	const kept = await retireMarkedJobs(p.root, STRICT_TRASH);
 	await writeRecord(jobDir(p, id), {
 		state: "done",
 		startedAt: at,
@@ -80,6 +88,6 @@ test("retire keeps a landed job whose land has not recorded its cleaned step, an
 		landed,
 		land: { closed, cleaned: { at } },
 	});
-	const moved = await retireMarkedJobs(p.root);
+	const moved = await retireMarkedJobs(p.root, STRICT_TRASH);
 	assert.deepEqual([kept.retired, moved.retired.map((job) => job.id)], [[], [id]]);
 });

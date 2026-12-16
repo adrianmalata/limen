@@ -23,9 +23,10 @@ import {
 	worktreeChanges,
 	worktreeTree,
 } from "../project/git.ts";
-import { keptLine, removalBlock, removeTrash, removeWorktree, unsavedNested } from "../runtime/pruning.ts";
+import { keptLine, removalBlock, removeTrash, removeWorktree, trashLine, unsavedNested } from "../runtime/pruning.ts";
+import { listSink } from "../side.ts";
 import { worktreeGuard } from "./creation.ts";
-import { type Abandoned, writeMarker } from "./record.ts";
+import { type Abandoned, type SideFailure, writeMarker } from "./record.ts";
 import { type JobReference, resolveJob } from "./reference.ts";
 import { abandonBranch, hasWork, holdsTip, jobStanding, type Standing, type Work } from "./unlanded.ts";
 
@@ -80,9 +81,11 @@ export async function abandonJob(query: JobReference, cwd: string, again: string
 		apply: async (plan) => ({ plan, done: await applyAbandon(plan) }),
 	});
 	let tabs: readonly string[];
+	// A moved worktree whose delete fails is the abandon's side failure, a line of its output (R-236 Decision 1).
+	const trash: SideFailure[] = [];
 	try {
 		if (done.worktree && done.worktree.kept === undefined) {
-			await removeTrash(done.worktree.trash);
+			await removeTrash(done.worktree.trash, listSink(trash));
 		}
 		// The job's recorded tabs close on every run, after its marker, as land's `cleaned` step closes them; a close found
 		// gone again is no line (D-096 (3) (i), R-103).
@@ -90,7 +93,7 @@ export async function abandonJob(query: JobReference, cwd: string, again: string
 	} catch (error) {
 		throw stepFailure(error);
 	}
-	return [report(plan, done), ...tabs].join("\n");
+	return [report(plan, done), ...trash.map(trashLine), ...tabs].join("\n");
 }
 
 /**

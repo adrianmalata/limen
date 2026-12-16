@@ -253,7 +253,7 @@ const RUNTIME = ["src", "hook", "bin", "seat"] as const;
 // T-27 (2): data from outside becomes a typed value only in src/boundary.ts. The baseline is the count of the sites
 // outside it at R-240's commit; the parts of R-082 lower it by the reads they move onto a validator, and R-082 brings
 // it to zero.
-const JSON_PARSE = 9;
+const JSON_PARSE = 6;
 test("T-27: JSON.parse appears in src/, hook/, bin/ and seat/ outside src/boundary.ts as often as its baseline count", async () => {
 	let all = 0;
 	for (const { path, text } of await knownSources(RUNTIME)) {
@@ -384,7 +384,7 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 // T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
 // `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
 // the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`.
-const CASTS = { runtime: 15, test: 6 } as const;
+const CASTS = { runtime: 11, test: 6 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;
 	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
@@ -413,17 +413,18 @@ const BEST_EFFORT: ReadonlySet<string> = new Set(["bestEffort", "bestEffortSync"
  * exclusive claim that another process took (`EEXIST`, R-234 Decision 3 (3)).
  */
 const ABSENCE_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "ESRCH", "EEXIST"]);
+/**
+ * The second code of a folder another process filled, which counts only beside `EEXIST` (R-236 Decision 3): rename(2)
+ * and rmdir(2) give either for one, and an `ENOTEMPTY` alone says no more than that some folder is not empty.
+ */
+const FILLED = "ENOTEMPTY";
+/** The mark of a `missingPath` term among the codes of a chain of terms. */
+const MISSING = Symbol("missingPath");
 
 /** Whether `node`, inside any parentheses, is the identifier `name`; never when `name` is undefined. */
 function isNamed(node: ts.Expression | undefined, name: string | undefined): boolean {
 	const inner = node === undefined ? undefined : unwrapped(node);
 	return name !== undefined && inner !== undefined && ts.isIdentifier(inner) && inner.text === name;
-}
-
-/** Whether `node`, inside any parentheses, is a string literal of a code of `ABSENCE_CODES`. */
-function isAbsenceCode(node: ts.Expression | undefined): boolean {
-	const inner = node === undefined ? undefined : unwrapped(node);
-	return inner !== undefined && ts.isStringLiteralLike(inner) && ABSENCE_CODES.has(inner.text);
 }
 
 /** Whether `node` reads the code of the error named `name`: `codeOf(name)` or `name.code`. */
@@ -439,29 +440,82 @@ function readsCode(node: ts.Expression, name: string | undefined): boolean {
 }
 
 /**
- * Whether `condition` is an absence check of the caught error named `name` (R-240 Decisions 1 and 3), or the check
- * of a claim another process took (R-234 Decision 3 (3)): `hasCode(name, c)`, `codeOf(name) === c` or `name.code ===
- * c` with `c` a code of `ABSENCE_CODES`, or `missingPath(name)`, alone or joined by `||`.
+ * The code the term `node` tests the caught error named `name` for: `hasCode(name, c)`, `codeOf(name) === c` or
+ * `name.code === c`; undefined for any other term.
  */
-function isAbsenceCheck(condition: ts.Expression, name: string | undefined): boolean {
-	const node = unwrapped(condition);
+function testedCode(node: ts.Expression, name: string | undefined): string | undefined {
+	const literal = (code: ts.Expression | undefined): string | undefined => {
+		const inner = code === undefined ? undefined : unwrapped(code);
+		return inner !== undefined && ts.isStringLiteralLike(inner) ? inner.text : undefined;
+	};
 	if (ts.isBinaryExpression(node)) {
-		const operator = node.operatorToken.kind;
-		if (operator === ts.SyntaxKind.BarBarToken) {
-			return isAbsenceCheck(node.left, name) && isAbsenceCheck(node.right, name);
-		}
-		return (
-			operator === ts.SyntaxKind.EqualsEqualsEqualsToken && readsCode(node.left, name) && isAbsenceCode(node.right)
-		);
+		const compares = node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && readsCode(node.left, name);
+		return compares ? literal(node.right) : undefined;
 	}
-	if (!(ts.isCallExpression(node) && ts.isIdentifier(node.expression))) {
-		return false;
+	if (!(ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "hasCode")) {
+		return undefined;
 	}
 	const [error, code, ...rest] = node.arguments;
-	if (node.expression.text === "missingPath") {
-		return code === undefined && isNamed(error, name);
+	return rest.length === 0 && isNamed(error, name) ? literal(code) : undefined;
+}
+
+/** Whether the term `node` is `missingPath(name)`. */
+function isMissingPath(node: ts.Expression, name: string | undefined): boolean {
+	if (!(ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "missingPath")) {
+		return false;
 	}
-	return node.expression.text === "hasCode" && rest.length === 0 && isNamed(error, name) && isAbsenceCode(code);
+	const [error, ...rest] = node.arguments;
+	return rest.length === 0 && isNamed(error, name);
+}
+
+/** The terms of `node`'s chain of the binary `operator` (`||` or `&&`), each inside its parentheses, in their order. */
+function chainTerms(node: ts.Expression, operator: ts.SyntaxKind): ts.Expression[] {
+	const inner = unwrapped(node);
+	return ts.isBinaryExpression(inner) && inner.operatorToken.kind === operator
+		? [...chainTerms(inner.left, operator), ...chainTerms(inner.right, operator)]
+		: [inner];
+}
+
+/**
+ * Whether the terms `terms`, joined by `||`, are an absence check of the caught error named `name`: each is
+ * `missingPath(name)` or a test of a code of `ABSENCE_CODES`, or a test of `FILLED` while another term tests
+ * `EEXIST`, the pair rename(2) and rmdir(2) give for a folder another process filled (R-236 Decision 3).
+ */
+function areAbsenceTerms(terms: readonly ts.Expression[], name: string | undefined): boolean {
+	const codes = terms.map((term) => (isMissingPath(term, name) ? MISSING : testedCode(term, name)));
+	const filled = codes.includes("EEXIST");
+	return codes.every(
+		(code) => code === MISSING || (code !== undefined && (ABSENCE_CODES.has(code) || (code === FILLED && filled))),
+	);
+}
+
+/**
+ * Whether `condition` is an absence check of the caught error named `name` (R-240 Decisions 1 and 3), the check of a
+ * claim another process took (R-234 Decision 3 (3)), or of a folder another process filled (R-236 Decision 3):
+ * `hasCode(name, c)`, `codeOf(name) === c` or `name.code === c` with `c` a code of `ABSENCE_CODES`, or
+ * `missingPath(name)`, alone or joined by `||`, and `ENOTEMPTY` joined so to `EEXIST`.
+ */
+function isAbsenceCheck(condition: ts.Expression, name: string | undefined): boolean {
+	return areAbsenceTerms(chainTerms(condition, ts.SyntaxKind.BarBarToken), name);
+}
+
+/**
+ * Whether `condition` holds only while no absence check of the caught error named `name` holds: `!check`, or the
+ * negations `!a && !b …` of the terms of one (De Morgan), as a handler that rethrows unless the error is expected
+ * writes it.
+ */
+function isNegatedAbsenceCheck(condition: ts.Expression, name: string | undefined): boolean {
+	const negations = chainTerms(condition, ts.SyntaxKind.AmpersandAmpersandToken);
+	const operands = negations.flatMap((term) =>
+		ts.isPrefixUnaryExpression(term) && term.operator === ts.SyntaxKind.ExclamationToken ? [term.operand] : [],
+	);
+	return (
+		operands.length === negations.length &&
+		areAbsenceTerms(
+			operands.flatMap((operand) => chainTerms(operand, ts.SyntaxKind.BarBarToken)),
+			name,
+		)
+	);
 }
 
 /**
@@ -508,8 +562,8 @@ function holdsWayOut(node: ts.Node, targets: ReadonlySet<string> = new Set()): b
 /**
  * How the statement `node` of a handler ends when control reaches it as `reach` says; `name` is the caught error's.
  * The scan reads a throw, a way out, a block and an `if`, whose branch runs under an absence check when its condition
- * is one (`then`) or is one negated (`else`). Any other statement, a loop or a `try` among them, goes on as it was
- * reached and leaves the handler when it holds a way out.
+ * is one (`then`) or is one negated, `!check` or `!a && !b` (`else`). Any other statement, a loop or a `try` among
+ * them, goes on as it was reached and leaves the handler when it holds a way out.
  */
 function flowOf(node: ts.Statement, reach: Reach, name: string | undefined): Flow {
 	if (reach === "never" || ts.isThrowStatement(node)) {
@@ -525,9 +579,8 @@ function flowOf(node: ts.Statement, reach: Reach, name: string | undefined): Flo
 		return { next: reach, leaves: reach === "any" && holdsWayOut(node) };
 	}
 	const condition = unwrapped(node.expression);
-	const negated = ts.isPrefixUnaryExpression(condition) && condition.operator === ts.SyntaxKind.ExclamationToken;
 	const thenReach = isAbsenceCheck(condition, name) ? "absent" : reach;
-	const elseReach = negated && isAbsenceCheck(condition.operand, name) ? "absent" : reach;
+	const elseReach = isNegatedAbsenceCheck(condition, name) ? "absent" : reach;
 	const then = flowOf(node.thenStatement, thenReach, name);
 	const otherwise = node.elseStatement
 		? flowOf(node.elseStatement, elseReach, name)
@@ -649,6 +702,35 @@ test("the handler scan does not count a handler whose every way out but a throw 
 	);
 });
 
+// R-236 Decision 3: rename(2) and rmdir(2) give EEXIST or ENOTEMPTY for a folder another process filled, so the pair is
+// one explicit condition; ENOTEMPTY alone, or beside another condition, is none.
+test("the handler scan does not count a handler whose way out is under EEXIST and ENOTEMPTY together, in either order or negated", () => {
+	const forms = [
+		'try { run(); } catch (error) { if (hasCode(error, "EEXIST") || hasCode(error, "ENOTEMPTY")) { return; } throw error; }',
+		'try { run(); } catch (error) { if (hasCode(error, "ENOTEMPTY") || hasCode(error, "EEXIST") || missingPath(error)) { return false; } throw error; }',
+		'try { run(); } catch (error) { if (!hasCode(error, "ENOTEMPTY") && !hasCode(error, "EEXIST")) { throw error; } }',
+		'try { run(); } catch (error) { if (!(codeOf(error) === "EEXIST" || error.code === "ENOTEMPTY")) { throw error; } }',
+	];
+	assert.deepEqual(
+		forms.map((code) => [code, throwlessHandlers("src/a.ts", code).length]),
+		forms.map((code) => [code, 0]),
+	);
+});
+
+test("the handler scan counts a handler whose way out is under ENOTEMPTY without EEXIST, or under a negated condition joined to another", () => {
+	const forms = [
+		'try { run(); } catch (error) { if (hasCode(error, "ENOTEMPTY")) { return; } throw error; }',
+		'try { run(); } catch (error) { if (hasCode(error, "ENOTEMPTY") || missingPath(error)) { return; } throw error; }',
+		'try { run(); } catch (error) { if (!hasCode(error, "ENOTEMPTY") && !missingPath(error)) { throw error; } }',
+		'try { run(); } catch (error) { if (!hasCode(error, "EEXIST") && ready) { throw error; } }',
+		'try { run(); } catch (error) { if (hasCode(error, "EEXIST") || hasCode(other, "ENOTEMPTY")) { return; } throw error; }',
+	];
+	assert.deepEqual(
+		forms.map((code) => [code, throwlessHandlers("src/a.ts", code).length]),
+		forms.map((code) => [code, 1]),
+	);
+});
+
 test("the handler scan does not count a handler of bestEffort or bestEffortSync in src/side.ts, and counts one of another function there", () => {
 	const side = [
 		"export async function bestEffort() { try { run(); } catch {} }",
@@ -682,7 +764,6 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"seat/usage-poll.ts": 4,
 	"src/boundary.ts": 3,
 	"src/integrations/coordinator-refusals.ts": 2,
-	"src/integrations/github-claims.ts": 1,
 	"src/integrations/github-doctor.ts": 5,
 	"src/integrations/github-outbound.ts": 1,
 	"src/integrations/github-poller.ts": 5,
@@ -719,7 +800,7 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/project/main-move.ts": 1,
 	"src/project/model-prices.ts": 1,
 	"src/project/owner-view.ts": 2,
-	"src/project/project-wake.ts": 5,
+	"src/project/project-wake.ts": 4,
 	"src/project/provider-usage.ts": 1,
 	"src/project/summary.ts": 8,
 	"src/research/engine-run.ts": 5,
@@ -728,15 +809,10 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/runtime/foreign-work.ts": 4,
 	"src/runtime/launcher.ts": 1,
 	"src/runtime/pi-api.ts": 2,
-	"src/runtime/pruning.ts": 9,
 	"src/runtime/queue-diagnosis.ts": 1,
-	"src/runtime/queue-reading.ts": 6,
 	"src/runtime/reap.ts": 1,
-	"src/runtime/recovery.ts": 4,
 	"src/runtime/research-step.ts": 2,
 	"src/runtime/resuming.ts": 2,
-	"src/runtime/start-queue.ts": 4,
-	"src/runtime/stream.ts": 1,
 	"src/runtime/sweeping.ts": 7,
 	"src/runtime/wrapper.ts": 1,
 };
@@ -3449,7 +3525,6 @@ const DEBT_SUPPRESSIONS: readonly string[] = [
 	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
 	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
 	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
-	"src/runtime/recovery.ts: lint/complexity/noExcessiveCognitiveComplexity",
 ];
 
 test("the suppression scan finds a suppression with no reason and one whose reason holds a debt word in any case, and skips a reason, a longer word, a string and other comments", () => {

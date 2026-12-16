@@ -14,6 +14,7 @@ import { withLock } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { worktreeChanges } from "../../src/project/git.ts";
 import { pruneFinishedWorktrees, pruneLine } from "../../src/runtime/pruning.ts";
+import type { SideFailureSink } from "../../src/side.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	git,
@@ -27,6 +28,13 @@ import {
 	waitJob,
 	writeRecord,
 } from "../plant.ts";
+
+/** The sink of a moved worktree whose delete fails, in a test that expects none: such a failure fails the step. */
+const STRICT_TRASH: SideFailureSink = {
+	add: ({ error }) => {
+		throw error;
+	},
+};
 
 /** A fresh plant, removed after the test. */
 async function fresh(t: TestContext): Promise<Plant> {
@@ -75,8 +83,8 @@ test("prune moves a record that never started, its spawner gone, to the job arch
 	await writeFile(join(dir, "log"), Buffer.from([0, 1, 2, 255]));
 	const before = tree(dir);
 	const target = join(archiveOf(p, "2026-10-01"), id);
-	const first = await pruneFinishedWorktrees(p.root);
-	const second = await pruneFinishedWorktrees(p.root);
+	const first = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
+	const second = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	assert.deepEqual(
 		{ left: existsSync(dir), archived: tree(target), lines: first.removed.map(pruneLine), again: second.removed },
 		{
@@ -96,8 +104,8 @@ test("prune moves a folder of .limen/jobs/ with no record to the job archive of 
 	await writeFile(join(dir, "session", "2026-11-24T00-00-00-000Z_a.jsonl"), '{"type":"session"}\n');
 	const before = tree(dir);
 	const month = new Date().toISOString();
-	const first = await pruneFinishedWorktrees(p.root);
-	const second = await pruneFinishedWorktrees(p.root);
+	const first = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
+	const second = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const target = join(archiveOf(p, month), id);
 	assert.deepEqual(
 		[existsSync(dir), tree(target), first.removed.map(pruneLine), second.removed],
@@ -129,8 +137,8 @@ for (const prefix of CREATION_PREFIXES) {
 		}
 		const left = join(p.root, ".limen", `${prefix}${old}`);
 		const before = tree(left);
-		const { removed } = await pruneFinishedWorktrees(p.root);
-		const second = await pruneFinishedWorktrees(p.root);
+		const { removed } = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
+		const second = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 		const target = join(archiveOf(p, "2026-10-02"), old);
 		assert.deepEqual(
 			{
@@ -170,7 +178,7 @@ test("prune skips a creation folder that its spawn renamed into .limen/jobs/ bet
 	syncBuiltinESMExports();
 	let pruned: Awaited<ReturnType<typeof pruneFinishedWorktrees>>;
 	try {
-		pruned = await pruneFinishedWorktrees(p.root);
+		pruned = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	} finally {
 		stat.mock.restore();
 		syncBuiltinESMExports();
@@ -186,8 +194,8 @@ test("prune moves a folder of the worktree root that Git does not register and t
 	await writeFile(join(leftover, "notes.txt"), "a note in no checkout\n");
 	await writeFile(join(leftover, "sub", "data.bin"), Buffer.from([9, 8, 7]));
 	const before = tree(leftover);
-	const first = await pruneFinishedWorktrees(p.root);
-	const second = await pruneFinishedWorktrees(p.root);
+	const first = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
+	const second = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const unregistered = join(p.root, ".limen", "archive", "unregistered");
 	const [name = ""] = existsSync(unregistered) ? readdirSync(unregistered) : [];
 	assert.match(name, /^leftover-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/);
@@ -203,7 +211,7 @@ test("the line of a folder prune moves names the folder and its archive folder e
 	const p = await fresh(t);
 	const name = "leftover\nretired 2026-11-24-fake-1a2b3c4d";
 	await mkdir(join(worktreeRoot(p), name), { recursive: true });
-	const { removed } = await pruneFinishedWorktrees(p.root);
+	const { removed } = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const [to = ""] = removed.map((removal) => removal.to ?? "");
 	const escaped = (path: string) => path.replaceAll("\n", "\\n");
 	assert.deepEqual(removed.map(pruneLine), [
@@ -217,8 +225,8 @@ test("the line of a folder prune moves names the folder and its archive folder e
  * the first's lines, and what the second removed.
  */
 async function prunedTwice(p: Plant, path: string) {
-	const first = await pruneFinishedWorktrees(p.root);
-	const second = await pruneFinishedWorktrees(p.root);
+	const first = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
+	const second = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const [to = ""] = first.removed.map((removal) => removal.to ?? "");
 	const lines = first.removed.map(pruneLine);
 	return { to, shown: { left: existsSync(path), into: dirname(to), archived: tree(to), lines, again: second.removed } };
@@ -321,7 +329,7 @@ test("a registered worktree whose .git names a gitdir that is gone fails the pru
 	await writeFile(join(worktree, "notes.txt"), "a note that no branch holds\n");
 	const before = tree(worktree);
 	await assert.rejects(
-		pruneFinishedWorktrees(p.root),
+		pruneFinishedWorktrees(p.root, STRICT_TRASH),
 		(error: unknown) => error instanceof LimenError && error.code === "GIT_FAILED" && error.message.includes(worktree),
 	);
 	assert.deepEqual(tree(worktree), before);
@@ -372,7 +380,7 @@ test("after the prune moves a recorded folder whose .git names a gitdir that is 
 	git(p.root, "switch", "-q", "main");
 	const commit = git(p.root, "rev-parse", branch);
 	const { id } = await recordedStaleFolder(p, branch);
-	await pruneFinishedWorktrees(p.root);
+	await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const works = (await unlandedWork(p.root)).map((work) => ({
 		id: work.id,
 		worktree: work.worktree,
@@ -426,7 +434,7 @@ test("in a workspace, prune moves a folder of one repository's worktree root tha
 		worktree: folder,
 	});
 	const before = tree(folder);
-	const { removed } = await pruneFinishedWorktrees(workspace);
+	const { removed } = await pruneFinishedWorktrees(workspace, STRICT_TRASH);
 	const [to = ""] = removed.map((removal) => removal.to ?? "");
 	assert.deepEqual(
 		{ left: existsSync(folder), into: dirname(to), archived: tree(to), paths: removed.map(({ path }) => path) },
@@ -442,8 +450,8 @@ test("prune keeps a record that never started while another process holds its lo
 	const id = "2026-10-03-locked-1a2b3c4d";
 	const dir = jobDir(p, id);
 	await writeRecord(dir, { state: "starting", startedAt: "2026-10-03T00:00:00.000Z", spawnerPid: null });
-	const whileHeld = await withLock({ folder: dir }, () => pruneFinishedWorktrees(p.root));
-	const next = await pruneFinishedWorktrees(p.root);
+	const whileHeld = await withLock({ folder: dir }, () => pruneFinishedWorktrees(p.root, STRICT_TRASH));
+	const next = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const target = join(archiveOf(p, "2026-10-03"), id);
 	assert.deepEqual(
 		{
@@ -471,8 +479,8 @@ test("prune keeps a left creation folder while another process holds its lock, n
 	withEnvironment(t, SHORT_WAIT);
 	const id = "2026-10-04-locked-5e6f7a8b";
 	const creating = await leftCreation(p.root, id);
-	const whileHeld = await withLock({ folder: creating }, () => pruneFinishedWorktrees(p.root));
-	const next = await pruneFinishedWorktrees(p.root);
+	const whileHeld = await withLock({ folder: creating }, () => pruneFinishedWorktrees(p.root, STRICT_TRASH));
+	const next = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const target = join(archiveOf(p, "2026-10-04"), id);
 	assert.deepEqual(
 		{ held: whileHeld.held, removed: whileHeld.removed, moved: next.removed.map((removal) => removal.to) },
@@ -490,9 +498,9 @@ test("prune keeps a left creation folder while another process holds the worktre
 	const id = "2026-10-04-waiting-9a8b7c6d";
 	const creating = await leftCreation(root, id);
 	const lock = worktreeGuard(join(root, ".limen", "jobs"));
-	const whileHeld = await withLock(lock, () => pruneFinishedWorktrees(root));
+	const whileHeld = await withLock(lock, () => pruneFinishedWorktrees(root, STRICT_TRASH));
 	const left = existsSync(creating);
-	const next = await pruneFinishedWorktrees(root);
+	const next = await pruneFinishedWorktrees(root, STRICT_TRASH);
 	assert.deepEqual(
 		{ held: whileHeld.held, removed: whileHeld.removed, left, moved: next.removed.map((removal) => removal.to) },
 		{ held: [id], removed: [], left: true, moved: [join(root, ".limen", "archive", "2026-10", id)] },
@@ -509,7 +517,7 @@ test("prune keeps the clean worktree of a finished job while its scope holds pro
 	await mkdir(join(root, cgroup), { recursive: true });
 	await writeFile(join(root, cgroup, "cgroup.events"), "populated 1\nfrozen 0\n");
 	withEnvironment(t, { LIMEN_CGROUP_ROOT: root });
-	await pruneFinishedWorktrees(p.root);
+	await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	assert.deepEqual(
 		[existsSync(jobRecord(p, live)?.worktree ?? ""), existsSync(jobRecord(p, ended)?.worktree ?? "")],
 		[true, false],
@@ -526,7 +534,7 @@ test("prune removes a finished job's clean worktree whose gitlink to a commit th
 	assert.equal(waitJob(p, id), "done");
 	const worktree = jobRecord(p, id)?.worktree ?? "";
 	assert.equal(git(worktree, "status", "--porcelain"), "", "the worktree is clean");
-	const { removed, kept } = await pruneFinishedWorktrees(p.root);
+	const { removed, kept } = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	assert.deepEqual([existsSync(worktree), kept, removed.map((removal) => removal.path)], [false, [], [worktree]]);
 });
 
@@ -536,7 +544,7 @@ test("a clean candidate whose HEAD has no commit fails the prune with GIT_FAILED
 	const orphan = join(worktreeRoot(p), "orphan");
 	git(p.root, "worktree", "add", "-q", "--orphan", "-b", "orphan", orphan);
 	await assert.rejects(
-		pruneFinishedWorktrees(p.root),
+		pruneFinishedWorktrees(p.root, STRICT_TRASH),
 		(error: unknown) => error instanceof LimenError && error.code === "GIT_FAILED" && error.message.includes(orphan),
 	);
 	assert.ok(existsSync(orphan), "the worktree stays");
@@ -547,7 +555,7 @@ test("prune names a nested repository whose path holds a tab whole in the kept l
 	const p = await fresh(t);
 	const job = await nestedJob(p, "vendor/a\tb", { committed: true, untracked: false, done: true });
 	git(p.root, "merge", "-q", "--no-edit", jobRecord(p, job.id)?.branch ?? "");
-	const { kept } = await pruneFinishedWorktrees(p.root);
+	const { kept } = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	assert.deepEqual(kept, [
 		{
 			path: job.worktree,

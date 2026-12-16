@@ -4,7 +4,7 @@ import { basename, join, resolve } from "node:path";
 import { type MainMover, mainMoveEnvironment, transport } from "../config.ts";
 import { SHA1_ID } from "../git-names.ts";
 import { readRunSync } from "../job/group-cabinet.ts";
-import { environmentError, refused, usageError } from "../outcome.ts";
+import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
 import { gitStartFailure } from "../platform/requirements.ts";
 import { hasCode } from "../system-error.ts";
 export type GitWorktree = {
@@ -407,6 +407,20 @@ function parsedStatus(stdout: string): readonly StatusEntry[] {
  * its message names the worktree and `job`, the job that holds it, before Git's own words.
  */
 export function worktreeChanges(cwd: string, job: string | undefined): readonly string[] | undefined {
+	const changes = worktreeChangesOrFailure(cwd, job);
+	if (changes instanceof LimenError) {
+		throw changes;
+	}
+	return changes;
+}
+/**
+ * `worktreeChanges` with its GIT_FAILED given as a value, for the prune, which moves a folder Git does not register
+ * whose status Git cannot read (D-139, R-236); any other failure throws.
+ */
+export function worktreeChangesOrFailure(
+	cwd: string,
+	job: string | undefined,
+): readonly string[] | undefined | LimenError {
 	if (!existsSync(`${cwd}/.git`)) {
 		return undefined;
 	}
@@ -418,7 +432,7 @@ export function worktreeChanges(cwd: string, job: string | undefined): readonly 
 		return undefined;
 	}
 	const words = result.stderr.trim() || result.stdout.trim() || "git status failed";
-	throw environmentError("GIT_FAILED", `the worktree ${cwd} of job ${job ?? "none"} cannot be read: ${words}`);
+	return environmentError("GIT_FAILED", `the worktree ${cwd} of job ${job ?? "none"} cannot be read: ${words}`);
 }
 /**
  * Whether the object store of the repository at `cwd` holds the object `oid` (`git cat-file -e`). Any answer but

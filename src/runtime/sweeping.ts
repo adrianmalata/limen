@@ -34,7 +34,14 @@ import { closeLeftoverTabs, showSeatNotification } from "../integrations/herdr.t
 import { recoverRuns } from "../job/criteria-runs.ts";
 import { recoverFiling } from "../job/filing.ts";
 import { isTerminal } from "../job/job.ts";
-import { advisorySource, type JobRecord, jobFolderNames, readRecord, unmigratedFolder } from "../job/record.ts";
+import {
+	advisorySource,
+	type JobRecord,
+	jobFolderNames,
+	readRecord,
+	type SideFailure,
+	unmigratedFolder,
+} from "../job/record.ts";
 import { advisoryFamily, receiptFamily } from "../job/wake-delivery.ts";
 import { runOperation, stepFailure } from "../operation.ts";
 import {
@@ -50,6 +57,7 @@ import { platform } from "../platform/platform.ts";
 import { installSweepUnits, SWEEP_TIMER, USAGE_TIMER, uninstallSweepUnits } from "../platform/systemd-units.ts";
 import { updateRegisteredProjects } from "../project/seat.ts";
 import { sweepLines, usagePollLines } from "../project/summary.ts";
+import { listSink } from "../side.ts";
 import { hasCode } from "../system-error.ts";
 import { checksStep } from "./checks-step.ts";
 import { escalationStep } from "./escalation-step.ts";
@@ -64,7 +72,7 @@ import {
 import { holdStep } from "./hold-step.ts";
 import { ownJobScope } from "./launcher.ts";
 import { ownerStep } from "./owner-step.ts";
-import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine } from "./pruning.ts";
+import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine, trashLine } from "./pruning.ts";
 import { qualityStep } from "./quality-step.ts";
 import { confirmDeadJobs, eachRecord, endLeftoverScopes, type JobFailure } from "./reap.ts";
 import { researchStep } from "./research-step.ts";
@@ -398,9 +406,10 @@ async function sweepProject(
  * retire, and the close of leftover Herdr tabs, in that order, each one whether or not one before it failed, as the
  * minute steps run. Each line of a removal, a move or a retire goes out, and of a job folder that prune or retire keeps
  * since another process holds a lock its move needs, which keeps the step a success (R-104), and a `kept` line once,
- * though prune and retire both keep a worktree. Only when every step succeeded is the stamp written, atomically, and
- * named; a step that fails is returned, named `<root> (daily <step>)`, with no stamp, so the next minute's run does the
- * daily steps again (T-02). A manual run does what the timer does (D-097 (4) (a)).
+ * though prune and retire both keep a worktree. A moved worktree whose delete failed is a line of its own, the step's
+ * side failure, which keeps the step a success too (R-236 Decision 1). Only when every step succeeded is the stamp
+ * written, atomically, and named; a step that fails is returned, named `<root> (daily <step>)`, with no stamp, so the
+ * next minute's run does the daily steps again (T-02). A manual run does what the timer does (D-097 (4) (a)).
  */
 async function dailySteps(root: string, out: CommandText): Promise<readonly Failed[]> {
 	const where = (step: string) => `${root} (daily ${step})`;
@@ -425,18 +434,20 @@ async function dailySteps(root: string, out: CommandText): Promise<readonly Fail
 		[
 			"prune",
 			async () => {
-				const pruned = await pruneFinishedWorktrees(root);
+				const trash: SideFailure[] = [];
+				const pruned = await pruneFinishedWorktrees(root, listSink(trash));
 				const held = pruned.held.map((id) => heldLine(id, "prune"));
-				return [...pruned.removed.map(pruneLine), ...keptLines(pruned.kept), ...held];
+				return [...pruned.removed.map(pruneLine), ...keptLines(pruned.kept), ...held, ...trash.map(trashLine)];
 			},
 		],
 		[
 			"retire",
 			async () => {
-				const { retired, held, branches, kept: stays } = await retireMarkedJobs(root);
+				const trash: SideFailure[] = [];
+				const { retired, held, branches, kept: stays } = await retireMarkedJobs(root, listSink(trash));
 				const deleted = branches === 0 ? [] : [`deleted ${branches} landed branch${branches === 1 ? "" : "es"}`];
 				const waiting = held.map((id) => heldLine(id, "retire"));
-				return [...keptLines(stays), ...retired.map(retiredLine), ...waiting, ...deleted];
+				return [...keptLines(stays), ...retired.map(retiredLine), ...waiting, ...deleted, ...trash.map(trashLine)];
 			},
 		],
 		["close of leftover tabs", () => closeLeftoverTabs(root)],

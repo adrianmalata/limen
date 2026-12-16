@@ -1,4 +1,6 @@
+import { parseJson } from "../boundary.ts";
 import { limitValue } from "../limit-registry.ts";
+import { LimenError } from "../outcome.ts";
 
 export type Activity = "think" | "tool" | "wait";
 /**
@@ -11,6 +13,12 @@ export type StreamEvent =
 	| { readonly kind: "assistant"; readonly text: string; readonly stopReason?: string }
 	| { readonly kind: "tool"; readonly name: string; readonly detail?: string; readonly id?: string }
 	| { readonly kind: "activity"; readonly name: Activity; readonly id?: string };
+/** The name of Pi's stream in a typed error of its parse, which no reader sees: such a line is a log line. */
+const STREAM = "the engine's stream";
+/**
+ * The parser of Pi's stream, line by line. A line that is no JSON, also one that starts with `{`, is a log line: the
+ * parse's typed error is the value that says so (T-27 (2), R-236).
+ */
 export function createStreamParser(): { push(chunk: string): StreamEvent[]; flush(): StreamEvent[] } {
 	let buffer = "";
 	const take = (line: string): StreamEvent | undefined => {
@@ -18,14 +26,8 @@ export function createStreamParser(): { push(chunk: string): StreamEvent[]; flus
 		if (!trimmed) {
 			return;
 		}
-		if (!trimmed.startsWith("{")) {
-			return { kind: "log", line: trimmed };
-		}
-		try {
-			return interpret(JSON.parse(trimmed));
-		} catch {
-			return { kind: "log", line: trimmed };
-		}
+		const event = trimmed.startsWith("{") ? parseJson(STREAM, trimmed, (value) => value) : undefined;
+		return event === undefined || event instanceof LimenError ? { kind: "log", line: trimmed } : interpret(event);
 	};
 	return {
 		push(chunk) {

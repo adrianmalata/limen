@@ -17,6 +17,7 @@ import { jobsLock } from "../job/reference.ts";
 import { unlandedWork } from "../job/unlanded.ts";
 import { moveLockedFolder, withLock } from "../lock.ts";
 import { unlandedBranches } from "../project/git.ts";
+import type { SideFailureSink } from "../side.ts";
 import { deleteLandedBranches, type PruneKept } from "./pruning.ts";
 
 /** How old a job's `landed` or `abandoned` marker is before retire takes the job; a constant, as no setting chooses it. */
@@ -47,8 +48,11 @@ export function retiredLine({ id, to }: Retired): string {
 /** A job retire takes: its folder, its record as the first read found it, and its folder in the archive. */
 type Candidate = { readonly id: string; readonly jobDir: string; readonly record: JobRecord; readonly to: string };
 
-/** Retires the marked jobs of the project at `root` whose marker is at least `RETIRE_AFTER_MS` old; returns what it did. */
-export async function retireMarkedJobs(root: string): Promise<RetireResult> {
+/**
+ * Retires the marked jobs of the project at `root` whose marker is at least `RETIRE_AFTER_MS` old; returns what it did.
+ * A moved worktree of a landed branch whose delete fails goes to `trash`, the caller's sink (R-236 Decision 1).
+ */
+export async function retireMarkedJobs(root: string, trash: SideFailureSink): Promise<RetireResult> {
 	const holding = await unlandedWork(root);
 	const kept = holding.flatMap((work) => (work.worktree ? [{ path: work.worktree, job: work.id }] : []));
 	const candidates = await markedJobs(root, new Set(holding.map((work) => work.id)));
@@ -56,7 +60,7 @@ export async function retireMarkedJobs(root: string): Promise<RetireResult> {
 		return { retired: [], held: [], branches: 0, kept };
 	}
 	// Branches go before records: a record names the finished worktree that may still hold its branch.
-	const results = await deleteLandedBranches(root, landedBranches(root, candidates));
+	const results = await deleteLandedBranches(root, landedBranches(root, candidates), trash);
 	const stays = new Set(results.flatMap((result) => (result.worktree?.job ? [result.worktree.job] : [])));
 	const staying = [...kept, ...results.flatMap((result) => (result.worktree ? [result.worktree] : []))];
 	const { retired, held } = await withLock(jobsLock(root), () => moveJobs(root, candidates, stays));
