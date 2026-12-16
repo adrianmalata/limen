@@ -4682,7 +4682,7 @@ Columns:
 | R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-240 | M | delegated | night | — | — | — | planned |
-| R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | planned |
+| R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | ready |
 | R-236 | The start queue, recovery, pruning and the stream reader name their failures | 9 | T-01, D-092, D-269 | R-235, R-240 | M | delegated | night | — | — | — | planned |
 | R-237 | The record reader's damage names one safe step, and the job modules name their failures | 9 | T-01, T-25, D-092, D-269 | R-227, R-236, R-240 | M | delegated | night | — | — | — | planned |
 | R-238 | Herdr, the status summary, Picture, the platform and the remaining sites name their failures and parse through validators | 9 | T-01, T-27, D-269 | R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-240 | M | delegated | night | — | — | — | planned |
@@ -6968,24 +6968,22 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-121` (2026-12-16, about 06:25, in the gap after run 2 of D-273's night): run 2 ended `no-ticket` at
-06:21 with R-231 and R-232 `done` and no question (its entry, now in `state-log.md`); `log-previous` moved it.
-R-235's `ticket.md` was drafted during run 2 at `e46186d6` (`.night/drafts/R-235-wrapper-steps-best-effort-ticket.md`,
-with N4 and R-240's note for R-235); it lacks the note that run 2 added for R-235 (`## Tickets` → "R-235 (R-231
-`review.md` → Round 2, note 1 …"). Context at 41 %, past D-167's lower bound, so this session hands over to
-`limen-rebuild-122` in the gap after this commit (D-227 (2), D-102 (5)), which restarts the night.
+`limen-rebuild-122` (2026-12-16, about 06:30, in the gap after run 2 of D-273's night): `close-previous` closed
+`limen-rebuild-121`; `log-previous` moved its entry to `state-log.md`. R-235's draft, checked at `20069329` (R-231 and
+R-232 changed none of `src/runtime/`, `src/job/finalize.ts` or their tests), is written as
+`adrian-rebuild/R-235-wrapper-steps-best-effort/ticket.md` with the note of `## Tickets` that starts "R-235 (R-231
+`review.md` → Round 2, note 1" in its Problem and as its Change 7, so R-235 is `ready`. **Settled by this session under
+D-183 and D-186, Adrian's to overturn** (`ticket.md` → Decision 1): the race of a deadline notice with `limen steer`'s
+apply ends in `STATE_CHANGED` in the steer's apply, not by the notices taking the job's lock. This session restarts the
+night itself (D-227 (2)) after D-024's preflight, `--until 08:00`; run 3 takes R-235.
 
 Next (for `limen-rebuild-122`, the handover of `limen-rebuild-121` in the gap after run 2 of D-273's night,
 2026-12-16, about 06:25; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 16 tickets left, 14 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. First, while it is before 08:00, the restart of D-273's night (`--until 08:00`; run 1 did R-226 and R-233, run 2
-   R-231 and R-232, both ended `no-ticket`): check R-235's draft (`.night/drafts/R-235-wrapper-steps-best-effort-ticket.md`)
-   at HEAD, add to its Problem and Change the note of `## Tickets` that starts "R-235 (R-231 `review.md` → Round 2,
-   note 1", write it as `adrian-rebuild/R-235-wrapper-steps-best-effort/ticket.md` with its Polish summary's state,
-   make R-235 `ready`, commit, push, repeat D-024's preflight and restart the night as below; no ticket starts after
-   08:00. While `night.mjs` holds `.night/lock` the session only reads and drafts R-227's and R-234's `ticket.md` in
+1. D-273's night (`--until 08:00`; run 1 did R-226 and R-233, run 2 R-231 and R-232, both ended `no-ticket`; run 3,
+   restarted by `limen-rebuild-122` at about 06:30, takes R-235); no ticket starts after 08:00. While `night.mjs` holds `.night/lock` the session only reads and drafts R-227's and R-234's `ticket.md` in
    `.night/drafts/` (D-102 (1)); at the runner's end
    (D-227) it settles the `.night/questions.md` entries that fail the question threshold (D-183, D-186), checks the
    drafts at the new HEAD, writes their `ticket.md`, makes them `ready`, commits, pushes, repeats D-024's preflight
