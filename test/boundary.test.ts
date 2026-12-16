@@ -21,6 +21,7 @@ import {
 	object,
 	oneOf,
 	optional,
+	optionalFields,
 	parseJson,
 	refusedValue,
 	string,
@@ -273,6 +274,31 @@ test("eachField keeps every valid field and gives a typed error for each invalid
 			["c", "one of the fields a or b"],
 		],
 	);
+});
+
+test("optionalFields reads each named field present in the order the object holds them, and leaves out an absent one", () => {
+	const fields = new Map<string, unknown>([
+		["count", 2],
+		["other", "not named"],
+		["name", "limen"],
+	]);
+	const read = optionalFields(fields, "entry", { name: string, count: numberIn({ integer: true }), note: string });
+	assert.deepEqual([Object.keys(read), read, "note" in read], [["count", "name"], { count: 2, name: "limen" }, false]);
+});
+
+test("optionalFields names the whole path of a field its validator refuses inside the field it reads", () => {
+	const entryOf = (value: unknown, field: string) => {
+		const entry = at(field, "entry");
+		return optionalFields(object()(object()(value, field).get("entry"), entry), entry, { name: string });
+	};
+	assert.deepEqual(parts(refusal({ entry: { name: 7 } }, entryOf)), [
+		"environment",
+		"BAD_DATA",
+		FILE,
+		"entry.name",
+		"a string",
+		"fixture.json: entry.name: expected a string, got 7",
+	]);
 });
 
 test("parseJson gives the typed value of a valid text", () => {

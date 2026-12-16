@@ -222,7 +222,7 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 
 // The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1). The baseline is their count at
 // R-240's commit; the parts of R-082 lower it by the refusals they type, and R-082 brings it to zero.
-const UNTYPED_THROWS = 36;
+const UNTYPED_THROWS = 31;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
 	const count = await occurrences(["src", "hook"], "throw new Error(");
 	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
@@ -252,7 +252,7 @@ const RUNTIME = ["src", "hook", "bin", "seat"] as const;
 // T-27 (2): data from outside becomes a typed value only in src/boundary.ts. The baseline is the count of the sites
 // outside it at R-240's commit; the parts of R-082 lower it by the reads they move onto a validator, and R-082 brings
 // it to zero.
-const JSON_PARSE = 17;
+const JSON_PARSE = 9;
 test("T-27: JSON.parse appears in src/, hook/, bin/ and seat/ outside src/boundary.ts as often as its baseline count", async () => {
 	let all = 0;
 	for (const { path, text } of await knownSources(RUNTIME)) {
@@ -383,7 +383,7 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 // T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
 // `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
 // the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`.
-const CASTS = { runtime: 26, test: 6 } as const;
+const CASTS = { runtime: 15, test: 6 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;
 	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
@@ -684,8 +684,7 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/integrations/github-claims.ts": 1,
 	"src/integrations/github-doctor.ts": 5,
 	"src/integrations/github-outbound.ts": 1,
-	"src/integrations/github-poller.ts": 7,
-	"src/integrations/github-review.ts": 1,
+	"src/integrations/github-poller.ts": 5,
 	"src/integrations/herdr.ts": 9,
 	"src/job/continuation.ts": 3,
 	"src/job/criteria-runs.ts": 4,
@@ -2563,7 +2562,6 @@ type ListedLine = { readonly path: string; readonly text: string };
  * leaves the code leaves the list too.
  */
 const ERRNO_TYPED: readonly ListedLine[] = [
-	{ path: "src/integrations/github-review.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
 	{
 		path: "src/picture/dataset.ts",
 		text: "const entries = await readdir(join(dir, name), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {",

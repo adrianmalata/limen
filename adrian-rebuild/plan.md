@@ -4676,7 +4676,7 @@ Columns:
 | R-226 | The other seat tools fail with Limen's error type, and `SeatFailure` goes | 9 | T-01, D-269 | R-225, R-240 | M | delegated | night | — | — | — | done |
 | R-227 | One module holds Git's object-id and name patterns, `main`'s ref and root's Node path | 9 | T-25, D-196, D-269 | R-225, R-226, R-240 | M | delegated | night | — | — | — | done |
 | R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | done |
-| R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | planned |
+| R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | done |
 | R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | planned |
 | R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
@@ -5989,6 +5989,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-248 (R-228 `review.md` → Round 1, note 3; D-092): the release-line test of `test/integrations/github-doctor.test.ts`
   named "…asks to repair one to a file others may write" makes the FIX from a folder at 0777 above a file at 0644; its
   name says so.
+- R-238 (R-229 `review.md` → Round 1, note 4; D-092; T-27 (2)): the GitHub poller reads the repository answer
+  through the identity validator `anyAnswer` (`src/integrations/github-poller.ts`), so `readVisibility`
+  (`src/integrations/github-outbound.ts`) narrows an `unknown`; R-238 gives the answer a shape validator.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -6984,65 +6987,59 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-123` (2026-12-16, about 09:15): took over from `limen-rebuild-122` (`close-previous` closed its tmux
-session and its `claude`). R-227's night defaults, its Decisions 3 and 4, are listed for Adrian to confirm;
-`/tmp/r227-check.txt` does not exist, so R-227 left no stray file. R-234's facts checked again at `c61ac6f7`: R-227
-changed none of its four files, and `recordSideFailure` of `src/job/record.ts` moved four lines up, which its
-`ticket.md` now cites. R-234 is `done` (review `FAIL` in round 1 with one blocking finding, fixed; `PASS` in round 2;
-its `BLOCKED` settled as Decision 3, `bestEffortSync`, with T-01's dated entry); round 2's notes 1 and 2 and the
-outcome's Open point 3 went to the note of R-238. While R-234 ran, the session drafted R-236's and R-228's `ticket.md`
-in `.night/drafts/` (`R-236-start-queue-failures-ticket.md`, `R-228-root-ownership-walk-ticket.md`), to check at
-HEAD before they enter the repository; R-236's handler forms follow R-234's (the scan reads `EEXIST`, not yet
-`ENOTEMPTY` or a Limen code). R-228 is `done` too (review `PASS` in round 1; its notes went to the notes of R-238
-and R-248), with one choice settled under D-183 in its `ticket.md` → Decision 1: the GitHub setup keeps its `root` and
-`rootUid` inputs and passes them to the module, while the doctor reads the module's knobs. Its Open points 1 and 2
-(the doctor ends on an `EACCES` read, and walks the release's `.git` and `node_modules`) are `unmeasured` until 9.2's
-doctor run.
+`limen-rebuild-123` (2026-12-16, about 09:15–14:00): took over from `limen-rebuild-122` (`close-previous` closed its
+tmux session and its `claude`), listed R-227's night defaults, its Decisions 3 and 4, for Adrian to confirm, and did
+three tickets by day. R-234 `done` (`32e1d0a1`): its `BLOCKED` settled as Decision 3 (`bestEffortSync`, T-01's dated
+entry), review `FAIL` in round 1 with one blocking finding (a steer lost after its hand-over), fixed by a fresh
+implementer (Decisions 4–6), `PASS` in round 2. R-228 `done` (`2c769b52`): `PASS` in round 1; its Decision 1 keeps
+the GitHub setup's `root` and `rootUid` inputs; its Open points 1 and 2 (the doctor ends on an `EACCES` read, and
+walks the release's `.git` and `node_modules`) are `unmeasured` until 9.2's doctor run. R-229 `done` (this commit):
+`PASS` in round 1; its Decision 1 names the codes (`GITHUB_API` new, `BAD_DATA`, `GITHUB_PRIVILEGED`), and
+`GITHUB_BINDING` went (a damaged binding exits 4). The three tickets' notes went to the notes of R-238 and R-248 in
+`## Tickets`. The session's context reached 40 %, so it hands over to `limen-rebuild-124` (D-167).
 
-Next (for `limen-rebuild-123`, the handover of `limen-rebuild-122` after D-273's night, 2026-12-16, about 09:15; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
-`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 14 tickets left, 12 delegated and 2 pair):
+Next (for `limen-rebuild-124`, the handover of `limen-rebuild-123`, 2026-12-16, about 14:00; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 11 tickets left, 9 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. D-273's night is over (`--until 08:00`; runs 1–3 did R-226, R-233, R-231, R-232 and R-235, each ended `no-ticket`;
-   run 4 did R-227 and ended `end-time`, so R-234 stays `ready`, a delegated ticket for the day (D-054 (1)); list
-   R-227's night defaults, Decisions 3 and 4, for Adrian to confirm, and `/tmp/r227-check.txt` among the stray files
-   of item 3). R-234 and R-228 are `done`. Then R-236's `ticket.md`, by the main session itself (D-161 (b)), from the facts that two read-only
-   subagents gathered at `e683ea81` in `.night/drafts/R-236-facts.md` and `.night/drafts/R-228-facts.md`, checked again
-   at HEAD: R-228's predate R-227, which changed `github-doctor.ts`, `github-poller.ts` and `seat/github-setup.ts`.
-   Then stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-226–R-239 in their dependency order, R-082 (the last of its
-   parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
-   session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
-   D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
-   (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). The moves of R-241–R-245 are done; T-29's
-   placement and number scans hold no listed file; R-240's ratchets compare by equality, so each part of R-082
-   lowers the baselines (the count ratchets, the handler map `THROWLESS_HANDLERS`, `DEBT_SUPPRESSIONS`,
-   `WRITE_EXCEPTIONS`) of the sites it removes, and a part that meets a handler form the scan misreads changes the scan
-   with its fixture (R-240 `ticket.md` → Risk); an implementer's prompt names the gate's
-   private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. In the evening ask Adrian about a night
-   (`ticket.md` of the next `night` tickets first; a night adds hours, not speed per ticket). Then the pair tickets
-   R-085 (`day-after`; its dependencies R-080 and R-219 are `done`, so by protocol step 1 its variants sheet goes to
-   Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
+1. Stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-230 first (its dependencies
+   R-228, R-229 and R-240 are `done`), then R-236, whose `ticket.md` draft is `.night/drafts/R-236-start-queue-failures-ticket.md`
+   (written at `0caa3a6f` from `.night/drafts/R-236-facts.md`; check every fact again at HEAD, and take R-234's forms:
+   the handler scan reads `EEXIST` as an explicit condition, not `ENOTEMPTY` or a Limen code, and `bestEffortSync` is
+   only for a side channel, never to sort a main path's errors, R-234 Decision 5), then R-237, R-239, R-238, R-082 (the
+   last of its parts, D-269 (1)), and R-246–R-248. Each part's `ticket.md` is the main session's (D-161 (b)), from
+   `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps, with D-269 or D-270 quoted, the facts
+   checked at HEAD and the notes of `## Tickets` it takes named (R-238's grew today: R-226's, R-234's, R-228's and
+   R-229's). R-240's ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part
+   that meets a handler form the scan misreads changes the scan with its fixture; an implementer's prompt names the
+   gate's private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. A gate takes about 30 minutes. In
+   the evening ask Adrian about a night (`ticket.md` of the next `night` tickets first). Then the pair tickets R-085
+   (`day-after`; its dependencies are `done`, so by protocol step 1 its variants sheet goes to Adrian by day, D-054 (3))
+   and R-081 (last), each with its variants sheet.
 2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
-   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit. The coordinators were
-   asked to `/quit` (D-247 (2)); the group proof repository `limen-group-proof` and the research account stay
-   installed.
+   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit; R-228's doctor on an
+   `EACCES` read and on the release's `.git` and `node_modules`. The coordinators were asked to `/quit` (D-247 (2));
+   the group proof repository `limen-group-proof` and the research account stay installed.
 3. `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe folder `/tmp/limen-board-probe-T9rRJX` are
    stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
-   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
-5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
-   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
-   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
-   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
-   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
-   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-123` is
-   `limen-rebuild-124`. A new file goes into the index only after a round's `compare --git` and out of it again before
-   the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
-   parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
-   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
+   confirmation of R-227's night defaults (Decisions 3 and 4) and of today's choices settled under D-183 (R-234
+   Decisions 3–6, R-228 Decision 1, R-229 Decision 1).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); build its path
+   list from `git status --porcelain` without trimming the first line, which once cut a path's first letter (the
+   chain stopped at `git add`, nothing committed); after every review round `review-guard.mjs compare` and
+   `review-verdict.mjs` before any edit (protocol step 5); the main session's own `fails-before.mjs` run goes into
+   `outcome.md` → `## Fails before` before the review; a handover at 40–50 % of context at a safe point (D-167, kept by
+   D-220 (1)), never while the night's lock is held (D-102 (5)); a new `snapshot --git` after every change of a reserved
+   path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The handover after
+   `limen-rebuild-124` is `limen-rebuild-125`. A new file goes into the index only after a round's `compare --git` and
+   out of it again before the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and
+   its prompt names the finding form (four parts, ` · ` between them). A tool input decodes ` `-style escapes into the
+   character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).

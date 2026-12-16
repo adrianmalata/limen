@@ -74,6 +74,18 @@ const QUIET: CommandText = { line: () => {}, diagnostic: () => {} };
 /** The root of the poller's state beside the plant `p`'s root. */
 const stateOf = (p: Plant) => join(p.parent, "poller");
 
+/** Claim 104 of pull request 7 of `REPO`, with the fields every pull request's claim holds. */
+const CLAIM_104 = {
+	repo: REPO,
+	id: 104,
+	pr: 7,
+	actor: "alice",
+	url: `https://github.com/${REPO}/pull/7#issuecomment-104`,
+	base: "a".repeat(40),
+	baseRef: "main",
+	head: "b".repeat(40),
+};
+
 /** The poller's readable copy of claim 104 of the plant `p`, in its project's folder of the poller's state (D-164). */
 const copyOf = (p: Plant) =>
 	join(stateOf(p), createHash("sha256").update(p.root).digest("hex"), "readable", "104.json");
@@ -96,7 +108,7 @@ async function claimPlant(t: TestContext, pr?: number): Promise<Plant> {
 	const url = `https://github.com/${REPO}/pull/${pr}#issuecomment-104`;
 	const claim = origin
 		? { repo: REPO, id: 104, pr, base: origin.base, baseRef: "main", head: origin.head, actor: "octocat", url }
-		: { repo: REPO, id: 104 };
+		: CLAIM_104;
 	await mkdir(dirname(copyOf(p)), { recursive: true });
 	await writeFile(copyOf(p), JSON.stringify(claim));
 	await writeFile(join(p.bin, "id"), "#!/bin/sh\necho staff\n", { mode: 0o755 });
@@ -136,7 +148,7 @@ test("STATE_CHANGED: github work whose stale gate's claim copy names a job betwe
 	const p = await claimPlant(t);
 	await mkdir(gateOf(p), { recursive: true });
 	const checked = await checkedClaimJob("work", p.root, "104", { task: "Fix" }, QUIET, AGAIN(p));
-	const copy = { repo: REPO, id: 104, job: "2026-11-20-pr-104-task-1a2b3c4d", receipt: "done" };
+	const copy = { ...CLAIM_104, job: "2026-11-20-pr-104-task-1a2b3c4d", receipt: "done" };
 	await writeFile(copyOf(p), JSON.stringify(copy));
 	const changed = snapshot(p.root);
 	await assert.rejects(startCheckedClaim(checked, QUIET), {

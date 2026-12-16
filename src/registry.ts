@@ -171,8 +171,11 @@ const SELECTED_GROUP = [...GROUP_RUN, ...IN_PROJECT, "GROUP_ROSTER", "NO_GROUP",
 const MEMBER_SLOT = ["GROUP_ALLOWANCE", "GROUP_CLOSED", "GROUP_NO_TIME", "GROUP_TEAM_UNKNOWN"];
 /** `normalizeWorkerExtensions` and `readWorkerExtensions` (src/runtime/worker-extensions.ts). */
 const EXTENSIONS = ["BAD_EXTENSION", "EXTENSION_GONE", "RECORD_EXTENSIONS"];
-/** `assertUnprivileged`, `readBinding` and `originRepository` of the GitHub module (src/integrations/). */
-const GITHUB_SEAT = ["GITHUB_BINDING", "GITHUB_ORIGIN", "GITHUB_PRIVILEGED"];
+/**
+ * `assertUnprivileged` and `originRepository` of the GitHub module (src/integrations/); a binding that does not read
+ * is BAD_DATA, an environment failure (R-229).
+ */
+const GITHUB_SEAT = ["GITHUB_ORIGIN", "GITHUB_PRIVILEGED"];
 /**
  * `registeredCoordinator` (src/runtime/coordinator-registration.ts): the caller is no registered coordinator of the
  * project, which every coordinator-only command refuses (gate 2 §2, R-131).
@@ -1377,7 +1380,7 @@ const GITHUB: readonly Entry[] = [
 		summary: "the binding and the newest local copy of a handoff",
 		schema: [],
 		ids: [],
-		refuses: refusals(MODULE_SWITCH, ["GITHUB_BINDING", "NOT_A_PROJECT"]),
+		refuses: refusals(MODULE_SWITCH, ["NOT_A_PROJECT"]),
 		example: "limen github status",
 		handler: githubStatusCommand,
 	},
@@ -1405,8 +1408,8 @@ const GITHUB: readonly Entry[] = [
 		summary: "check that this seat runs the GitHub module safely",
 		schema: [],
 		ids: [],
-		// It reports a missing or wrong origin as a failed check, so only the binding itself refuses.
-		refuses: refusals(MODULE_SWITCH, ["GITHUB_BINDING", "NOT_A_PROJECT"]),
+		// It reports a missing or wrong origin as a failed check, and a binding that does not read is BAD_DATA, exit 4.
+		refuses: refusals(MODULE_SWITCH, ["NOT_A_PROJECT"]),
 		example: "limen github doctor",
 		handler: githubDoctorCommand,
 	},
@@ -1434,8 +1437,9 @@ const GITHUB: readonly Entry[] = [
 		ids: [],
 		// A project's failure ends the pass with its class and code, as the worst of them (src/integrations/github-poller.ts).
 		// The pass skips a project whose github switch is off and names it, so it never throws MODULE_OFF (R-044 Decision 5);
-		// it reads root's pin, never the project's origin, so it never throws GITHUB_ORIGIN (A-063).
-		refuses: ["GITHUB_BINDING", "GITHUB_CONFLICT"],
+		// it reads root's pin, never the project's origin, so it never throws GITHUB_ORIGIN (A-063). It refuses a bound
+		// coordinator's account in a sudo group, as `github connect` does (GITHUB_PRIVILEGED, R-229).
+		refuses: ["GITHUB_CONFLICT", "GITHUB_PRIVILEGED"],
 		eachProject: true,
 		example: "limen github poll",
 		handler: githubPollCommand,

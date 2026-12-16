@@ -5,12 +5,26 @@ import { chmod, mkdir, readdir, readFile, realpath, stat } from "node:fs/promise
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
-import { SHA1_ID } from "../git-names.ts";
+import {
+	arrayOf,
+	at,
+	checkValue,
+	either,
+	isoTime,
+	matching,
+	nullOr,
+	numberIn,
+	object,
+	optional,
+	string,
+	type Validator,
+	zonedTime,
+} from "../boundary.ts";
 import { readJobFile } from "../job/record.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { lockPath, withLock } from "../lock.ts";
 import { runOperation } from "../operation.ts";
-import { type CommandText, EXIT_CODES, failureOf, LimenError } from "../outcome.ts";
+import { type CommandText, EXIT_CODES, failureOf, LimenError, refused } from "../outcome.ts";
 import { type RootOwnedProblem, rootOwnedProblem, rootOwnedTop, rootOwnedUid } from "../platform/root-owned.ts";
 import { moduleOn } from "../project/modules.ts";
 import { liveRegistration } from "../runtime/coordinator-registration.ts";
@@ -19,10 +33,16 @@ import { hasCode } from "../system-error.ts";
 import { answerComment, readVisibility, startComment, terminalComment, type Visibility } from "./github-outbound.ts";
 import {
 	claimId,
+	claimIdOf,
+	commitId,
 	type GithubBinding,
 	type GithubClaim,
+	githubClaimOf,
+	githubData,
 	githubDir,
+	githubNumber,
 	githubSubject,
+	HANDOFF_NONCE,
 	HANDOFF_NONCE_BYTES,
 	matchedGithubJob,
 	POLLER_REFUSAL,
@@ -30,10 +50,12 @@ import {
 	privateClaimPath,
 	privateFolder,
 	projectState,
+	pullRef,
 	readableClaimPath,
 	readableFolder,
 	readBinding,
 	readPin,
+	repositoryName,
 } from "./github-review.ts";
 import {
 	appKeyFile,
@@ -60,37 +82,163 @@ const COMMENT_CHARACTERS = limitValue("github-comment-characters");
 const EXCERPT_CHARACTERS = limitValue("github-excerpt-characters");
 const LISTING_CHARACTERS = limitValue("github-listing-characters");
 const LISTING_COMMENTS = limitValue("github-listing-comments");
+
+// GitHub's answers as the poller reads them, each with its validator (src/boundary.ts, T-27 (2)), which reads the fields
+// the poller uses and no other, so a field GitHub adds or leaves out that the poller does not read changes nothing. A
+// field GitHub may leave out, or give as null, may be undefined or null here. Times come as GitHub writes them, with a
+// zone, and are given back as ISO times (`zonedTime`).
+
+/** A GitHub account as an answer names it, by its login; GitHub gives null for a deleted one. */
+type Account = { readonly login: string } | null;
+
+/** The validator of an account that an answer names, or null. */
+function accountOf(value: unknown, field: string): Account {
+	return nullOr((account: unknown, place: string) => {
+		const fields = object()(account, place);
+		return { login: string(fields.get("login"), at(place, "login")) };
+	})(value, field);
+}
+
+/** A repository as an answer names it, by its `owner/repo` name. */
+type Repository = { readonly full_name: string };
+
+/** The validator of a repository that an answer names. */
+function repositoryOf(value: unknown, field: string): Repository {
+	const fields = object()(value, field);
+	return { full_name: repositoryName(fields.get("full_name"), at(field, "full_name")) };
+}
+
+/** An answer that names what GitHub made or found by its id: a comment the poller posted, an App, an installation. */
+type Numbered = { readonly id: number };
+
+/** The validator of an answer with an id. */
+function numberedOf(value: unknown, field: string): Numbered {
+	const fields = object()(value, field);
+	return { id: githubNumber(fields.get("id"), at(field, "id")) };
+}
+
+/** Any answer, which its reader judges itself: the repository, whose visibility src/integrations/github-outbound.ts reads. */
+const anyAnswer = (value: unknown): unknown => value;
+
 type Comment = {
 	id: number;
-	body: string | null;
+	body: string | null | undefined;
 	created_at: string;
 	html_url: string;
 	issue_url: string;
-	user: { login: string } | null;
+	user: Account;
 };
+
+/** The validator of a comment of the repository's listing. */
+function commentOf(value: unknown, field: string): Comment {
+	const fields = object()(value, field);
+	return {
+		id: githubNumber(fields.get("id"), at(field, "id")),
+		body: optional(nullOr(string))(fields.get("body"), at(field, "body")),
+		created_at: zonedTime(fields.get("created_at"), at(field, "created_at")),
+		html_url: string(fields.get("html_url"), at(field, "html_url")),
+		issue_url: string(fields.get("issue_url"), at(field, "issue_url")),
+		user: accountOf(fields.get("user"), at(field, "user")),
+	};
+}
+
 type Pull = {
 	number: number;
 	state: string;
-	html_url: string;
-	title?: string;
-	body?: string | null;
+	title: string | undefined;
+	body: string | null | undefined;
 	/** The pull's author; GitHub gives null for a deleted account. */
-	user: { login: string } | null;
-	base: { sha: string; ref: string; repo: { full_name: string } };
+	user: Account;
+	/** Its refs are strings here; `pinnedRefs` checks them once the pull is one the poller hands on. */
+	base: { sha: string; ref: string; repo: Repository };
 	/** GitHub gives the head's repository as null once its fork is deleted. */
-	head: { sha: string; repo: { full_name: string } | null };
+	head: { sha: string; repo: Repository | null };
 };
+
+/** The validator of a pull request. */
+function pullOf(value: unknown, field: string): Pull {
+	const fields = object()(value, field);
+	const base = object()(fields.get("base"), at(field, "base"));
+	const head = object()(fields.get("head"), at(field, "head"));
+	return {
+		number: githubNumber(fields.get("number"), at(field, "number")),
+		state: string(fields.get("state"), at(field, "state")),
+		title: optional(string)(fields.get("title"), at(field, "title")),
+		body: optional(nullOr(string))(fields.get("body"), at(field, "body")),
+		user: accountOf(fields.get("user"), at(field, "user")),
+		base: {
+			sha: string(base.get("sha"), at(field, "base.sha")),
+			ref: string(base.get("ref"), at(field, "base.ref")),
+			repo: repositoryOf(base.get("repo"), at(field, "base.repo")),
+		},
+		head: {
+			sha: string(head.get("sha"), at(field, "head.sha")),
+			repo: nullOr(repositoryOf)(head.get("repo"), at(field, "head.repo")),
+		},
+	};
+}
+
 type Issue = {
 	number: number;
 	state: string;
-	title?: string;
-	body?: string | null;
+	title: string | undefined;
+	body: string | null | undefined;
 	repository_url: string;
-	pull_request?: object;
+	/** Present when the issue is a pull request, which the issue API lists too. */
+	pull_request: object | undefined;
 	created_at: string;
 	html_url: string;
-	user: { login: string } | null;
+	user: Account;
 };
+
+/** The validator of an issue. */
+function issueOf(value: unknown, field: string): Issue {
+	const fields = object()(value, field);
+	return {
+		number: githubNumber(fields.get("number"), at(field, "number")),
+		state: string(fields.get("state"), at(field, "state")),
+		title: optional(string)(fields.get("title"), at(field, "title")),
+		body: optional(nullOr(string))(fields.get("body"), at(field, "body")),
+		repository_url: string(fields.get("repository_url"), at(field, "repository_url")),
+		pull_request: optional(object())(fields.get("pull_request"), at(field, "pull_request")),
+		created_at: zonedTime(fields.get("created_at"), at(field, "created_at")),
+		html_url: string(fields.get("html_url"), at(field, "html_url")),
+		user: accountOf(fields.get("user"), at(field, "user")),
+	};
+}
+
+/** A comment of a thread as the poller looks for its own receipt: its id, its text and the App that posted it. */
+type Receipt = {
+	readonly id: number;
+	readonly body: string | null | undefined;
+	readonly performed_via_github_app: Numbered | null | undefined;
+};
+
+/** The validator of a comment of a thread, read for a receipt. */
+function receiptOf(value: unknown, field: string): Receipt {
+	const fields = object()(value, field);
+	return {
+		id: githubNumber(fields.get("id"), at(field, "id")),
+		body: optional(nullOr(string))(fields.get("body"), at(field, "body")),
+		performed_via_github_app: optional(nullOr(numberedOf))(
+			fields.get("performed_via_github_app"),
+			at(field, "performed_via_github_app"),
+		),
+	};
+}
+
+/** The validator of a login's permission on the repository, in GitHub's legacy levels. */
+function permissionOf(value: unknown, field: string): { readonly permission: string } {
+	const fields = object()(value, field);
+	return { permission: string(fields.get("permission"), at(field, "permission")) };
+}
+
+/** The validator of an installation token, which `installationToken` refuses when it is missing. */
+function tokenOf(value: unknown, field: string): { readonly token: string | undefined } {
+	const fields = object()(value, field);
+	return { token: optional(string)(fields.get("token"), at(field, "token")) };
+}
+
 // The comment ID, or `issue-<number>` for an issue body. `command` is absent when the body itself is the request.
 type Trigger = { id: number | string; pr: number; actor: string; url: string; command?: string };
 /**
@@ -113,7 +261,7 @@ type Pass = PassFields & { readonly visibility: Visibility; readonly writers: Ma
 
 /** The pass of `fields`: the repository's visibility read once, from GitHub (A-026), and no login asked about yet. */
 async function projectPass(fields: PassFields): Promise<Pass> {
-	const visibility = await readVisibility(() => api<unknown>(`/repos/${fields.pin}`, fields.token));
+	const visibility = await readVisibility(() => api(`/repos/${fields.pin}`, fields.token, anyAnswer));
 	return { ...fields, visibility, writers: new Map() };
 }
 /**
@@ -198,6 +346,15 @@ function configFailure(message: string, cause?: unknown): LimenError {
 	return new LimenError({ class: "environment", code: "GITHUB_CONFIG", message, next: DOCTOR, cause });
 }
 
+/**
+ * A status GitHub answered that no other failure covers, such as 404 where the App needs an answer, or 422 (T-02:
+ * environment, R-229 Decision 1): its message names the request and the status, and `limen github doctor` checks the
+ * App's setup, which such an answer may point at.
+ */
+function apiFailure(message: string): LimenError {
+	return new LimenError({ class: "environment", code: "GITHUB_API", message, next: DOCTOR });
+}
+
 /** GitHub answers an exceeded rate limit with 403 as well as 429, and T-02 puts a rate limit in class 3. */
 function rateLimit403(response: Response): boolean {
 	return (
@@ -206,13 +363,14 @@ function rateLimit403(response: Response): boolean {
 	);
 }
 
-/**
- * The one request function (D-028): a rejected fetch, 429, 5xx and a 403 that is a rate limit are the network; 401
- * and any other 403 a credential.
- */
-async function api<T>(path: string, token: string, method = "GET", body?: object): Promise<T> {
-	const what = `GitHub ${method} ${path.split("?")[0]}`;
-	const response = await fetch(`${API}${path}`, {
+/** How a message names a request to GitHub: its method and its path without the query. */
+function requestName(method: string, path: string): string {
+	return `GitHub ${method} ${path.split("?")[0]}`;
+}
+
+/** GitHub's answer to one request, of any status; a request that got none is the network's failure. */
+async function answer(path: string, token: string, method: string, body?: object): Promise<Response> {
+	return fetch(`${API}${path}`, {
 		method,
 		headers: {
 			Authorization: `Bearer ${token}`,
@@ -223,39 +381,59 @@ async function api<T>(path: string, token: string, method = "GET", body?: object
 		...(body ? { body: JSON.stringify(body) } : {}),
 		signal: AbortSignal.timeout(15_000),
 	}).catch((cause: unknown) => {
-		throw networkFailure(`${what} failed: ${reason(cause)}`, cause);
+		throw networkFailure(`${requestName(method, path)} failed: ${reason(cause)}`, cause);
 	});
-	if (!response.ok) {
-		const failure = `${what} returned HTTP ${response.status}`;
-		if (response.status === 429 || response.status >= 500) {
-			throw retryLater(failure, response);
-		}
-		if (rateLimit403(response)) {
-			throw retryLater(`${failure} (rate limit)`, response);
-		}
-		if (response.status === 401 || response.status === 403) {
-			throw configFailure(failure);
-		}
-		throw new Error(failure);
-	}
-	return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
-// GitHub answers HTTP 404 for a missing resource or a hidden collaborator; either ends the handoff quietly.
-async function found<T>(path: string, token: string): Promise<T | undefined> {
-	try {
-		return await api<T>(path, token);
-	} catch (error) {
-		if (String(error).includes("HTTP 404")) {
-			return undefined;
-		}
-		throw error;
+/**
+ * The failure of the request `what`, which GitHub answered with a status that is no success (D-028): 429, a 5xx and a
+ * 403 that is a rate limit are the network; 401 and any other 403 a credential; any other status GITHUB_API.
+ */
+function statusFailure(what: string, response: Response): LimenError {
+	const failure = `${what} returned HTTP ${response.status}`;
+	if (response.status === 429 || response.status >= 500) {
+		return retryLater(failure, response);
 	}
+	if (rateLimit403(response)) {
+		return retryLater(`${failure} (rate limit)`, response);
+	}
+	if (response.status === 401 || response.status === 403) {
+		return configFailure(failure);
+	}
+	return apiFailure(failure);
+}
+
+/**
+ * The one request function (D-028): GitHub's successful answer to the request, as `validator` reads it, so an answer
+ * that does not read is BAD_DATA, which names the request and the field (T-27 (2)); any other status fails as
+ * `statusFailure` says.
+ */
+async function api<T>(path: string, token: string, validator: Validator<T>, method = "GET", body?: object): Promise<T> {
+	const response = await answer(path, token, method, body);
+	if (!response.ok) {
+		throw statusFailure(requestName(method, path), response);
+	}
+	return githubData(requestName(method, path), await response.text(), validator);
+}
+
+/**
+ * GitHub's answer to a read, as `api` gives it, or undefined when GitHub answers HTTP 404, for a missing resource or a
+ * hidden collaborator; either ends the handoff quietly. The status comes from the answer, never from an error's text.
+ */
+async function found<T>(path: string, token: string, validator: Validator<T>): Promise<T | undefined> {
+	const response = await answer(path, token, "GET");
+	if (response.status === 404) {
+		return undefined;
+	}
+	if (!response.ok) {
+		throw statusFailure(requestName("GET", path), response);
+	}
+	return githubData(requestName("GET", path), await response.text(), validator);
 }
 
 async function installationToken(repo: string, jwt: string): Promise<string> {
-	const installation = await api<{ id: number }>(`/repos/${repo}/installation`, jwt);
-	const result = await api<{ token: string }>(`/app/installations/${installation.id}/access_tokens`, jwt, "POST", {
+	const installation = await api(`/repos/${repo}/installation`, jwt, numberedOf);
+	const result = await api(`/app/installations/${installation.id}/access_tokens`, jwt, tokenOf, "POST", {
 		repositories: [repo.split("/")[1]],
 	});
 	if (!result.token) {
@@ -357,9 +535,11 @@ async function keepReadable(state: string, claim: GithubClaim): Promise<void> {
 /** The poller's own reply on `claim`'s thread that carries `marker`: a comment of the pass's App with that marker. */
 async function existingReceipt(pass: Pass, claim: GithubClaim, marker: string): Promise<number | undefined> {
 	for (let page = 1; ; page++) {
-		const comments = await api<
-			Array<{ id: number; body: string | null; performed_via_github_app: { id: number } | null }>
-		>(`/repos/${claim.repo}/issues/${claim.pr}/comments?per_page=${PAGE}&page=${page}`, pass.token);
+		const comments = await api(
+			`/repos/${claim.repo}/issues/${claim.pr}/comments?per_page=${PAGE}&page=${page}`,
+			pass.token,
+			arrayOf(receiptOf),
+		);
 		const found = comments.find(
 			(comment) => comment.performed_via_github_app?.id === pass.appId && comment.body?.includes(marker),
 		);
@@ -387,7 +567,7 @@ async function reply(
 	const posted =
 		prior ??
 		(
-			await api<{ id: number }>(`/repos/${claim.repo}/issues/${claim.pr}/comments`, pass.token, "POST", {
+			await api(`/repos/${claim.repo}/issues/${claim.pr}/comments`, pass.token, numberedOf, "POST", {
 				body: `${body}\n\n${marker}`,
 			})
 		).id;
@@ -400,9 +580,10 @@ async function reply(
  * reads authority from the private store too; a copy in the project is never an input.
  */
 export async function reconcileGithubClaim(fields: PassFields, id: number | string): Promise<void> {
-	const text = await stateText(privateClaimPath(fields.state, id));
+	const path = privateClaimPath(fields.state, id);
+	const text = await stateText(path);
 	if (text !== undefined) {
-		await reconcile(await projectPass(fields), JSON.parse(text) as GithubClaim);
+		await reconcile(await projectPass(fields), githubData(path, text, githubClaimOf));
 	}
 }
 
@@ -473,7 +654,51 @@ async function reconcileWithoutJob(pass: Pass, claim: GithubClaim): Promise<void
 }
 
 /** The pid and registration time by which `github resolve` names the coordinator that recorded a no-job answer. */
-type Answerer = { readonly pid?: unknown; readonly startedAt?: unknown };
+type Answerer = { readonly pid: number; readonly startedAt: string };
+
+/** The validator of the coordinator a no-job answer names (R-131). */
+function answererOf(value: unknown, field: string): Answerer {
+	const fields = object(["pid", "startedAt"])(value, field);
+	return {
+		pid: numberIn({ integer: true, min: 1 })(fields.get("pid"), at(field, "pid")),
+		startedAt: isoTime(fields.get("startedAt"), at(field, "startedAt")),
+	};
+}
+
+/**
+ * A no-job answer as `github resolve` writes it (src/integrations/github-claims.ts): the claim's repository and id, the
+ * coordinator that recorded it, or the Herdr pane an older Limen wrote there, the claim's nonce and the answer.
+ */
+type NoJobAnswer = {
+	readonly repo: string;
+	readonly id: number | string;
+	readonly coordinator: Answerer | string;
+	readonly nonce: string;
+	readonly answer: string;
+};
+
+/** The validator of a no-job answer (N7, T-27 (2)). */
+function noJobAnswerOf(value: unknown, field: string): NoJobAnswer {
+	const fields = object(["repo", "id", "coordinator", "nonce", "answer"])(value, field);
+	return {
+		repo: repositoryName(fields.get("repo"), at(field, "repo")),
+		id: claimIdOf(fields.get("id"), at(field, "id")),
+		coordinator: either(answererOf, string)(fields.get("coordinator"), at(field, "coordinator")),
+		nonce: matching(HANDOFF_NONCE, "a handoff nonce")(fields.get("nonce"), at(field, "nonce")),
+		answer: string(fields.get("answer"), at(field, "answer")),
+	};
+}
+
+/**
+ * The no-job answer that `github resolve` recorded for the claim in the project at `root`: undefined while there is
+ * none, which `readJobFile` reads as an empty text, as it reads a file it does not take (A-028); an answer that does not
+ * read throws BAD_DATA, which names its file and the field (N7, T-01).
+ */
+async function noJobAnswer(root: string, claim: GithubClaim): Promise<NoJobAnswer | undefined> {
+	const path = join(githubDir(root), "outcomes", `${claim.id}.json`);
+	const text = await readJobFile(path);
+	return text === "" ? undefined : githubData(path, text, noJobAnswerOf);
+}
 
 /**
  * Takes the no-job answer that `github resolve` recorded for the claim when its nonce is the claim's and it names the
@@ -482,30 +707,21 @@ type Answerer = { readonly pid?: unknown; readonly startedAt?: unknown };
  */
 async function takeAnswer(pass: Pass, claim: GithubClaim): Promise<boolean> {
 	const binding = await readBinding(pass.root);
-	const outcome = await readJobFile(join(githubDir(pass.root), "outcomes", `${claim.id}.json`))
-		.then(
-			(text) => JSON.parse(text) as { repo: string; id: number; coordinator: Answerer; nonce: string; answer: string },
-		)
-		.catch(() => undefined);
+	const outcome = await noJobAnswer(pass.root, claim);
 	if (!binding || !claim.outcomeNonce || outcome?.nonce !== claim.outcomeNonce) {
 		return false;
 	}
 	const repositoriesMatch =
-		typeof outcome.repo === "string" &&
-		sameRepo(outcome.repo, claim.repo) &&
-		sameRepo(binding.repo, claim.repo) &&
-		sameRepo(pass.pin, claim.repo);
+		sameRepo(outcome.repo, claim.repo) && sameRepo(binding.repo, claim.repo) && sameRepo(pass.pin, claim.repo);
 	const registration = await liveRegistration(pass.root);
+	const { coordinator } = outcome;
 	const byCoordinator =
 		registration !== undefined &&
-		outcome.coordinator?.pid === registration.pid &&
-		outcome.coordinator?.startedAt === registration.startedAt;
+		typeof coordinator !== "string" &&
+		coordinator.pid === registration.pid &&
+		coordinator.startedAt === registration.startedAt;
 	const requestMatches = repositoriesMatch && outcome.id === claim.id && byCoordinator;
-	const usable =
-		requestMatches &&
-		typeof outcome.answer === "string" &&
-		outcome.answer.trim() !== "" &&
-		outcome.answer.length <= GITHUB_ANSWER_MAX;
+	const usable = requestMatches && outcome.answer.trim() !== "" && outcome.answer.length <= GITHUB_ANSWER_MAX;
 	if (!usable) {
 		return false;
 	}
@@ -580,9 +796,10 @@ async function authorized(pass: Pass, binding: GithubBinding, login: string): Pr
 	if (known !== undefined) {
 		return known;
 	}
-	const permission = await found<{ permission: string }>(
+	const permission = await found(
 		`/repos/${binding.repo}/collaborators/${encodeURIComponent(login)}/permission`,
 		pass.token,
+		permissionOf,
 	);
 	const writes = Boolean(permission && ["admin", "write"].includes(permission.permission));
 	pass.writers.set(login, writes);
@@ -595,8 +812,9 @@ async function authorized(pass: Pass, binding: GithubBinding, login: string): Pr
  */
 async function threadOf(binding: GithubBinding, pr: number, token: string): Promise<Pull | Issue | undefined> {
 	// GitHub answers 404 on /pulls/<n> for an issue. The issue API also returns pull requests, so it re-checks.
-	const pull = await found<Pull>(`/repos/${binding.repo}/pulls/${pr}`, token);
-	const issue = pull ? undefined : await found<Issue>(`/repos/${binding.repo}/issues/${pr}`, token);
+	const pullPath = `/repos/${binding.repo}/pulls/${pr}`;
+	const pull = await found(pullPath, token, pullOf);
+	const issue = pull ? undefined : await found(`/repos/${binding.repo}/issues/${pr}`, token, issueOf);
 	const thread = pull ?? issue;
 	if (thread?.state !== "open" || thread.number !== pr) {
 		return undefined;
@@ -605,15 +823,33 @@ async function threadOf(binding: GithubBinding, pr: number, token: string): Prom
 		if (!sameRepo(pull.base.repo.full_name, binding.repo)) {
 			return undefined;
 		}
-		if (!SHA1_ID.test(pull.head.sha) || !SHA1_ID.test(pull.base.sha) || !/^[\w./-]+$/.test(pull.base.ref)) {
-			throw new Error("GitHub returned invalid PR refs");
-		}
+		pinnedRefs(requestName("GET", pullPath), pull);
 		return pull;
 	}
 	if (issue?.pull_request || !issue || !sameRepo(issue.repository_url, `${API}/repos/${binding.repo}`)) {
 		return undefined;
 	}
 	return issue;
+}
+
+/**
+ * Checks the refs of the open pull request `pull` of the pinned repository, as GitHub answered the request `what`,
+ * which its claim pins: full SHA-1 commit ids for its head and its base, and a base branch of `PULL_REF`. One that
+ * fails throws BAD_DATA, which names the request and the field (R-229 Decision 1); a pull the poller does not hand on
+ * keeps its refs unread, as before.
+ */
+function pinnedRefs(what: string, pull: Pull): void {
+	const refs = [
+		["head.sha", pull.head.sha, commitId],
+		["base.sha", pull.base.sha, commitId],
+		["base.ref", pull.base.ref, pullRef],
+	] as const;
+	for (const [field, value, validator] of refs) {
+		const checked = checkValue(what, value, validator, { field });
+		if (checked instanceof LimenError) {
+			throw checked;
+		}
+	}
 }
 
 /**
@@ -642,9 +878,6 @@ async function accept(pass: Pass, binding: GithubBinding, comment: Comment): Pro
 		Date.parse(comment.created_at) < Date.parse(binding.connectedAt)
 	) {
 		return;
-	}
-	if (!Number.isSafeInteger(comment.id) || comment.id < 1) {
-		throw new Error("GitHub comment has an invalid ID");
 	}
 	const pr = Number(/\/issues\/(\d+)$/.exec(comment.issue_url)?.[1]);
 	if (!Number.isSafeInteger(pr) || pr < 1) {
@@ -679,9 +912,6 @@ async function acceptIssue(pass: Pass, binding: GithubBinding, issue: Issue): Pr
 	) {
 		return;
 	}
-	if (!Number.isSafeInteger(issue.number) || issue.number < 1) {
-		throw new Error("GitHub issue has an invalid number");
-	}
 	if (!sameRepo(issue.repository_url, `${API}/repos/${binding.repo}`)) {
 		return;
 	}
@@ -707,9 +937,12 @@ async function request(
 	thread: Pull | Issue,
 	refusal?: string,
 ): Promise<void> {
-	const held = await stateText(privateClaimPath(pass.state, trigger.id));
+	const path = privateClaimPath(pass.state, trigger.id);
+	const held = await stateText(path);
 	const claim =
-		held === undefined ? await newClaim(pass, binding, trigger, thread, refusal) : (JSON.parse(held) as GithubClaim);
+		held === undefined
+			? await newClaim(pass, binding, trigger, thread, refusal)
+			: githubData(path, held, githubClaimOf);
 	if (claim.receipt || claim.job) {
 		await reconcile(pass, claim);
 		return;
@@ -769,7 +1002,17 @@ const WITHHELD_TITLE = "[title withheld: its author cannot write to the reposito
 const WITHHELD_BODY = "[body withheld: its author cannot write to the repository]";
 
 /** A comment, review comment or review of a thread as GitHub lists it. */
-type DiscussionEntry = { id: number; body: string | null; user: { login: string } | null };
+type DiscussionEntry = { id: number; body: string | null | undefined; user: Account };
+
+/** The validator of an entry of a thread's discussion. */
+function discussionEntryOf(value: unknown, field: string): DiscussionEntry {
+	const fields = object()(value, field);
+	return {
+		id: githubNumber(fields.get("id"), at(field, "id")),
+		body: optional(nullOr(string))(fields.get("body"), at(field, "body")),
+		user: accountOf(fields.get("user"), at(field, "user")),
+	};
+}
 
 /**
  * The thread's discussion from GitHub: its comments, and for a pull its review comments and reviews, each kept only
@@ -793,7 +1036,7 @@ async function discussionOf(
 	]) {
 		let entries: DiscussionEntry[];
 		try {
-			entries = await api<DiscussionEntry[]>(`${endpoint}?per_page=${LISTING_COMMENTS}`, pass.token);
+			entries = await api(`${endpoint}?per_page=${LISTING_COMMENTS}`, pass.token, arrayOf(discussionEntryOf));
 		} catch (error) {
 			if (!endpoint.includes("/issues/") && /HTTP (403|404)/.test(String(error))) {
 				discussion.push(`[${endpoint.split("/").at(-1)} unavailable via App; see ${link}]`);
@@ -905,19 +1148,32 @@ async function handoff(pass: Pass, binding: GithubBinding, claim: GithubClaim): 
 	await reconcile(pass, claim);
 }
 
+/** The issue cursor of the poller's state: the number of the last issue read, 0 before the first, and when GitHub made it. */
+type IssueCursor = { number: number; createdAt: string };
+
+/** The validator of the issue cursor. */
+function issueCursorOf(value: unknown, field: string): IssueCursor {
+	const fields = object(["number", "createdAt"])(value, field);
+	return {
+		number: numberIn({ integer: true, min: 0 })(fields.get("number"), at(field, "number")),
+		createdAt: zonedTime(fields.get("createdAt"), at(field, "createdAt")),
+	};
+}
+
 // Issue bodies keep their own cursor: the creation time and number of the last issue read. A failed read leaves it in place.
 // `since` filters on update time, never earlier than creation, so every issue opened after the cursor is listed again.
 export async function pollGithubIssues(pass: Pass, binding: GithubBinding): Promise<void> {
 	const cursorPath = join(pass.state, "issue-cursor.json");
 	const cursor = await readFile(cursorPath, "utf8").then(
-		(text) => JSON.parse(text) as { number: number; createdAt: string },
+		(text) => githubData(cursorPath, text, issueCursorOf),
 		() => ({ number: 0, createdAt: binding.connectedAt }),
 	);
 	const since = new Date(Date.parse(cursor.createdAt) - 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 	for (let page = 1; ; page++) {
-		const issues = await api<Issue[]>(
+		const issues = await api(
 			`/repos/${binding.repo}/issues?state=all&sort=created&direction=asc&since=${encodeURIComponent(since)}&per_page=${PAGE}&page=${page}`,
 			pass.token,
+			arrayOf(issueOf),
 		);
 		for (const issue of issues) {
 			const created = Date.parse(issue.created_at);
@@ -936,20 +1192,33 @@ export async function pollGithubIssues(pass: Pass, binding: GithubBinding): Prom
 	}
 }
 
+/** The comment cursor of the poller's state: the id of the last comment read, 0 before the first, and when GitHub made it. */
+type CommentCursor = { id: number; createdAt: string };
+
+/** The validator of the comment cursor. */
+function commentCursorOf(value: unknown, field: string): CommentCursor {
+	const fields = object(["id", "createdAt"])(value, field);
+	return {
+		id: numberIn({ integer: true, min: 0 })(fields.get("id"), at(field, "id")),
+		createdAt: zonedTime(fields.get("createdAt"), at(field, "createdAt")),
+	};
+}
+
 // Keep a durable cursor of comments, with one second overlap for comments sharing a GitHub timestamp.
 async function pollComments(pass: Pass, binding: GithubBinding): Promise<void> {
 	const cursorPath = join(pass.state, "cursor.json");
 	const cursor = await readFile(cursorPath, "utf8").then(
-		(text) => JSON.parse(text) as { id: number; createdAt: string },
+		(text) => githubData(cursorPath, text, commentCursorOf),
 		() => ({ id: 0, createdAt: binding.connectedAt }),
 	);
 	const since = new Date(Math.max(Date.parse(binding.connectedAt), Date.parse(cursor.createdAt) - 1000))
 		.toISOString()
 		.replace(/\.\d{3}Z$/, "Z");
 	for (let page = 1; ; page++) {
-		const comments = await api<Comment[]>(
+		const comments = await api(
 			`/repos/${binding.repo}/issues/comments?sort=created&direction=asc&since=${encodeURIComponent(since)}&per_page=${PAGE}&page=${page}`,
 			pass.token,
+			arrayOf(commentOf),
 		);
 		for (const comment of comments) {
 			if (comment.id <= cursor.id) {
@@ -1149,7 +1418,7 @@ async function reconcileHeld(pass: Pass): Promise<void> {
 		if (!entry.endsWith(".json") || claimId(entry.slice(0, -5)) === undefined) {
 			continue;
 		}
-		const claim = JSON.parse(await readFile(join(claims, entry), "utf8")) as GithubClaim;
+		const claim = githubData(join(claims, entry), await readFile(join(claims, entry), "utf8"), githubClaimOf);
 		if (sameRepo(claim.repo, pass.pin)) {
 			await keepReadable(pass.state, claim);
 			await reconcile(pass, claim);
@@ -1174,7 +1443,11 @@ async function pollProject({ root, state, pin, binding }: Project, plan: Plan, o
 		groups.status !== 0 ||
 		/\b(?:sudo|wheel|admin)\b/.test(groups.stdout)
 	) {
-		throw new Error("registered coordinator has unsafe Unix privileges; disconnect until its sudo access is removed");
+		// The refusal `limen github connect` gives the same account (src/integrations/github-coordinator.ts).
+		throw refused(
+			"GITHUB_PRIVILEGED",
+			"registered coordinator has unsafe Unix privileges; disconnect until its sudo access is removed",
+		);
 	}
 	const token = await installationToken(pin, plan.jwt); // a token scoped to root's pinned repository only (D-170)
 	const pass = await projectPass({ root, state, pin, token, appId: plan.settings.appId });

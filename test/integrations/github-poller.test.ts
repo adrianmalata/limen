@@ -1,9 +1,10 @@
 // The poller's claims and replies (src/integrations/github-poller.ts), with GitHub answered in the test's process: the
 // replies for a claim whose job retire moved to the job archive, before or during the reconcile; the mode of the
 // claim's readable copy under a strict umask; a pass whose settings file is missing; the no-job answer it takes only
-// from the project's live registered coordinator; the text a new claim keeps of the thread's authors, and where it
-// cuts it (T-10), the comments of its discussion and a handoff's receipt too; and what the App's comments carry by the
-// repository's visibility and the secret scan (A-026).
+// from the project's live registered coordinator; the typed error of a no-job answer, a claim or a pull request that
+// does not read, and a 404 that ends a comment quietly (T-27 (2)); the text a new claim keeps of the thread's authors,
+// and where it cuts it (T-10), the comments of its discussion and a handoff's receipt too; and what the App's comments
+// carry by the repository's visibility and the secret scan (A-026).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -338,6 +339,36 @@ test("the poller posts a no-job answer that holds a secret's form as content wit
 	);
 });
 
+// N7: the poller read the no-job answer through an unchecked parse, whose failure it took for no answer, so a damaged
+// answer went unseen; now its shape, `coordinator` included, is read at the boundary (T-27 (2), T-01).
+test("BAD_DATA: a no-job answer whose coordinator's pid is no number fails the reconcile, naming the answer's file and the field", async (t) => {
+	const { root, pass, posts } = await answeredClaim(t, { pid: String(process.pid), startedAt: REGISTERED_AT });
+	await assert.rejects(reconcileGithubClaim(pass, 104), (error: Error & Partial<Record<string, unknown>>) => {
+		assert.deepEqual(
+			[error.class, error.code, error.file, error.field],
+			["environment", "BAD_DATA", join(root, ".limen/github/outcomes/104.json"), "coordinator.pid"],
+			error.message,
+		);
+		return true;
+	});
+	assert.deepEqual(posts, []);
+});
+
+// T-27 (2): the poller's own claim is data on disk, so a claim that does not read stops the reconcile with the typed
+// error before any reply.
+test("BAD_DATA: a claim file of the poller whose pr is no number fails the reconcile, naming the file and the field", async (t) => {
+	const { state, pass, posts } = await archivedClaimJob(t, { receipt: "prompt accepted", pr: "seven" });
+	await assert.rejects(reconcileGithubClaim(pass, 104), (error: Error & Partial<Record<string, unknown>>) => {
+		assert.deepEqual(
+			[error.class, error.code, error.file, error.field],
+			["environment", "BAD_DATA", join(state, "claims", "104.json"), "pr"],
+			error.message,
+		);
+		return true;
+	});
+	assert.deepEqual(posts, []);
+});
+
 /** A comment or review on GitHub: its id, its author's login (null for a deleted account) and its text. */
 type Entry = { readonly id: number; readonly user: { readonly login: string } | null; readonly body: string };
 
@@ -404,6 +435,59 @@ const REQUEST = {
 	issue_url: `https://api.github.com/repos/${REPO}/issues/7`,
 	user: { login: "alice" },
 };
+
+/** Pull request 7 of `REPO` by alice, as `newClaimProject` answers it, with `head` in place of its head. */
+const pullWithHead = (head: object) => ({
+	number: 7,
+	state: "open",
+	html_url: `https://github.com/${REPO}/pull/7`,
+	title: "Fix",
+	body: "It crashes.",
+	user: { login: "alice" },
+	base: { sha: "a".repeat(40), ref: "main", repo: { full_name: REPO } },
+	head,
+});
+
+// D-269 open point 7, R-229 Decision 1: GitHub's answer is data from outside, so a pull request whose refs are not the
+// ones Limen pins is BAD_DATA naming the request and the field, where it was a plain error with neither.
+test("BAD_DATA: a pull request whose head is no full commit id fails the comment's accept, naming the request and the field, and makes no claim", async (t) => {
+	const { state, binding, fields } = await newClaimProject(t, "alice", []);
+	const fetch = globalThis.fetch;
+	t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) =>
+		url === `${REPOSITORY}/pulls/7`
+			? answered(pullWithHead({ sha: "HEAD", repo: { full_name: REPO } }))
+			: fetch(url, init),
+	);
+	await assert.rejects(
+		acceptGithubComment(fields, binding, REQUEST),
+		(error: Error & Partial<Record<string, unknown>>) => {
+			assert.deepEqual(
+				[error.class, error.code, error.file, error.field],
+				["environment", "BAD_DATA", `GitHub GET /repos/${REPO}/pulls/7`, "head.sha"],
+				error.message,
+			);
+			return true;
+		},
+	);
+	assert.equal(existsSync(join(state, "claims", "104.json")), false);
+});
+
+// GitHub answers 404 on a pull request and an issue it does not show the App; the poller reads that status from the
+// answer itself, not from an error's text, and the comment ends with no claim, no reply and no failure.
+test("a comment on a thread GitHub answers HTTP 404 for, as a pull request and as an issue, ends with no claim, no reply and no failure", async (t) => {
+	const { state, binding, fields } = await newClaimProject(t, "alice", []);
+	const fetch = globalThis.fetch;
+	const writes: string[] = [];
+	t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
+		if ((init.method ?? "GET") !== "GET") {
+			writes.push(url);
+		}
+		const missing = url === `${REPOSITORY}/pulls/7` || url === `${REPOSITORY}/issues/7`;
+		return missing ? answered({ message: "Not Found" }, 404) : fetch(url, init);
+	});
+	await acceptGithubComment(fields, binding, REQUEST);
+	assert.deepEqual([existsSync(join(state, "claims", "104.json")), writes], [false, []]);
+});
 
 /** The poller's own claim 104 in the project's folder of its state. */
 async function heldClaim(

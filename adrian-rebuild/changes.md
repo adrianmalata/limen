@@ -1920,3 +1920,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-228
 - Rollback: git revert $(git log --format=%H --grep='^R-228:' adrian-rebuild --)
+
+## 2026-12-16 R-229 The GitHub poller's files pass boundary validators
+- What: `src/integrations/github-review.ts` (`githubData`, the claim and binding validators and their shared field validators; `readBinding` reads a missing binding with `missingPath`); `src/integrations/github-poller.ts` (`api` takes a validator for every answer; `found` reads a 404 from the response; new code `GITHUB_API`; N7: the no-job answer reads an empty file as none and a damaged one as `BAD_DATA`; `pinnedRefs`; the cursors' validators; the sudo check is `GITHUB_PRIVILEGED`); `src/integrations/github-copy.ts` (`claimOf` names the copy's path) and its callers in `src/integrations/github-claims.ts`; `src/boundary.ts` (`optionalFields`); `src/registry.ts` (`GITHUB_BINDING` goes, `github poll` declares `GITHUB_PRIVILEGED`); `docs/commands.md`; tests `test/integrations/github-poller.test.ts`, `test/integrations/github-review.test.ts`, `test/integrations/github-claims.test.ts`, `test/cli/github.test.ts`, `test/boundary.test.ts`; ratchets of `test/structure.test.ts` and `test/registry.test.ts` (untyped throws 36→31, `JSON_PARSE` 17→9, `CASTS.runtime` 15, poller handlers 7→5, the review's entry and its `ERRNO_TYPED` line go)
+- Why: T-27 (2), T-01, D-269 (1), (5) (open point 7, the codes); row R-229 of the R-082 inventory; note N7; `ticket.md` → Decision 1
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-229.gate` → exit 0 (4400/4400, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-229.fails` → exit 0 (13 of 268 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-229
+- Rollback: git revert $(git log --format=%H --grep='^R-229:' adrian-rebuild --)

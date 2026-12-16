@@ -14,6 +14,8 @@ import { hasCode } from "../system-error.ts";
 import {
 	claimId,
 	type GithubClaim,
+	githubClaimOf,
+	githubData,
 	githubSubject,
 	projectState,
 	readableClaimPath,
@@ -44,9 +46,17 @@ export async function fromPollerState<T>(root: string, read: (state: string) => 
 	}
 }
 
-/** The claim in its readable copy's `text`, as the poller wrote it. */
-export function claimOf(text: string): GithubClaim {
-	return JSON.parse(text) as GithubClaim;
+/** The path of the poller's readable copy of claim `id` of the project at `root`, which a BAD_DATA of the copy names. */
+function copyPath(root: string, id: number | string): string {
+	return readableClaimPath(projectState(root), id);
+}
+
+/**
+ * The claim in the readable copy `text` of claim `id` of the project at `root`, as the poller wrote it; a copy that
+ * holds no claim throws BAD_DATA, which names the copy and the field (T-27 (2)).
+ */
+export function claimOf(root: string, id: number | string, text: string): GithubClaim {
+	return githubData(copyPath(root, id), text, githubClaimOf);
 }
 
 /**
@@ -80,7 +90,7 @@ export async function readableClaim(root: string, id: number | string): Promise<
 	if (text === undefined) {
 		throw noClaim(id);
 	}
-	return claimOf(text);
+	return claimOf(root, id, text);
 }
 
 /** The names in the folder of readable copies of the project at `root` in the poller's state; none before its first. */

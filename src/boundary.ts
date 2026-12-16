@@ -213,6 +213,27 @@ export function eachField<R extends Readonly<Record<string, unknown>>>(
 	return { values, ignored };
 }
 
+/**
+ * The optional fields that `readers` names, of an object from a file whose fields are `fields`, found at `field`: each
+ * one present, read by its validator at its path, in the order the object holds them, and each one absent left out, so
+ * no key of the value holds undefined. A value one refuses throws its mismatch, as every validator does; a field that
+ * `readers` does not name is not read, and `object` with the known fields refuses it. The GitHub poller's claims keep
+ * their many optional fields so, and a claim it reads and writes again keeps the order its fields were written in.
+ */
+export function optionalFields<R extends Readonly<Record<string, unknown>>>(
+	fields: ReadonlyMap<string, unknown>,
+	field: string,
+	readers: { readonly [K in keyof R]: Validator<R[K]> },
+): Partial<R> {
+	const values: Partial<R> = {};
+	for (const [key, value] of fields) {
+		if (value !== undefined && isField(readers, key)) {
+			values[key] = readers[key](value, at(field, key));
+		}
+	}
+	return values;
+}
+
 function isField<T extends object>(readers: T, key: string): key is Extract<keyof T, string> {
 	return Object.hasOwn(readers, key);
 }

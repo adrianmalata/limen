@@ -1,14 +1,17 @@
-// src/integrations/github-review.ts: matchedGithubJob, which finds the job of a GitHub claim among a project's jobs.
+// src/integrations/github-review.ts: matchedGithubJob, which finds the job of a GitHub claim among a project's jobs,
+// and readBinding, which reads a project's binding at the boundary.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+	bindingPath,
 	type GithubClaim,
 	githubBranch,
 	githubMarker,
 	matchedGithubJob,
+	readBinding,
 } from "../../src/integrations/github-review.ts";
 import { HOSTED_FILES, writeFiles, writeRecord } from "../plant.ts";
 
@@ -59,5 +62,25 @@ test("matchedGithubJob matches a GitHub job without a hosted file and an old hos
 	await assert.rejects(matchedGithubJob(root, other), {
 		code: "GITHUB_CONFLICT",
 		message: /^conflicting job other for /,
+	});
+});
+
+// T-27 (2), R-229 Decision 1: the binding is data on disk that the poller and the coordinator's commands read, so one
+// that does not read is the typed error naming the file and the field, as every other boundary's.
+test("BAD_DATA: a binding whose user is no account name reads as the typed error that names the file and the field", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "limen-github-binding-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	await mkdir(join(root, ".limen/github"), { recursive: true });
+	await writeFile(
+		bindingPath(root),
+		JSON.stringify({ repo: "acme/widget", user: 7, connectedAt: "2026-11-19T00:00:00Z" }),
+	);
+	await assert.rejects(readBinding(root), (error: Error & Partial<Record<string, unknown>>) => {
+		assert.deepEqual(
+			[error.class, error.code, error.file, error.field],
+			["environment", "BAD_DATA", bindingPath(root), "user"],
+			error.message,
+		);
+		return true;
 	});
 });

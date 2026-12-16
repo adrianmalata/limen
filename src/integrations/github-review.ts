@@ -2,12 +2,27 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import {
+	at,
+	either,
+	isoTime,
+	matching,
+	numberIn,
+	object,
+	oneOf,
+	optional,
+	optionalFields,
+	parseJson,
+	string,
+	type Validator,
+	zonedTime,
+} from "../boundary.ts";
 import { SHA1_ID } from "../git-names.ts";
 import { everRan } from "../job/job.ts";
 import { type ArchivedJob, archivedJobs, jobFolders, readJobFile, readRecord } from "../job/record.ts";
 import type { Guarded } from "../lock.ts";
-import { environmentError, type Refusal, refused } from "../outcome.ts";
-import { hasCode } from "../system-error.ts";
+import { environmentError, LimenError, type Refusal, refused } from "../outcome.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import { pollerStateRoot, SETUP } from "./github-settings.ts";
 
 /** Random bytes in the poller's handoff nonce; its hex text is twice as long. */
@@ -22,9 +37,11 @@ export const HANDOFF_NONCE = new RegExp(`^[0-9a-f]{${HANDOFF_NONCE_BYTES * 2}}$`
 export type GithubBinding = { repo: string; user: string; connectedAt: string };
 export const githubDir = (root: string) => join(root, ".limen/github");
 export const bindingPath = (root: string) => join(githubDir(root), "binding.json");
+/** The name of an issue body's claim, `issue-<number>`. */
+const ISSUE_CLAIM = /^issue-\d+$/;
 // A comment claim is named by its comment ID, an issue body claim by `issue-<number>`; the two never share a name.
 export const claimId = (text: string): number | string | undefined =>
-	/^\d+$/.test(text) ? Number(text) : /^issue-\d+$/.test(text) ? text : undefined;
+	/^\d+$/.test(text) ? Number(text) : ISSUE_CLAIM.test(text) ? text : undefined;
 
 // The paths of the poller's state (T-25 (1)): the poller, the coordinator's commands, the doctor and the setup use only
 // these, below the state's root, a constant of src/integrations/github-settings.ts. The poller's account owns it; the
@@ -49,6 +66,50 @@ export const pollLock = (state: string): Guarded => ({ file: join(state, "poll")
 
 /** An `owner/repo` name as GitHub gives it, and as `binding.json` and root's pin hold it; the setup takes a pin in it. */
 export const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
+/** The base branch of a pull request that the poller pins in a claim: letters, digits, `_`, `.`, `/` and `-`. */
+export const PULL_REF = /^[\w./-]+$/;
+
+// The validators of the GitHub module's data (src/boundary.ts, T-27 (2)): the files the poller and the coordinator's
+// commands read, and the fields of GitHub's answers the poller hands on. Each is a function, not a value built when the
+// module loads, so the order in which src/boundary.ts and this module load does not matter.
+
+/**
+ * The value of the text `text` of `file`, a path or the request that GitHub answered, as `validator` reads it; a text it
+ * refuses throws BAD_DATA, which names the file, the field and the expectation (T-01): every such read is the main
+ * path's.
+ */
+export function githubData<T>(file: string, text: string, validator: Validator<T>): T {
+	const value = parseJson(file, text, validator);
+	if (value instanceof LimenError) {
+		throw value;
+	}
+	return value;
+}
+
+/** A number GitHub gives a comment, a review, an App, an installation, an issue or a pull request: at least 1. */
+export function githubNumber(value: unknown, field: string): number {
+	return numberIn({ integer: true, min: 1 })(value, field);
+}
+
+/** An `owner/repo` name (`REPOSITORY`). */
+export function repositoryName(value: unknown, field: string): string {
+	return matching(REPOSITORY, "an owner/repo name")(value, field);
+}
+
+/** A full SHA-1 commit id, as GitHub names a pull request's base and head. */
+export function commitId(value: unknown, field: string): string {
+	return matching(SHA1_ID, "a full SHA-1 commit id")(value, field);
+}
+
+/** A pull request's base branch as a claim pins it (`PULL_REF`). */
+export function pullRef(value: unknown, field: string): string {
+	return matching(PULL_REF, "a branch name of letters, digits, _, ., / and -")(value, field);
+}
+
+/** A claim's id, as `claimId` reads it from a name: a comment's id, or `issue-<number>` for an issue body. */
+export function claimIdOf(value: unknown, field: string): number | string {
+	return either(githubNumber, matching(ISSUE_CLAIM, "issue-<number>"))(value, field);
+}
 
 /**
  * Root's pin of the repository of the project whose folder of the poller's state is `state` (D-170), or undefined
@@ -115,19 +176,42 @@ export function githubOrigin(root: string): string | undefined {
 	return url === undefined ? undefined : githubRepository(url);
 }
 
+/**
+ * The fields a binding may hold: `coordinator`, the Herdr pane an older connect wrote, is known and read as nothing
+ * (R-131), and the next connect leaves it out.
+ */
+const BINDING_FIELDS = ["repo", "user", "connectedAt", "coordinator"];
+
+/**
+ * The validator of a binding: the repository, the coordinator's account and when it connected, a time with a zone as
+ * RFC 3339 writes it, given back as the ISO time of the same instant (`zonedTime`), so the ISO time connect writes
+ * reads unchanged.
+ */
+function bindingOf(value: unknown, field: string): GithubBinding {
+	const fields = object(BINDING_FIELDS)(value, field);
+	return {
+		repo: repositoryName(fields.get("repo"), at(field, "repo")),
+		user: matching(/^\S+$/, "an account name")(fields.get("user"), at(field, "user")),
+		connectedAt: zonedTime(fields.get("connectedAt"), at(field, "connectedAt")),
+	};
+}
+
+/**
+ * The project's binding, or undefined while it has none (`missingPath`, T-01); a binding that does not read throws
+ * BAD_DATA, which names the file and the field (T-27 (2)).
+ */
 export async function readBinding(root: string): Promise<GithubBinding | undefined> {
+	const path = bindingPath(root);
+	let text: string;
 	try {
-		const value = JSON.parse(await readFile(bindingPath(root), "utf8")) as GithubBinding;
-		if (!REPOSITORY.test(value.repo) || !value.user || !value.connectedAt) {
-			throw refused("GITHUB_BINDING", "invalid GitHub binding");
-		}
-		return { repo: value.repo, user: value.user, connectedAt: value.connectedAt };
+		text = await readFile(path, "utf8");
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+		if (missingPath(error)) {
 			return undefined;
 		}
 		throw error;
 	}
+	return githubData(path, text, bindingOf);
 }
 
 // `pr` is the issue or pull request number; GitHub numbers both in one sequence. An issue claim has no base or head.
@@ -155,6 +239,69 @@ export type GithubClaim = {
 	| { kind?: undefined; base: string; baseRef: string; head: string }
 	| { kind: "issue"; base?: undefined; baseRef?: undefined; head?: undefined }
 );
+
+/** The fields every claim holds, in the order the poller writes them. */
+const CLAIM_FIELDS = ["repo", "id", "pr", "actor", "url"];
+/** The pinned refs of a pull request's claim, which an issue's claim never holds. */
+const PULL_FIELDS = ["base", "baseRef", "head"];
+/** The fields a claim may hold beside those, which the poller adds as the claim goes on. */
+const LATER_FIELDS = [
+	"title",
+	"body",
+	"discussion",
+	"command",
+	"answer",
+	"outcomeNonce",
+	"receipt",
+	"attemptedAt",
+	"job",
+	"branch",
+	"startComment",
+	"terminalComment",
+	"noticeComment",
+];
+
+/**
+ * The validator of a claim, the poller's own or its readable copy (D-164): the fields every claim holds, the pinned
+ * refs of a pull request's claim or the kind of an issue's, which holds no refs, and each later field it holds, in the
+ * order the claim holds them, so a claim read and written again keeps its text. The job is any text: the poller copies
+ * it from a job record, which `github status` prints only in the form of a job id.
+ */
+export function githubClaimOf(value: unknown, field: string): GithubClaim {
+	const fields = object([...CLAIM_FIELDS, "kind", ...PULL_FIELDS, ...LATER_FIELDS])(value, field);
+	const common = {
+		repo: repositoryName(fields.get("repo"), at(field, "repo")),
+		id: claimIdOf(fields.get("id"), at(field, "id")),
+		pr: githubNumber(fields.get("pr"), at(field, "pr")),
+		actor: string(fields.get("actor"), at(field, "actor")),
+		url: string(fields.get("url"), at(field, "url")),
+	};
+	const later = optionalFields(fields, field, {
+		title: string,
+		body: string,
+		discussion: string,
+		command: string,
+		answer: string,
+		outcomeNonce: matching(HANDOFF_NONCE, "a handoff nonce"),
+		receipt: string,
+		attemptedAt: isoTime,
+		job: string,
+		branch: string,
+		startComment: githubNumber,
+		terminalComment: githubNumber,
+		noticeComment: githubNumber,
+	});
+	if (optional(oneOf(["issue"]))(fields.get("kind"), at(field, "kind")) === "issue") {
+		object([...CLAIM_FIELDS, "kind", ...LATER_FIELDS])(value, field);
+		return { ...common, kind: "issue", ...later };
+	}
+	const refs = {
+		base: commitId(fields.get("base"), at(field, "base")),
+		baseRef: pullRef(fields.get("baseRef"), at(field, "baseRef")),
+		head: commitId(fields.get("head"), at(field, "head")),
+	};
+	return { ...common, ...refs, ...later };
+}
 
 /**
  * The receipt prefix of a claim the poller refused itself, before any handoff (A-003); its reason follows. The poller

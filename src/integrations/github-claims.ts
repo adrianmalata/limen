@@ -252,7 +252,7 @@ async function validateClaimJob(
 	if (text === undefined) {
 		throw noClaim(id);
 	}
-	const claim = claimOf(text);
+	const claim = claimOf(root, id, text);
 	if (claim.repo.toLowerCase() !== binding.repo.toLowerCase() || claim.id !== id) {
 		throw refused("GITHUB_CLAIM_MISMATCH", "GitHub claim does not match binding");
 	}
@@ -420,7 +420,7 @@ class HandoffGate {
 		const claim = this.#claim;
 		// The poller never removes a copy, so one gone since validate is a change too.
 		const copy = await copyText(root, claim.id);
-		const named = copy === undefined ? undefined : claimOf(copy).job;
+		const named = copy === undefined ? undefined : claimOf(root, claim.id, copy).job;
 		if (
 			copy === undefined ||
 			(await claimHasJob(root, claim)) ||
