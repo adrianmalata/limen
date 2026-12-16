@@ -187,9 +187,14 @@ export async function resolveEscalation(root: string, id: string, by: Resolution
  * each with its ticket's number (R-145 Change 6). Under the questions lock each takes the next free number, unless a
  * request of the project with its question, its asked day and its ticket is there already: that request is its own, so
  * a migration cut between its requests and its commit opens none twice when it runs again (R-075 Decision (4)).
- * Returns the request of each, in their order.
+ * Returns the request of each, in their order; `opened` gets each request it writes as soon as it is written, so a
+ * failure of a later one can name those that stay (T-38 (3), R-232).
  */
-export async function openRequests(root: string, requests: readonly DatedRequest[]): Promise<HeldRequest[]> {
+export async function openRequests(
+	root: string,
+	requests: readonly DatedRequest[],
+	opened: (question: Question) => void,
+): Promise<HeldRequest[]> {
 	return withLock({ folder: questionsFolder(root) }, async () => {
 		const held: HeldRequest[] = [];
 		for (const { question: text, asked, need, without, ticket } of requests) {
@@ -200,12 +205,14 @@ export async function openRequests(root: string, requests: readonly DatedRequest
 					question.asked.slice(0, 10) === asked.slice(0, 10) &&
 					question.ticket === ticket,
 			);
+			if (found !== undefined) {
+				held.push({ question: found.question, opened: false });
+				continue;
+			}
 			const request = { kind: "request", asked, question: text, ticket, need, without } as const;
-			held.push(
-				found === undefined
-					? { question: await writeQuestion(root, request, RECORDED), opened: true }
-					: { question: found.question, opened: false },
-			);
+			const question = await writeQuestion(root, request, RECORDED);
+			opened(question);
+			held.push({ question, opened: true });
 		}
 		return held;
 	});

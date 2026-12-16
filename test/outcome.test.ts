@@ -283,13 +283,15 @@ test("JOB_NOT_FOUND: show of a well-formed id that names no job exits 2 with lim
 	);
 });
 
-test("UNTYPED: a refusal that carries no type of its own exits 1 with code UNTYPED", () => {
-	// A ticket's blank title is one of the author's untyped refusals (R-082 types them); a group member's land was the
-	// example until R-103 typed it.
-	const run = limen(p, ["ticket", "new", " "]);
+test("UNTYPED: a refusal that carries no type of its own exits 1 with code UNTYPED", async (t) => {
+	// A port picture serve cannot take is one of the author's untyped refusals (R-082 types them); a group member's land
+	// was the example until R-103 typed it, and a ticket's blank title until R-232 did.
+	const own = await plant({ modules: ["picture"] });
+	t.after(() => own.cleanup());
+	const run = limen(own, ["picture", "serve", "--port", "http"]);
 	assert.equal(run.status, 1, run.stderr);
 	assert.deepEqual(readChecked(run), { class: "refused", code: "UNTYPED", next: null });
-	assert.equal(textChecked(run), "a ticket's title is one line that says what becomes true\n");
+	assert.equal(textChecked(run), 'invalid picture serve port "http"; give a number from 0 to 65535\n');
 });
 
 test("limen status ends its stdout with the success line", () => {

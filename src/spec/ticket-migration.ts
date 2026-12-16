@@ -16,6 +16,7 @@
 // steps' first write (R-140 Decision 3). A run cut between the two finds its requests when it runs again and opens
 // none twice (R-075 Decision (4)).
 import { isIsoTime } from "../boundary.ts";
+import type { Question } from "../job/record.ts";
 import { stateChanged, stepFailure } from "../operation.ts";
 import { failureOf, LimenError, type Refusal, refused } from "../outcome.ts";
 import { type DatedRequest, type HeldRequest, openRequests } from "../owner/question-changes.ts";
@@ -537,9 +538,10 @@ export function ticketsRefusal(plan: TicketPlan): Refusal | undefined {
  * `Limen-Command: migrate tickets`, made the close's way (`commitOnHead`); none with nothing to change. HEAD and the
  * ticket files are checked again right before the first request, so a change since the plan ends the run in
  * STATE_CHANGED before it writes (T-38 (2)). It returns the commit, short, with each request, or undefined when it made
- * none. Its failures say that the migration wrote nothing, which holds since `migrateProject` runs it before the job
- * steps' first write (src/job/migration.ts, R-140 Decision 3), but for the requests it opened, which they name: those
- * stay, and a run again finds them (R-075 Decision (4)).
+ * none. Its failures say that the migration wrote nothing, which holds since the migration's apply runs it before the
+ * job steps' first write (src/job/migration.ts, R-140 Decision 3), but for the requests it opened, which they name:
+ * those stay, and a run again finds them (R-075 Decision (4)). A failed write of a later request is wrapped as the
+ * commit's failure is, so it too names its class and the requests opened before it (T-38 (3), R-232).
  */
 export async function migrateTickets(plan: TicketPlan): Promise<TicketRun | undefined> {
 	const { root, head, changed } = plan;
@@ -549,8 +551,13 @@ export async function migrateTickets(plan: TicketPlan): Promise<TicketRun | unde
 	if (headCommit(root) !== head || uncommittedTickets(root).length > 0) {
 		throw stateChanged(`HEAD or a ticket file of ${root}`, AGAIN);
 	}
-	const requests = await ticketRequests(root, changed);
-	const opened = [...requests.values()].filter((held) => held.opened).map(({ question }) => question.id);
+	const opened: string[] = [];
+	let requests: ReadonlyMap<string, HeldRequest>;
+	try {
+		requests = await ticketRequests(root, changed, (question) => opened.push(question.id));
+	} catch (error) {
+		throw keptRequests(error, opened);
+	}
 	const whole = opened.length > 0 ? "the migration but its requests to the owner" : "the migration";
 	const words = (short: string) => ({ commit: `the commit ${short} of the tickets migration`, whole: "the migration" });
 	let made: HeadCommitted;
@@ -576,11 +583,13 @@ export async function migrateTickets(plan: TicketPlan): Promise<TicketRun | unde
 
 /**
  * The request of each ticket of `changed` whose question waits for the owner, by the ticket's path, each opened through
- * the one writer of questions or found there from a run before (src/owner/question-changes.ts, R-075 Change 2).
+ * the one writer of questions, which gives `opened` each request as soon as it is written, or found there from a run
+ * before (src/owner/question-changes.ts, R-075 Change 2).
  */
 async function ticketRequests(
 	root: string,
 	changed: readonly ChangedTicket[],
+	opened: (question: Question) => void,
 ): Promise<ReadonlyMap<string, HeldRequest>> {
 	const asking = changed.flatMap(({ path, request }) => (request === undefined ? [] : [{ path, request }]));
 	if (asking.length === 0) {
@@ -589,6 +598,7 @@ async function ticketRequests(
 	const held = await openRequests(
 		root,
 		asking.map(({ request }) => request),
+		opened,
 	);
 	return new Map(
 		asking.flatMap(({ path }, index) => {
@@ -599,9 +609,10 @@ async function ticketRequests(
 }
 
 /**
- * The failure `error` of the step's commit after the run opened the requests `opened`, which stay: its message says
- * that nothing was written, so a line follows it that names them and says that a run again finds each (R-075 Decision
- * (4), T-01). A failure after the first write is never a refusal (`stepFailure`, T-38 (3)).
+ * The failure `error` of a request's write or of the step's commit after the run opened the requests `opened`, which
+ * stay: its message says that nothing was written, so a line follows it that names them and says that a run again
+ * finds each (R-075 Decision (4), T-01). A failure after the first write is never a refusal (`stepFailure`, T-38 (3)),
+ * and its `next` is the run again when the failure names none.
  */
 function keptRequests(error: unknown, opened: readonly string[]): unknown {
 	if (opened.length === 0) {
@@ -612,7 +623,7 @@ function keptRequests(error: unknown, opened: readonly string[]): unknown {
 		class: failure.class,
 		code: failure.code,
 		message: `${failure.message}\nthe migration opened the requests ${opened.join(", ")} before its commit; they stay, and a run again finds each and opens none twice`,
-		next: failure.next,
+		next: failure.next ?? AGAIN,
 		cause: error,
 	});
 }

@@ -8,7 +8,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { transport } from "../config.ts";
-import { type CommandText, LimenError, refused } from "../outcome.ts";
+import { type CommandText, LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import {
 	currentBranch,
@@ -218,19 +218,23 @@ export async function checkMapSources(root: string): Promise<undefined> {
 /**
  * `limen ticket check`: the land gate on demand, so a hand merge can check a branch before it reaches main: the board
  * of main first (`checkBoard`), then the picture map's sources (`checkMapSources`), then the tickets the branch
- * changes. A failing ticket is a refusal (D-028): its lines go to stderr, then the refusal that `main` ends with.
+ * changes. A failing ticket is a refusal (D-028): its lines go to stderr, then the refusal that `main` ends with. A
+ * branch name that starts with `-`, which git takes for an option, is BAD_BRANCH, and a branch that is the one it is
+ * checked against, named or checked out, is BRANCH_IS_TARGET; both are usage errors with no `next`, since only the
+ * caller knows the branch to name (T-02, T-37).
  */
 export async function checkBranchTickets(named: string | undefined, cwd: string, out: CommandText): Promise<void> {
 	if (named?.startsWith("-")) {
-		throw new Error(`a branch name does not start with -: ${named}`);
+		throw usageError("BAD_BRANCH", `${JSON.stringify(named)} is no branch name: a branch name does not start with -`);
 	}
 	const repository = repoRoot(cwd);
 	const plant = transport("LIMEN_CONTEXT_ROOT") ?? limenRoot(cwd);
 	const target = currentBranch(plant);
 	const branch = named ?? currentBranch(repository);
 	if (branch === target) {
-		throw new Error(
-			`ticket check compares a branch with ${target}; name the branch to check: limen ticket check BRANCH`,
+		throw usageError(
+			"BRANCH_IS_TARGET",
+			`ticket check compares a branch with ${target}, and ${branch} is that branch; name the branch to check, as in limen ticket check <branch>`,
 		);
 	}
 	await checkBoard(plant);

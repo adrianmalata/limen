@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { appendFile, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -541,6 +541,26 @@ test("HOOK_REJECTED: a commit rejected after the requests ends the run with a me
 	assert.deepEqual(
 		[failure.code, failure.next, failure.message.endsWith(kept), questionFiles(root)],
 		["HOOK_REJECTED", "limen migrate", true, REQUESTS],
+		failure.message,
+	);
+});
+
+// T-38 (3), plan.md N13: before R-232 a failed write of the second request left the run as a plain error, outside the
+// wrap of the commit's failure, so it named neither its class nor the request the run had opened. A dangling link at
+// the second request's name makes its exclusive write fail (EEXIST) after the first request is written.
+test("T-38: a run whose second request fails to write ends as a failure after a write, with its class, and names the request it opened", async (t) => {
+	const root = await fixture(t);
+	await commitOn(root, "2026-10-08", ASKING, "tickets");
+	const questions = join(root, ".limen", "questions");
+	await mkdir(questions, { recursive: true });
+	await symlink(join(root, "nowhere"), join(questions, "Q-002.json"));
+	const failure = await rejection(migrateTickets(planTicketMigration(root)));
+	const kept =
+		"the migration opened the requests Q-001 before its commit; they stay, and a run again finds each and opens none twice";
+	const first = JSON.parse(readFileSync(join(questions, "Q-001.json"), "utf8"));
+	assert.deepEqual(
+		[failure.class, failure.code, failure.next, failure.message.endsWith(kept), first, readdirSync(questions).sort()],
+		["environment", "STEP_FAILED", "limen migrate", true, REQUESTS["Q-001.json"], ["Q-001.json", "Q-002.json"]],
 		failure.message,
 	);
 });

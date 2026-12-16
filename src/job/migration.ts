@@ -6,8 +6,10 @@
 // state moves unchanged to `.limen/unmigrated/<id>/`. Its marker step takes a land only from land's own closing
 // commit and an abandon only from a branch that holds the job's work, never from the git graph, so that retire moves
 // no job on a guess; a job it cannot establish keeps no marker (R-031, Decision 10; D-057 (4), A-002, `## Deployment`
-// 3.6). The migration refuses while a job runs or starts, and a second run finds nothing to do. `--dry-run` plans the
-// same steps and writes nothing. The report names what the run changes, or would, and what it cannot change that the
+// 3.6). The migration is an operation of T-38 (R-232): its validate plans every step and writes nothing, and refuses
+// while a job runs or starts; its apply runs under the jobs lock once the facts validate held are unchanged, and a
+// second run finds nothing to do. `--dry-run` runs the validate alone and writes nothing. The report names what the run
+// changes, or would, and what it cannot change that the
 // owner can act on, and counts the rest (R-195): a folder already a record is counted in the last line; a job left
 // without a marker is named only when its abandon branch lacks the tip of its branch and is counted in the markers
 // line; a module gets a line only in use or unknown. Its report also names each owner file and module switch in which
@@ -33,6 +35,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
 import { arrayOf, isIsoTime, nullOr, numberIn, object, parseJson, string } from "../boundary.ts";
 import { limitValue } from "../limit-registry.ts";
+import { type Operation, validated } from "../operation.ts";
 import { LimenError, type Success } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { platform } from "../platform/platform.ts";
@@ -82,6 +85,7 @@ import {
 	serialized,
 	writeMarker,
 } from "./record.ts";
+import { jobsLock } from "./reference.ts";
 import { abandonBranch, holdsTip } from "./unlanded.ts";
 
 /** The one-value files whose values the record holds, and the progress files that `progress.json` holds. */
@@ -236,12 +240,14 @@ function jobsRunning(ids: readonly string[]): LimenError {
 
 /**
  * `limen migrate`: migrates the job folders, the tickets and the board of the project at `cwd` (D-057 (1), R-140,
- * R-164), from the project's root on the agents' account, with its report as the text; with `dryRun` the same report,
- * nothing written, and the run that would write as `next` while there is something to do and no ticket and no board
- * stops the run. A second run has nothing to do.
+ * R-164) through the runner of T-38 (`migrationOperation`), from the project's root on the agents' account, with its
+ * report as the text; with `dryRun` only its validate runs, which writes nothing, and its report is the text, with the
+ * run that would write as `next` while there is something to do and no ticket and no board stops the run. `again` is
+ * its command line, the `next` of its STATE_CHANGED. A second run has nothing to do.
  */
-export async function migrateProjectAt(cwd: string, dryRun: boolean): Promise<Success> {
-	const report = await migrateProject(limenRoot(cwd), dryRun);
+export async function migrateProjectAt(cwd: string, dryRun: boolean, again: string): Promise<Success> {
+	const checked = await validated(migrationOperation(cwd, dryRun, again));
+	const report = dryRun ? checked.plan.report : await checked.apply();
 	const changes =
 		report.steps.some((step) => step.kind !== "current") ||
 		marksAny(report.markers) ||
@@ -271,11 +277,105 @@ function marksAny(markers: readonly MarkerStep[]): boolean {
 }
 
 /**
- * Migrates the tickets, the board and then the job folders of the project at `root` (R-140, R-164), or with `dryRun`
- * only plans it; returns the report.
+ * What the migration's validate decided (T-38 (1)): the project's root, its job folders, and the report of the run as
+ * planned, with every step's plan and nothing written, which a dry run prints and a run writes from.
  */
-export async function migrateProject(root: string, dryRun: boolean): Promise<MigrationReport> {
-	const jobsRoot = join(root, ".limen", "jobs");
+type MigrationPlan = {
+	readonly root: string;
+	readonly ids: readonly string[];
+	readonly report: MigrationReport;
+};
+
+/**
+ * The operation of `limen migrate` (T-38): the tickets, the board and then the job folders of the project at `cwd`
+ * (R-140, R-164). Validate reads everything the report needs and plans every step, writing nothing; it refuses a job
+ * that runs or starts, a ticket or a board that stops the run and a hook of the project's own, unless `dryRun`, whose
+ * report names them instead. It holds the job folders with the jobs that run, the tickets step's plan, the board
+ * step's and the place of the hook on `main`, which apply reads again under the jobs lock, the lock a spawn makes its
+ * job's folder under (`jobsLock`), so a job or a commit that came in between ends the run in STATE_CHANGED with nothing
+ * written. Apply then runs each step in turn; each step finds what an earlier run did, so a run again after a failure
+ * goes on from the first step not done (T-38 (3)). `again` is the command line, the `next` of a STATE_CHANGED.
+ */
+export function migrationOperation(
+	cwd: string,
+	dryRun: boolean,
+	again: string | null,
+): Operation<MigrationPlan, MigrationReport> {
+	return {
+		again,
+		validate: async (view) => {
+			const root = limenRoot(cwd);
+			const jobsRoot = join(root, ".limen", "jobs");
+			const folders = await view.hold(`the job folders of ${jobsRoot} and the jobs that run or start`, () =>
+				jobFolderStates(jobsRoot),
+			);
+			if (folders.running.length) {
+				throw jobsRunning(folders.running);
+			}
+			// Read before the first write, so a failure of it leaves no folder half migrated.
+			const drift = ownerDrift(root);
+			const settings = settingLines(root);
+			const acceptance = await acceptanceLines(root);
+			const outcomes = openOutcomes(root).map(
+				({ path, code }) =>
+					`outcome: ${path}: Limen writes a ticket's outcome.md when it lands or is dropped, so its close refuses while this file is there; delete it, then run limen ticket commit ${code}`,
+			);
+			// The tickets step and the board step are planned before the first write too: a ticket it cannot convert, a
+			// ticket file the checkout changes, or an uncommitted board while the run writes the board, stops the whole run
+			// here, so no project is half migrated (R-140 Decision 1, R-164 Decision (5)).
+			const tickets = await view.hold(`HEAD and the ticket files of ${root}`, () => planTicketMigration(root));
+			const board = await view.hold(`the board of ${root}`, () => planBoardMigration(tickets));
+			const refusal = dryRun ? undefined : (ticketsRefusal(tickets) ?? board.refusal);
+			if (refusal !== undefined) {
+				throw refusal;
+			}
+			// The place of the hook on `main` is read before the first write too, so a hook of the project's own stops the
+			// run with nothing written (R-156, T-38); a dry run names it instead.
+			const guard = await view.hold(`the place of the hook on main in ${root}`, () =>
+				isGitRepository(root) ? mainGuardState(root) : undefined,
+			);
+			if (!dryRun && guard?.state === "foreign") {
+				throw guardRefusal(guard, MIGRATE);
+			}
+			// Each folder's step is planned here too, writing nothing, so a folder whose files do not read stops the run
+			// before its first write; with `dryRun` this is the report.
+			const jobs = await jobSteps(root, folders.ids, true);
+			const report: MigrationReport = {
+				...jobs,
+				jobsRoot,
+				dryRun,
+				drift,
+				settings,
+				acceptance,
+				outcomes,
+				tickets,
+				ticketRun: undefined,
+				board,
+				boardWritten: undefined,
+				guard,
+			};
+			return { root, ids: folders.ids, report };
+		},
+		lock: ({ root }) => jobsLock(root),
+		apply: async ({ root, ids, report }) => {
+			// Its one commit of the ticket files alone (R-140 Change 2) comes before the job steps' first write, so a hook
+			// that rejects it leaves the run with nothing written but the requests it opened right before the commit, as its
+			// failure says (R-140 Decision 3, R-075 Decision (4)). The board step's commit follows it, so a failure of that
+			// leaves the job folders as they were too; the hook on `main` is written right after them, before the job steps.
+			const ticketRun = await migrateTickets(report.tickets);
+			const boardWritten = await migrateBoard(report.board);
+			if (report.guard !== undefined) {
+				await installMainGuard(root, MIGRATE);
+			}
+			return { ...report, ...(await jobSteps(root, ids, false)), dryRun: false, ticketRun, boardWritten };
+		},
+	};
+}
+
+/** The job folders of `jobsRoot`, and those whose job runs or starts now (`folderLive`). */
+async function jobFolderStates(
+	jobsRoot: string,
+): Promise<{ readonly ids: readonly string[]; readonly running: readonly string[] }> {
 	const ids = await jobFolderNames(jobsRoot);
 	const running: string[] = [];
 	for (const id of ids) {
@@ -283,42 +383,21 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 			running.push(id);
 		}
 	}
-	if (running.length) {
-		throw jobsRunning(running);
-	}
-	// Read before the first write, so a failure of it leaves no folder half migrated.
-	const drift = ownerDrift(root);
-	const settings = settingLines(root);
-	const acceptance = await acceptanceLines(root);
-	const outcomes = openOutcomes(root).map(
-		({ path, code }) =>
-			`outcome: ${path}: Limen writes a ticket's outcome.md when it lands or is dropped, so its close refuses while this file is there; delete it, then run limen ticket commit ${code}`,
-	);
-	// The tickets step and the board step are planned before the first write too: a ticket it cannot convert, a ticket
-	// file the checkout changes, or an uncommitted board while the run writes the board, stops the whole run here, so no
-	// project is half migrated (R-140 Decision 1, R-164 Decision (5)).
-	const tickets = planTicketMigration(root);
-	const board = await planBoardMigration(tickets);
-	const refusal = dryRun ? undefined : (ticketsRefusal(tickets) ?? board.refusal);
-	if (refusal !== undefined) {
-		throw refusal;
-	}
-	// The place of the hook on `main` is read before the first write too, so a hook of the project's own stops the run
-	// with nothing written (R-156, T-38); a dry run names it instead.
-	const guard = isGitRepository(root) ? mainGuardState(root) : undefined;
-	if (!dryRun && guard?.state === "foreign") {
-		throw guardRefusal(guard, MIGRATE);
-	}
-	// Its one commit of the ticket files alone (R-140 Change 2) comes before the job steps' first write too, so a hook
-	// that rejects it, or a HEAD or ticket file that changed since the plan, leaves the run with nothing written but the
-	// requests it opened right before the commit, as its failure says (R-140 Decision 3, R-075 Decision (4)). The board
-	// step's commit follows it, so a failure of that leaves the job folders as they were too; the hook on `main` is
-	// written right after them, before the job steps.
-	const ticketRun = dryRun ? undefined : await migrateTickets(tickets);
-	const boardWritten = dryRun ? undefined : await migrateBoard(board);
-	if (!dryRun && guard !== undefined) {
-		await installMainGuard(root, MIGRATE);
-	}
+	return { ids, running };
+}
+
+/** The parts of the report that the job steps give: the folders', the markers', the modules', the groups', the tokens'. */
+type JobSteps = Pick<
+	MigrationReport,
+	"steps" | "markers" | "modules" | "damagedRecords" | "groups" | "olderIds" | "collisions" | "unmigratedShares"
+>;
+
+/**
+ * The job steps of the project at `root` over its folders `ids`, or with `dryRun` what they would be: each folder's
+ * step, then the marker step over the records they leave, the modules in use, what the groups of an older Limen left,
+ * and the tokens of the folders as the run leaves them.
+ */
+async function jobSteps(root: string, ids: readonly string[], dryRun: boolean): Promise<JobSteps> {
 	const steps: FolderStep[] = [];
 	const records: JobRecord[] = [];
 	for (const id of ids) {
@@ -329,29 +408,17 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	// The folders as the run leaves them, each listed once: one it moves, or with `dryRun` would move, is only below
 	// `.limen/unmigrated/`, so a dry run reports the tokens as the run would.
 	const moved = steps.flatMap((step) => (step.kind === "move" ? [step.id] : []));
-	const jobs = (await jobFolderNames(jobsRoot)).filter((id) => !moved.includes(id));
+	const jobs = (await jobFolderNames(join(root, ".limen", "jobs"))).filter((id) => !moved.includes(id));
 	const unmigrated = [...new Set([...(await jobFolderNames(join(root, ".limen", "unmigrated"))), ...moved])];
 	const markers = await markerSteps(root, records, dryRun);
 	const { modules, damagedRecords } = await moduleUses(root, records);
-	const tokens = tokenReport(jobs, unmigrated);
 	return {
-		jobsRoot,
-		dryRun,
 		steps,
 		markers,
 		modules,
 		damagedRecords,
 		groups: await groupLines(root),
-		drift,
-		settings,
-		acceptance,
-		outcomes,
-		tickets,
-		ticketRun,
-		board,
-		boardWritten,
-		guard,
-		...tokens,
+		...tokenReport(jobs, unmigrated),
 	};
 }
 

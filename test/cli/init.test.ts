@@ -476,6 +476,64 @@ test("MAIN_HOOK_IN_TREE: limen init refuses a core.hooksPath inside the working 
 	);
 });
 
+/**
+ * A folder beside the plant's project, outside every Git repository and every workspace, and the folders the snapshot
+ * of the project digests beside it: that folder and the seat's, which a setup would write.
+ */
+async function outsideFolder(p: Plant): Promise<{ readonly folder: string; readonly also: readonly string[] }> {
+	const folder = join(p.parent, "outside");
+	mkdirSync(folder);
+	return { folder, also: ["../outside", "../.limen"] };
+}
+
+// T-38, T-02: the refusals of init were plain errors (UNTYPED) before R-232; each now comes before any write.
+test("NOT_A_REPOSITORY: limen init outside a Git repository exits 1, names limen workspace init in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { folder, also } = await outsideFolder(p);
+	const before = snapshot(p.root, also);
+	const run = limen(p, ["init"], { cwd: folder });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(`${folder} is no Git repository`), snapshot(p.root, also)],
+		[1, { class: "refused", code: "NOT_A_REPOSITORY", next: "limen workspace init" }, true, before],
+		run.stderr,
+	);
+});
+
+test("NOT_A_PROJECT: limen init --drop-leftovers outside every project and workspace exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { folder, also } = await outsideFolder(p);
+	const before = snapshot(p.root, also);
+	const run = limen(p, ["init", "--drop-leftovers"], { cwd: folder });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`${folder} is in no Limen project`),
+			snapshot(p.root, also),
+		],
+		[1, { class: "refused", code: "NOT_A_PROJECT", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("LEGACY_CONTROL_PATH: limen init in a repository that holds a path Control left exits 1, names the path, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	mkdirSync(join(fresh, ".agents/control"), { recursive: true });
+	writeFileSync(join(fresh, ".agents/control/rules.md"), "the rules of an older Control\n");
+	const before = snapshot(fresh, ["../.limen"]);
+	const run = limen(p, ["init"], { cwd: fresh });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(".agents/control"), snapshot(fresh, ["../.limen"])],
+		[1, { class: "refused", code: "LEGACY_CONTROL_PATH", next: "limen init" }, true, before],
+		run.stderr,
+	);
+});
+
 // R-130 Decision 1: no copy loads under --no-extensions, edited or not, so the drop takes the file whatever it holds
 // and leaves the project's own files beside it.
 test("limen init --drop-leftovers drops an edited .pi/extensions/limen.ts as the cut project stub and keeps the project's other extension", async (t) => {

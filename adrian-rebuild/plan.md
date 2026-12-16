@@ -4679,7 +4679,7 @@ Columns:
 | R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | planned |
 | R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | planned |
 | R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
-| R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | ready |
+| R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-240 | M | delegated | night | — | — | — | planned |
 | R-235 | The job wrapper is split into named steps, and its side channels go through one best-effort function | 9 | T-01, T-27, D-092, D-269 | R-240 | M | delegated | night | — | — | — | planned |
@@ -6982,13 +6982,26 @@ The `ready` tickets R-231 and R-232, in that order (protocol step 1).
   unchanged; note 1 (a deadline notice taking the last number inside steer's apply ends exit 5) is a new single note
   for R-235 in `## Tickets`. The round-1 implementer wrote code before tests and ran `fails-before.mjs` itself
   (`review.md`). Gate 4332/4332, tools 872/872; `fails-before.mjs` 22 of 277 at HEAD. No night default.
+- R-232 `done` (commit `R-232:`), started at `515f1d67`, its facts checked again there (none of its files changed
+  since `29a404c3`; the registry's two comments moved to `:930` and `:1690`, a fact line added to `ticket.md`).
+  `init`, `workspace init`, `ticket new` and `migrate` are `operationHandler`s (a new setup lock `.limen/init`, the
+  ticket-number lock, `jobsLock`), with twelve typed refusals (two in `src/picture/ticket-map.ts` beyond the ticket's
+  list, Deviation 1) and N13's named requests. Round 1 `PASS`, four notes; **settled by this run under D-186, Adrian's
+  to overturn** (`ticket.md` → Decision 1): `again` of `initProject`, `initWorkspace` and their operations is `string |
+  null`, default `null`, since the group fixture passes none; notes 1, 3 and 4 fixed in `outcome.md` only. Round 2
+  `PASS`, no finding. Behaviour changes named in `outcome.md` → Deviation 5: two openings of a ticket at once (`ticket
+  new`, `decide --answers`) end the loser in `STATE_CHANGED`; `migrate` plans every step before its first write.
+  Gate 4349/4349, tools 872/872; `fails-before.mjs` 24 of 492 at HEAD (round 2 changed no test file). No night default.
+- End: `no-ticket` (about 07:00): no `ready` ticket of stage 9 is left; no ticket was unblocked by R-231 or R-232
+  alone (R-239 waits for R-230 too). No question in `.night/questions.md` from this run. Stage 9 has 16 tickets left
+  (14 delegated, 2 pair), so no gate summary.
 
 Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
-goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 17 tickets left, 15
+goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 16 tickets left, 14
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).
-1. The night of D-273 (`--until 08:00`; run 1 did R-226 and R-233, run 2 takes R-231 and R-232): while `night.mjs`
+1. The night of D-273 (`--until 08:00`; run 1 did R-226 and R-233, run 2 R-231 and R-232, both ended `no-ticket`): while `night.mjs`
    holds `.night/lock` the day session only reads and drafts R-235's, R-227's and R-234's `ticket.md` in
    `.night/drafts/` (D-102 (1)); at the runner's end
    (D-227) it settles the `.night/questions.md` entries that fail the question threshold (D-183, D-186), checks the

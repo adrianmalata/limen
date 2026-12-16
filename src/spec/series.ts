@@ -1,10 +1,12 @@
 // Ticket numbers. A plant has taken a number when a ticket folder in any lane, a row of its archive register, a local
-// `limen/*` branch or a job label names it, in the one form of a ticket number (src/spec/ticket-number.ts).
+// `limen/*` branch or a job label names it, in the one form of a ticket number (src/spec/ticket-number.ts). A missing
+// register, lane or plant is an absence the reads name (`missingPath`, T-01); any other failure to read one throws.
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { jobFoldersSync, readRecordSync } from "../job/record.ts";
-import { withLock } from "../lock.ts";
+import type { Guarded } from "../lock.ts";
+import { missingPath } from "../system-error.ts";
 import { TICKET_FOLDER_NAME, ticketCode, ticketNumbersIn } from "./ticket-number.ts";
 
 /** One row of the register of tickets a plant moved out of its lanes. */
@@ -26,17 +28,12 @@ export const ARCHIVE = "spec/features/archive.tsv";
 const COLUMNS = ["path", "number", "title", "close_month", "archive_date", "last_commit", "manifest_digest"];
 
 /**
- * Calls `create` with the next code, above every number the checkout and the plant have taken, and returns its result.
- * Both run under the plant's ticket-number lock (A-055), so two runs at once never take one number.
+ * The plant's ticket-number lock (A-055): `limen ticket new` reads the number its validate held again under it and
+ * writes the ticket's folder before it releases it (src/spec/ticket-folders.ts), so two runs at once never take one
+ * number.
  */
-export async function withNextTicketCode<T>(
-	root: string,
-	plant: string,
-	create: (code: string) => Promise<T>,
-): Promise<T> {
-	return withLock({ file: join(real(plant), ".limen", "ticket-number") }, () =>
-		create(ticketCode(highestTaken([root, plant]) + 1)),
-	);
+export function ticketNumberLock(plant: string): Guarded {
+	return { file: join(real(plant), ".limen", "ticket-number") };
 }
 
 /** Codes a ticket outside the plant's own lanes holds: its archive rows. */
@@ -56,7 +53,7 @@ export function archiveRows(root: string): ArchiveRow[] {
 	try {
 		text = readFileSync(join(root, ARCHIVE), "utf8");
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+		if (missingPath(error)) {
 			return [];
 		}
 		throw error;
@@ -112,8 +109,9 @@ function highestTaken(plants: readonly string[]): number {
 
 /**
  * The code after every number the plants have taken and every number of `also`, such as the tickets of a branch that
- * this checkout does not hold, without the lock of `withNextTicketCode`: a number a refusal names, which the command it
- * names takes again under its own checks.
+ * this checkout does not hold, read with no lock: the number `limen ticket new`'s validate holds, which its apply
+ * reads again under `ticketNumberLock`, and a number a refusal names, which the command it names takes again under its
+ * own checks.
  */
 export function nextFreeCode(plants: readonly string[], also: Iterable<number> = []): string {
 	return ticketCode(Math.max(highestTaken(plants), ...also) + 1);
@@ -167,17 +165,21 @@ function subdirectories(path: string): string[] {
 			.filter((entry) => entry.isDirectory())
 			.map((entry) => entry.name);
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+		if (missingPath(error)) {
 			return [];
 		}
 		throw error;
 	}
 }
 
+/** `path` with its links resolved, or as given when it is not there yet; any other failure to resolve it throws. */
 function real(path: string): string {
 	try {
 		return realpathSync(path);
-	} catch {
-		return resolve(path);
+	} catch (error) {
+		if (missingPath(error)) {
+			return resolve(path);
+		}
+		throw error;
 	}
 }

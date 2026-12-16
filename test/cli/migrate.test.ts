@@ -350,7 +350,9 @@ test("a run that finishes an interrupted migration writes the missing progress.j
 	assert.deepEqual(Object.keys(tree(dir)).sort(), [...Object.keys(CONTENT), "progress.json", "record.json"].sort());
 });
 
-// T-01: only an absent log means no log line; a log that cannot be read stops the migration with the reason.
+// T-01: only an absent log means no log line; a log that cannot be read stops the migration with the reason. T-02,
+// T-38: the read fails in the migration's checks, before its first write, so it is the environment's failure
+// (CHECK_FAILED, src/operation.ts), where before R-232 it ended as an untyped refusal with exit 1.
 test("a failed job whose log cannot be read stops the migration with the error and writes no record", async (t) => {
 	const p = await project(t);
 	const dir = await oldFolder(p, "2026-11-15-unread-1a2b3c4d", {
@@ -360,7 +362,10 @@ test("a failed job whose log cannot be read stops the migration with the error a
 	});
 	await mkdir(join(dir, "log"));
 	const run = limen(p, ["migrate"]);
-	assert.deepEqual([run.status, readOutcome(run).code, existsSync(join(dir, "record.json"))], [1, "UNTYPED", false]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, existsSync(join(dir, "record.json"))],
+		[4, "CHECK_FAILED", false],
+	);
 	assert.match(outputText(run), /EISDIR/);
 });
 

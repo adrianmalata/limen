@@ -9,9 +9,12 @@ import { commitTicket, dropTicket, renumberTicket, startTicket } from "../spec/t
 /**
  * `limen ticket new`: writes a ticket in planned/ with the next free number, a survey ticket's criteria with
  * `--survey`, its milestone with `--milestone` and its estimate with `--estimate`, after the closed tickets' work times
- * it lists for the estimate's basis (R-219); its success names it in `ids.ticket`.
+ * it lists for the estimate's basis (R-219), through the runner of T-38; its success names it in `ids.ticket`.
  */
-export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> {
+export const ticketNewCommand = operationHandler(async function ticketNewCommand(
+	values: Parsed,
+	cwd: string,
+): Promise<Success> {
 	const request = {
 		title: values.get("title") ?? "",
 		touches: values.get("touches")?.split(",") ?? [],
@@ -19,8 +22,8 @@ export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> 
 		survey: values.has("survey"),
 		estimate: values.get("estimate"),
 	};
-	return newTicket(request, cwd);
-}
+	return newTicket(request, cwd, values.commandLine());
+});
 
 /** `limen ticket start`: moves a planned ticket to active/ in one commit, through the runner of T-38. */
 export const ticketStartCommand = operationHandler(async function ticketStartCommand(

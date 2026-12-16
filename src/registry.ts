@@ -927,9 +927,9 @@ const PROJECT: readonly Entry[] = [
 			},
 		],
 		ids: [],
-		// Its other refusals are untyped until R-082; it reads the project's root only after it checked that git knows one.
-		// Before it writes, it refuses a place of the hook on main that holds another hook or lies in the tree (R-156).
-		refuses: ["MAIN_HOOK_FOREIGN", "MAIN_HOOK_IN_TREE"],
+		// Before it writes (T-38, R-232): a folder git knows not, a path an older Control left, and a place of the hook on
+		// main that holds another hook or lies in the tree (R-156); with --drop-leftovers, a folder in no project.
+		refuses: ["LEGACY_CONTROL_PATH", "MAIN_HOOK_FOREIGN", "MAIN_HOOK_IN_TREE", "NOT_A_PROJECT", "NOT_A_REPOSITORY"],
 		example: "limen init",
 		handler: initCommand,
 	},
@@ -1116,10 +1116,20 @@ const TICKETS: readonly Entry[] = [
 			},
 		],
 		ids: ["ticket"],
-		// --touches reads the map its places come from, only while the picture module is on (A-048); a title too long
-		// and a milestone that is no heading of docs/ refuse before it writes (D-224 (4), R-066 Change 4), and so does
-		// an estimate of another form, as a usage error (R-145 Change 3, R-219 Change 7).
-		refuses: refusals(MAP_FOLDER, ["BAD_ESTIMATE", "NOT_A_PROJECT", "TICKET_CHECK_FAILED"]),
+		// --touches reads the map its places come from, only while the picture module is on (A-048), and refuses a map
+		// with an error and a place it lacks (R-232); a title too long and a milestone that is no heading of docs/
+		// refuse before it writes (D-224 (4), R-066 Change 4), and so does an estimate of another form, a title or
+		// --touches it cannot take, as usage errors (R-145 Change 3, R-219 Change 7, R-232), and a template with no
+		// ## Outcome (R-232).
+		refuses: refusals(MAP_FOLDER, [
+			"BAD_ESTIMATE",
+			"BAD_TITLE",
+			"BAD_TOUCHES",
+			"NOT_A_PROJECT",
+			"PICTURE_INVALID",
+			"TEMPLATE_NO_OUTCOME",
+			"TICKET_CHECK_FAILED",
+		]),
 		example: 'limen ticket new "Spawn names every missing route flag"',
 		handler: ticketNewCommand,
 	},
@@ -1217,9 +1227,12 @@ const TICKETS: readonly Entry[] = [
 		ids: [],
 		// The map is read only while the picture module is on and where it exists, so a missing one gives no refusal; a
 		// board on main that differs from the generated one refuses first, as in land (R-165 Change 1), then a map source
-		// at a ticket folder that HEAD holds elsewhere or nowhere, as in land too (R-167 Change 3).
+		// at a ticket folder that HEAD holds elsewhere or nowhere, as in land too (R-167 Change 3). Before them, a branch
+		// name that starts with - and a branch that is main itself are usage errors (R-232).
 		refuses: refusals(IN_PROJECT, [
+			"BAD_BRANCH",
 			"BOARD_DIFFERS",
+			"BRANCH_IS_TARGET",
 			"MAP_SOURCE_GONE",
 			"MAP_SOURCE_MOVED",
 			"PICTURE_NOT_A_FOLDER",
@@ -1687,10 +1700,10 @@ const WORKSPACE: readonly Entry[] = [
 		summary: "set up this folder outside Git as a workspace of the Git repositories in it",
 		schema: [],
 		ids: [],
-		// Its own refusal, a folder git knows, is untyped until R-082. The shared step reads the switch from the folder's
-		// published copy, which a folder outside Git never has, so it ends with NO_PUBLISHED_COPY before the handler
-		// (R-044 Decision 18 (1), D-181 (3), R-137); MODULE_OFF stays its declared refusal for a folder with a copy.
-		refuses: MODULE_SWITCH,
+		// Its own refusal is a folder git knows (R-232). The shared step reads the switch from the folder's published
+		// copy, which a folder outside Git never has, so it ends with NO_PUBLISHED_COPY before the handler (R-044 Decision
+		// 18 (1), D-181 (3), R-137); MODULE_OFF stays its declared refusal for a folder with a copy.
+		refuses: refusals(MODULE_SWITCH, ["WORKSPACE_IN_GIT"]),
 		example: "limen workspace init",
 		handler: workspaceInitCommand,
 	},

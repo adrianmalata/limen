@@ -13,6 +13,8 @@
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
+import { refused } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
 import { treeFiles } from "../project/git.ts";
 import { MAP_FOLDER, type MapPlaces, type SourceProblem } from "../spec/map-check.ts";
 import { LANES, type TicketFolder, ticketFolderOf } from "../spec/tickets.ts";
@@ -69,13 +71,19 @@ export async function mapPlaces(root: string): Promise<MapPlaces> {
 	return { lines: [], places };
 }
 
-/** The map places `touches` names exist: the modules and the plant of the map the strict check and the land read. */
+/**
+ * The map places `touches` names exist: the modules and the plant of the map the strict check and the land read. It
+ * runs in `limen ticket new`'s validate (src/spec/ticket-folders.ts), so each failure is a typed refusal (T-38, R-232):
+ * a map with an error diagnostic, PICTURE_INVALID, as the strict build names it, with that build in `next`; a place the
+ * map lacks, TICKET_CHECK_FAILED, as the ticket check names it, with no `next`, since only new words mend it.
+ */
 export async function checkTouches(root: string, project: string, touches: readonly string[]): Promise<void> {
 	const local = join(root, MAP_FOLDER);
 	const dir = existsSync(local) ? local : join(project, MAP_FOLDER);
 	const map = await readPicture(dir);
 	if (map.diagnostics.some((item) => item.level === "error")) {
-		throw new Error(`the map at ${dir} has errors; run limen picture build --dir ${dir} --strict to see them`);
+		const build = limenCommand("picture build", { flags: ["--dir", dir, "--strict"] });
+		throw refused("PICTURE_INVALID", `the map at ${dir} has errors; run ${build} to see them`, build);
 	}
 	// The same places the strict check and the land gate accept: modules and the plant.
 	const places = new Set(map.nodes.filter((node) => node.kind === "module").map((node) => node.id));
@@ -84,7 +92,10 @@ export async function checkTouches(root: string, project: string, touches: reado
 	}
 	const unknown = touches.find((id) => !places.has(id));
 	if (unknown) {
-		throw new Error(`unknown map place id "${unknown}"; choose the id: of a module or plant file in ${dir}/nodes/`);
+		throw refused(
+			"TICKET_CHECK_FAILED",
+			`unknown map place id "${unknown}"; choose the id: of a module or plant file in ${dir}/nodes/`,
+		);
 	}
 }
 

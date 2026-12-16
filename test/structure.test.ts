@@ -222,7 +222,7 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 
 // The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1). The baseline is their count at
 // R-240's commit; the parts of R-082 lower it by the refusals they type, and R-082 brings it to zero.
-const UNTYPED_THROWS = 48;
+const UNTYPED_THROWS = 36;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
 	const count = await occurrences(["src", "hook"], "throw new Error(");
 	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
@@ -233,18 +233,10 @@ test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as 
  * may only shrink; R-082 brings it to zero, and a ticket that rewrites one of these commands moves it onto the runner
  * (D-070 (2)). `status` and `show` left it with R-032, which made them read commands (D-045 (6.2)), and `seat sweep`
  * goes through the runner; `land` left it with R-103, `board` with R-066, which made it a read command (T-04),
- * `group status` and `group advance` with R-206, and `group share`, `group close` and `steer` with R-231.
+ * `group status` and `group advance` with R-206, `group share`, `group close` and `steer` with R-231, and `init`,
+ * `migrate`, `ticket new` and `workspace init` with R-232.
  */
-const OUTSIDE_RUNNER = [
-	"github connect",
-	"github deliver",
-	"github disconnect",
-	"github resolve",
-	"init",
-	"migrate",
-	"ticket new",
-	"workspace init",
-];
+const OUTSIDE_RUNNER = ["github connect", "github deliver", "github disconnect", "github resolve"];
 // The mark is read from the code: a handler goes through the runner when `operationHandler` made it, and that handler
 // fails any run that returns without reaching the runner. No command is exempt since the last moved one went (D-039).
 test("T-38: every change command goes through the runner, except the listed ones, and no listed one does", () => {
@@ -391,7 +383,7 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 // T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
 // `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
 // the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`.
-const CASTS = { runtime: 30, test: 6 } as const;
+const CASTS = { runtime: 28, test: 6 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;
 	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
@@ -724,7 +716,6 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/project/owner-view.ts": 2,
 	"src/project/project-wake.ts": 5,
 	"src/project/provider-usage.ts": 1,
-	"src/project/setup.ts": 1,
 	"src/project/summary.ts": 8,
 	"src/research/engine-run.ts": 5,
 	"src/research/fetch.ts": 2,
@@ -744,8 +735,6 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/runtime/stream.ts": 1,
 	"src/runtime/sweeping.ts": 8,
 	"src/runtime/wrapper.ts": 10,
-	"src/spec/series.ts": 3,
-	"src/spec/ticket-folders.ts": 1,
 };
 
 /**
@@ -1966,7 +1955,6 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	["src/operation.ts", "the lock under which a change command's `apply` checks its facts again and writes (T-38 (2))"],
 	["src/platform/linux.ts", "the poll until a command it starts in a new user scope runs (`startInScope`)"],
 	["src/project/seat.ts", "the registry's lock of `updateRegisteredProjects`: `limen init`, the wake hook, the sweep"],
-	["src/spec/series.ts", "the ticket-number lock under which `limen ticket new` takes its number (A-055)"],
 	[
 		"src/spec/ticket-moves.ts",
 		"the ticket-number lock under which `renumberOperation`'s commit takes its number (R-166); `limen forecast` calls only `openTicketFolder`, which lists the lanes (R-146)",
@@ -2340,9 +2328,6 @@ const ERRNO_TYPED: readonly ListedLine[] = [
 		text: "const entries = await readdir(join(dir, name), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {",
 	},
 	{ path: "src/picture/picture-serve.ts", text: 'server.once("error", (error: NodeJS.ErrnoException) =>' },
-	{ path: "src/spec/series.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
-	{ path: "src/spec/series.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
-	{ path: "src/spec/ticket-folders.ts", text: "(error: NodeJS.ErrnoException) => {" },
 ];
 
 /**

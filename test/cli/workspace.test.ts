@@ -1,5 +1,5 @@
-// `limen workspace init` checks the system requirements before it sets up a folder outside Git, and its module step
-// reads the switch of the folder's published copy, which a workspace without Git never has.
+// `limen workspace init` checks the system requirements before it sets up a folder outside Git, refuses a folder inside
+// one, and its module step reads the switch of the folder's published copy, which a workspace without Git never has.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { limen, pathWithout, plant, republish, switchModules } from "../plant.ts";
+import { snapshot } from "../snapshot.ts";
 
 test("MISSING_TOOL: limen workspace init refuses with exit code 4 and names tar when tar is not on PATH, before it writes", async (t) => {
 	const p = await plant();
@@ -44,6 +45,25 @@ test("NO_PUBLISHED_COPY: limen workspace init in a folder whose own limits file 
 			existsSync(join(workspace, ".limen")) || existsSync(join(workspace, "spec")),
 		],
 		[4, { class: "environment", code: "NO_PUBLISHED_COPY", next: null }, true, true, false],
+		run.stderr,
+	);
+});
+
+// T-38, T-02: the refusal was a plain error (UNTYPED) before R-232. The plant's project is a Git repository whose
+// published copy switches the module on, so the shared step passes and the command's own check refuses.
+test("WORKSPACE_IN_GIT: limen workspace init inside a Git repository exits 1, names limen init in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["workspace"] });
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root, ["../.limen"]);
+	const run = limen(p, ["workspace", "init"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`${p.root} is in a Git repository`),
+			snapshot(p.root, ["../.limen"]),
+		],
+		[1, { class: "refused", code: "WORKSPACE_IN_GIT", next: "limen init" }, true, before],
 		run.stderr,
 	);
 });

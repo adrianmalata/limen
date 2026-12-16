@@ -3,14 +3,16 @@
 // (1)) and a `## Estimate` for its basis, after it listed the closed tickets with their work times from the job records
 // (D-263 (4), R-219), with `--survey` the criteria of a survey ticket through the one writer of a criterion
 // (src/spec/acceptance.ts, T-34 (2)); the same writer writes whole the ticket `limen decide --answers` opens
-// (src/owner/decision-changes.ts, R-074). `limen ticket done` closes active ones as `limen land` does, with an
+// (src/owner/decision-changes.ts, R-074). It is an operation of T-38 (R-232): its validate makes every check, typed,
+// and holds the next free number, which its apply reads again under the ticket-number lock before it writes the folder
+// (A-055). `limen ticket done` closes active ones as `limen land` does, with an
 // `outcome.md` of its title and landed date (src/spec/ticket-outcome.ts, R-065 Change 6), and refuses first inside a
 // job's scope, as every command that writes the board does (`boardCommand`, R-187). `limen ticket start` moves a
 // planned ticket to `active/` (src/spec/ticket-moves.ts, R-065). `--touches` names map places, which the Picture module
 // checks against its map only while it is on (src/spec/map-check.ts, A-048).
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWriteSync } from "../atomic-write.ts";
 import { transport } from "../config.ts";
@@ -56,7 +58,7 @@ import {
 } from "./lanes.ts";
 import { pictureMapCheck, rewriteMapSources } from "./map-check.ts";
 import { sectionNamed } from "./sections.ts";
-import { withNextTicketCode } from "./series.ts";
+import { nextFreeCode, ticketNumberLock } from "./series.ts";
 import { landedOutcome } from "./ticket-outcome.ts";
 import { milestoneProblem, ruleMessage, titleLengthProblem } from "./ticket-rules.ts";
 import {
@@ -196,18 +198,42 @@ function newTicketRefusal(root: string, title: string, milestone: string | undef
 	);
 }
 
+/** The `next` of a usage error of `ticket new`: its help, which names every form its arguments take. */
+const NEW_HELP = "limen ticket new --help";
+
 /**
- * BAD_ESTIMATE, a usage error before `ticket new` reads or writes anything: an estimate of another form than
- * `ESTIMATE` (D-204 (1), R-219 Decision 2).
+ * The trimmed title of `request` once `ticket new` takes each of its arguments, else a usage error before it reads or
+ * writes anything (T-02): BAD_ESTIMATE, an estimate of another form than `ESTIMATE` (D-204 (1), R-219 Decision 2);
+ * BAD_TITLE, a title that is not one line, or that has no letter or digit for its folder's name; and BAD_TOUCHES, a
+ * place that is no map module id, or one named twice.
  */
-function checkEstimate(estimate: string | undefined): void {
+function checkedTitle(request: NewTicket): string {
+	const { estimate, title, touches } = request;
 	if (estimate !== undefined && !ESTIMATE.test(estimate)) {
 		throw usageError(
 			"BAD_ESTIMATE",
 			`--estimate takes the expected work time of the ticket's job runs, reviews and checks as ${ESTIMATE_FORM}, not ${JSON.stringify(estimate)}`,
-			"limen ticket new --help",
+			NEW_HELP,
 		);
 	}
+	if (/[\r\n]/.test(title) || !title.trim()) {
+		throw usageError("BAD_TITLE", "a ticket's title is one line that says what becomes true", NEW_HELP);
+	}
+	if (!touches.every((id) => PLACE_ID.test(id)) || new Set(touches).size !== touches.length) {
+		throw usageError(
+			"BAD_TOUCHES",
+			`--touches takes map module ids joined by commas, each once, not ${JSON.stringify(touches.join(","))}`,
+			NEW_HELP,
+		);
+	}
+	if (!slugOf(title)) {
+		throw usageError(
+			"BAD_TITLE",
+			`a ticket's title needs a letter or a digit, for the name of its folder, and ${JSON.stringify(title)} has none`,
+			NEW_HELP,
+		);
+	}
+	return title.trim();
 }
 
 /**
@@ -234,90 +260,122 @@ export type WholeTicket = { readonly outcome: string; readonly criteria: (code: 
 export type WrittenTicket = { readonly code: string; readonly path: string };
 
 /**
- * `limen ticket new`: writes the ticket of `request` (`writeNewTicket`); its success names it in `ids.ticket` and its
- * path in the text. With an estimate it first reads the closed tickets' work times (`closedWorkLines`), so a read the
- * records refuse writes nothing, and shows them; without one it reads no job record for them (R-219 Decision 3). It
- * reads them in the project, a job's `LIMEN_CONTEXT_ROOT` where the numbering reads its job folders too, else
- * `limenRoot`, since a job's worktree holds none of its records (R-219 Decision 5 (a)).
+ * `limen ticket new`: writes the ticket of `request` (`newTicketOperation`), with `again`, its command line, the `next`
+ * of its STATE_CHANGED; its success names it in `ids.ticket` and its path in the text, with an estimate after the
+ * closed tickets' work times its validate read (`closedWorkLines`), so a read the records refuse writes nothing.
  */
-export async function newTicket(request: NewTicket, cwd: string): Promise<Success> {
-	checkEstimate(request.estimate);
-	const basis =
-		request.estimate === undefined
-			? undefined
-			: await closedWorkLines(transport("LIMEN_CONTEXT_ROOT") ?? limenRoot(cwd));
-	const written = await writeNewTicket(request, cwd);
+export async function newTicket(request: NewTicket, cwd: string, again: string): Promise<Success> {
+	const { written, basis } = await runOperation(newTicketOperation(request, cwd, { whole: undefined, again }));
 	return newTicketSuccess(written, request.survey, basis);
 }
 
 /**
- * The one writer of a new ticket (T-25 (1)), of `limen ticket new` and of the ticket `limen decide --answers` opens
- * (R-074): it writes a ticket in `planned/` with the next free number, where every ticket starts, since `limen ticket
- * start` moves it to `active/` (R-065 Change 9). Its text is the project's template from its `## Outcome`, the title as
- * that section's first sentence, or, with `whole`, the sections Limen writes whole; a survey ticket's `## Acceptance`
- * holds its two criteria (T-34 (2)), a ticket of a milestone its `milestone:` (T-23), and a ticket with an estimate its
- * `estimate:` (D-204 (1)) and, at its end, a `## Estimate` whose one line is a placeholder for its basis, which
- * `ticket.estimate-basis` requires before its first commit (R-219 Change 5).
+ * The one writer of a new ticket (T-25 (1)), for the ticket `limen decide --answers` opens (R-074): the operation of
+ * `limen ticket new` with the sections Limen writes whole, `whole`, and no command line of its own to run again.
  */
 export async function writeNewTicket(request: NewTicket, cwd: string, whole?: WholeTicket): Promise<WrittenTicket> {
-	const { title, touches, milestone, survey } = request;
-	checkEstimate(request.estimate);
-	const lane = "planned";
-	if (/[\r\n]/.test(title) || !title.trim()) {
-		throw new Error("a ticket's title is one line that says what becomes true");
-	}
-	if (!touches.every((id) => PLACE_ID.test(id)) || new Set(touches).size !== touches.length) {
-		throw new Error("--touches takes map module ids joined by commas, each once");
-	}
-	const slug = slugOf(title);
-	if (!slug) {
-		throw new Error("a ticket's title needs a letter or a digit, for the name of its folder");
-	}
-	const root = repoRoot(cwd);
-	const refusal = newTicketRefusal(root, title.trim(), milestone);
-	if (refusal !== undefined) {
-		throw refusal;
-	}
-	const plant = transport("LIMEN_CONTEXT_ROOT") ?? root;
-	if (touches.length) {
-		await (await pictureMapCheck(plant))?.checkTouches(root, plant, touches);
-	}
-	const base = join(root, "spec", "features");
-	const now = new Date();
-	const opened = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-	const normalizedTitle = title.trim();
-	const made = whole === undefined ? await templateBody(base, normalizedTitle, survey) : wholeBody(whole);
-	const body = request.estimate === undefined ? made : (code: string) => withEstimateSection(made(code));
-	const front = frontMatterText(newFields(request, opened));
-	return withNextTicketCode(root, plant, async (code) => {
-		const path = join("spec", "features", lane, `${code}-${slug}`, "ticket.md");
-		mkdirSync(join(base, lane), { recursive: true });
-		mkdirSync(join(root, dirname(path)));
-		atomicWriteSync(join(root, path), `${front}\n# ${code} · ${normalizedTitle}\n\n${body(code)}`, { exclusive: true });
-		return { code, path };
-	});
+	return (await runOperation(newTicketOperation(request, cwd, { whole, again: null }))).written;
 }
 
 /**
- * The body of a ticket from the project's template below `base`, or Limen's own when the project has none, by the
- * ticket's number: the template from its `## Outcome`, whose first sentence is `title`, with a survey ticket's criteria
- * when `survey` says so.
+ * How a new ticket is written: with the sections Limen writes whole, `whole`, if any (R-074), and with `again`, the
+ * command line that runs it again, the `next` of its STATE_CHANGED.
  */
-async function templateBody(base: string, title: string, survey: boolean): Promise<(code: string) => string> {
-	const template = await readFile(join(base, "_template", "ticket.md"), "utf8").catch(
-		(error: NodeJS.ErrnoException) => {
-			if (error.code !== "ENOENT") {
-				throw error;
+export type NewTicketOptions = { readonly whole: WholeTicket | undefined; readonly again: string | null };
+
+/**
+ * What `ticket new`'s validate decided (T-38 (1)): the checkout's root, the plant whose ticket-number lock guards the
+ * write, the ticket with the number it held, the ticket's whole text, and, with an estimate, the lines of the closed
+ * tickets' work times it read.
+ */
+type NewTicketPlan = {
+	readonly root: string;
+	readonly plant: string;
+	readonly written: WrittenTicket;
+	readonly text: string;
+	readonly basis: readonly string[] | undefined;
+};
+
+/** What `ticket new` made: the ticket it wrote, and the lines of the closed tickets' work times, if it read them. */
+type NewTicketMade = { readonly written: WrittenTicket; readonly basis: readonly string[] | undefined };
+
+/**
+ * The operation of a new ticket (T-38): a ticket in `planned/` with the next free number, where every ticket starts,
+ * since `limen ticket start` moves it to `active/` (R-065 Change 9). Its text is the project's template from its
+ * `## Outcome`, the title as that section's first sentence, or, with `options.whole`, the sections Limen writes whole; a
+ * survey ticket's `## Acceptance` holds its two criteria (T-34 (2)), a ticket of a milestone its `milestone:` (T-23),
+ * and a ticket with an estimate its `estimate:` (D-204 (1)) and, at its end, a `## Estimate` whose one line is a
+ * placeholder for its basis, which `ticket.estimate-basis` requires before its first commit (R-219 Change 5). Validate
+ * refuses, in this order, an argument it cannot take (`checkedTitle`), a folder outside every repository, a read of the
+ * job records that refuses, for an estimate (R-219 Decision 3), the title's length and the milestone
+ * (`newTicketRefusal`), a place the picture map lacks while the module is on, and a template with no `## Outcome`;
+ * then it holds the next free number of the checkout and the plant, a job's `LIMEN_CONTEXT_ROOT` (R-219 Decision 5
+ * (a)). Apply reads that number again under the plant's ticket-number lock (A-055), so a number another run took in
+ * between ends it in STATE_CHANGED, and writes the folder and the file, which no other run can then take.
+ */
+export function newTicketOperation(
+	request: NewTicket,
+	cwd: string,
+	options: NewTicketOptions,
+): Operation<NewTicketPlan, NewTicketMade> {
+	return {
+		again: options.again,
+		validate: async (view) => {
+			const title = checkedTitle(request);
+			const root = repoRoot(cwd);
+			const context = transport("LIMEN_CONTEXT_ROOT");
+			const basis = request.estimate === undefined ? undefined : await closedWorkLines(context ?? limenRoot(cwd));
+			const refusal = newTicketRefusal(root, title, request.milestone);
+			if (refusal !== undefined) {
+				throw refusal;
 			}
-			return readFile(
-				fileURLToPath(new URL("../../templates/spec/features/_template/ticket.md", import.meta.url)),
-				"utf8",
-			);
+			const plant = context ?? root;
+			if (request.touches.length) {
+				await (await pictureMapCheck(plant))?.checkTouches(root, plant, request.touches);
+			}
+			const made =
+				options.whole === undefined ? await templateBody(view, root, title, request.survey) : wholeBody(options.whole);
+			const body = request.estimate === undefined ? made : (code: string) => withEstimateSection(made(code));
+			const code = await view.hold(`the next free ticket number of ${plant}`, () => nextFreeCode([root, plant]));
+			const path = join("spec", "features", "planned", `${code}-${slugOf(title)}`, "ticket.md");
+			const text = `${frontMatterText(newFields(request, localDay()))}\n# ${code} · ${title}\n\n${body(code)}`;
+			return { root, plant, written: { code, path }, text, basis };
 		},
-	);
+		lock: ({ plant }) => ticketNumberLock(plant),
+		apply: async ({ root, written, text, basis }) => {
+			mkdirSync(join(root, "spec", "features", "planned"), { recursive: true });
+			mkdirSync(join(root, dirname(written.path)));
+			atomicWriteSync(join(root, written.path), text, { exclusive: true });
+			return { written, basis };
+		},
+	};
+}
+
+/** Limen's own ticket template, which a project with none of its own takes. */
+const PACKAGE_TEMPLATE = fileURLToPath(new URL("../../templates/spec/features/_template/ticket.md", import.meta.url));
+
+/**
+ * The body of a ticket from the template of the project at `root`, read through `view`, or Limen's own when the
+ * project has none, by the ticket's number: the template from its `## Outcome`, whose first sentence is `title`, with a
+ * survey ticket's criteria when `survey` says so. A template with no `## Outcome` refuses, TEMPLATE_NO_OUTCOME, since
+ * the title has no place in it.
+ */
+async function templateBody(
+	view: StateView,
+	root: string,
+	title: string,
+	survey: boolean,
+): Promise<(code: string) => string> {
+	const own = join(root, "spec", "features", "_template", "ticket.md");
+	const owned = await view.text(own);
+	const [file, template] =
+		owned === undefined ? [PACKAGE_TEMPLATE, await readFile(PACKAGE_TEMPLATE, "utf8")] : [relative(root, own), owned];
 	const start = template.indexOf("## Outcome\n");
 	if (start < 0) {
-		throw new Error("ticket template needs an ## Outcome section");
+		throw refused(
+			"TEMPLATE_NO_OUTCOME",
+			`the ticket template ${file} has no ## Outcome section, whose first sentence is a new ticket's title; add one, then write the ticket again`,
+		);
 	}
 	const outcome = /[.!?]$/.test(title) ? title : `${title}.`;
 	const text = template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`);

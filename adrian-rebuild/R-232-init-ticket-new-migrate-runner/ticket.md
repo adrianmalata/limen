@@ -3,7 +3,8 @@ przechodzą przez wspólny runner T-38 (`validate` tylko czyta i odmawia z typem
 dziś zwykłym `Error` w konfiguracji projektu, folderach ticketów i sprawdzeniu ticketów dostają kody z testami
 `CODE:`. Kody błędów systemu czyta `hasCode` zamiast rzutowania na `NodeJS.ErrnoException`, a zapisy próśb kroku
 ticketów `migrate` kończą się błędem z klasą i nazwą już otwartej prośby (notatka N13). Stan: napisany 16.12 przy
-`29a404c3` (szkic z 15.12 przy `ac61a53e`, sprawdzony po R-226 i R-233); noc sprawdza go ponownie po R-231. -->
+`29a404c3` (szkic z 15.12 przy `ac61a53e`, sprawdzony po R-226 i R-233); noc sprawdziła go ponownie po R-231, przy
+`515f1d67`. -->
 
 # R-232 `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed
 Vision: V-1
@@ -44,6 +45,9 @@ Vision: V-1
   - `ERRNO_TYPED` lists `src/spec/ticket-folders.ts:308` and `src/spec/series.ts:59`, `:170`; `THROWLESS_HANDLERS`
     counts 1 handler in `setup.ts`, 1 in `ticket-folders.ts` and 3 in `series.ts`.
   - `src/registry.ts:921` says of `init`'s entry "Its other refusals are untyped until R-082".
+- At `515f1d67` (after R-231, checked by the night run of D-273): no file of the row changed since `29a404c3`;
+  `OUTSIDE_RUNNER` lists R-230's four GitHub commands and these four; `src/registry.ts`'s two comments on untyped
+  refusals stand at `:930` (`init`) and `:1690`.
 
 ## Change
 
@@ -108,4 +112,17 @@ None: no file on disk changes and no command, flag or file name changes; the fou
 
 ## Decisions
 
-(none yet)
+1. 2026-12-16 (night run of D-273; review round 1, `review.md`, the finding to fix by protocol step 6; settled under
+   D-183 and D-186, Adrian's to overturn): note 2. `initProject` and `initWorkspace` (`src/project/setup.ts`) take
+   their command line, `again`, as `string | null` with `null` as its default, as `steerJobs` takes it since R-231, so a
+   caller that is no command, such as the group fixture `bin/limen-group-fixture.mjs` (a setup script with no final
+   line), passes none and gets a `STATE_CHANGED` with `next` null, which the type now says; the command handlers pass
+   their command line as before. The operations they call take the same type where they need it. No behaviour of the
+   commands changes; `npx tsc --noEmit` and the existing tests are the proof, with no new test unless the implementer
+   finds a path a test can reach. A fresh implementer makes the fix in round 2 and updates `outcome.md`: Deviation 5
+   (e)'s account of HEAD's `pathExists` (review note 1: `access` with no mode checks only existence, so an unreadable
+   `.gitignore` read as present and its `readFile` threw; only an existence check that failed for another reason than
+   a missing path, such as a link loop, was taken for "absent"), Deviation 5 (a) (note 3: the ticket that `limen decide
+   --answers` opens through `writeNewTicket` can end in `STATE_CHANGED` too, with `next` null), the open point on the
+   empty `.limen/` (note 4: a `migrate` with nothing to do in a project with no `.limen/` leaves it too), and a short
+   account of round 2.

@@ -118,6 +118,31 @@ test("TICKET_CHECK_FAILED: ticket check of a branch that adds a planned ticket w
 	);
 });
 
+// T-02: a branch argument ticket check cannot take was a plain error (UNTYPED, exit 1) before R-232.
+test("BAD_BRANCH: ticket check of a branch name that starts with - exits 2, names it, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "-bad"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("-bad"), snapshot(p.root)],
+		[2, { class: "usage", code: "BAD_BRANCH", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("BRANCH_IS_TARGET: ticket check on main with no branch named exits 2, says to name the branch to check, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("name the branch to check"), snapshot(p.root)],
+		[2, { class: "usage", code: "BRANCH_IS_TARGET", next: null }, true, before],
+		run.stderr,
+	);
+});
+
 // A-048: `touches:` is checked against the map only with Picture on; with it off the core never reads .limen/picture.
 test("A-048: ticket check with the picture module off passes a ticket that touches a place id the map lacks", async (t) => {
 	const p = await plant();
@@ -919,6 +944,38 @@ test("ticket check passes a branch that moves an active ticket that breaks T-22'
 	);
 });
 
+// T-38, T-02: with Picture on, the check of --touches against the map was a plain error (UNTYPED) before R-232, which
+// the runner would have read as a failed read; it is the ticket check's refusal, as ticket check gives it.
+test("TICKET_CHECK_FAILED: ticket new --touches with a place id the picture map lacks exits 1, names the id, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "A place outside the map", "--touches", "nope"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes('unknown map place id "nope"'), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("PICTURE_INVALID: ticket new --touches while the picture map has an error exits 1, names the strict build of the map in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const node = (await readFile(join(p.root, ".limen/picture/nodes/demo.place.md"), "utf8")).replace(
+		"id: demo.place",
+		"id: demo.other",
+	);
+	await writeFile(join(p.root, ".limen/picture/nodes/misnamed.md"), node);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "A place in a broken map", "--touches", "demo.place"]);
+	const map = join(p.root, ".limen/picture");
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "PICTURE_INVALID", next: `limen picture build --dir ${map} --strict` }, before],
+		run.stderr,
+	);
+});
+
 // A-048: `ticket new --touches` follows the same switch: with Picture off it checks only that each id is a place id.
 test("A-048: ticket new --touches with the picture module off writes a ticket whose place id the map lacks", async (t) => {
 	const p = await plant();
@@ -1388,6 +1445,60 @@ test("REMOVED: ticket new --lane active exits 2, says the flag was removed, name
 			"limen ticket new --lane was removed with tickets written straight into active/ (R-065); limen ticket new writes a ticket in planned/, and limen ticket start with its number moves it to active/ in one commit\n",
 			before,
 		],
+		run.stderr,
+	);
+});
+
+/** The final line of a usage error of `ticket new`, whose next is its help, as BAD_ESTIMATE's is. */
+const newUsage = (code: string) => ({ class: "usage", code, next: "limen ticket new --help" });
+
+// T-38, T-02: a title or a --touches that ticket new cannot take was a plain error (UNTYPED, exit 1) before R-232.
+test("BAD_TITLE: ticket new with a title of two lines exits 2, says a title is one line, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "Exports run\nin UTC"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("a ticket's title is one line"), snapshot(p.root)],
+		[2, newUsage("BAD_TITLE"), true, before],
+		run.stderr,
+	);
+});
+
+test("BAD_TITLE: ticket new with a title with no letter or digit exits 2, says its folder needs one, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "?!"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("needs a letter or a digit"), snapshot(p.root)],
+		[2, newUsage("BAD_TITLE"), true, before],
+		run.stderr,
+	);
+});
+
+test("BAD_TOUCHES: ticket new --touches with a place id twice exits 2, names the form, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "A place twice", "--touches", "demo.place,demo.place"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("joined by commas, each once"), snapshot(p.root)],
+		[2, newUsage("BAD_TOUCHES"), true, before],
+		run.stderr,
+	);
+});
+
+test("TEMPLATE_NO_OUTCOME: ticket new with a project template that has no ## Outcome exits 1, names the template, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await mkdir(join(p.root, "spec/features/_template"), { recursive: true });
+	await writeFile(join(p.root, "spec/features/_template/ticket.md"), "# FNNN · What becomes true\n\n## Context\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "A ticket from a template without an outcome"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("spec/features/_template/ticket.md"), snapshot(p.root)],
+		[1, { class: "refused", code: "TEMPLATE_NO_OUTCOME", next: null }, true, before],
 		run.stderr,
 	);
 });
