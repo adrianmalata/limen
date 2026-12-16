@@ -4678,7 +4678,7 @@ Columns:
 | R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | planned |
 | R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | planned |
 | R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | planned |
-| R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | ready |
+| R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | ready |
 | R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-234 | The hook delivery names every failure: wake, steering, finish and wake delivery | 9 | T-01, D-092, D-269 | R-233, R-240 | M | delegated | night | — | — | — | planned |
@@ -5955,6 +5955,13 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `test/structure.test.ts` leaves out a handler only when the innermost named function around it is `bestEffort`
   (`enclosingFunction`), so a named helper inside `bestEffort` of `src/side.ts` would count. R-235, which writes
   `bestEffort`, keeps no named function inside it or makes the exclusion read every enclosing function, with a fixture.
+- R-235 (R-231 `review.md` → Round 2, note 1, and `outcome.md` → Open points; D-092; T-38 (2)): the wrapper's deadline
+  notice (`src/runtime/wrapper.ts`, and the research run's in `src/research/engine-run.ts`) writes through
+  `enqueueSteer` without the job's lock, so one that takes a job's last steer number after `limen steer`'s apply
+  re-read its held free number makes `enqueueSteer` refuse inside apply, which the runner ends as
+  `REFUSED_AFTER_VALIDATE` (exit 5), not `STATE_CHANGED` (exit 3); it takes a job at entry 9998. R-235, which rewrites
+  the wrapper's side channels, makes the notices take the job's lock or ends that refusal in `STATE_CHANGED`, with a
+  test that fails before it, or keeps it with a reason in its `outcome.md`.
 - R-226 (R-225 `outcome.md` → Open point 1; D-092; T-01, T-02): in the start tool (`seat/coordinator.ts`), `namedRoot`'s
   `realpathSync` and `checkAccount`'s `statSync` let a system error other than a missing path end as an internal error
   (exit 5, with its final line since R-225), where the GitHub setup's reads end `PATH_UNREADABLE` (exit 4) naming the
@@ -6961,15 +6968,23 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-121` (2026-12-16, between the night's runs): run 1 of D-273's night ended `no-ticket` at 01:55 with
-R-226 and R-233 `done` and no question (its entry, now in `state-log.md`); `log-previous` moved it. R-231's and
-R-232's `ticket.md`, drafted in `.night/drafts/` during run 1 at `ac61a53e`, checked at `29a404c3`: none of their
-files changed in the night (`git diff --stat ac61a53e HEAD` over them is empty; `test/structure.test.ts` lost only
-R-233's debt entry), so both are `ready`. Context at 39 %, below D-167's bound, so this session restarts the night
-itself (D-227 (2)) after D-024's preflight, `--until 08:00`; R-232's facts are checked again by the night after R-231.
+Night run (2026-12-16, until 08:00, started 01:57 by `night.mjs`, run 2 of D-273, restarted by `limen-rebuild-121`):
+`log-previous` moved 1 paragraph of the section to `state-log.md` (`limen-rebuild-121`'s entry). HEAD `e46186d6` =
+`origin/adrian-rebuild`, a clean tree; no code changed since `29a404c3`, where R-231's and R-232's facts were checked.
+The `ready` tickets R-231 and R-232, in that order (protocol step 1).
+- R-231 `done` (commit `R-231:`). `group share`, `group close` and `steer` are `operationHandler`s on the runner
+  (share and close under the group's launch lock, steer under the job's lock), with typed refusals, the group's events,
+  marker and receipts read through validators; the run file keeps `GROUP_RECORD` and one cast by R-206 Decisions 11
+  and 12 (Deviation 5, the cast left for R-082). Round 1: reply 1 rejected by `review-verdict.mjs` (two findings in
+  three parts), reply 2 `PASS` with four notes; **settled by this run under D-186, Adrian's to overturn** (`ticket.md`
+  → Decision 1): `STEER_INBOX_FULL` is a refusal (exit 1) raised in steer's validate, which holds a free entry number,
+  not the ticket's transient class (T-02, T-38 (1)); notes 2–4 unchanged with reasons. Round 2 `PASS`, two notes
+  unchanged; note 1 (a deadline notice taking the last number inside steer's apply ends exit 5) is a new single note
+  for R-235 in `## Tickets`. The round-1 implementer wrote code before tests and ran `fails-before.mjs` itself
+  (`review.md`). Gate 4332/4332, tools 872/872; `fails-before.mjs` 22 of 277 at HEAD. No night default.
 
 Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
-goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 18 tickets left, 16
+goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 17 tickets left, 15
 delegated and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
    for one in the evening, with the `ready` set and the weekly limit).

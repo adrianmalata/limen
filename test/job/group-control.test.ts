@@ -1,18 +1,20 @@
-// The failure of a group stop that could not confirm every member stopped (src/job/group-control.ts): its class and
-// exit code (T-02).
+// src/job/group-control.ts: the failure of a group stop that could not confirm every member stopped, its class and exit
+// code (T-02), and a close whose group launched a member after its checks.
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { GroupMember } from "../../src/job/group-cabinet.ts";
 import { incompleteStop, stopMemberJob } from "../../src/job/group-control.ts";
 import { main } from "../../src/main.ts";
+import { validated } from "../../src/operation.ts";
 import { type CommandText, LimenError, type Outcome, usageError } from "../../src/outcome.ts";
 import { REGISTRY } from "../../src/registry.ts";
 import { withEnvironment } from "../environment.ts";
 import { readOutcome } from "../final-line.ts";
-import { republish, switchModules, testCopyRoot, writeRecord } from "../plant.ts";
+import { registerThisProcess, repository, republish, switchModules, testCopyRoot, writeRecord } from "../plant.ts";
+import { snapshot } from "../snapshot.ts";
 
 const RUN = { id: "stop-group", feature: "spec/features/active/F001-demo" };
 
@@ -131,4 +133,64 @@ test("GROUP_STOP_INCOMPLETE: a member whose stop refuses after the group stop's 
 		[failure.class, exit.status, exit.outcome],
 		["internal", 5, { class: "internal", code: "GROUP_STOP_INCOMPLETE", next: "limen group stop stop-group" }],
 	);
+});
+
+/** The group the close below acts on, in the project at `root`: its run, open, of one team whose one job is `done`. */
+function closableRun(root: string, done: GroupMember): Record<string, unknown> {
+	const now = Date.now();
+	return {
+		...RUN,
+		id: "close-group",
+		root,
+		startedAt: now,
+		teams: ["team-1"],
+		routes: { "team-1": { engine: "pi", provider: "p", model: "m", thinking: "high" } },
+		workersPerTeam: 1,
+		rounds: ["draft"],
+		round: 0,
+		deadline: now + 60 * 60_000,
+		reserveMs: 60_000,
+		stopped: false,
+		closed: false,
+		members: [done],
+	};
+}
+
+// R-231 → Risk: the close's validate reads the members before the launch lock, so its apply reads them again under it,
+// where every launch of a member claims its slot; a worker launched in between is never closed over (T-38 (2)).
+test("STATE_CHANGED: a close whose group launched a member between validate and apply exits 3, names the same close and leaves the snapshot identical", async (t) => {
+	// Imported here, so that the file's other tests run on a tree that has no such export, and fail by what they check.
+	const { closeOperation } = await import("../../src/job/group-control.ts");
+	const root = await realpath(await mkdtemp(join(tmpdir(), "limen-group-close-")));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	await repository(root);
+	withEnvironment(t, {
+		LIMEN_CGROUP: `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-tests.scope`,
+		LIMEN_GROUP_ID: "",
+		LIMEN_JOB_ID: "",
+	});
+	await registerThisProcess(root);
+	const done: GroupMember = { id: "2026-12-16-f001-team-1-1a2b3c4d", team: "team-1", role: "team", deadline: 0 };
+	await writeRecord(join(root, ".limen/jobs", done.id), { state: "done", group: "close-group", team: "team-1" });
+	const cabinet = join(root, ".limen/groups/close-group");
+	// The launch lock's folder, which every started group has: each team's job took the lock to start.
+	await mkdir(join(cabinet, "launch"), { recursive: true });
+	await writeFile(join(cabinet, "run.json"), `${JSON.stringify(closableRun(root, done))}\n`);
+	const again = "limen group close close-group";
+	const checked = await validated(closeOperation("close-group", root, again));
+	const worker: GroupMember = {
+		id: "2026-12-16-f001-team-1-worker-5e6f7a8b",
+		team: "team-1",
+		role: "worker",
+		deadline: 0,
+	};
+	await writeRecord(join(root, ".limen/jobs", worker.id), { state: "running", group: "close-group", team: "team-1" });
+	await writeFile(
+		join(cabinet, "run.json"),
+		`${JSON.stringify({ ...closableRun(root, done), members: [done, worker] })}\n`,
+	);
+	const changed = snapshot(root);
+	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
+	const { closed } = JSON.parse(await readFile(join(cabinet, "run.json"), "utf8"));
+	assert.deepEqual([snapshot(root), closed], [changed, false]);
 });

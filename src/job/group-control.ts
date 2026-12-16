@@ -1,8 +1,8 @@
 // The operations of a group (T-26 (2)): its start with one job per team of the team list of the published routes file
-// (R-208), its status, a finding shared with the other teams, and the coordinator's stop and close. Start, status and
-// stop are operations of T-38 (src/operation.ts): their validate makes every check before the first write. A start's
-// team jobs come after its run.json, each a recorded step (its member in run.json), so the same start run again starts
-// the teams that have none (T-38 (3)); a stop's steps after its stopped flag are idempotent, so a stop run again
+// (R-208), its status, a finding shared with the other teams (src/job/group-events.ts), and the coordinator's stop and
+// close. Each is an operation of T-38 (src/operation.ts): its validate makes every check before the first write. A
+// start's team jobs come after its run.json, each a recorded step (its member in run.json), so the same start run again
+// starts the teams that have none (T-38 (3)); a stop's steps after its stopped flag are idempotent, so a stop run again
 // finishes them. Their text goes to `out`, which the shared wrapper prints at the end. The group's coordinator is the
 // project's registered one (A-033, R-206 Change 3), which a start and every coordinator's command require
 // (`requireCoordinator`, `groupIdentity`).
@@ -14,7 +14,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { atomicRename } from "../atomic-write.ts";
 import { transport } from "../config.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
-import { type Checked, cleanedUp, runOperation, type StateView, stepFailure } from "../operation.ts";
+import { type Checked, cleanedUp, type Operation, runOperation, type StateView, stepFailure } from "../operation.ts";
 import { type CommandText, type FailureClass, failureOf, LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { commitHasFile, headCommit, repoRoot, worktreeState } from "../project/git.ts";
@@ -36,7 +36,7 @@ import {
 	saveJson,
 	startGroupAdvance,
 } from "./group-cabinet.ts";
-import { shareEvent, syncLifecycle } from "./group-events.ts";
+import { shareOperation, syncLifecycle } from "./group-events.ts";
 import { roundNames } from "./group-packet.ts";
 import { teamJobLabel } from "./group-rounds.ts";
 import { parseDuration } from "./job.ts";
@@ -587,7 +587,8 @@ async function printGroupStatus(identity: GroupIdentity, out: CommandText): Prom
 		out.line(`${member.team} ${place} (${member.id}): ${member.state}`);
 	}
 	if (!run.finishedAt && !run.stopped) {
-		// A round whose last finish could not start the next one moves on here.
+		// A round whose last finish could not start the next one moves on here. That start is a side step of a status,
+		// which a failed start does not make false, so its failure is printed and the status goes on.
 		await startGroupAdvance(run).catch((error: unknown) =>
 			out.diagnostic(
 				`the group's next round could not start: ${error instanceof Error ? error.message : String(error)}`,
@@ -596,18 +597,22 @@ async function printGroupStatus(identity: GroupIdentity, out: CommandText): Prom
 	}
 }
 /**
- * `limen group share`: a finding for every other team, or for the one `team` names; returns the event's id. A member
- * names no group, so its first word belongs to the finding.
+ * `limen group share`: a finding for every other team, or for the one `team` names, through the share's operation of
+ * T-38 (`shareOperation`), whose validate selects the group; returns the event's id. A member names no group, so its
+ * first word belongs to the finding. `again` is the share's own command line, the `next` of a STATE_CHANGED.
  */
 export async function shareFinding(
 	given: string | undefined,
 	words: readonly string[],
 	team: string | undefined,
 	cwd: string,
+	again: string | null = null,
 ): Promise<string> {
-	const { identity, word } = await selectedGroup(given, cwd);
-	const finding = [...(word === undefined ? [] : [word]), ...words].join(" ");
-	return (await shareEvent(identity, finding, "finding", team)).id;
+	const author = async () => {
+		const { identity, word } = await selectedGroup(given, cwd);
+		return { identity, text: [...(word === undefined ? [] : [word]), ...words].join(" ") };
+	};
+	return (await runOperation(shareOperation(author, team, "finding", again))).id;
 }
 /** The group the coordinator names for `command`; a member is refused with GROUP_COORDINATOR_ONLY. */
 export async function coordinatorGroup(
@@ -752,6 +757,8 @@ export async function stopMemberJob(
 		}
 		return live ? { line: `${name}: not confirmed stopped (${live})`, class: "transient" } : undefined;
 	} catch (error) {
+		// The failure is kept, not lost: it is the member's line in stop-report.json and the class of the stop's own
+		// failure (`incompleteStop`), so one member's failed stop never keeps the stop from the members after it.
 		return { line: `${name}: ${error instanceof Error ? error.message : String(error)}`, ...stopCause(error) };
 	}
 }
@@ -770,45 +777,17 @@ function stopCause(error: unknown): Pick<MemberFailure, "class" | "remedy"> {
 }
 /**
  * `limen group close`: marks the run closed once every member job is over and no member worktree holds uncommitted Git
- * work. A member whose worktree is gone or is no Git checkout has none; close names that folder, and prune removes it
- * afterwards. A run that records the land job of its final result gets a line with that job's state (R-205); the land
- * job is no member, so it never holds a close back. Its line is read before the write, so no failure after the write
- * comes from it (T-38, R-205 Decision 7).
+ * work, through the close's operation of T-38 (`closeOperation`). A member whose worktree is gone or is no Git checkout
+ * has none; close names that folder, and prune removes it afterwards. A run that records the land job of its final
+ * result gets a line with that job's state (R-205). `again` is the close's own command line.
  */
-export async function closeGroup(given: string | undefined, cwd: string, out: CommandText): Promise<void> {
-	const identity = await coordinatorGroup(given, cwd, "close the group");
-	const { lost, landLine } = await groupLock(
-		`${groupPath(identity.run)}/launch`,
-		async () => {
-			const run = await readRun(identity.run.root, identity.run.id);
-			const folders = new Map<string, string>();
-			for (const member of run.members) {
-				const name = `${member.team} ${member.role} (${member.id})`;
-				const live = await memberLive(run.root, member);
-				if (live) {
-					throw new Error(
-						`cannot close group ${run.feature} (${run.id}): ${name} is not over (${live}); run limen group stop ${run.id}`,
-					);
-				}
-				const tree = (await readRecord(`${run.root}/.limen/jobs/${member.id}`))?.worktree ?? "";
-				const state = tree ? worktreeState(tree) : "none";
-				if (state === "dirty") {
-					throw new Error(
-						`cannot close group ${run.feature} (${run.id}): ${name} has uncommitted work in ${tree}; run git -C ${JSON.stringify(tree)} status --short before committing or recovering that work`,
-					);
-				}
-				if (state === "none" && existsSync(tree) && !folders.has(tree)) {
-					folders.set(tree, `${name}: ${tree} is no Git checkout, so it holds no Git work; prune removes it`);
-				}
-			}
-			const landLine = run.landJob === undefined ? undefined : await landJobLine(run.root, run.landJob);
-			run.closed = true;
-			run.stopped = true;
-			await saveJson(`${groupPath(run)}/run.json`, run);
-			return { lost: [...folders.values()], landLine };
-		},
-		"wait",
-	);
+export async function closeGroup(
+	given: string | undefined,
+	cwd: string,
+	out: CommandText,
+	again: string | null = null,
+): Promise<void> {
+	const { lost, landLine } = await runOperation(closeOperation(given, cwd, again));
 	for (const line of lost) {
 		out.line(line);
 	}
@@ -816,6 +795,85 @@ export async function closeGroup(given: string | undefined, cwd: string, out: Co
 		out.line(landLine);
 	}
 	out.line("group closed; clean member paths released for ordinary pruning");
+}
+
+/** What close's validate decided: the group, and the line of each member folder that is no Git checkout. */
+type ClosePlan = { readonly run: GroupRun; readonly lost: readonly string[] };
+/** What a close wrote and prints: the lines of `ClosePlan`, and the land job's line, none for a run with no land job. */
+type Closed = { readonly lost: readonly string[]; readonly landLine: string | undefined };
+/** A member's worktree as close's validate found it, with no uncommitted work: a Git checkout, or none. */
+type MemberTree = { readonly tree: string; readonly state: "clean" | "none" };
+
+/**
+ * `limen group close` as an operation of T-38 (src/operation.ts). Its validate refuses a caller that is not the
+ * coordinator (GROUP_COORDINATOR_ONLY), and holds the run's members and, for each, that its job is over (GROUP_RUN_LIVE,
+ * with the group's stop in `next`) and that its worktree holds no uncommitted work (GROUP_MEMBER_UNCOMMITTED). Its apply
+ * runs under the group's launch lock, which every launch of a member takes, so it reads each of those facts again there:
+ * a member launched or a worktree changed after validate ends the close in STATE_CHANGED, and nothing is closed over it.
+ */
+export function closeOperation(
+	given: string | undefined,
+	cwd: string,
+	again: string | null = null,
+): Operation<ClosePlan, Closed> {
+	return {
+		validate: async (view) => {
+			const { run } = await coordinatorGroup(given, cwd, "close the group");
+			const members = await view.hold(
+				`the members of group ${run.feature} (${run.id})`,
+				async () => (await readRun(run.root, run.id)).members,
+			);
+			const folders = new Map<string, string>();
+			for (const member of members) {
+				const name = `${member.team} ${member.role} (${member.id})`;
+				const { tree, state } = await view.hold(name, () => closableMember(view, run, member, name));
+				if (state === "none" && view.exists(tree) && !folders.has(tree)) {
+					folders.set(tree, `${name}: ${tree} is no Git checkout, so it holds no Git work; prune removes it`);
+				}
+			}
+			return { run, lost: [...folders.values()] };
+		},
+		lock: ({ run }) => ({ folder: `${groupPath(run)}/launch` }),
+		apply: async ({ run, lost }) => ({ lost, landLine: await writeClosed(run) }),
+		again,
+	};
+}
+
+/**
+ * The worktree of the member `member`, named `name`, of `run`, read now, once its job is over and the worktree holds no
+ * uncommitted work: GROUP_RUN_LIVE for a member that is not over, GROUP_MEMBER_UNCOMMITTED for uncommitted work.
+ */
+async function closableMember(view: StateView, run: GroupRun, member: GroupMember, name: string): Promise<MemberTree> {
+	const of = `cannot close group ${run.feature} (${run.id})`;
+	const live = await memberLive(run.root, member);
+	if (live) {
+		const stop = limenCommand("group stop", { positionals: [run.id] });
+		throw refused("GROUP_RUN_LIVE", `${of}: ${name} is not over (${live}); run ${stop}`, stop);
+	}
+	const tree = (await view.record(`${run.root}/.limen/jobs/${member.id}`))?.worktree ?? "";
+	const state = tree ? worktreeState(tree) : "none";
+	if (state === "dirty") {
+		throw refused(
+			"GROUP_MEMBER_UNCOMMITTED",
+			`${of}: ${name} has uncommitted work in ${tree}; run git -C ${JSON.stringify(tree)} status --short before committing or recovering that work`,
+		);
+	}
+	return { tree, state };
+}
+
+/**
+ * The write of a close, after its re-check under the launch lock: the run closed and stopped under its cabinet lock,
+ * which every writer of run.json takes, keeping every other field as the lock finds it. The land job is no member, so it
+ * never holds a close back; its line is read before the write, so no failure after the write comes from it (R-205
+ * Decision 7). Returns that line, none for a run with no land job.
+ */
+async function writeClosed(planned: GroupRun): Promise<string | undefined> {
+	return groupLock(groupPath(planned), async () => {
+		const run = await readRun(planned.root, planned.id);
+		const landLine = run.landJob === undefined ? undefined : await landJobLine(run.root, run.landJob);
+		await saveJson(`${groupPath(run)}/run.json`, { ...run, closed: true, stopped: true });
+		return landLine;
+	});
 }
 /**
  * The line of `limen group close` for the land job `id` of the project at `root` (R-205 Change 4): its state, `landed`

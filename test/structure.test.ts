@@ -222,7 +222,7 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 
 // The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1). The baseline is their count at
 // R-240's commit; the parts of R-082 lower it by the refusals they type, and R-082 brings it to zero.
-const UNTYPED_THROWS = 58;
+const UNTYPED_THROWS = 48;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
 	const count = await occurrences(["src", "hook"], "throw new Error(");
 	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
@@ -232,19 +232,16 @@ test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as 
  * T-38's ratchet: the change commands whose handler does not go through the runner of src/operation.ts yet. The list
  * may only shrink; R-082 brings it to zero, and a ticket that rewrites one of these commands moves it onto the runner
  * (D-070 (2)). `status` and `show` left it with R-032, which made them read commands (D-045 (6.2)), and `seat sweep`
- * goes through the runner; `land` left it with R-103, `board` with R-066, which made it a read command (T-04), and
- * `group status` and `group advance` with R-206.
+ * goes through the runner; `land` left it with R-103, `board` with R-066, which made it a read command (T-04),
+ * `group status` and `group advance` with R-206, and `group share`, `group close` and `steer` with R-231.
  */
 const OUTSIDE_RUNNER = [
 	"github connect",
 	"github deliver",
 	"github disconnect",
 	"github resolve",
-	"group close",
-	"group share",
 	"init",
 	"migrate",
-	"steer",
 	"ticket new",
 	"workspace init",
 ];
@@ -263,7 +260,7 @@ const RUNTIME = ["src", "hook", "bin", "seat"] as const;
 // T-27 (2): data from outside becomes a typed value only in src/boundary.ts. The baseline is the count of the sites
 // outside it at R-240's commit; the parts of R-082 lower it by the reads they move onto a validator, and R-082 brings
 // it to zero.
-const JSON_PARSE = 23;
+const JSON_PARSE = 17;
 test("T-27: JSON.parse appears in src/, hook/, bin/ and seat/ outside src/boundary.ts as often as its baseline count", async () => {
 	let all = 0;
 	for (const { path, text } of await knownSources(RUNTIME)) {
@@ -394,7 +391,7 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 // T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
 // `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
 // the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`.
-const CASTS = { runtime: 35, test: 6 } as const;
+const CASTS = { runtime: 30, test: 6 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;
 	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
@@ -694,9 +691,7 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/job/continuation.ts": 3,
 	"src/job/criteria-runs.ts": 5,
 	"src/job/finalize.ts": 10,
-	"src/job/group-cabinet.ts": 1,
 	"src/job/group-control.ts": 3,
-	"src/job/group-events.ts": 7,
 	"src/job/group-rounds.ts": 1,
 	"src/job/land-conditions.ts": 2,
 	"src/job/landing.ts": 1,

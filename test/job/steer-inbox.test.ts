@@ -1,5 +1,5 @@
 // src/job/steer-inbox.ts: an inbox entry is one envelope with its origin, read back only when it is one, and a new
-// entry's number follows every number the steer folder holds, a rejected entry's too.
+// entry's number follows every number the steer folder holds, a rejected entry's too, while one is left.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,6 +7,8 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { enqueueSteer, steerEnvelope } from "../../src/job/steer-inbox.ts";
 import { LimenError } from "../../src/outcome.ts";
+import { repository } from "../plant.ts";
+import { snapshot } from "../snapshot.ts";
 
 /** An empty job folder in the OS temporary folder, removed after the test. */
 async function jobFolder(t: TestContext): Promise<string> {
@@ -43,6 +45,23 @@ test("a new entry takes the number after the highest of the inbox, the claims, t
 		await writeFile(join(job, "steer", part, name), "taken\n");
 	}
 	assert.equal(await enqueueSteer(job, "coordinator", "fix the test first"), "0005");
+});
+
+// R-231 Decision 1: the wrapper's and the research run's deadline notices pass through no validate, so the inbox
+// itself refuses a job with no number left, before its first write, the inbox folder's included.
+test("STEER_INBOX_FULL: a notice to a job whose entry numbers are all taken refuses before it writes and leaves the snapshot identical", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "limen-steer-inbox-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	await repository(root);
+	const job = join(root, ".limen", "jobs", "2026-12-16-steer-1a2b3c4d");
+	await mkdir(join(job, "steer", "delivered", "9999"), { recursive: true });
+	const before = snapshot(root);
+	await assert.rejects(enqueueSteer(job, "limen-deadline", "1 min left before the timeout: commit your work now."), {
+		class: "refused",
+		code: "STEER_INBOX_FULL",
+		next: null,
+	});
+	assert.deepEqual(snapshot(root), before);
 });
 
 // T-27 (2): the inbox is data from outside, which any process of the account can write (A-028).

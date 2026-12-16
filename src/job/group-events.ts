@@ -3,11 +3,31 @@
 // the hold's at a team job's end only Limen's lifecycle lines and the coordinator's findings, and counts the findings
 // of teams and workers, which reach a team's job in a tool result alone (D-267 (5)); a round's result names those its
 // job left unread (R-221). The coordinator is no recipient: it hears the group once, by the project's wake its end
-// leaves (A-080, R-206 Change 4), and reads the findings in the group's result.
+// leaves (A-080, R-206 Change 4), and reads the findings in the group's result. A share is an operation of T-38
+// (`shareOperation`). Any process of the account can write the group's files, so an event, a member's lifecycle
+// marker and a receipt are read only through their validators (`eventOf`, `markerOf`, `receiptOf`, T-27 (2)), and a
+// file that is not there is an explicit absence (T-01).
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile } from "node:fs/promises";
+import {
+	at,
+	boolean,
+	either,
+	matching,
+	numberIn,
+	object,
+	oneOf,
+	optional,
+	parseJson,
+	string,
+	type Validator,
+} from "../boundary.ts";
 import { limitValue } from "../limit-registry.ts";
+import { type Operation, runOperation } from "../operation.ts";
+import { LimenError, refused, usageError } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
 import { platform } from "../platform/platform.ts";
+import { missingPath } from "../system-error.ts";
 import type { GroupIdentity, GroupRun } from "./group-cabinet.ts";
 import { COORDINATOR_RECIPIENT, groupLock, groupPath, readRun, saveJson } from "./group-cabinet.ts";
 import { type JobRecord, readRecord } from "./record.ts";
@@ -60,23 +80,79 @@ export type EventBatch = { token: string; events: GroupEvent[]; omitted: number;
 export type BatchScope = "tool-result" | "hold";
 /** What waits for a hold: whether an event its delivery takes may wait, and the ids of the findings it would count. */
 export type HoldPending = { readonly held: boolean; readonly findings: readonly string[] };
+
+/** The author of a share and its text, which the share's validate reads first: a member of the group or its coordinator. */
+export type ShareAuthor = { readonly identity: GroupIdentity; readonly text: string };
+/** What a share's validate decided: who shares, its text, the event's kind, and the one team it is for, if any. */
+type SharePlan = ShareAuthor & { readonly kind: GroupEvent["kind"]; readonly target: string | undefined };
+
+/**
+ * `limen group share` as an operation of T-38 (src/operation.ts). Its validate reads the author and the text that
+ * `author` gives, refuses a text that is blank or longer than the registry's bound (SHARE_LENGTH, a usage error), and
+ * holds that the group is open and that the team `target` names is in its roster (`openFor`). Its apply runs under the
+ * group's launch lock, which a close takes to write the run closed, so a group closed after validate ends the share in
+ * STATE_CHANGED with no event written (T-38 (2)); `again` is the share's own command line, the `next` of that end.
+ */
+export function shareOperation(
+	author: () => Promise<ShareAuthor>,
+	target: string | undefined,
+	kind: GroupEvent["kind"] = "finding",
+	again: string | null = null,
+): Operation<SharePlan, GroupEvent> {
+	return {
+		validate: async (view) => {
+			const { identity, text } = await author();
+			if (!text.trim() || text.length > SHARE_CHARACTERS) {
+				throw usageError(
+					"SHARE_LENGTH",
+					`group share requires 1–${SHARE_CHARACTERS} characters; link larger artifacts`,
+				);
+			}
+			const { run } = identity;
+			await view.hold(`group ${run.feature} (${run.id})`, () => openFor(identity, target));
+			return { identity, text, kind, target };
+		},
+		lock: ({ identity }) => ({ folder: `${groupPath(identity.run)}/launch` }),
+		apply: (plan) => writeShare(plan),
+		again,
+	};
+}
+
+/** Shares `text` of `kind` as `identity` with every other team, or with the team `target` alone (`shareOperation`). */
 export async function shareEvent(
 	identity: GroupIdentity,
 	text: string,
 	kind: GroupEvent["kind"] = "finding",
 	target?: string,
 ): Promise<GroupEvent> {
-	if (!text.trim() || text.length > SHARE_CHARACTERS) {
-		throw new Error(`group share requires 1–${SHARE_CHARACTERS} characters; link larger artifacts`);
+	return runOperation(shareOperation(async () => ({ identity, text }), target, kind));
+}
+
+/**
+ * That the group of `identity` is open and has the team `target` in its roster, read now: GROUP_CLOSED for a closed
+ * group, which takes no finding, and GROUP_TEAM_UNKNOWN, with the status that lists the roster, for a team it lacks.
+ */
+async function openFor(identity: GroupIdentity, target: string | undefined): Promise<string> {
+	const run = await readRun(identity.run.root, identity.run.id);
+	const of = `group ${run.feature} (${run.id})`;
+	if (run.closed) {
+		throw refused("GROUP_CLOSED", `${of} is closed, so it takes no finding`);
 	}
+	if (target && !run.teams.includes(target)) {
+		// A member's group comes from its environment, so its status names no group (MEMBER_GROUP_ID).
+		const status = limenCommand("group status", { positionals: identity.member ? [] : [run.id] });
+		throw refused("GROUP_TEAM_UNKNOWN", `${target} is not in the roster of ${of}; run ${status}`, status);
+	}
+	return "open";
+}
+
+/**
+ * The writes of a share, under the group's cabinet lock, which every write of its events and receipts takes: the event,
+ * numbered after the events there, then a receipt for each member it reaches (`queueEvent`).
+ */
+async function writeShare({ identity, text, kind, target }: SharePlan): Promise<GroupEvent> {
 	return groupLock(groupPath(identity.run), async () => {
 		const run = await readRun(identity.run.root, identity.run.id);
-		if (run.closed) {
-			throw new Error("group is closed");
-		}
-		if (target && !run.teams.includes(target)) {
-			throw new Error("the team to share with is not in the roster");
-		}
 		const directory = `${groupPath(run)}/events`;
 		await mkdir(directory, { recursive: true });
 		const count = (await readdir(directory)).filter((name) => name.endsWith(".json")).length;
@@ -94,14 +170,47 @@ export async function shareEvent(
 		return event;
 	});
 }
+
+/** The group's events in their order, each read through its validator (`eventOf`); a group with none has no folder. */
 export async function groupEvents(run: GroupRun): Promise<GroupEvent[]> {
 	const directory = `${groupPath(run)}/events`;
-	const names = (await readdir(directory).catch(() => [])).filter((name) => name.endsWith(".json")).sort();
-	return (
-		await Promise.all(
-			names.map(async (name) => JSON.parse(await readFile(`${directory}/${name}`, "utf8")) as GroupEvent),
-		)
-	).sort((left, right) => left.at - right.at || left.id.localeCompare(right.id));
+	const names = (await namesIn(directory)).filter((name) => name.endsWith(".json")).sort();
+	return (await Promise.all(names.map((name) => readEvent(`${directory}/${name}`)))).sort(
+		(left, right) => left.at - right.at || left.id.localeCompare(right.id),
+	);
+}
+
+/** The event of the file `file`, or its BAD_DATA, which names the file, the field and what it expected (T-27 (2)). */
+async function readEvent(file: string): Promise<GroupEvent> {
+	const event = parseJson(file, await readFile(file, "utf8"), eventOf);
+	if (event instanceof LimenError) {
+		throw event;
+	}
+	return event;
+}
+
+/** The names in the folder `directory`, none when it is not there (an expected absence, T-01); any other failure goes on. */
+async function namesIn(directory: string): Promise<string[]> {
+	try {
+		return await readdir(directory);
+	} catch (error) {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	}
+}
+
+/** The text of the file `path`, or undefined when it is not there (an expected absence, T-01); any other failure goes on. */
+async function presentText(path: string): Promise<string | undefined> {
+	try {
+		return await readFile(path, "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	}
 }
 export async function syncLifecycle(run: GroupRun, mode: "skip" | "wait" = "wait"): Promise<void> {
 	const current = await readRun(run.root, run.id);
@@ -134,10 +243,7 @@ async function lifecycleChanges(run: GroupRun) {
 		const observed = mirrored(await readRecord(`${run.root}/.limen/jobs/${member.id}`));
 		for (const field of ["state", "advisory"] as const) {
 			const marker = `${groupPath(run)}/${member.id}-${field}.json`;
-			const saved = JSON.parse(await readFile(marker, "utf8").catch(() => '""')) as
-				| string
-				| { value: string; event?: GroupEvent };
-			const previous = typeof saved === "string" ? { value: saved } : saved;
+			const previous = await readMarker(marker);
 			const value = observed[field];
 			if (previous.event || previous.value !== value) {
 				changes.push({ member, field, marker, previous, value });
@@ -177,20 +283,52 @@ async function sweepLifecycle(run: GroupRun): Promise<void> {
 }
 async function finishLifecycle(run: GroupRun, marker: string, value: string, event: GroupEvent): Promise<void> {
 	const path = `${groupPath(run)}/events/${event.id}.json`;
-	if (!(await readFile(path, "utf8").catch(() => ""))) {
+	if (!(await presentText(path))) {
 		await saveJson(path, event);
 	}
 	await queueEvent(run, event);
 	await saveJson(marker, { value });
 }
+
+/** A member field's marker: the value the group last shared, and the event of a sweep that has not finished sharing it. */
+type Marker = { readonly value: string; readonly event?: GroupEvent };
+
+/**
+ * The marker of the file `marker`, read through its validator (`markerOf`): a member whose field no sweep shared yet has
+ * no marker, which reads as the value "" (an expected absence, T-01); a file of another form is its BAD_DATA.
+ */
+async function readMarker(marker: string): Promise<Marker> {
+	const text = await presentText(marker);
+	if (text === undefined) {
+		return { value: "" };
+	}
+	const read = parseJson(marker, text, markerOf);
+	if (read instanceof LimenError) {
+		throw read;
+	}
+	return read;
+}
+
 const receiptPath = (run: GroupRun, recipient: string, event: string): string =>
 	`${groupPath(run)}/receipts/${recipient}/${event}.json`;
+
+/**
+ * The receipt of `event` for `recipient` in `run`: its file read through its validator (`readReceipt`), or a queued one
+ * with no attempt when no delivery made it yet (an expected absence, T-01).
+ */
 async function receipt(run: GroupRun, recipient: string, event: string): Promise<GroupReceipt> {
-	return JSON.parse(
-		await readFile(receiptPath(run, recipient, event), "utf8").catch(() =>
-			JSON.stringify({ event, recipient, attempts: 0, state: "queued" }),
-		),
-	) as GroupReceipt;
+	const file = receiptPath(run, recipient, event);
+	const text = await presentText(file);
+	return text === undefined ? { event, recipient, attempts: 0, state: "queued" } : readReceipt(file, text);
+}
+
+/** The receipt `text` of the file `file`, or its BAD_DATA, which names the file, the field and what it expected. */
+function readReceipt(file: string, text: string): GroupReceipt {
+	const read = parseJson(file, text, receiptOf);
+	if (read instanceof LimenError) {
+		throw read;
+	}
+	return read;
 }
 /**
  * Queues `event` for each member of `run` it reaches: every member but its author, or the team it targets. The
@@ -205,7 +343,7 @@ async function queueEvent(run: GroupRun, event: GroupEvent): Promise<void> {
 		const directory = `${groupPath(run)}/receipts/${recipient.id}`;
 		await mkdir(directory, { recursive: true });
 		const path = `${directory}/${event.id}.json`;
-		if (!(await readFile(path, "utf8").catch(() => ""))) {
+		if (!(await presentText(path))) {
 			await saveJson(path, { event: event.id, recipient: recipient.id, attempts: 0, state: "queued" });
 		}
 	}
@@ -425,9 +563,9 @@ async function recordBatch(
 ): Promise<void> {
 	await groupLock(groupPath(identity.run), async () => {
 		const directory = `${groupPath(identity.run)}/receipts/${identity.recipient}`;
-		for (const name of await readdir(directory).catch(() => [])) {
+		for (const name of await namesIn(directory)) {
 			const path = `${directory}/${name}`;
-			const value = JSON.parse(await readFile(path, "utf8")) as GroupReceipt;
+			const value = readReceipt(path, await readFile(path, "utf8"));
 			if (value.token !== token || value.state === "processed") {
 				continue;
 			}
@@ -445,12 +583,107 @@ async function recordBatch(
 export async function releaseBatch(identity: GroupIdentity, token: string): Promise<void> {
 	await groupLock(groupPath(identity.run), async () => {
 		const directory = `${groupPath(identity.run)}/receipts/${identity.recipient}`;
-		for (const name of await readdir(directory).catch(() => [])) {
+		for (const name of await namesIn(directory)) {
 			const path = `${directory}/${name}`;
-			const value = JSON.parse(await readFile(path, "utf8")) as GroupReceipt;
+			const value = readReceipt(path, await readFile(path, "utf8"));
 			if (value.token === token && value.state !== "processed") {
 				await saveJson(path, { ...value, owner: 0, at: 0, uncertain: true });
 			}
 		}
 	});
+}
+
+// The validators of the group's files (src/boundary.ts). They are functions, not values built when the module loads, so
+// that the order in which src/boundary.ts and this module load does not matter.
+
+/** The fields of an event's file, as every Limen since groups wrote it, and of no other. */
+const EVENT_FIELDS = ["id", "at", "author", "team", "kind", "text", "target"];
+const EVENT_KINDS: readonly GroupEvent["kind"][] = ["finding", "lifecycle", "result"];
+/** The fields of a receipt's file, as every delivery writes it, and of no other. */
+const RECEIPT_FIELDS = [
+	"event",
+	"recipient",
+	"attempts",
+	"state",
+	"token",
+	"owner",
+	"at",
+	"observedAt",
+	"processedAt",
+	"uncertain",
+];
+const RECEIPT_STATES: readonly GroupReceipt["state"][] = ["queued", "accepted", "processed"];
+
+/** A time in milliseconds, a count of attempts or a pid: a whole number of at least 0. */
+function wholeNumber(value: unknown, field: string): number {
+	return numberIn({ integer: true, min: 0 })(value, field);
+}
+
+/**
+ * An event's id, which names its file and the file of each receipt of it, so it holds no `/` and is no `.` or `..`:
+ * the shares', the sweeps' and the older results' ids are all of this form.
+ */
+function eventId(value: unknown, field: string): string {
+	return matching(/^[A-Za-z0-9][\w.-]*$/, "an id of letters, digits, dots, underscores and hyphens")(value, field);
+}
+
+/** An event as its file holds it: each field of `GroupEvent` of its form, and no other. */
+function eventOf(value: unknown, field: string): GroupEvent {
+	const fields = object(EVENT_FIELDS)(value, field);
+	const read = <T>(name: string, validator: Validator<T>): T => validator(fields.get(name), at(field, name));
+	const target = read("target", optional(string));
+	return {
+		id: read("id", eventId),
+		at: read("at", wholeNumber),
+		author: read("author", string),
+		team: read("team", string),
+		kind: read("kind", oneOf(EVENT_KINDS)),
+		text: read("text", string),
+		...(target === undefined ? {} : { target }),
+	};
+}
+
+/** The marker an older Limen wrote, its value alone. */
+function bareMarker(value: unknown, field: string): Marker {
+	return { value: string(value, field) };
+}
+
+/** The marker a sweep writes: its value, and the event it shares while it shares it. */
+function sharedMarker(value: unknown, field: string): Marker {
+	const fields = object(["value", "event"])(value, field);
+	const shared = string(fields.get("value"), at(field, "value"));
+	const event = optional(eventOf)(fields.get("event"), at(field, "event"));
+	return event === undefined ? { value: shared } : { value: shared, event };
+}
+
+/** A member field's marker as its file holds it: a value alone, or a value with the event a sweep shares. */
+function markerOf(value: unknown, field: string): Marker {
+	return either(bareMarker, sharedMarker)(value, field);
+}
+
+/** A receipt as its file holds it: each field of `GroupReceipt` of its form, and no other. */
+function receiptOf(value: unknown, field: string): GroupReceipt {
+	const fields = object(RECEIPT_FIELDS)(value, field);
+	const read = <T>(name: string, validator: Validator<T>): T => validator(fields.get(name), at(field, name));
+	const required: GroupReceipt = {
+		event: read("event", eventId),
+		recipient: read("recipient", string),
+		attempts: read("attempts", wholeNumber),
+		state: read("state", oneOf(RECEIPT_STATES)),
+	};
+	const token = read("token", optional(string));
+	const owner = read("owner", optional(wholeNumber));
+	const leased = read("at", optional(wholeNumber));
+	const observedAt = read("observedAt", optional(wholeNumber));
+	const processedAt = read("processedAt", optional(wholeNumber));
+	const uncertain = read("uncertain", optional(boolean));
+	return {
+		...required,
+		...(token === undefined ? {} : { token }),
+		...(owner === undefined ? {} : { owner }),
+		...(leased === undefined ? {} : { at: leased }),
+		...(observedAt === undefined ? {} : { observedAt }),
+		...(processedAt === undefined ? {} : { processedAt }),
+		...(uncertain === undefined ? {} : { uncertain }),
+	};
 }

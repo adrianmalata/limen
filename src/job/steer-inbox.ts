@@ -9,6 +9,7 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { at, type BadData, matching, object, oneOf, parseJson } from "../boundary.ts";
+import { type Refusal, refused } from "../outcome.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 
 /** Who wrote a steer: the registered coordinator, through `limen steer`, or Limen's notice before the job's timeout. */
@@ -33,23 +34,57 @@ const FIELDS = ["from", "text"];
  */
 const NUMBERED = ["inbox", "claims", "delivered", "rejected"];
 
-/** Queues one steer of `from` for the job's steering hook, as its envelope; returns the entry's number. */
+/** The highest number an entry takes, the last of four digits. */
+const LAST_NUMBER = 9_999;
+
+/**
+ * Queues one steer of `from` for the job's steering hook, as its envelope; returns the entry's number. A job with no
+ * number left is refused with STEER_INBOX_FULL (`inboxFull`) before the first write, its inbox folder's included, as
+ * the wrapper's and the research run's deadline notices call it with no validate before it (R-231 Decision 1).
+ */
 export async function enqueueSteer(jobDir: string, from: SteerOrigin, text: string): Promise<string> {
+	const first = await freeNumber(jobDir);
+	if (first === undefined) {
+		throw inboxFull(jobDir);
+	}
 	const inbox = `${jobDir}/steer/inbox`;
 	await mkdir(inbox, { recursive: true });
 	const envelope: SteerEnvelope = { from, text };
-	for (let next = (await highest(jobDir)) + 1; next <= 9_999; next += 1) {
+	for (let next = first; next <= LAST_NUMBER; next += 1) {
 		const seq = String(next).padStart(4, "0");
 		try {
 			await atomicWrite(`${inbox}/${seq}`, `${JSON.stringify(envelope)}\n`, { exclusive: true });
 			return seq;
 		} catch (error: unknown) {
+			// Another writer took this number first, so the next one is tried; any other failure goes on (T-01).
 			if (!hasCode(error, "EEXIST")) {
 				throw error;
 			}
 		}
 	}
-	throw new Error(`steer inbox is full for ${jobDir}`);
+	// Writers that take no lock of the job, the deadline notices, took every number left after the read above.
+	throw inboxFull(jobDir);
+}
+
+/**
+ * The number the job's next steer entry takes, one above the highest of its numbered folders, or undefined when every
+ * number up to LAST_NUMBER is taken. It only reads, so steer's validate asks it as `enqueueSteer` does (T-38 (1)).
+ */
+export async function freeNumber(jobDir: string): Promise<number | undefined> {
+	const next = (await highest(jobDir)) + 1;
+	return next <= LAST_NUMBER ? next : undefined;
+}
+
+/**
+ * STEER_INBOX_FULL for the job `job` names, its id or its folder: a refusal (T-02), not a transient failure, since a
+ * delivered or rejected entry keeps its number, so no number is ever freed, a rerun refuses the same way, and no
+ * command helps (`next` null; R-231 Decision 1).
+ */
+export function inboxFull(job: string): Refusal {
+	return refused(
+		"STEER_INBOX_FULL",
+		`no steer can reach ${job} any more: every entry number up to ${LAST_NUMBER} is taken, and a delivered or rejected entry keeps its number`,
+	);
 }
 
 /** The highest entry number in the job's numbered steer folders; a folder that is not there holds none. */

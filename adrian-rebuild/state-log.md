@@ -10782,3 +10782,63 @@ delegated and 2 pair):
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
    Measurement names an M-NN (`check.mjs`).
+
+`limen-rebuild-121` (2026-12-16, between the night's runs): run 1 of D-273's night ended `no-ticket` at 01:55 with
+R-226 and R-233 `done` and no question (its entry, now in `state-log.md`); `log-previous` moved it. R-231's and
+R-232's `ticket.md`, drafted in `.night/drafts/` during run 1 at `ac61a53e`, checked at `29a404c3`: none of their
+files changed in the night (`git diff --stat ac61a53e HEAD` over them is empty; `test/structure.test.ts` lost only
+R-233's debt entry), so both are `ready`. Context at 39 %, below D-167's bound, so this session restarts the night
+itself (D-227 (2)) after D-024's preflight, `--until 08:00`; R-232's facts are checked again by the night after R-231.
+
+Next (for `limen-rebuild-121`, the handover of `limen-rebuild-120` after R-240, by day, 2026-12-15, evening; stage 9
+goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 18 tickets left, 16
+delegated and 2 pair):
+0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267, D-268, D-269, D-270, D-271 and D-272; by day's rules (a night only if Adrian asks
+   for one in the evening, with the `ready` set and the weekly limit).
+1. The night of D-273 (`--until 08:00`; run 1 did R-226 and R-233, run 2 takes R-231 and R-232): while `night.mjs`
+   holds `.night/lock` the day session only reads and drafts R-235's, R-227's and R-234's `ticket.md` in
+   `.night/drafts/` (D-102 (1)); at the runner's end
+   (D-227) it settles the `.night/questions.md` entries that fail the question threshold (D-183, D-186), checks the
+   drafts at the new HEAD, writes their `ticket.md`, makes them `ready`, commits, pushes, repeats D-024's preflight
+   (`node --test adrian-rebuild/tools/test-night.mjs adrian-rebuild/tools/test-handover.mjs`, no `.night/lock` and no
+   `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, a new `claude -p` listing
+   `rebuild-implementer` and `rebuild-reviewer`) and starts `nohup node adrian-rebuild/tools/night.mjs --until 08:00`
+   again with stdout and stderr appended to `adrian-rebuild/.night/launcher.log` while it is before 08:00 (D-102 (2));
+   A handover only between runs (D-102 (5)).
+   Then stage 9 by protocol step 1, the lowest `planned` ID whose dependencies are `done`: R-226–R-239 in their dependency order, R-082 (the last of its
+   parts, D-269 (1)), then R-246–R-248. Each part of R-082 and R-083 is an S or M ticket whose `ticket.md` the main
+   session writes from `evidence/inventories/R-082.md` or `R-083.md` §7 and the notes it maps there, with D-269 or
+   D-270 quoted and the facts checked again at HEAD; `ticket.md` of S and M tickets by the main session itself (D-161
+   (b)), each naming its notes of `## Tickets` (gate 5.7's, gate 5.8's and the single notes). The moves of R-241–R-245 are done; T-29's
+   placement and number scans hold no listed file; R-240's ratchets compare by equality, so each part of R-082
+   lowers the baselines (the count ratchets, the handler map `THROWLESS_HANDLERS`, `DEBT_SUPPRESSIONS`,
+   `WRITE_EXCEPTIONS`) of the sites it removes, and a part that meets a handler form the scan misreads changes the scan
+   with its fixture (R-240 `ticket.md` → Risk); an implementer's prompt names the gate's
+   private TMPDIR (`gate-env.mjs`) for tests a world-writable `/tmp` refuses. In the evening ask Adrian about a night
+   (`ticket.md` of the next `night` tickets first; a night adds hours, not speed per ticket). Then the pair tickets
+   R-085 (`day-after`; its dependencies R-080 and R-219 are `done`, so by protocol step 1 its variants sheet goes to
+   Adrian by day, D-054 (3)) and R-081 (last), each with its variants sheet.
+2. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
+   the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
+   the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
+   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit. The coordinators were
+   asked to `/quit` (D-247 (2)); the group proof repository `limen-group-proof` and the research account stay
+   installed.
+3. `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe folder `/tmp/limen-board-probe-T9rRJX` are
+   stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); the main
+   session's own `fails-before.mjs` run goes into `outcome.md` → `## Fails before` before the review (R-167 missed it
+   once); a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock
+   is held (D-102 (5)); a new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md`
+   included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-121` is
+   `limen-rebuild-122`. A new file goes into the index only after a round's `compare --git` and out of it again before
+   the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and its prompt names the finding form (four
+   parts, ` · ` between them), which R-223's first reply broke. A tool input decodes ` `-style escapes
+   into the character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`).

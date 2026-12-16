@@ -1,12 +1,16 @@
-// src/job/steer-delivery.ts: only the registered coordinator steers, a review job takes no steer, and a steer goes into
-// the job's inbox as one coordinator envelope.
+// src/job/steer-delivery.ts: only the registered coordinator steers, a review job takes no steer, a steer goes into
+// the job's inbox as one coordinator envelope, and a job that stops running or whose last entry number is taken after
+// the steer's checks gets none.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { steerJobs } from "../../src/job/steer-delivery.ts";
+import { enqueueSteer } from "../../src/job/steer-inbox.ts";
+import { validated } from "../../src/operation.ts";
 import { type CommandText, LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { withEnvironment } from "../environment.ts";
@@ -23,7 +27,10 @@ const QUIET: CommandText = { line: () => undefined, diagnostic: () => undefined 
  * runs in a login session of the account, no job's scope, and in no group. Both go after the test. Gives the root and
  * the job's folder.
  */
-async function runningJob(t: TestContext, role: string): Promise<{ readonly root: string; readonly job: string }> {
+async function runningJob(
+	t: TestContext,
+	role: string,
+): Promise<{ readonly root: string; readonly job: string; readonly child: ChildProcess }> {
 	const root = await mkdtemp(join(tmpdir(), "limen-steer-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await repository(root);
@@ -40,7 +47,7 @@ async function runningJob(t: TestContext, role: string): Promise<{ readonly root
 	await writeRecord(job, { state: "running", role, identity, startedAt: new Date().toISOString() });
 	await mkdir(join(job, "steer", "inbox"), { recursive: true });
 	await writeFile(join(job, "steer", "ready"), "1\n");
-	return { root, job };
+	return { root, job, child };
 }
 
 /** The failure `work` ends with, as its class, code and next; a work that succeeds fails the test. */
@@ -89,4 +96,38 @@ test("the registered coordinator's steer of a running worker writes one coordina
 		[await readdir(inbox), await readFile(join(inbox, "0001"), "utf8"), lines],
 		[["0001"], '{"from":"coordinator","text":"fix the test first"}\n', [`steered ${ID} · 0001`]],
 	);
+});
+
+// T-38 (2): the steer's apply reads the job's process again under the job's lock, which the job's end takes as well, so
+// a job whose process went after validate gets no envelope that no hook would ever read.
+test("STATE_CHANGED: a steer whose job's process ended between validate and apply exits 3, names the same steer and leaves the snapshot identical", async (t) => {
+	// Imported here, so that the file's other tests run on a tree that has no such export, and fail by what they check.
+	const { steerOperation } = await import("../../src/job/steer-delivery.ts");
+	const { root, child } = await runningJob(t, "worker");
+	await registerThisProcess(root);
+	const again = `limen steer ${ID} 'fix the test first'`;
+	const checked = await validated(steerOperation({ word: ID }, "fix the test first", root, again));
+	const exited = once(child, "exit");
+	child.kill("SIGKILL");
+	await exited;
+	const changed = snapshot(root);
+	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
+	assert.deepEqual(snapshot(root), changed);
+});
+
+// T-38 (2): the steer's validate holds that the job has an entry number left, and its apply reads that again under the
+// job's lock, so a deadline notice of the wrapper, which takes no lock of the job, that took the last number in between
+// ends the steer before it writes.
+test("STATE_CHANGED: a steer whose job's last entry number a notice took between validate and apply exits 3, names the same steer and leaves the snapshot identical", async (t) => {
+	// Imported here, so that the file's other tests run on a tree that has no such export, and fail by what they check.
+	const { steerOperation } = await import("../../src/job/steer-delivery.ts");
+	const { root, job } = await runningJob(t, "worker");
+	await registerThisProcess(root);
+	await mkdir(join(job, "steer", "delivered", "9998"), { recursive: true });
+	const again = `limen steer ${ID} 'fix the test first'`;
+	const checked = await validated(steerOperation({ word: ID }, "fix the test first", root, again));
+	await enqueueSteer(job, "limen-deadline", "1 min left before the timeout: commit your work now.");
+	const changed = snapshot(root);
+	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
+	assert.deepEqual(snapshot(root), changed);
 });

@@ -590,7 +590,7 @@ const ENTRIES = {
 	"share-characters": {
 		value: 4000,
 		unit: "characters",
-		enforcedAt: [{ path: "src/job/group-events.ts", at: "shareEvent" }],
+		enforcedAt: [{ path: "src/job/group-events.ts", at: "shareOperation" }],
 		reason: "group share refuses a longer finding, which a team links instead",
 		source: "T-10",
 		test: { file: "test/cli/group.test.ts", title: "group share refuses a finding of more than 4000 characters" },

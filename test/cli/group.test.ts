@@ -44,6 +44,7 @@ import {
 	ranGroup,
 	registerThisProcess,
 	release,
+	repository,
 	republish,
 	reviewToFile,
 	scopeCalls,
@@ -1785,16 +1786,89 @@ test("each recipient reads a finding once, and a share queues no receipt for the
 	);
 });
 
-// T-10: the share's bound of the registry; a longer finding is linked as an artifact instead.
-test("group share refuses a finding of more than 4000 characters, names the bound, and writes no event", async (t) => {
+// T-10: the share's bound of the registry; a longer finding is linked as an artifact instead. A finding is an argument,
+// so one out of bounds is a usage error (T-02), checked before anything is written (T-38 (1)).
+test("SHARE_LENGTH: group share refuses a finding of more than 4000 characters, exits 2, names the bound, and leaves the snapshot identical", async (t) => {
 	const p = await groupPlant(t);
-	const { id: group, team2 } = await ranGroup(p);
-	const events = () => readdirSync(join(cabinetOf(p, group), "events")).length;
-	const written = events();
-	const run = limen(p, ["group", "share", "x".repeat(4001)], { env: memberEnv(p, group, team2, "team-2") });
+	const { id } = await partialRun(p);
+	const env = await asCoordinator(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "share", id, "x".repeat(4001)], { env });
 	assert.deepEqual(
-		[run.status === 0, outputText(run).includes("group share requires 1–4000 characters"), events()],
-		[false, true, written],
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).startsWith("group share requires 1–4000 characters"),
+			snapshot(p.root),
+		],
+		[2, { class: "usage", code: "SHARE_LENGTH", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// A closed group's members are over and its worktrees are released for pruning, so no finding reaches anyone.
+test("GROUP_CLOSED: group share of a closed group exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id } = await partialRun(p, { stopped: true, closed: true });
+	const env = await asCoordinator(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "share", id, "a finding"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
+		[
+			1,
+			{ class: "refused", code: "GROUP_CLOSED", next: null },
+			`group ${dirname(TICKET)} (${id}) is closed, so it takes no finding\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// The roster is the run's team list, which group status prints, so the refusal names it for the coordinator's group.
+test("GROUP_TEAM_UNKNOWN: group share with --team of a team outside the roster exits 1, names group status in next, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id } = await partialRun(p);
+	const env = await asCoordinator(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "share", id, "--team", "team-9", "a finding"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "GROUP_TEAM_UNKNOWN", next: `limen group status ${id}` }, before],
+		run.stderr,
+	);
+});
+
+// R-231 → Risk: a member that is not over may still write its worktree, so a close waits for it; the group's stop ends
+// it, and its command is the refusal's next.
+test("GROUP_RUN_LIVE: group close of a run whose member runs exits 1, names the group's stop in next, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id } = await partialRun(p);
+	await writeRecord(join(p.root, ".limen/jobs", MEMBER), { state: "running", transitions: RAN.slice(0, 2) });
+	const env = await asCoordinator(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "close", id], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("is not over (its state is running)"), snapshot(p.root)],
+		[1, { class: "refused", code: "GROUP_RUN_LIVE", next: `limen group stop ${id}` }, true, before],
+		run.stderr,
+	);
+});
+
+// A close releases the members' worktrees for pruning, so uncommitted work in one would be lost; git's status shows it.
+test("GROUP_MEMBER_UNCOMMITTED: group close of a run whose member worktree holds uncommitted work exits 1, names the worktree, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id } = await partialRun(p);
+	const tree = join(p.parent, "member-tree");
+	await repository(tree);
+	await writeFile(join(tree, "recovery.txt"), "keep me\n");
+	await writeRecord(join(p.root, ".limen/jobs", MEMBER), { state: "done", transitions: RAN, worktree: tree });
+	const env = await asCoordinator(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "close", id], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(`has uncommitted work in ${tree}`), snapshot(p.root)],
+		[1, { class: "refused", code: "GROUP_MEMBER_UNCOMMITTED", next: null }, true, before],
 		run.stderr,
 	);
 });

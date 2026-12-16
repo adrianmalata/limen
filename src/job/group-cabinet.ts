@@ -5,6 +5,7 @@
 import { readdir } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
+import { object, parseJson } from "../boundary.ts";
 import { endedJobEnvironment, transport } from "../config.ts";
 import { withLock } from "../lock.ts";
 import { stateChanged } from "../operation.ts";
@@ -13,7 +14,7 @@ import { limenRoot } from "../project/git.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { startLimen } from "../runtime/launcher.ts";
 import { ownerState } from "../runtime/liveness.ts";
-import { codeOf } from "../system-error.ts";
+import { codeOf, missingPath } from "../system-error.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import { type FileStart, GROUP_ID, jobFolderFileStart, readRecord, recordedRole, TEAM_ROLE } from "./record.ts";
 
@@ -296,23 +297,19 @@ function damagedField(run: GroupRun): { readonly field: string; readonly expecte
 }
 
 /**
- * The JSON object `text`, the content of the run file `file` of the group `id`, holds; GROUP_RECORD for no JSON and for
- * a value that is no object, naming the file and never its text, which a job can write (T-01).
+ * The JSON object `text`, the content of the run file `file` of the group `id`, holds, parsed by the boundary module
+ * (T-27 (2)); GROUP_RECORD for no JSON and for a value that is no object, naming the file and never its text, which a
+ * job can write (T-01, R-206 Decision 12).
  */
 function runJson(file: string, id: string, text: string): GroupRun {
-	let value: unknown;
-	try {
-		value = JSON.parse(text);
-	} catch (error) {
-		if (error instanceof SyntaxError) {
-			throw refused("GROUP_RECORD", `the run file ${file} of group ${id} is no JSON`);
-		}
-		throw error;
+	const fields = parseJson(file, text, object());
+	if (fields instanceof LimenError) {
+		const what = fields.expected === "JSON" ? "is no JSON" : "holds no JSON object";
+		throw refused("GROUP_RECORD", `the run file ${file} of group ${id} ${what}`);
 	}
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
-		throw refused("GROUP_RECORD", `the run file ${file} of group ${id} holds no JSON object`);
-	}
-	return value as GroupRun;
+	// `runOf` checks each field a reader indexes, counts or prints; the others stay as the run's start wrote them, and a
+	// run of an older Limen lacks some of them (`runOf`'s defaults), so no validator gives the whole type.
+	return Object.fromEntries(fields) as GroupRun;
 }
 export async function saveJson(path: string, value: unknown): Promise<void> {
 	await atomicWrite(path, `${JSON.stringify(value, null, 2)}\n`);
@@ -335,13 +332,28 @@ export function groupLock<T>(
 }
 export async function runs(root: string): Promise<GroupRun[]> {
 	const result: GroupRun[] = [];
-	for (const id of await readdir(`${root}/.limen/groups`).catch(() => [])) {
+	for (const id of await runFolders(root)) {
 		if (id.startsWith(".")) {
 			continue;
 		}
 		result.push(await readRun(root, id));
 	}
 	return result.sort((left, right) => left.startedAt - right.startedAt);
+}
+
+/**
+ * The names in the groups folder of the project at `root`; none when the folder is not there, as in a project that
+ * never started a group (an expected absence, T-01). Any other failure to read it goes on.
+ */
+async function runFolders(root: string): Promise<string[]> {
+	try {
+		return await readdir(`${root}/.limen/groups`);
+	} catch (error) {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	}
 }
 /**
  * The recipient the coordinator's own command acts as, the author and the team of a finding the coordinator shares with

@@ -1,12 +1,18 @@
 // src/job/group-events.ts: what one delivery of a group's events holds, and its form, a header line and a JSON line;
-// what a hold's delivery holds, and which findings a member left unread (R-221).
+// what a hold's delivery holds, which findings a member left unread (R-221), and how a share and a delivery end on a
+// group that changed or on a damaged file.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { COORDINATOR_RECIPIENT, type GroupIdentity, type GroupRun, groupPath } from "../../src/job/group-cabinet.ts";
 import { acceptBatch, type GroupEvent, shareEvent, unreadFindings } from "../../src/job/group-events.ts";
+import { validated } from "../../src/operation.ts";
+import { LimenError } from "../../src/outcome.ts";
+import { repository } from "../plant.ts";
+import { snapshot } from "../snapshot.ts";
 
 /** The JSON line of a delivery, as A-069 gives its fields, and the count a hold's delivery adds (R-221). */
 type DeliveryData = {
@@ -198,4 +204,52 @@ test("a member's unread findings are those that reach it and that neither it nor
 		(await unreadFindings(final)).map(({ text }) => text),
 		["delivered twice", "coordinator checkpoint"],
 	);
+});
+
+/** Whether `error` is the BAD_DATA of the file `file` at its field `field`, as the boundary module names it (T-27 (2)). */
+function badDataAt(file: string, field: string): (error: unknown) => boolean {
+	return (error) =>
+		error instanceof LimenError && error.code === "BAD_DATA" && error.message.startsWith(`${file}: ${field}: expected`);
+}
+
+// T-27 (2): any process of the account can write the group's files, so an event of another form is damaged data that
+// names its file and its field, not a value a delivery would sort by or count with.
+test("BAD_DATA: a delivery of a group whose event file holds a time that is no number names the file and the field", async (t) => {
+	const { lead, member } = await group(t);
+	const event = await shareEvent(member, "a finding");
+	const file = join(groupPath(lead.run), "events", `${event.id}.json`);
+	await writeFile(file, `${JSON.stringify({ ...event, at: "soon" })}\n`);
+	await assert.rejects(acceptBatch(lead), badDataAt(file, "at"));
+});
+
+test("BAD_DATA: a delivery to a recipient whose receipt holds attempts that are no number names the file and the field", async (t) => {
+	const { lead, member } = await group(t);
+	const event = await shareEvent(member, "a finding");
+	const folder = join(groupPath(lead.run), "receipts", lead.recipient);
+	await mkdir(folder, { recursive: true });
+	const file = join(folder, `${event.id}.json`);
+	const receipt = { event: event.id, recipient: lead.recipient, attempts: "two", state: "queued" };
+	await writeFile(file, `${JSON.stringify(receipt)}\n`);
+	await assert.rejects(acceptBatch(lead), badDataAt(file, "attempts"));
+});
+
+// T-38 (2), R-231 → Change 1: a share's apply reads again, under the group's launch lock, that the group is open, and a
+// close writes the run closed under that lock, so a share whose group a close closed after its validate writes nothing.
+test("STATE_CHANGED: a share whose group a close closed between validate and apply exits 3, names the same share and leaves the snapshot identical", async (t) => {
+	// Imported here, so that the file's other tests run on a tree that has no such export, and fail by what they check.
+	const { shareOperation } = await import("../../src/job/group-events.ts");
+	const { lead } = await group(t);
+	const { run } = lead;
+	const cabinet = join(run.root, ".limen", "groups", run.id);
+	await repository(run.root);
+	// The launch lock's folder, which every started group has: each team's job took the lock to start.
+	await mkdir(join(cabinet, "launch"));
+	const again = `limen group share ${run.id} 'a finding'`;
+	const checked = await validated(
+		shareOperation(async () => ({ identity: lead, text: "a finding" }), undefined, "finding", again),
+	);
+	await writeFile(join(cabinet, "run.json"), `${JSON.stringify({ ...run, stopped: true, closed: true })}\n`);
+	const changed = snapshot(run.root);
+	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
+	assert.deepEqual([snapshot(run.root), existsSync(join(cabinet, "events"))], [changed, false]);
 });

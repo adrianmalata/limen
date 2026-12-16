@@ -3,65 +3,126 @@
 // R-131's one function (gate 2 §2), so a group member, which runs in a job's scope, is refused there; a review job
 // takes no steer, since a different focus is a new review with another brief. Every job of the project is its
 // coordinator's (A-033), so no form steers the jobs of one session: `--running` went with the subscriptions it read
-// (R-132).
-import { type CommandText, LimenError, refused } from "../outcome.ts";
+// (R-132). A steer is an operation of T-38 (src/operation.ts): its validate refuses before anything is written, and its
+// apply writes the envelope under the job's lock, which every write of the job's record takes, its end too.
+import { setTimeout as delay } from "node:timers/promises";
+import { type Operation, runOperation, type StateView } from "../operation.ts";
+import { type CommandText, LimenError, refused, usageError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { limenRoot } from "../project/git.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
-import { readRecord, textFile } from "./record.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";
-import { enqueueSteer } from "./steer-inbox.ts";
+import { enqueueSteer, freeNumber, inboxFull } from "./steer-inbox.ts";
 
 const READY_WAIT_MS = 2_000;
+/** The pause between two reads of the ready mark while a steer waits for it. */
+const READY_POLL_MS = 20;
+
+/** What steer's validate decided: the job, its folder, and the message its inbox takes. */
+type SteerPlan = { readonly id: string; readonly jobDir: string; readonly message: string };
+/** A steer's plan once its envelope is in the inbox, with the entry's number. */
+type Steered = SteerPlan & { readonly entry: string };
 
 /**
- * Sends `text` to the job `query` names and says in `out` that it reached it. The caller must be the project's
- * registered coordinator (NOT_COORDINATOR), asked first, so a call of any other process reads no job.
+ * Sends `text` to the job `query` names and says in `out` that it reached it, through `steerOperation`. `again` is the
+ * steer's own command line, the `next` of a STATE_CHANGED.
  */
-export async function steerJobs(query: JobArgument, text: string, cwd: string, out: CommandText): Promise<void> {
-	const coordinator = await registeredCoordinator(limenRoot(cwd));
-	if (coordinator instanceof LimenError) {
-		throw coordinator;
-	}
-	const message = text.trim();
-	if (!message) {
-		throw new Error("steer requires a message");
-	}
-	const target = await resolveJob(cwd, query, "control");
-	out.line(`steered ${target.id} · ${await deliver(target, message)}`);
+export async function steerJobs(
+	query: JobArgument,
+	text: string,
+	cwd: string,
+	out: CommandText,
+	again: string | null = null,
+): Promise<void> {
+	const { id, entry } = await runOperation(steerOperation(query, text, cwd, again));
+	out.line(`steered ${id} · ${entry}`);
 }
 
-async function deliver(target: { readonly id: string; readonly jobDir: string }, message: string): Promise<string> {
-	const { id, jobDir } = target;
-	const record = await readRecord(jobDir);
-	// A-028: the review hook delivers only Limen's notice before the timeout, so a steer would never reach the model.
-	if (record?.role === "reviewer") {
-		throw refused(
-			"STEER_REVIEWER",
-			`${id} is a review job, which takes no steer, only Limen's notice before its timeout; for another focus, start a new review with another brief (limen spawn reviewer FNNN --note "brief")`,
-		);
-	}
+/**
+ * `limen steer` as an operation of T-38. Its validate refuses a caller that is not the project's registered coordinator
+ * (NOT_COORDINATOR), asked first, so a call of any other process reads no job; a blank message (STEER_EMPTY, a usage
+ * error); a review job (STEER_REVIEWER); and it holds that the job runs, by its record and its live process group
+ * (JOB_NOT_RUNNING), that its steering hook marked the inbox ready, which it waits for up to READY_WAIT_MS, writing
+ * nothing (STEER_NOT_READY), and that an entry number is left (STEER_INBOX_FULL, a refusal: no number is ever freed).
+ * Its apply runs under the job's lock, so a job that ended, whose process went or whose last number a deadline notice
+ * took after validate ends the steer in STATE_CHANGED, and the envelope never lands in the inbox of a job that no
+ * longer reads it.
+ */
+export function steerOperation(
+	query: JobArgument,
+	text: string,
+	cwd: string,
+	again: string | null = null,
+): Operation<SteerPlan, Steered> {
+	return {
+		validate: async (view) => {
+			const coordinator = await registeredCoordinator(limenRoot(cwd));
+			if (coordinator instanceof LimenError) {
+				throw coordinator;
+			}
+			const message = text.trim();
+			if (!message) {
+				throw usageError("STEER_EMPTY", "steer requires a message: the correction the job reads at its next turn");
+			}
+			const { id, jobDir } = await resolveJob(cwd, query, "control");
+			// A-028: the review hook delivers only Limen's notice before the timeout, so a steer would never reach the model.
+			if ((await view.record(jobDir))?.role === "reviewer") {
+				throw refused(
+					"STEER_REVIEWER",
+					`${id} is a review job, which takes no steer, only Limen's notice before its timeout; for another focus, start a new review with another brief (limen spawn reviewer FNNN --note "brief")`,
+				);
+			}
+			await view.hold(`the process of job ${id}`, () => runningPid(view, id, jobDir));
+			if (!(await readyWithin(view, jobDir))) {
+				throw refused("STEER_NOT_READY", `steering is unavailable for ${id}; the worker extension is not loaded`);
+			}
+			await view.hold(`the steering hook of job ${id}`, async () => Boolean(await view.text(readyMark(jobDir))));
+			// The fact held is that a number is left, not which one: a notice that takes one in between leaves the next.
+			const left = await view.hold(
+				`the free steer entry numbers of job ${id}`,
+				async () => (await freeNumber(jobDir)) !== undefined,
+			);
+			if (!left) {
+				throw inboxFull(id);
+			}
+			return { id, jobDir, message };
+		},
+		lock: ({ jobDir }) => ({ folder: jobDir }),
+		apply: async (plan) => ({ ...plan, entry: await enqueueSteer(plan.jobDir, "coordinator", plan.message) }),
+		again,
+	};
+}
+
+/**
+ * The pid of the job `id` in `jobDir`, read now, while its record says running and its process group lives:
+ * JOB_NOT_RUNNING for a job in any other state, and for a running record whose process group is gone or unrecorded.
+ */
+async function runningPid(view: StateView, id: string, jobDir: string): Promise<number> {
+	const record = await view.record(jobDir);
 	if (record?.state !== "running") {
-		throw new Error(`${id} is already ${record?.state ?? "missing"}; not steered`);
+		throw refused("JOB_NOT_RUNNING", `${id} is already ${record?.state ?? "missing"}; not steered`);
 	}
 	const pid = record.identity?.pid;
 	if (!pid || !platform.processGroupAlive(pid)) {
-		throw new Error(`${id} is not running; not steered`);
+		const why = pid ? "its process group is gone" : "its record names no process";
+		throw refused("JOB_NOT_RUNNING", `${id} is not running: ${why}; not steered`);
 	}
-	if (!(await waitForReady(jobDir))) {
-		throw new Error(`steering is unavailable for ${id}; the worker extension is not loaded`);
-	}
-	return enqueueSteer(jobDir, "coordinator", message);
+	return pid;
 }
 
-async function waitForReady(jobDir: string): Promise<boolean> {
+/** The mark the steering hook writes once the job's inbox is ready (hook/steering.ts), a receipt folder of the job. */
+function readyMark(jobDir: string): string {
+	return `${jobDir}/steer/ready`;
+}
+
+/** Whether the steering hook marks the job's inbox ready within READY_WAIT_MS; validate may wait, and writes nothing. */
+async function readyWithin(view: StateView, jobDir: string): Promise<boolean> {
 	const deadline = Date.now() + READY_WAIT_MS;
 	while (Date.now() <= deadline) {
-		// The steering hook marks its inbox ready (hook/steering.ts), a receipt folder of the job.
-		if (await textFile(`${jobDir}/steer/ready`)) {
+		if (await view.text(readyMark(jobDir))) {
 			return true;
 		}
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await delay(READY_POLL_MS);
 	}
 	return false;
 }

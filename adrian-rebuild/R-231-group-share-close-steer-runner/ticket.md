@@ -115,4 +115,20 @@ failure to `BAD_DATA`.
 
 ## Decisions
 
-(none yet)
+1. 2026-12-16 (night run of D-273; review round 1, `review.md`, the finding to fix by protocol step 6; settled under
+   D-183 and D-186 from T-02 and T-38, Adrian's to overturn): note 1. A job whose steer entry numbers up to
+   `LAST_NUMBER` are taken never takes another steer, since delivered and rejected entries keep their numbers, so
+   `STEER_INBOX_FULL` is no transient failure (T-02: class 3 is "safe to retry") but a refusal, class `refused`, exit 1,
+   `next` null (no command frees a number), its message saying that no steer can reach the job any more. By T-38 (1) a
+   refusal arises only in `validate`: steer's validate reads, without writing, whether the job has a free number, holds
+   that fact and refuses `STEER_INBOX_FULL` when it has none; apply's re-read under the job's lock ends a number taken
+   in between in `STATE_CHANGED`. `enqueueSteer`, which the wrapper's and the research run's deadline notices also call,
+   keeps its own `STEER_INBOX_FULL` refusal for them, raised before its first write (its `mkdir`); one read of the
+   highest number serves both. `steer`'s `refuses` in `src/registry.ts` declares the code. The `STEER_INBOX_FULL:` test
+   of `test/cli/steer.test.ts` expects exit 1 and the snapshot identical, and fails at `e46186d6`. A fresh implementer
+   makes the fix in round 2; no other behaviour of round 1 changes. `outcome.md` is updated: the codes table (class,
+   sites), What was done, Proof, a deviation for the ready mark's read through `view.text` (review note 4: a read
+   failure other than a missing file is now named, not taken for "not ready"; a mark of whitespace counts as ready,
+   while the hook writes `1\n`, `hook/steering.ts:129`), and the open points (the full inbox's point goes; the run
+   file's remaining cast `as GroupRun` in `src/job/group-cabinet.ts` is left for R-082's zero `CASTS` ratchet, review
+   note 2). Unchanged with reasons in `review.md`: notes 2 and 3.

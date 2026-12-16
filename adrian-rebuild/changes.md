@@ -1872,3 +1872,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-233
 - Rollback: git revert $(git log --format=%H --grep='^R-233:' adrian-rebuild --)
+
+## 2026-12-16 R-231 `group share`, `group close` and `steer` go through the runner, and the group files pass validators
+- What: `src/commands/group.ts`, `steer.ts`: the three commands are `operationHandler`s; `src/job/group-events.ts` (`shareOperation`, under the group's launch lock, the event written under the cabinet lock inside it), `group-control.ts` (`closeOperation`, the member list and each member's over-and-clean fact held and re-read under the launch lock), `steer-delivery.ts` (`steerOperation`, the job running, its process group, the ready mark and a free entry number held and re-read under the job's lock), `steer-inbox.ts` (`freeNumber`, `inboxFull`; `enqueueSteer` refuses before its first write); typed refusals `SHARE_LENGTH`, `GROUP_MEMBER_UNCOMMITTED`, `JOB_NOT_RUNNING`, `STEER_EMPTY`, `STEER_NOT_READY`, `STEER_INBOX_FULL` (refused, Decision 1), and `GROUP_CLOSED`, `GROUP_TEAM_UNKNOWN`, `GROUP_RUN_LIVE` reused, each in its entry's `refuses` (`src/registry.ts`); the group's events, lifecycle marker and receipts read through hand-written validators of `src/boundary.ts`'s parts (`BAD_DATA` naming the file and the field), the run file through `parseJson` keeping `GROUP_RECORD`; `src/limit-registry.ts` and `docs/setup.md`'s limits cell (`share-characters` in `shareOperation`); the `limen steer` tests in the new `test/cli/steer.test.ts`; the ratchets of `test/structure.test.ts` and `test/registry.test.ts` fall (untyped throws 58→48, outside the runner 11→8, `JSON.parse` 23→17, casts 35→30, throwless handlers of group-events and group-cabinet to 0, codes without a test 44→42)
+- Why: T-38, T-01, T-02, T-27, D-070, D-269 (1), (5); row R-231 of the R-082 inventory; note N1
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-231.r2.gate` → exit 0 (4332/4332, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-231.r2.fails` → exit 0 (22 of 277 fail at HEAD: the seventeen new tests and five ratchets); review PASS in round 2
+- Measurement: measured
+- Commit: R-231
+- Rollback: git revert $(git log --format=%H --grep='^R-231:' adrian-rebuild --)

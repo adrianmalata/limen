@@ -44,11 +44,15 @@ export const groupStatusCommand = operationHandler(async function groupStatusCom
 ): Promise<undefined> {
 	await showGroupStatus(values.get("group"), cwd, out);
 });
-/** `limen group share`: a finding for every other team, or for one with `--team`. */
-export async function groupShareCommand(values: Parsed, cwd: string): Promise<Success> {
-	const id = await shareFinding(values.get("group"), values.list("finding"), values.get("team"), cwd);
+/** `limen group share`: a finding for every other team, or for one with `--team`, through the runner of T-38. */
+export const groupShareCommand = operationHandler(async function groupShareCommand(
+	values: Parsed,
+	cwd: string,
+): Promise<Success> {
+	const again = values.commandLine();
+	const id = await shareFinding(values.get("group"), values.list("finding"), values.get("team"), cwd, again);
 	return { next: null, text: id };
-}
+});
 /** `limen group stop`: the lead blocks new launches and stops every member job, through the runner of T-38. */
 export const groupStopCommand = operationHandler(async function groupStopCommand(
 	values: Parsed,
@@ -68,7 +72,11 @@ export const groupLandCommand = operationHandler(async function groupLandCommand
 	const landed = await landGroup({ group: values.get("group"), again: values.commandLine() }, cwd);
 	return { next: landed.next, ids: { job: landed.id }, text: landed.text };
 });
-/** `limen group close`: the lead closes a group whose members are over. */
-export async function groupCloseCommand(values: Parsed, cwd: string, out: CommandText): Promise<undefined> {
-	await closeGroup(values.get("group"), cwd, out);
-}
+/** `limen group close`: the lead closes a group whose members are over, through the runner of T-38. */
+export const groupCloseCommand = operationHandler(async function groupCloseCommand(
+	values: Parsed,
+	cwd: string,
+	out: CommandText,
+): Promise<undefined> {
+	await closeGroup(values.get("group"), cwd, out, values.commandLine());
+});

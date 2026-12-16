@@ -515,8 +515,16 @@ const JOBS: readonly Entry[] = [
 		ids: [],
 		// Only the registered coordinator steers, asked before the job is resolved: a group member runs in a job's scope, so
 		// it gets NOT_COORDINATOR, or GROUP_CONTEXT from its project's root when its context is incomplete, and no team
-		// context reaches the resolution. A review job takes no steer (A-028).
-		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, JOB_WORD, ["STEER_REVIEWER"]),
+		// context reaches the resolution. A review job takes no steer (A-028); a blank message, a job that does not run, a
+		// job whose steering hook never marked its inbox ready and one with no entry number left are refused before the
+		// envelope is written (R-231).
+		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, JOB_WORD, [
+			"JOB_NOT_RUNNING",
+			"STEER_EMPTY",
+			"STEER_INBOX_FULL",
+			"STEER_NOT_READY",
+			"STEER_REVIEWER",
+		]),
 		example: 'limen steer a1b2c3d4 "Leave docs/ alone; fix src/main.ts first"',
 		handler: steerCommand,
 	},
@@ -1565,7 +1573,9 @@ const GROUP: readonly Entry[] = [
 			{ positional: "finding", type: "text", about: "the finding, its check and its evidence" },
 		],
 		ids: [],
-		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH),
+		// A finding of no text or over the registry's bound is a usage error; a closed group and a team out of its roster
+		// are refused before the event is written (R-231).
+		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["GROUP_CLOSED", "GROUP_TEAM_UNKNOWN", "SHARE_LENGTH"]),
 		example: 'limen group share "Finding: stale revisions conflict. Check: npm test"',
 		handler: groupShareCommand,
 	},
@@ -1610,7 +1620,12 @@ const GROUP: readonly Entry[] = [
 		summary: "close a group whose members are over, so prune can remove their worktrees",
 		schema: [GROUP_ID],
 		ids: [],
-		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["GROUP_COORDINATOR_ONLY"]),
+		// A member not over and a member worktree with uncommitted work hold a close back (R-231).
+		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, [
+			"GROUP_COORDINATOR_ONLY",
+			"GROUP_MEMBER_UNCOMMITTED",
+			"GROUP_RUN_LIVE",
+		]),
 		example: "limen group close 3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f",
 		handler: groupCloseCommand,
 	},
