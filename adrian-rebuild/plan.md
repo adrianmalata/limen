@@ -6972,7 +6972,8 @@ Night run (2026-12-16, run 3 of D-273's night, started 06:28 by `limen-rebuild-1
 `limen-rebuild-122`'s entry to `state-log.md`. R-235 is `done`: the implementer's `DONE`, `compare --git` within its
 limits, the gate exit 0 (4355/4355, tools 872/872), `fails-before.mjs` exit 0 (9 of 152 fail at `f6f5ca8b`), review
 PASS in round 1 with four notes, none blocking (note 3 fixed in `outcome.md`, the rest kept with reasons in
-`review.md`). R-236, which depends on R-235, is `planned`, not `ready`, so no night ticket is left to start.
+`review.md`); commit `a86328b6`, pushed. R-236, which depends on R-235, is `planned`, not `ready`, so no night ticket is
+left to start: the run ends at about 07:28 with the reason `no-ticket` in `.night/status.json`.
 
 Next (for `limen-rebuild-122`, the handover of `limen-rebuild-121` in the gap after run 2 of D-273's night,
 2026-12-16, about 06:25; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
