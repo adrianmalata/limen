@@ -6992,7 +6992,7 @@ The `ready` tickets R-231 and R-232, in that order (protocol step 1).
   `PASS`, no finding. Behaviour changes named in `outcome.md` → Deviation 5: two openings of a ticket at once (`ticket
   new`, `decide --answers`) end the loser in `STATE_CHANGED`; `migrate` plans every step before its first write.
   Gate 4349/4349, tools 872/872; `fails-before.mjs` 24 of 492 at HEAD (round 2 changed no test file). No night default.
-- End: `no-ticket` (about 07:00): no `ready` ticket of stage 9 is left; no ticket was unblocked by R-231 or R-232
+- End: `no-ticket` (06:21, `status.json` written then): no `ready` ticket of stage 9 is left; no ticket was unblocked by R-231 or R-232
   alone (R-239 waits for R-230 too). No question in `.night/questions.md` from this run. Stage 9 has 16 tickets left
   (14 delegated, 2 pair), so no gate summary.
 
