@@ -222,7 +222,7 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 
 // The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1). The baseline is their count at
 // R-240's commit; the parts of R-082 lower it by the refusals they type, and R-082 brings it to zero.
-const UNTYPED_THROWS = 31;
+const UNTYPED_THROWS = 16;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
 	const count = await occurrences(["src", "hook"], "throw new Error(");
 	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
@@ -233,10 +233,11 @@ test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as 
  * may only shrink; R-082 brings it to zero, and a ticket that rewrites one of these commands moves it onto the runner
  * (D-070 (2)). `status` and `show` left it with R-032, which made them read commands (D-045 (6.2)), and `seat sweep`
  * goes through the runner; `land` left it with R-103, `board` with R-066, which made it a read command (T-04),
- * `group status` and `group advance` with R-206, `group share`, `group close` and `steer` with R-231, and `init`,
- * `migrate`, `ticket new` and `workspace init` with R-232.
+ * `group status` and `group advance` with R-206, `group share`, `group close` and `steer` with R-231, `init`,
+ * `migrate`, `ticket new` and `workspace init` with R-232, and `github connect`, `deliver`, `disconnect` and
+ * `resolve` with R-230, which emptied it.
  */
-const OUTSIDE_RUNNER = ["github connect", "github deliver", "github disconnect", "github resolve"];
+const OUTSIDE_RUNNER: readonly string[] = [];
 // The mark is read from the code: a handler goes through the runner when `operationHandler` made it, and that handler
 // fails any run that returns without reaching the runner. No command is exempt since the last moved one went (D-039).
 test("T-38: every change command goes through the runner, except the listed ones, and no listed one does", () => {

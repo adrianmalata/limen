@@ -1,8 +1,8 @@
 // The job of a claim and its handoff (src/integrations/github-claims.ts): the review fetch checks the PR's base and
 // head on the remote and fetches both commits with no ref and no FETCH_HEAD, a stale handoff gate is taken over only
 // under the jobs lock, after a read there finds what validate found, a review's branch that fails after the job record
-// ends that job, a claim's job starts with no settings file of the poller, the coordinator's prompt is a pointer, and
-// a no-job answer is bounded (T-10).
+// ends that job, a claim's job starts with no settings file of the poller, the coordinator's prompt is a pointer, a
+// no-job answer is bounded (T-10), and connect and resolve read their held facts again under the jobs lock (T-38 (2)).
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -12,12 +12,15 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import {
 	checkedClaimJob,
+	connectOperation,
 	fetchPinnedReview,
 	handOffClaim,
+	noJobAnswerOperation,
 	recordNoJobAnswer,
 	startCheckedClaim,
 } from "../../src/integrations/github-claims.ts";
 import { jobFolders, readRecord } from "../../src/job/record.ts";
+import { validated } from "../../src/operation.ts";
 import { type CommandText, EXIT_CODES, failureOf } from "../../src/outcome.ts";
 import { withEnvironment } from "../environment.ts";
 import { git, type Plant, plant, pullRequestOrigin, registerThisProcess, repository, writeRecord } from "../plant.ts";
@@ -159,6 +162,33 @@ test("STATE_CHANGED: github work whose stale gate's claim copy names a job betwe
 	assert.deepEqual(snapshot(p.root), changed);
 });
 
+// T-38 (2): connect holds the project's binding and writes under the jobs lock, so a binding another process changed
+// after its checks, as a disconnect removes it, ends the connect before it writes.
+test("STATE_CHANGED: github connect whose binding another process removed between validate and apply exits 3 and writes nothing", async (t) => {
+	const p = await claimPlant(t);
+	const group = `#!/bin/sh\necho 'limen-github:x:${process.getgid?.() ?? 0}:'\n`;
+	await writeFile(join(p.bin, "getent"), group, { mode: 0o755 });
+	const again = "limen github connect";
+	const checked = await validated(connectOperation(p.root, again));
+	await rm(join(p.root, ".limen/github/binding.json"));
+	const changed = snapshot(p.root);
+	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
+	assert.deepEqual(snapshot(p.root), changed);
+});
+
+// T-38 (2): resolve holds that the claim's handoff gate is absent and enters it under the jobs lock, under which a
+// handoff enters it too, so a gate made after its checks ends the resolve before it writes; before R-230 the gate's
+// `mkdir` failed untyped.
+test("STATE_CHANGED: github resolve whose claim's handoff gate a handoff made between validate and apply exits 3 and writes no answer", async (t) => {
+	const p = await claimPlant(t);
+	const again = `limen github resolve ${p.root} 104 ${"0".repeat(48)} Fixed`;
+	const checked = await validated(noJobAnswerOperation(p.root, "104", "0".repeat(48), "Fixed", again));
+	await mkdir(gateOf(p), { recursive: true });
+	const changed = snapshot(p.root);
+	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
+	assert.deepEqual(snapshot(p.root), changed);
+});
+
 // The review's branch is a step after the job's record (T-38 (3)), made once the jobs lock is let go: a branch of that
 // name that another process makes between the record and the step fails the step, so the job ends `failed` with git's
 // reason, and the gate stays, since a job record carries the claim and a rerun names that job.
@@ -249,6 +279,8 @@ test("the coordinator's prompt for a claim holds none of its title, body, discus
 test("github resolve refuses a no-job answer of more than 1600 characters, naming the bound, before it reads the repository", async () => {
 	const nowhere = join(tmpdir(), "limen-no-such-root");
 	await assert.rejects(recordNoJobAnswer(nowhere, "104", "0".repeat(48), "x".repeat(1601)), {
+		class: "usage",
+		code: "BAD_ANSWER",
 		message: /<no-job answer up to 1600 characters>$/,
 	});
 });

@@ -4,7 +4,7 @@
 // reaches no state transition through them (T-04, test/structure.test.ts); the change commands of
 // src/integrations/github-claims.ts make the same checks.
 import { spawnSync } from "node:child_process";
-import { refused } from "../outcome.ts";
+import { refused, usageError } from "../outcome.ts";
 import { repoRoot } from "../project/git.ts";
 import { COORDINATOR_START, liveRegistration, type Registration } from "../runtime/coordinator-registration.ts";
 import { type GithubBinding, originRepository, readBinding } from "./github-review.ts";
@@ -27,11 +27,14 @@ export function assertUnprivileged(): void {
 	}
 }
 
-/** The project's binding, which names its origin's repository; an error while it is disconnected or names another. */
+/**
+ * The project's binding, which names its origin's repository; GITHUB_DISCONNECTED while it is disconnected or names
+ * another. The one site of that condition, which every command that acts through the binding reads.
+ */
 export async function currentBinding(root: string): Promise<GithubBinding> {
 	const binding = await readBinding(root);
 	if (!binding || originRepository(root).toLowerCase() !== binding.repo.toLowerCase()) {
-		throw new Error("GitHub registration is disconnected or no longer matches origin");
+		throw refused("GITHUB_DISCONNECTED", "GitHub registration is disconnected or no longer matches origin");
 	}
 	return binding;
 }
@@ -67,7 +70,7 @@ export async function doorbellCoordinator(root: string): Promise<Doorbell> {
 export async function ensureRegisteredCoordinator(registered: string | undefined, cwd: string): Promise<string> {
 	const root = repoRoot(registered ?? cwd);
 	if (registered !== undefined && root !== registered) {
-		throw new Error("GitHub ensure requires the exact registered repository root");
+		throw usageError("BAD_ROOT", "GitHub ensure requires the exact registered repository root");
 	}
 	assertUnprivileged();
 	const { binding, registration, pane } = await doorbellCoordinator(root);

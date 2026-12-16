@@ -1928,3 +1928,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-229
 - Rollback: git revert $(git log --format=%H --grep='^R-229:' adrian-rebuild --)
+
+## 2026-12-16 R-230 `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed
+- What: `src/commands/github.ts` (the four handlers are `operationHandler`s); `src/integrations/github-claims.ts` (`connectOperation`, `noJobAnswerOperation`, `disconnectDoorbell` and `handOffClaim` through `validate` then `apply`; the shared argument checks `claimArgument`, `nonceArgument`, `exactRoot`, `boundClaim`; twelve typed sites, new codes `BAD_NONCE`, `BAD_ANSWER`, `GITHUB_BOUND`, `GITHUB_GROUP`); `src/integrations/github-coordinator.ts` (`currentBinding` gives `GITHUB_DISCONNECTED` for every command, ensure's `BAD_ROOT`); `src/integrations/github-doctor.ts` (`GITHUB_DOCTOR_FAILED`, exit 4); `src/registry.ts` (the `refuses` lists); `docs/commands.md`, `docs/seat/agent-setup.md`; tests `test/cli/github.test.ts`, `test/integrations/github-claims.test.ts`; ratchets of `test/structure.test.ts` and `test/registry.test.ts` (untyped throws 31→16, `OUTSIDE_RUNNER` 4→0, `WITHOUT_CODE_TEST` 40→34, `READ_REFUSALS` typed)
+- Why: T-38, T-01, T-02, D-070 (2), D-269 (1), (3), (5) (open point 7, the codes); row R-230 of the R-082 inventory; note N1; `ticket.md` → Decisions 1 and 2
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-230.gate` → exit 0 (4417/4417, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-230.fails` → exit 0 (18 of 244 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-230
+- Rollback: git revert $(git log --format=%H --grep='^R-230:' adrian-rebuild --)

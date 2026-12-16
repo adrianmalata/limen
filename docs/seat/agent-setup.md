@@ -262,7 +262,7 @@ node /opt/limen/seat/github-setup.ts install --worker $WORKER --app-id $APP_ID -
 
 ## 13 · Doctor, then the timer
 
-- **Check:** worker$ `cd $PROJECT_DIR && limen github doctor` exits 1; this is expected here. The only `FIX` line starts `FIX enabled active GitHub timer`; the last text line on stderr is `github doctor: 1 prerequisite need repair`, followed by the final line `{"class":"refused","code":"UNTYPED","next":null}`; `SKIP` lines are fine. **STOP** on any other `FIX`. Doctor also checks every other project bound on this seat; a closed coordinator there is a `FIX` too.
+- **Check:** worker$ `cd $PROJECT_DIR && limen github doctor` exits 4; this is expected here. The only `FIX` line starts `FIX enabled active GitHub timer`; the last text line on stderr is `github doctor: 1 prerequisite need repair`, followed by the final line `{"class":"environment","code":"GITHUB_DOCTOR_FAILED","next":null}`; `SKIP` lines are fine. **STOP** on any other `FIX`. Doctor also checks every other project bound on this seat; a closed coordinator there is a `FIX` too.
 - If the `live registered coordinator in a Herdr pane` row is a `FIX`: worker$ `cat $PROJECT_DIR/.limen/coordinator.json`. The coordinator is live when the process of its `pid` runs and the file names a `pane` (phase 7). If not, the HUMAN attaches, starts the coordinator in its pane again with pane$ `/usr/bin/node /opt/limen/seat/coordinator.ts start $PROJECT_DIR`, and asks it to run `limen github connect` again.
 - root$ `systemctl enable --now limen-github.timer`
 - **Check:** root$ `systemctl is-enabled limen-github.timer` is `enabled`; `systemctl is-active limen-github.timer` is `active`. **STOP** if not.

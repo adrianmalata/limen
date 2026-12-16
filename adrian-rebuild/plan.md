@@ -4677,7 +4677,7 @@ Columns:
 | R-227 | One module holds Git's object-id and name patterns, `main`'s ref and root's Node path | 9 | T-25, D-196, D-269 | R-225, R-226, R-240 | M | delegated | night | — | — | — | done |
 | R-228 | One walk of root ownership: the doctor, the poller and the GitHub setup judge paths through one module | 9 | T-25, D-196, D-269 | R-225, R-227, R-240 | M | delegated | night | — | — | — | done |
 | R-229 | The GitHub poller's files pass boundary validators | 9 | T-27, D-092, D-269 | R-228, R-240 | M | delegated | night | — | — | — | done |
-| R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | planned |
+| R-230 | `github connect`, `deliver`, `disconnect` and `resolve` go through the runner, and the GitHub refusals are typed | 9 | T-38, D-070, D-269 | R-228, R-229, R-240 | M | delegated | night | — | — | — | done |
 | R-231 | `group share`, `group close` and `steer` go through the runner, and the group files pass validators | 9 | T-38, T-27, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-232 | `init`, `workspace init`, `ticket new` and `migrate` go through the runner, and their refusals are typed | 9 | T-38, T-01, D-070, D-269 | R-240 | M | delegated | night | — | — | — | done |
 | R-233 | The wake hook's factory is split into named parts | 9 | T-27, D-269 | R-240 | M | delegated | night | — | — | — | done |
@@ -6987,16 +6987,11 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-123` (2026-12-16, about 09:15–14:00): took over from `limen-rebuild-122` (`close-previous` closed its
-tmux session and its `claude`), listed R-227's night defaults, its Decisions 3 and 4, for Adrian to confirm, and did
-three tickets by day. R-234 `done` (`32e1d0a1`): its `BLOCKED` settled as Decision 3 (`bestEffortSync`, T-01's dated
-entry), review `FAIL` in round 1 with one blocking finding (a steer lost after its hand-over), fixed by a fresh
-implementer (Decisions 4–6), `PASS` in round 2. R-228 `done` (`2c769b52`): `PASS` in round 1; its Decision 1 keeps
-the GitHub setup's `root` and `rootUid` inputs; its Open points 1 and 2 (the doctor ends on an `EACCES` read, and
-walks the release's `.git` and `node_modules`) are `unmeasured` until 9.2's doctor run. R-229 `done` (this commit):
-`PASS` in round 1; its Decision 1 names the codes (`GITHUB_API` new, `BAD_DATA`, `GITHUB_PRIVILEGED`), and
-`GITHUB_BINDING` went (a damaged binding exits 4). The three tickets' notes went to the notes of R-238 and R-248 in
-`## Tickets`. The session's context reached 40 %, so it hands over to `limen-rebuild-124` (D-167).
+`limen-rebuild-124` (2026-12-16, from about 13:55): took over from `limen-rebuild-123` (`close-previous` closed its
+tmux session and its `claude`) and did R-230 by protocol step 1. R-230 `done` (this commit): its `ticket.md` written at `136d21e6`, Decision 1
+names the codes (`BAD_NONCE`, `BAD_ANSWER`, `GITHUB_BOUND`, `GITHUB_GROUP`, `GITHUB_DOCTOR_FAILED` new; D-183); gate
+4417/4417; `PASS` in round 1, its note 1 settled as Decision 2 (the two coverage tests), notes 2 and 4 in
+`outcome.md` → Open points (D-092). `OUTSIDE_RUNNER` is empty.
 
 Next (for `limen-rebuild-124`, the handover of `limen-rebuild-123`, 2026-12-16, about 14:00; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 11 tickets left, 9 delegated and 2 pair):

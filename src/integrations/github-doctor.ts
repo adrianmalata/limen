@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testKnob } from "../config.ts";
 import { type LockHolder, readHolder } from "../lock.ts";
-import { type CommandText, LimenError } from "../outcome.ts";
+import { type CommandText, environmentError, LimenError } from "../outcome.ts";
 import { ROOT_NODE } from "../platform/engine-install.ts";
 import { platform } from "../platform/platform.ts";
 import { NODE_MAJOR, nodeFailure } from "../platform/requirements.ts";
@@ -194,8 +194,8 @@ type Doctor = {
 };
 /**
  * `limen github doctor`: the seat's safety checks for the GitHub module, one line each in `out`; any repair needed
- * refuses after the report. This inspects metadata and access, and reads root's settings file of the poller only to
- * check that it parses (T-03). Never read or print the App key or sudo output.
+ * fails after the report (GITHUB_DOCTOR_FAILED). This inspects metadata and access, and reads root's settings file of
+ * the poller only to check that it parses (T-03). Never read or print the App key or sudo output.
  */
 export async function githubDoctor(root: string, out: CommandText, seat: Seat = seatDefaults()): Promise<void> {
 	let failures = 0;
@@ -219,8 +219,13 @@ export async function githubDoctor(root: string, out: CommandText, seat: Seat = 
 		seen.add(project);
 		await checkProject(doctor, project);
 	}
+	// The failed checks are the seat's permissions, files and services (T-02 class 4), and each failed line names its
+	// repair, so the failure names no next command.
 	if (failures) {
-		throw new Error(`github doctor: ${failures} prerequisite${failures === 1 ? "" : "s"} need repair`);
+		throw environmentError(
+			"GITHUB_DOCTOR_FAILED",
+			`github doctor: ${failures} prerequisite${failures === 1 ? "" : "s"} need repair`,
+		);
 	}
 }
 /** The worker has no sudo, the poller is its own user, and the worker is in the limen-github group. */

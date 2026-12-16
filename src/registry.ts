@@ -181,8 +181,11 @@ const GITHUB_SEAT = ["GITHUB_ORIGIN", "GITHUB_PRIVILEGED"];
  * project, which every coordinator-only command refuses (gate 2 §2, R-131).
  */
 const COORDINATOR_ONLY = ["NOT_COORDINATOR"];
-/** `doorbellCoordinator` (src/integrations/github-coordinator.ts): no live registered coordinator in a Herdr pane. */
-const DOORBELL = ["GITHUB_NO_COORDINATOR"];
+/**
+ * `doorbellCoordinator` (src/integrations/github-coordinator.ts): no binding of origin (`currentBinding`), or no live
+ * registered coordinator in a Herdr pane.
+ */
+const DOORBELL = ["GITHUB_DISCONNECTED", "GITHUB_NO_COORDINATOR"];
 /** The checks of a claim's job before its handoff (`validateClaimJob`, src/integrations/github-claims.ts). */
 const GITHUB_CLAIM = [
 	...GITHUB_SEAT,
@@ -1355,8 +1358,14 @@ const GITHUB: readonly Entry[] = [
 		summary: "bind this project's GitHub origin to its registered coordinator",
 		schema: [],
 		ids: [],
-		// Root's pin of the project's repository in the poller's state decides what the poller polls (D-170).
-		refuses: refusals(GITHUB_SEAT, COORDINATOR_ONLY, MODULE_SWITCH, ["GITHUB_PIN_MISMATCH", "NOT_A_PROJECT"]),
+		// Root's pin of the project's repository in the poller's state decides what the poller polls (D-170); a project
+		// bound to another repository refuses until it disconnects, and an account outside the limen-github group is the
+		// seat's failure, GITHUB_GROUP, exit 4.
+		refuses: refusals(GITHUB_SEAT, COORDINATOR_ONLY, MODULE_SWITCH, [
+			"GITHUB_BOUND",
+			"GITHUB_PIN_MISMATCH",
+			"NOT_A_PROJECT",
+		]),
 		example: "limen github connect",
 		handler: githubConnectCommand,
 	},
@@ -1408,7 +1417,8 @@ const GITHUB: readonly Entry[] = [
 		summary: "check that this seat runs the GitHub module safely",
 		schema: [],
 		ids: [],
-		// It reports a missing or wrong origin as a failed check, and a binding that does not read is BAD_DATA, exit 4.
+		// It reports a missing or wrong origin as a failed check, and a binding that does not read is BAD_DATA, exit 4;
+		// its failed checks end it in GITHUB_DOCTOR_FAILED, exit 4, which is the seat's, so it declares none of them.
 		refuses: refusals(MODULE_SWITCH, ["NOT_A_PROJECT"]),
 		example: "limen github doctor",
 		handler: githubDoctorCommand,
@@ -1422,7 +1432,7 @@ const GITHUB: readonly Entry[] = [
 		summary: "check that the project's registered coordinator is live in a Herdr pane",
 		schema: [{ ...ROOT, optional: true, about: "the registered repository root; default this repository" }],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, DOORBELL, MODULE_SWITCH, ["NOT_A_PROJECT"]),
+		refuses: refusals(GITHUB_SEAT, DOORBELL, MODULE_SWITCH, ["BAD_ROOT", "NOT_A_PROJECT"]),
 		example: "limen github ensure",
 		handler: githubEnsureCommand,
 	},
@@ -1453,7 +1463,17 @@ const GITHUB: readonly Entry[] = [
 		summary: "hand one claim to the live coordinator of its project",
 		schema: [ROOT, CLAIM, NONCE],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, DOORBELL, MODULE_SWITCH, ["GITHUB_CONFLICT", "GITHUB_NO_CLAIM", "NOT_A_PROJECT"]),
+		// Herdr's absence refuses in its validate; a prompt Herdr refuses is the environment's, HERDR_FAILED, exit 4.
+		refuses: refusals(GITHUB_SEAT, DOORBELL, MODULE_SWITCH, [
+			"BAD_CLAIM",
+			"BAD_NONCE",
+			"BAD_ROOT",
+			"GITHUB_CLAIM_MISMATCH",
+			"GITHUB_CONFLICT",
+			"GITHUB_NO_CLAIM",
+			"HERDR_UNAVAILABLE",
+			"NOT_A_PROJECT",
+		]),
 		example: "limen github deliver /srv/project 2468 0123456789abcdef0123456789abcdef",
 		handler: githubDeliverCommand,
 	},
@@ -1508,7 +1528,14 @@ const GITHUB: readonly Entry[] = [
 		schema: [ROOT, CLAIM, NONCE, { positional: "answer", type: "text", about: "the answer to post" }],
 		ids: [],
 		refuses: refusals(GITHUB_SEAT, COORDINATOR_ONLY, MODULE_SWITCH, [
+			"BAD_ANSWER",
+			"BAD_CLAIM",
+			"BAD_NONCE",
+			"BAD_ROOT",
+			"GITHUB_CLAIM_MISMATCH",
 			"GITHUB_CONFLICT",
+			"GITHUB_DISCONNECTED",
+			"GITHUB_HANDOFF_GATE",
 			"GITHUB_NO_CLAIM",
 			"NOT_A_PROJECT",
 		]),

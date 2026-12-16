@@ -381,6 +381,84 @@ test("NOT_COORDINATOR: github connect outside the registered coordinator exits 1
 	);
 });
 
+// T-02, T-38: a project bound to another repository is a condition the code checks, which the coordinator lifts with
+// disconnect; before R-230 it refused untyped.
+test("GITHUB_BOUND: github connect in a project bound to another repository exits 1 with github disconnect in next and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await connecting(p);
+	await mkdir(join(p.root, ".limen/github"), { recursive: true });
+	const other = { repo: "acme/other", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(other));
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "connect"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("acme/other"), snapshot(p.root, [STATE])],
+		[1, { class: "refused", code: "GITHUB_BOUND", next: "limen github disconnect" }, true, before],
+		run.stderr,
+	);
+});
+
+// T-02 class 4: root's setup provisions the limen-github group, so an account outside it is the seat's failure; before
+// R-230 it refused untyped with exit code 1.
+test("GITHUB_GROUP: github connect from an account outside the limen-github group exits 4, names the group and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await connecting(p);
+	await writeFile(join(p.bin, "getent"), "#!/bin/sh\necho 'limen-github:x:2147483646:'\n", { mode: 0o755 });
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "connect"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("limen-github group"), snapshot(p.root, [STATE])],
+		[4, { class: "environment", code: "GITHUB_GROUP", next: "limen github doctor" }, true, before],
+		run.stderr,
+	);
+});
+
+// Connect needs the project's .limen/jobs, which init makes; before R-230 its absence refused untyped.
+test("NOT_A_PROJECT: github connect in a checkout with no .limen/jobs exits 1 with limen init in next and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await connecting(p);
+	await rm(join(p.root, ".limen/jobs"), { recursive: true, force: true });
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "connect"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root, [STATE])],
+		[1, { class: "refused", code: "NOT_A_PROJECT", next: "limen init" }, before],
+		run.stderr,
+	);
+});
+
+test("GITHUB_ORIGIN: github connect in a checkout with no origin remote exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await connecting(p);
+	git(p.root, "remote", "remove", "origin");
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "connect"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("origin remote"), snapshot(p.root, [STATE])],
+		[1, "GITHUB_ORIGIN", true, before],
+		run.stderr,
+	);
+});
+
+// A worker shares its coordinator's account, so an account that can sudo could read the App's key (A-062).
+test("GITHUB_PRIVILEGED: github connect from an account in the sudo group exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await connecting(p);
+	await writeFile(join(p.bin, "id"), "#!/bin/sh\necho staff sudo\n", { mode: 0o755 });
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "connect"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, snapshot(p.root, [STATE])],
+		[1, "GITHUB_PRIVILEGED", before],
+		run.stderr,
+	);
+});
+
 /**
  * A plant whose registered coordinator is this process in the Herdr pane `coord:p1` (`connecting`), bound by an older
  * connect, which wrote the pane `coord:p0` of its coordinator into the binding; its env.
@@ -1035,6 +1113,79 @@ test("GITHUB_NO_COORDINATOR: github deliver while the project's registered coord
 	);
 });
 
+/** `github deliver` of claim `claim` of the plant `p` with the handoff nonce `nonce`, as the poller runs it. */
+const deliver = (p: Plant, claim = "104", nonce = "0".repeat(48)) => ["github", "deliver", p.root, claim, nonce];
+
+// T-02 class 2: an argument's form; before R-230 the handoff's arguments refused untyped.
+test("BAD_CLAIM: github deliver of a word that is no claim id exits 2, prompts no pane and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, deliver(p, "pr-104"), { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, await promptsOf(p), snapshot(p.root, [STATE])],
+		[2, "BAD_CLAIM", "", before],
+		run.stderr,
+	);
+});
+
+test("BAD_NONCE: github deliver with a nonce the poller never gives exits 2, prompts no pane and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, deliver(p, "104", "not-a-nonce"), { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, await promptsOf(p), snapshot(p.root, [STATE])],
+		[2, "BAD_NONCE", "", before],
+		run.stderr,
+	);
+});
+
+test("GITHUB_CLAIM_MISMATCH: github deliver of a claim of another repository than the binding's exits 1, prompts no pane and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	await readableCopy(p, 104, { ...CLAIM_104, repo: "acme/other" });
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, deliver(p), { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, await promptsOf(p), snapshot(p.root, [STATE])],
+		[1, "GITHUB_CLAIM_MISMATCH", "", before],
+		run.stderr,
+	);
+});
+
+// T-38 (1): Herdr's absence is a refusal of validate, as limen open's; before R-230 it refused untyped.
+test("HERDR_UNAVAILABLE: github deliver where Herdr is not available exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = { ...(await coordinatorWithClaim(p)), LIMEN_HERDR: "0" };
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, deliver(p), { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root, [STATE])],
+		[1, { class: "refused", code: "HERDR_UNAVAILABLE", next: null }, before],
+		run.stderr,
+	);
+});
+
+// T-02 class 4: Herdr's failed prompt is the environment's; the poller's receipt keeps Herdr's own words from stderr.
+test("HERDR_FAILED: github deliver whose Herdr prompt fails exits 4 with Herdr's words on stderr and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	await writeFile(join(p.bin, "herdr"), "#!/bin/sh\necho 'agent_not_found: coord:p1' >&2\nexit 1\n", { mode: 0o755 });
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, deliver(p), { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), run.stderr.includes("agent_not_found: coord:p1"), snapshot(p.root, [STATE])],
+		[4, { class: "environment", code: "HERDR_FAILED", next: null }, true, before],
+		run.stderr,
+	);
+});
+
 // R-057 Change 2: the refusal names the claim and no path at all, the poller's state as little as the project; an older
 // Limen named the claim's copy in the project, `.limen/github/claims/105.json`.
 test("GITHUB_NO_CLAIM: github work on a claim with no readable copy exits 1, names the claim and no path, and leaves the snapshot identical", async (t) => {
@@ -1269,8 +1420,11 @@ test("limen github resolve: records the no-job answer under one name, and a seco
 	const outcome = join(p.root, ".limen/github/outcomes/104.json");
 	assert.equal((await stat(outcome)).nlink, 1);
 	const second = limen(p, ["github", "resolve", p.root, "104", nonce, "Another answer"], { env });
-	assert.notEqual(second.status, 0, second.stdout);
-	assert.match(outputText(second), /inflight\/104/);
+	assert.deepEqual(
+		[second.status, readOutcome(second).code, outputText(second).includes("inflight/104")],
+		[1, "GITHUB_HANDOFF_GATE", true],
+		second.stderr,
+	);
 	assert.equal(JSON.parse(await readFile(outcome, "utf8")).answer, "Already fixed on main");
 });
 
@@ -1333,6 +1487,69 @@ test("LOCK_TIMEOUT: github resolve while another process holds the jobs lock exi
 		return { before, run, after: snapshot(p.root) };
 	});
 	assert.deepEqual([run.status, readOutcome(run).code, after], [3, "LOCK_TIMEOUT", before], run.stderr);
+});
+
+/** `github resolve` of claim 104 of the plant `p` at the root `root` with the no-job answer `answer`. */
+const resolveAt = (root: string, answer: string) => ["github", "resolve", root, "104", "0".repeat(48), answer];
+
+// T-02 class 2: an argument's form; before R-230 a blank answer refused untyped, in one message with the claim id and
+// the nonce.
+test("BAD_ANSWER: github resolve with a blank answer exits 2, names the bound and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, resolveAt(p.root, "   "), { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("up to 1600 characters"), snapshot(p.root, [STATE])],
+		[2, "BAD_ANSWER", true, before],
+		run.stderr,
+	);
+});
+
+// The root is named exactly, as the prompt gives it, since a claim id repeats across projects (R-058 Decision 10 (b)).
+test("BAD_ROOT: github resolve with the root given as . exits 2 and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, resolveAt(".", "Already fixed on main"), { env });
+	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root, [STATE])], [2, "BAD_ROOT", before], run.stderr);
+});
+
+// `currentBinding` is the one site of the condition, which review, work, deliver and ensure share.
+test("GITHUB_DISCONNECTED: github resolve in a project with no binding exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	await rm(join(p.root, ".limen/github/binding.json"));
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, resolveAt(p.root, "Already fixed on main"), { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, snapshot(p.root, [STATE])],
+		[1, "GITHUB_DISCONNECTED", before],
+		run.stderr,
+	);
+});
+
+// A claim gets one job or one no-job answer; before R-230 a claim a job answers refused untyped.
+test("GITHUB_HANDOFF_GATE: github resolve of a claim a job answers exits 1, names the job and the gate, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const job = "2026-11-20-pr-7-task-1a2b3c4d";
+	const folder = join(p.root, ".limen/jobs", job);
+	await writeRecord(folder, { state: "done", role: "worker", base: "0".repeat(40), branch: "limen/github-pr-7-104" });
+	await writeFile(join(folder, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix it\n`);
+	await mkdir(join(p.root, ".limen/github/inflight/104"), { recursive: true });
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, resolveAt(p.root, "Already fixed on main"), { env });
+	const text = outputText(run);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, text.includes(job), text.includes("inflight/104"), snapshot(p.root, [STATE])],
+		[1, "GITHUB_HANDOFF_GATE", true, true, before],
+		run.stderr,
+	);
 });
 
 const WORK = ["github", "work"] as const;
@@ -1644,6 +1861,21 @@ test("GITHUB_CLAIM_REFUSED: github work on a claim the poller refused exits 1, n
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes("the poller refused claim 104"), snapshot(p.root, [STATE])],
 		[1, { class: "refused", code: "GITHUB_CLAIM_REFUSED", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// T-02 class 4: the doctor's failed checks are the seat's permissions, files and services, and each failed line names
+// its repair; before R-230 they ended untyped, with exit code 1.
+test("GITHUB_DOCTOR_FAILED: github doctor on a project that is no seat exits 4 with no next and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await connecting(p);
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "doctor"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), /\d+ prerequisites? need repair/.test(outputText(run)), snapshot(p.root, [STATE])],
+		[4, { class: "environment", code: "GITHUB_DOCTOR_FAILED", next: null }, true, before],
 		run.stderr,
 	);
 });

@@ -683,14 +683,12 @@ test("T-28 (1): every refusal and usage code of src/ and hook/ is declared by an
  * spawn's refusals, a group's whole run, the group extensions test), which R-082 splits.
  */
 const WITHOUT_CODE_TEST: readonly string[] = [
-	"BAD_CLAIM",
 	"BAD_COMMIT",
 	"BAD_DURATION",
 	"BAD_FEATURE",
 	"BAD_GROUP_ID",
 	"BAD_PRIORITY",
 	"BAD_REPO",
-	"BAD_ROOT",
 	"BAD_ROUND",
 	"BAD_TEAM_EXTENSION",
 	"BAD_WORKERS",
@@ -698,10 +696,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"ENGINE_UNKNOWN",
 	"EXTENSION_GONE",
 	"FINAL_NOT_LAST",
-	"GITHUB_CLAIM_MISMATCH",
-	"GITHUB_DISCONNECTED",
-	"GITHUB_ORIGIN",
-	"GITHUB_PRIVILEGED",
 	"GROUP_CONTEXT",
 	"GROUP_EXTENSIONS",
 	"GROUP_LAUNCH_FLAGS",
@@ -804,20 +798,25 @@ test("T-28: every registry command has a success test named limen <command words
 const READS_NOT_RUN: Readonly<Record<string, string>> = {
 	"picture serve": "it serves the activity until it is stopped, so it never ends for the snapshot after it",
 };
+/** A read command's end in a failure: its exit code, its code and why it ends so. */
+type ReadFailure = { readonly exit: number; readonly code: string; readonly why: string };
 /**
- * The read commands that refuse on the test project below, each with its code and why it refuses there; every other
- * read command that runs there exits 0, so any other end, a crash included, fails the test.
+ * The read commands that end in a failure on the test project below, each with its exit code, its code and why it ends
+ * so there; every other read command that runs there exits 0, so any other end, a crash included, fails the test.
  */
-const READ_REFUSALS: Readonly<Record<string, { readonly code: string; readonly why: string }>> = {
+const READ_REFUSALS: Readonly<Record<string, ReadFailure>> = {
 	"github doctor": {
-		code: "UNTYPED",
-		why: "a test project is no seat: the stub of `id` gives the poller no uid, a failed check of the seat on every machine, and doctor refuses on its failed checks (untyped until R-082)",
+		exit: 4,
+		code: "GITHUB_DOCTOR_FAILED",
+		why: "a test project is no seat: the stub of `id` gives the poller no uid, a failed check of the seat on every machine, and doctor's failed checks are the seat's (T-02 class 4)",
 	},
 	"github ensure": {
-		code: "UNTYPED",
-		why: "the project is bound to no GitHub repository, so it has no registered coordinator (untyped until R-082)",
+		exit: 1,
+		code: "GITHUB_DISCONNECTED",
+		why: "the project is bound to no GitHub repository, so the doorbell has no binding to deliver through",
 	},
 	forecast: {
+		exit: 1,
 		code: "FORECAST_NO_HISTORY",
 		why: "the project's one job finished and landed nothing, so its records hold fewer lands than a forecast reads (R-146)",
 	},
@@ -969,7 +968,7 @@ test("T-04: every read command of the registry, run on a read-only .limen/ with 
 				env: { LIMEN_REAP_CONFIRM_MS: "1", LIMEN_GITHUB_STATE_DIR: state },
 			});
 			const code = READ_REFUSALS[name]?.code ?? null;
-			if (run.status !== (code === null ? 0 : 1) || readOutcome(run).code !== code) {
+			if (run.status !== (READ_REFUSALS[name]?.exit ?? 0) || readOutcome(run).code !== code) {
 				wrong.push(`${name} exited ${run.status}, not as ${code ?? "a success"}: ${run.stderr.trim()}`);
 			}
 			if (!isDeepStrictEqual(snapshot(p.root, SEAT), before)) {
