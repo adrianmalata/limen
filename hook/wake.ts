@@ -398,6 +398,11 @@ type WakeSession = {
 	startOfDeliveries: boolean;
 	cacheExpiresAt: number;
 	sweeping: boolean;
+	/**
+	 * The sweep in flight, or the last one (`runSweep`): the shutdown awaits it, so no sweep writes below the project's
+	 * `.limen/` once the session has ended (A-118).
+	 */
+	sweepRun: Promise<void>;
 	/** A sweep asked for while one was in flight runs once more after it, so the sweep of a run's start is never lost. */
 	sweepAgain: boolean;
 	injectedThisSweep: boolean;
@@ -492,6 +497,7 @@ function wakeSession(pi: Pick<PiApi, "sendMessage">): WakeSession {
 		startOfDeliveries: false,
 		cacheExpiresAt: 0,
 		sweeping: false,
+		sweepRun: Promise.resolve(),
 		sweepAgain: false,
 		injectedThisSweep: false,
 		runSeenAt: 0,
@@ -853,11 +859,13 @@ function registerLimenCommand(pi: Pick<PiApi, "registerCommand">, hook: WakeSess
 }
 
 /**
- * What the shutdown returns and Pi awaits before the session ends (E-22): the registrations and every Herdr call the
- * hook started, its release of the pane included, so none outlives the session's end (D-136, R-185's gate).
+ * What the shutdown returns and Pi awaits before the session ends (E-22): the registrations, the sweep in flight with
+ * the failures it writes to the refusal file (A-118), and then every Herdr call the hook started, its release of the
+ * pane included, read once the sweep has ended, so none outlives the session's end (D-136, R-185's gate).
  */
-function hookSettled(hook: WakeSession): Promise<void> {
-	return Promise.all([hook.registrations, ...hook.herdrCalls]).then(() => undefined);
+async function hookSettled(hook: WakeSession): Promise<void> {
+	await Promise.all([hook.registrations, hook.sweepRun]);
+	await Promise.all(hook.herdrCalls);
 }
 /**
  * Marks the claim `claim` closed at the session's end, so another session recovers it at once; a claim confirmed or
@@ -1503,13 +1511,14 @@ function sweep(hook: WakeSession): void {
 		return;
 	}
 	hook.sweeping = true;
-	void runSweep(hook, hook.jobsDir, hook.projectRoot, hook.session.ui);
+	hook.sweepRun = runSweep(hook, hook.jobsDir, hook.projectRoot, hook.session.ui);
 }
 /**
- * Runs one sweep of the jobs `jobs` of the project at `root`, then the next one asked for meanwhile. No one awaits a
- * sweep, so a failure of it ends in `bestEffort` with the process's sink, the chat `ui` and the refusal file, and so
- * do the failures its steps kept (`keepFailures`): each is named and the next sweep runs, and none reaches Pi
- * (R-234 Decision 3 (2)).
+ * Runs one sweep of the jobs `jobs` of the project at `root`, then the next one asked for meanwhile. Only the shutdown
+ * awaits a sweep, the one in flight (`hookSettled`), so a sweep that reads as the session ends writes what it met before
+ * the shutdown settles, and none writes after it (A-118). A failure of it ends in `bestEffort` with the process's sink,
+ * the chat `ui` and the refusal file, and so do the failures its steps kept (`keepFailures`): each is named and the
+ * next sweep runs, and none reaches Pi (R-234 Decision 3 (2)).
  */
 async function runSweep(
 	hook: WakeSession,

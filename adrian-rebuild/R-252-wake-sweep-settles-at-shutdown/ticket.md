@@ -74,3 +74,18 @@ None: no on-disk format changes.
 `git revert $(git log --format=%H --grep='^R-252:' adrian-rebuild --)`.
 
 ## Decisions
+
+1. (2026-12-17, settled by `limen-rebuild-126` under D-183 and D-186 by D-133's method, as D-276 was; Adrian's to
+   overturn) The main session's gate (`node_modules/.rebuild-review/R-252.gate`, exit 1, 4563 of 4564) failed "limen
+   status in a workspace lists the abandon branch of a workspace repository after retire moved its job"
+   (`test/cli/status.test.ts`) in its first spawn: `WRAPPER_NOT_READY`, "detached wrapper did not start (it did not
+   leave starting within 10 s)", after 14.6 s, a test this ticket does not change, in code it does not change (the
+   spawn's handshake, `src/job/spawning.ts`). Not rerun for a green result (D-029, z. 17): (1) 10 runs of the file alone
+   on this ticket's tree, 10 of 10 pass (69 of 69 each); 10 runs at HEAD through `fails-before.mjs` with the file as its
+   path (`node_modules/.rebuild-review/R-252.status-head-0` to `-9`), the test passes 10 of 10, and each copy fails only
+   "A-066: limen status warns that limen-alerts.timer is not active …", by its copy's path length, as R-202 recorded;
+   (2) it is A-099's class: a handshake past its 10 s bound under the gate's own load, whose message R-161 made name the
+   bound, the bound kept (`HANDSHAKE_MS`), so no new finding: the spawn's handshake bound joins R-082's note of Limen's
+   wall-clock limits that tests wait out (R-246 Open point 1, an injectable clock or a test bound, T-31 (3)); (3) the gate
+   runs once more on the same code, and a failure of it is again a D-029 finding, which goes to Adrian as the same step
+   failed twice (z. 1).

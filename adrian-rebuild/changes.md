@@ -2016,3 +2016,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-251
 - Rollback: git revert $(git log --format=%H --grep='^R-251:' adrian-rebuild --)
+
+## 2026-12-17 R-252 A wake test's folder removal waits for the hook's last sweep
+- What: `hook/wake.ts` (`sweepRun` holds the running sweep's promise, `hookSettled` waits for it); `test/hook/wake.test.ts` (the A-118 reproduction, `sessionStartWritten`, `hookProject`'s comment)
+- Why: A-118, D-276; R-252 Decision 1 (a gate's `WRAPPER_NOT_READY`, A-099's class)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-252.gate` → exit 0 (4564/4564, tools 872/872; the run before it exit 1, Decision 1); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-252.fails` → exit 0 (1 of 73 fails at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-252
+- Rollback: git revert $(git log --format=%H --grep='^R-252:' adrian-rebuild --)

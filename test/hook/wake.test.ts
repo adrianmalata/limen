@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenWake, { notMigratedNotice } from "../../hook/wake.ts";
+import { TEMPORARY_NAME } from "../../src/atomic-write.ts";
 import { coordinatorRefusals } from "../../src/integrations/coordinator-refusals.ts";
 import {
 	type CriteriaRun,
@@ -19,6 +20,7 @@ import {
 	writeCriteriaRun,
 } from "../../src/job/record.ts";
 import { CLAIM_STALE_MS } from "../../src/job/wake-delivery.ts";
+import { lockPath } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { projectWakeGone } from "../../src/project/project-wake.ts";
@@ -259,8 +261,9 @@ type HookProject = {
  * A project in a new folder in the OS temporary folder, in the environment of a coordinator outside Herdr, whose
  * registered coordinator is this process, so the hook this process starts there is the coordinator's (A-033); a test
  * of another session writes another registration over it. After the test, every coordinator started in it stops,
- * each shutdown awaited, before the folder goes, and the environment comes back last: a hook that still runs writes
- * below the folder, in the seat folder of the test's home (A-092), and so does a fake Herdr call it started.
+ * each shutdown awaited, before the folder goes, and the environment comes back last: the shutdown awaits the session
+ * start's writes in the seat folder of the test's home (A-092), every fake Herdr call the hook started, and the sweep in
+ * flight with the failures it writes below the folder (A-118), so none of them writes there once the folder goes.
  */
 async function hookProject(t: TestContext, prefix: string): Promise<HookProject> {
 	const root = await mkdtemp(join(tmpdir(), prefix));
@@ -735,6 +738,61 @@ test("the status line names three of five running jobs and counts the other two"
 	);
 	const status = coordinator.statuses.findLast((line) => line !== undefined) ?? "";
 	assert.match(status, /^limen 5 · (?:[a-z]+ think ){3}\+2$/);
+});
+
+/**
+ * Whether the session start of `session` in the project at `root` has made its writes: the session in the
+ * coordinator's registration and the project in the seat's registry, each with its lock released. The shutdown awaits
+ * them (D-136); once they have ended, a shutdown that does not await the sweep in flight settles before that sweep
+ * writes, so the test reads what the shutdown awaited and nothing else.
+ */
+function sessionStartWritten(root: string, session: string): boolean {
+	const registration = registrationFile(root);
+	const projects = join(root, "home", ".limen", "projects");
+	const unlocked = [registration, projects].every((file) => !existsSync(lockPath({ file })));
+	const listed = existsSync(projects) && readFileSync(projects, "utf8") === `${root}\n`;
+	return unlocked && listed && JSON.parse(readFileSync(registration, "utf8")).sessions?.includes(session) === true;
+}
+
+// The hook's sweep ran with no one awaiting it, so a shutdown settled while a sweep still read, and the sweep wrote the
+// failure it met into `.limen/refusals` after it, where the test's removal of the folder met it (R-246's run, R-252).
+test("A-118: once the hook's shutdown has settled, a sweep that was reading as it began has written the failure it met to the refusal file", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-sweep-");
+	// The job's process is this one's parent, which runs, so the status line reads it, and only that read waits for the
+	// test, which fails it once the shutdown has begun.
+	const parent = process.ppid;
+	const job = join(jobs, "2026-12-17-held-0045");
+	const identity = { pid: parent, born: "1", bootId: platform.bootId() ?? null };
+	await writeRecord(job, { state: "running", label: "held", identity, startedAt: new Date().toISOString() });
+	await writeFile(join(job, "progress.json"), '{"activity":"think","lastTool":null,"toolCalls":0}\n');
+	const gate = Promise.withResolvers<void>();
+	const failure = new Error("EIO: i/o error, read");
+	let reading = false;
+	const read = platform.processInfo.bind(platform);
+	t.mock.method(platform, "processInfo", (pid: number) => {
+		if (pid !== parent) {
+			return read(pid);
+		}
+		reading = true;
+		return gate.promise.then(() => {
+			throw failure;
+		});
+	});
+	const session = "wake-sweep-session";
+	const coordinator = startCoordinator(session);
+	const written = await within(root, () => sessionStartWritten(root, session), WAIT_MS);
+	const stopped = coordinator.shutdown();
+	gate.resolve();
+	await stopped;
+	// Read at once, with no turn of the event loop that would let a write still running end first.
+	const folder = join(root, ".limen", "refusals");
+	const names = existsSync(folder) ? readdirSync(folder).filter((name) => !TEMPORARY_NAME.test(name)) : [];
+	const kept = names.map((name) => {
+		const { event, field, message } = JSON.parse(readFileSync(join(folder, name), "utf8"));
+		return { event, field, message };
+	});
+	const met = { event: "sweep", field: "the status line", message: `the status line: ${failure.message}` };
+	assert.deepEqual({ written, reading, kept }, { written: true, reading: true, kept: [met] });
 });
 
 // T-24, R-073 (limen-rebuild-90): the short name moved the first ticket number of a label to its end, so a built label

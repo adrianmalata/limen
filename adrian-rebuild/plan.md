@@ -4765,7 +4765,7 @@ Columns:
 | R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | done |
 | R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | done |
 | R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | done |
-| R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | active |
+| R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | done |
 | R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | ready |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
@@ -5937,7 +5937,12 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     a test feeds cut chunks proves it deterministically. (3) The T-05 test of `test/job/finalize.test.ts` ends on
     `until`'s one-second re-check, since the finisher's open of `memory.peak` raises no file event: a seam of
     `finalizeJob` between its first read of the record and its transition (as `beforeScopeEnd` is after it) makes it
-    an event, and `until`'s doc ("Nothing here waits for time to pass") is true again.
+    an event, and `until`'s doc ("Nothing here waits for time to pass") is true again. (4) R-252 Decision 1: the spawn's handshake bound
+    (`HANDSHAKE_MS`, 10 s, `src/job/spawning.ts`) is such a limit too: under the gate's own load a test's first spawn
+    failed `WRAPPER_NOT_READY` after 14.6 s (A-099's class), so the same clock or a bound a test sets covers it. (5) R-252
+    review round 1 note 3: five tests of `test/hook/wake.test.ts` write `progress.json` without the `lastTool` the
+    progress validator requires, so each sweep writes a damage where the test means a valid running job; their fixtures
+    write a valid progress.
   - R-082 (R-251 review round 1 notes 3 and 5; D-092): `branchTip` (`src/project/git.ts`) reads every non-zero exit
     of git's `rev-parse` as no branch, so a failed read drops the branch from a damaged record's step with no word
     (T-01); and R-251 lists `startRound`, `takenState`, `readOnlyEffect` and `fileOwners` in `HANDLER_EXCEPTIONS` with
@@ -7111,7 +7116,10 @@ round 2 PASS). R-251's facts checked again at `5cdb8b98` (its `ticket.md` → Pr
 since `a95d64da` writes, the reviewer's check of history; its own runs at the old code were refused by the auto-mode
 check, so the main session's `fails-before.mjs` is the proof, 9 of 403; gate 4563/4563; review PASS in round 1 with
 six notes, notes 3 and 5 to a new R-082 note, notes 1 and 4 to `outcome.md` → Open points). The `ticket.md` files of R-252 and R-253 written at `2732ad41`; R-252
-`active`, its implementer delegated; R-253 `ready`.
+`done` (implementer `DONE`; the first gate failed one `WRAPPER_NOT_READY` in `test/cli/status.test.ts`, code R-252
+does not change, settled as its Decision 1 under D-183 and D-186 by D-133's method: 10 of 10 alone on its tree and at
+HEAD, A-099's class, the handshake bound to R-082's note; the gate after it 4564/4564; `fails-before.mjs` 1 of 73;
+review PASS in round 1, note 3 to R-082's note); R-253 `ready`.
 
 Next (for `limen-rebuild-126`, the handover of `limen-rebuild-125` after the night of D-274, 2026-12-17, about 09:40; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 7 tickets left, 5 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):
