@@ -4151,6 +4151,28 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (3) Stage 9 counts 47 tickets, 8 / 37 / 2. Rejected: R-082 whole (about two nights in one ticket); R-257 folded into
   R-255 (disjoint files, so no saving, and a larger review). Check: `## Tickets` rows R-082, R-081 and R-254–R-258;
   `## Stages` → Stage 9 and the cost table; `## State` → Next.
+- 2026-12-17 D-279 (Adrian, about 18:00: "zgodnie z rekomendacjami", to Q-184 and Q-185, asked by `limen-rebuild-127`
+  with a push; the sheet `.night/sheets/Q-184.md` version 2, after D-250 (4) (b)'s check of version 1): (1) **Q-184
+  (a)**, R-085's final help (D-104): `limen seat sweep`'s summary is "end dead jobs, resume quota jobs; prune, retire,
+  close old tabs daily; --install: every minute" and `limen migrate`'s "move older job records, tickets and the board
+  to the current formats; --dry-run writes nothing" (each at most 94 characters, on the line below its usage). The
+  sheet's last section, settled by the session under D-183 and D-186 and listed in the same message, goes with it to
+  R-085's `ticket.md` → `## Decisions`: `limen github connect`'s summary "let @limen mentions on this project's GitHub
+  origin reach its registered coordinator" (T-19's usage criterion); the table of old names removed (T-18); T-18's
+  words out of identifiers and user-facing text, data an older Limen wrote still read (a `limen migrate` step with a
+  fixture test, or a named old-word constant on the scan's exception list with its reason); "owner-facing
+  coordinator" and the group's "lead" → "coordinator"; T-18's scan over text, identifiers and the generated help, and
+  the glossary test of seat, land and wake; the seat tools' lines within 100 characters; `CHECKOUT_BEHIND` naming the
+  target branch and `RUN_NOT_PASSED` for a run `not run` naming its reason's step; `PiFooter*` kept. R-085 keeps the
+  mode `pair` and its `Run` becomes `night` once its `ticket.md` holds this entry (D-054 (3)). (2) **The word plant in
+  `test/`** (`test/plant.ts` and about 2000 uses in 144 files), settled by the session under D-183 as the sheet's item
+  4: a new ticket R-259 (stage 9, M, `delegated`, `night`, `planned`) renames it to T-18's "project" before R-085,
+  which depends on it, so R-085's review is not a review of a mechanical rename. (3) **Q-185 (a)**: the night of
+  2026-12-17/18 runs by D-257's pattern, `--until 08:00` (the sheet's example hour), started after D-024's preflight with
+  R-257 and R-254 `ready`; while it runs the session drafts R-255's, R-256's, R-082's, R-259's and R-085's `ticket.md`
+  in `.night/drafts/` (D-102 (1)), and at the runner's end checks them at the new HEAD, makes them `ready` and restarts
+  with the same `--until` (D-227 (2)). Check: R-085 `ticket.md` → `## Decisions`; `## Tickets` rows R-085 and R-259;
+  `## Stages` → Stage 9 and the cost table; `.night/status.json`; `## State`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4405,7 +4427,7 @@ questions; their number cannot be known in advance.
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 47: 8 / 37 / 2 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
+| 9 | a1.0.0 | 48: 8 / 38 / 2 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4526,7 +4548,8 @@ runtime, the job modules R-237 left and the hooks). From D-270, R-083 in 9 parts
 real waiting), R-247 (the success tests) and R-248 (single tests and opening lines). From D-276, R-252 (a wake test's
 cleanup race with the hook's sweep, A-118); from D-277, R-253 (`github doctor`'s test seat and success test). From D-278,
 R-082's remainder in R-254 (the lint configuration and the front-matter parser), R-255 (the final handler exceptions),
-R-256 (the tests' JSON reads), R-257 (two waits' seams) and R-258 (a clock a test can drive), R-082 still last.
+R-256 (the tests' JSON reads), R-257 (two waits' seams) and R-258 (a clock a test can drive), R-082 still last. From
+D-279, R-259 (the word plant leaves `test/`) before R-085.
 
 ## Tickets
 
@@ -4804,6 +4827,7 @@ Columns:
 | R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | planned |
 | R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | ready |
 | R-258 | Limen's own time limits run on a clock a test can drive, the spawn's handshake included | 9 | T-31, D-270, D-276, D-278 | R-257 | L | delegated | night | — | — | — | planned |
+| R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -4812,7 +4836,7 @@ Columns:
 | R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | planned |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
-| R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146 | R-080, R-219 | M | pair | day-after | yes | — | — | planned |
+| R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279 | R-080, R-219, R-259 | M | pair | day-after | yes | — | — | planned |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | done |
 
 Taste rules with no ticket of their own:
@@ -7148,18 +7172,19 @@ moved its entry. A read-only inventory of R-082's remainder at `031271bf` (the s
 led to D-278: R-082 split into R-254–R-258, R-082 last. The `ticket.md` files of R-257 and R-254 written, their grep
 criteria run at HEAD by D-025 (every match one the ticket removes), both `ready`. R-085's variants sheet and the night
 question went to Adrian as Q-184 and Q-185 (`.night/sheets/Q-184.md`, version 2 after D-250 (4) (b)'s check, which
-found a false claim, a glossary word misused and the persisted data of the renames).
+found a false claim, a glossary word misused and the persisted data of the renames). Adrian answered "zgodnie z
+rekomendacjami" (D-279); R-259 planned; the night of D-279 (3) starts after D-024's preflight.
 
 Next (for `limen-rebuild-127`, 2026-12-17, about 18:00; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 8 tickets left: R-254–R-258 and R-082, `delegated`, and the pair
 tickets R-085 and R-081):
 0. First read `## Vision`, D-274–D-278 and the entry above.
-1. Adrian's answers to Q-184 (R-085's two help lines) and Q-185 (a night by D-257's pattern from about 19:30 with R-257
-   and R-254, `--until 08:00` recommended): Q-184's answer goes to R-085's `ticket.md` → `## Decisions` with the
-   sheet's settled items (`.night/sheets/Q-184.md` → the last section), and R-085's `Run` becomes `night` (D-054 (3));
-   item 4 of that section is a new `delegated` ticket before R-085 (the word plant in `test/`), recorded as a decision
-   with R-085's `ticket.md`. On (a) of Q-185: D-024's preflight, the start by D-102 (2), then the `ticket.md` drafts of
-   R-255, R-256 and R-082 in `.night/drafts/`, checked at the new HEAD at the runner's end and made `ready` (D-227 (2)).
+1. Adrian answered Q-184 and Q-185 "zgodnie z rekomendacjami" (D-279): R-085's two help lines (a), and the night of
+   2026-12-17/18 by D-257's pattern, `--until 08:00`, started after D-024's preflight with R-257 and R-254. While it
+   runs: drafts of R-255, R-256, R-082, R-259 and R-085 in `.night/drafts/` (D-102 (1)); R-085's `## Decisions` takes
+   D-279 (1) dated, and its `Run` becomes `night` (D-054 (3)); R-259 comes before R-085. At the runner's end: the
+   `.night/questions.md` entries below the threshold settled (D-227 (1)), the drafts checked at the new HEAD and made
+   `ready`, commit, push, D-024's preflight, the restart with `--until 08:00` (D-227 (2)).
 2. R-255, R-256, R-082: their facts are in the inventory above (its §1 rows, §4, §5) and in R-082's notes of
    `## Tickets`; R-082's `ticket.md` names the code of a Node system error after `UNTYPED` (D-278 (1); the inventory's
    open point 1: survey the plain errors that reach `failureOf` first). R-258's `ticket.md` needs its own inventory by
