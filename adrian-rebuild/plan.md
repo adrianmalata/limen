@@ -4766,7 +4766,7 @@ Columns:
 | R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | done |
 | R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | done |
 | R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | done |
-| R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | ready |
+| R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | active |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -7119,7 +7119,8 @@ six notes, notes 3 and 5 to a new R-082 note, notes 1 and 4 to `outcome.md` → 
 `done` (implementer `DONE`; the first gate failed one `WRAPPER_NOT_READY` in `test/cli/status.test.ts`, code R-252
 does not change, settled as its Decision 1 under D-183 and D-186 by D-133's method: 10 of 10 alone on its tree and at
 HEAD, A-099's class, the handshake bound to R-082's note; the gate after it 4564/4564; `fails-before.mjs` 1 of 73;
-review PASS in round 1, note 3 to R-082's note); R-253 `ready`.
+review PASS in round 1, note 3 to R-082's note); R-253 `active` (its facts unchanged at `b5715e12`), its
+implementer delegated.
 
 Next (for `limen-rebuild-126`, the handover of `limen-rebuild-125` after the night of D-274, 2026-12-17, about 09:40; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 7 tickets left, 5 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):
