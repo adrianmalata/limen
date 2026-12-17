@@ -25,7 +25,7 @@ import { limitValue } from "../limit-registry.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { branchTip, headCommit, type StatusEntry, statusEntries } from "../project/git.ts";
 import { jobRole } from "../runtime/roles.ts";
-import { unlessMissing } from "../system-error.ts";
+import { isSystemError, unlessMissing } from "../system-error.ts";
 import type { JobRecord } from "./record.ts";
 
 /** The file of a job folder that holds its start state; a continuation carries its parent's (R-045 Decision 14). */
@@ -136,7 +136,8 @@ export async function readOnlyEffect(
 	if (!jobRole(record.role)?.readOnly) {
 		return undefined;
 	}
-	// A check that throws would reject every end of the job (finalizeJob), so what it could not read is unproven instead.
+	// A check that throws would reject every end of the job (finalizeJob), so what it could not read is unproven instead,
+	// a defect of the check too, whose words the failed end then names (R-255 Decision 1).
 	return comparedState(jobDir, record).catch((error: unknown): Effect => unprovenEffect(failureWords(error)));
 }
 
@@ -170,13 +171,19 @@ function ownBranch(record: Pick<JobRecord, "role" | "branch">): string | undefin
 }
 
 /**
- * `startState` of `worktree`, or the words of the failure that kept it from being read: git's, or a listed path's, so
- * a state that cannot be read ends the job before its engine at the start and is unproven at the end (Decision 12).
+ * `startState` of `worktree`, or the words of the environment's failure that kept it from being read: Limen's
+ * environment error, git's or a worktree that is missing, or a system error of a listed path's read, so a state that
+ * cannot be read ends the job before its engine at the start and is unproven at the end (Decision 12). Any other error,
+ * a defect of the check, is thrown on (R-255 Decision 1): at the start it ends the job as itself, and at the end
+ * `readOnlyEffect` gives it as unproven.
  */
 function takenState(worktree: string, branch: string | undefined): StartState | string {
 	try {
 		return startState(worktree, branch);
 	} catch (error) {
+		if (!(error instanceof LimenError ? error.class === "environment" : isSystemError(error))) {
+			throw error;
+		}
 		return failureWords(error);
 	}
 }

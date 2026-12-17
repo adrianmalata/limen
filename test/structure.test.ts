@@ -630,301 +630,359 @@ function handlerOf(node: ts.Node): Handler | undefined {
 	return { at: handler, block: undefined, name: undefined };
 }
 
-/** A function of one file whose handler the scan does not count, and why that handler loses no error. */
-type HandlerException = { readonly path: string; readonly function: string; readonly reason: string };
+/**
+ * A function of one file whose handlers the scan does not count: how many of them it holds, and why each loses no
+ * error.
+ */
+type HandlerException = {
+	readonly path: string;
+	readonly function: string;
+	readonly count: number;
+	readonly reason: string;
+};
 
 /**
- * The handlers the scan does not count, each by its file and the function it stands in, with why it ends without a
- * throw and loses no error: R-240 Decision 1 lists a handler kept on a code that is no absence, or one that gives its
- * error back as a value, with its reason, and R-082 asserts the rest at zero. Each entry's function must still hold a
- * handler the scan would count (the test below the scan).
+ * The handlers the scan does not count, each by its file and the function it stands in, with how many that function
+ * holds and why each ends without a throw and loses no error: R-240 Decision 1 lists a handler kept on a code that is
+ * no absence, or one that gives its error back as a value, with its reason. Each entry is final (R-255): its count is
+ * the number of handlers the scan would count in its function, which the staleness test below the scan holds both ways,
+ * so a second such handler there fails it as one fewer does, and its reason covers each of them; R-082 asserts the
+ * list as it stands and the rest at zero.
  */
 const HANDLER_EXCEPTIONS: readonly HandlerException[] = [
 	{
 		path: "src/boundary.ts",
 		function: "attempt",
+		count: 1,
 		reason:
 			"a validator reports a refused value only by throwing its Mismatch, and the one module of T-27 (2) gives it back as a value that checkValue makes BAD_DATA; any other error is thrown on",
 	},
 	{
 		path: "src/boundary.ts",
 		function: "parseJson",
+		count: 1,
 		reason:
 			"JSON.parse reports a text that is no JSON only by throwing, and the one parse of T-27 (2) gives it back as BAD_DATA, the typed error its caller takes as a value, with the thrown error as its cause",
 	},
 	{
 		path: "src/platform/linux.ts",
 		function: "signalTarget",
+		count: 1,
 		reason:
 			"kill(2) says that a process exists and another account owns it only by EPERM, which the adapter gives as denied, as ESRCH gives missing; any other failure is thrown on",
 	},
 	{
 		path: "seat/tool-outcome.ts",
 		function: "toolOutcome",
+		count: 1,
 		reason:
 			"the one ending of every seat tool (T-02, D-269 (4) (a)): only a handler reads the value a tool's run threw, and this one gives it back as the tool's outcome, its message, its class's exit code and the final line (failureOutcome), which the entry point prints",
 	},
 	{
 		path: "seat/registries.ts",
 		function: "readRegistry",
+		count: 1,
 		reason:
 			"a registry read reports a home closed to the reading account and a registry it cannot read only by throwing, and the one registry module gives each back as a kind of its read with the error, which every caller names, refuses or skips as not its own; a missing registry is the absence check",
 	},
 	{
 		path: "seat/registries.ts",
 		function: "closedTo",
+		count: 1,
 		reason:
 			"stat(2) says that a folder on a registry's path is closed to the reading account only by EACCES, which the module gives as closed; any other failure leaves the registry unreadable, named with the read's own error",
 	},
 	{
 		path: "seat/registries.ts",
 		function: "rootLine",
+		count: 1,
 		reason:
 			"a stat of a registered root's .limen reports a root the reading account cannot read only by throwing, and the module gives it back as an unreadable line with the error, which every caller names or refuses, but for a root the owner channel's entries name, whose publication reads that root itself; a missing .limen is the absence check",
 	},
 	{
 		path: "seat/usage-poll.ts",
 		function: "usageAnswer",
+		count: 1,
 		reason:
 			"fetch reports a request to the usage endpoint that got no answer only by rejecting; the poll gives it back as ENDPOINT_UNREACHABLE, which usage.json keeps for the alerts before the run ends with it (exit 3)",
 	},
 	{
 		path: "seat/usage-poll.ts",
 		function: "loginText",
+		count: 1,
 		reason:
 			"readFile reports a login file it cannot read only by rejecting; the poll gives it back as NO_CREDENTIALS for ENOENT and CREDENTIALS_UNREADABLE for any other failure, which usage.json keeps for the alerts' seat login line (R-192) before the run ends with it (exit 4)",
 	},
 	{
 		path: "seat/main-watch.ts",
 		function: "orWatchFailure",
+		count: 1,
 		reason:
 			"the watch marks one watched project's local failure only by throwing its WatchFailure from any depth of its steps; the watch gives that class back as a value, which names the project's problem of the alerts' run (RUN_INCOMPLETE) while the other entries are still watched, and throws any other error on, so a bug ends the run as itself",
 	},
 	{
 		path: "seat/owner-channel.ts",
 		function: "publicationFailure",
+		count: 1,
 		reason:
 			"the owner channel marks a failure of one project's publication only by throwing its ChannelFailure from any depth of its steps; the run gives that class back as a value, which it counts in the project's state file and names among the run's problems (RUN_INCOMPLETE) while the next project still publishes, and throws any other error on, so a bug ends the run as itself",
 	},
 	{
 		path: "seat/egress-proxy.ts",
 		function: "resolution",
+		count: 1,
 		reason:
 			"the seat's resolver reports a name it cannot resolve only by rejecting; the proxy gives that back as the connection's refusal (403), whose log line names the reason, and serves on",
 	},
 	{
 		path: "seat/research-account.ts",
 		function: "researchRoutes",
+		count: 1,
 		reason:
 			"the routes reader reports a route the published copy lacks only by throwing ROUTE_MISSING from any depth of its validators; the scan gives that code back as the request's refusal, which it writes for the agents' side, and throws any other failure on, so the request waits",
 	},
 	{
 		path: "src/integrations/github-doctor.ts",
 		function: "checkRead",
+		count: 1,
 		reason:
 			"the GitHub doctor reports a check's read that fails as that check's FIX line, which names the failure, and fails with GITHUB_DOCTOR_FAILED (exit 4) after the rest of its report; only a handler reads the failure, and this one gives back Limen's typed error or a system error, the environment's, as its words, and throws any other error on, so a defect ends the doctor as itself (T-02)",
 	},
 	{
 		path: "src/integrations/github-poller.ts",
 		function: "orProjectFailure",
+		count: 1,
 		reason:
 			"the poll marks one registered project's failure only by a throw from any depth of its checks or its poll; the pass gives it back as that project's failure, which its line names while the other projects are still polled (R-044 Decision 5), and the poll then fails with the most severe one's class, code and next (D-028), a defect's internal class included",
 	},
 	{
 		path: "src/integrations/github-outbound.ts",
 		function: "readVisibility",
+		count: 1,
 		reason:
 			"the request function reports a repository answer it cannot give only by throwing Limen's typed error (the network, a credential, a status, BAD_DATA); the pass gives it back as a visibility that is unknown, which counts as public (A-026) and which the poll names on the project's line, and throws any other error on, so a defect ends the project's poll as itself",
 	},
 	{
 		path: "src/integrations/coordinator-refusals.ts",
 		function: "refusalIn",
+		count: 1,
 		reason:
 			"the read of a refusal file reports a file it cannot take or read only by throwing; limen status gives that back as the file's BAD_DATA entry with the error's words, so the rest of the status prints (R-029 review round 3, note (2))",
 	},
 	{
 		path: "src/integrations/coordinator-refusals.ts",
 		function: "listedRefusals",
+		count: 1,
 		reason:
 			"the listing of .limen/refusals reports a folder it cannot read only by throwing; limen status gives that back as one BAD_DATA entry, its pid unknown, with the error's words, so the rest of the status prints (R-102 review round 1, finding 3)",
 	},
 	{
 		path: "src/project/project-wake.ts",
 		function: "openedRegular",
+		count: 1,
 		reason:
 			"open(2) with O_NOFOLLOW says that a wake's file is a symbolic link only by ELOOP, a code that is no absence; the read gives it back, as a missing path, as no regular file, which it never follows (R-052 Decision 8), and throws any other failure on",
 	},
 	{
 		path: "src/project/project-wake.ts",
 		function: "groupRunOf",
+		count: 1,
 		reason:
 			"the run's read reports a run file that is gone, damaged, no regular file or unreadable only by throwing GROUP_NOT_FOUND, GROUP_RECORD or GROUP_UNREADABLE; the hook gives each back as a group wake with no header, which the wake's folder's log names by its kind's reason, so the delivery goes on to the project's other wakes (R-206 Decisions 11 and 12, review round 3 note 1); any other error is thrown on",
 	},
 	{
 		path: "src/project/project-wake.ts",
 		function: "dueQualityWindow",
+		count: 1,
 		reason:
 			"the window's read reports a limits file of the copy or a history of main it cannot read only by throwing LIMITS_UNREADABLE or GIT_FAILED; the hook gives either back as a quality wake with no header, which the wake's folder's log names by its kind's reason, so the delivery goes on to the project's other wakes (R-079 Decision 11); any other error is thrown on",
 	},
 	{
 		path: "src/project/project-wake.ts",
 		function: "checkRecordOf",
+		count: 1,
 		reason:
 			"the check record's read reports a record that is damaged, a link or too large only by throwing BAD_DATA; the hook gives it back as a check wake with no header, which the wake's folder's log names by its kind's reason, as for a record that is gone (R-122 Change 3); any other error is thrown on",
 	},
 	{
 		path: "src/project/owner-view.ts",
 		function: "readPart",
+		count: 1,
 		reason:
 			"a part's read reports Limen's failure only by throwing; the owner parts give it back as the part's line <label>: unknown (<CODE>: <message>), so the other parts still print (T-01, R-189 Decision (2)), and throw any other error on as a defect",
 	},
 	{
 		path: "src/project/model-prices.ts",
 		function: "readPrices",
+		count: 1,
 		reason:
 			"readFileSync reports a price file it cannot read only by throwing; the reader gives ENOENT back as no file and any other failure as PRICES_UNREADABLE, the environment's, which every reader names as the reason of each cost it leaves unknown",
 	},
 	{
 		path: "src/project/provider-usage.ts",
 		function: "readUsage",
+		count: 1,
 		reason:
 			"readFile reports a usage file it cannot read only by rejecting; the reader gives ENOENT back as no reading and any other failure as USAGE_UNREADABLE, the environment's, which every caller names as it treats it as no reading",
 	},
 	{
 		path: "src/research/fetch.ts",
 		function: "requested",
+		count: 1,
 		reason:
 			"fetch reports a request that got no answer only by rejecting, with a TypeError whose cause holds the system's code, or with the key's abort; the fetch gives either back as the key's reason, a source that failed, which the index names, and requestFailure throws any other error on",
 	},
 	{
 		path: "src/research/fetch.ts",
 		function: "nextChunk",
+		count: 1,
 		reason:
 			"the read of an answer's body reports a body the network or the key's time cut only by rejecting; the fetch gives it back as the key's reason, as requested does, and requestFailure throws any other error on",
 	},
 	{
 		path: "src/research/requests.ts",
 		function: "researchHandle",
+		count: 1,
 		reason:
 			'open(2) with O_NOFOLLOW says that a file of the research account is a symbolic link only by ELOOP, a code that is no absence; the read gives it back as the reason "a symbolic link", which names what the entry is and never what it holds, and throws any other failure on',
 	},
 	{
 		path: "src/runtime/reap.ts",
 		function: "orSweepFailure",
+		count: 1,
 		reason:
 			"the seat sweep marks the failure of one of its items (a job, a research question, a reading of the account's foreign work, a step of a project or of the run) only by a throw from any depth of that item's work; the sweep gives it back as that item's failure, which it names with the item's place once every other item is done, and the run ends with the worst class among them, a defect's internal one included (runFailure, stepFailure; z. 10, R-032 review round 1, note 8)",
 	},
 	{
 		path: "src/runtime/foreign-work.ts",
 		function: "fileOwners",
+		count: 1,
 		reason:
-			"lstat(2) and stat(2) report the owner of a unit file they cannot read only by throwing; the timers' rule gives that back as a reading that failed, whose timer the report lists and never drops, and whose words the report's unread lines name and the sweep names as FOREIGN_LISTING_FAILED (D-206, T-01); nothing at the path is unlessMissing's absence",
+			"lstat(2) and stat(2) report the owner of a unit file they cannot read only by throwing a system error; the timers' rule gives that one back as a reading that failed, whose timer the report lists and never drops, and whose words the report's unread lines name and the sweep names as FOREIGN_LISTING_FAILED (D-206, T-01); nothing at the path is unlessMissing's absence, and any other error, a defect, is thrown on (R-255 Decision 1)",
 	},
 	{
 		path: "src/runtime/foreign-work.ts",
 		function: "readForeignWork",
+		count: 1,
 		reason:
 			"readFile reports a report it cannot read only by rejecting; the reader gives ENOENT back as no report yet and any other failure as REPORT_UNREADABLE, the environment's, which limen seat sweep --status throws and the alerts name",
 	},
 	{
 		path: "src/runtime/pi-api.ts",
 		function: "guardedCall",
+		count: 2,
 		reason:
 			"a hook's handler reports a guard's refusal only by throwing or rejecting, at once or later; the adapter gives each back to Pi as a rejection with the same error once afterRefusal has written the refusal where the job's or the session's failure is named, and passes any other error through unchanged (T-32 (4)), so no handler it wraps ends without its error reaching Pi",
 	},
 	{
 		path: "src/runtime/launcher.ts",
 		function: "finalOutcome",
+		count: 1,
 		reason:
 			"the client function reports a run that left no valid final line only by throwing Limen's typed error (T-26 (4), T-37 (2)); the launcher gives it back as the run's outcome, its class, code and next, which every caller reads as a failed run; any other error is thrown on",
 	},
 	{
 		path: "src/runtime/wrapper.ts",
 		function: "runningLimit",
+		count: 1,
 		reason:
 			"the read of a limit reports a limits file it cannot read or a published copy that is gone only by throwing LIMITS_UNREADABLE or NO_PUBLISHED_COPY; the wrapper gives either back as no limit and ends the job failed, kind internal, with the message that names the file or the copy (D-095, R-044 Decision 20 G2); any other error is thrown on",
 	},
 	{
 		path: "src/job/migration.ts",
 		function: "readableRun",
+		count: 1,
 		reason:
 			"the run's reader reports every failure of a group's run file only by throwing Limen's typed error (readRun, R-206 review round 3 note 3, R-208 Change 6); the migrate report gives it back as the run's line by its code, which says the run may be open, and goes on with the next run; any other error is thrown on",
 	},
 	{
 		path: "src/job/criteria-runs.ts",
 		function: "reasonOf",
+		count: 1,
 		reason:
 			"a criteria run's worktree at its tip that git cannot make, and a command whose scope does not start, are reported only by a rejection from any depth of that work; the run gives each back as its own reason or that ID's, which it records with its outcome and the job's wake names (R-159), and goes on with the IDs after it",
 	},
 	{
 		path: "src/job/criteria-runs.ts",
 		function: "gateOf",
+		count: 1,
 		reason:
 			"the gate's reads report a limits file they cannot read, a project with no published copy or a change git cannot list only by throwing Limen's typed error; the run gives it back as the gate's reason, which it records as a skipped gate, as for a project with no gate command (T-01); any other error is thrown on",
 	},
 	{
 		path: "src/job/group-control.ts",
 		function: "stopMemberJob",
+		count: 1,
 		reason:
 			"a member's stop reports its failure only by throwing; the group stop gives it back as the member's line of stop-report.json with the class stopCause gives it, which the stop's own failure takes (GROUP_STOP_INCOMPLETE), so one member's failed stop keeps no member after it from its stop",
 	},
 	{
 		path: "src/job/group-rounds.ts",
 		function: "startRound",
+		count: 1,
 		reason:
-			"a team's continuation reports a round it cannot start only by throwing; the advance gives it back as that team's file of the round, (round not started: <message>), which the next round and the group's result read as the team's, so the other teams' rounds still start",
+			"a team's continuation reports a round it cannot start only by throwing; the advance gives any error back, a defect's too, as that team's file of the round, (round not started: <message>), which the next round and the group's result read as the team's, so one team's failed continuation, whatever its cause, stops no other team's round, and a defect still shows there with its words (R-255 Decision 1)",
 	},
 	{
 		path: "src/job/read-only.ts",
 		function: "readOnlyEffect",
+		count: 1,
 		reason:
-			"a read-only role's check reports a start state, a worktree or a listed path it cannot read only by throwing; the job's end gives any such error back as the effect unproven with its words, never same, since a check that throws would reject every end of the job (finalizeJob; R-045 Decision 12, Decision 17 F4)",
+			"a read-only role's check reports a start state, a worktree or a listed path it cannot read only by throwing; the job's end gives any error of the check back, a defect's too, as the effect unproven with its words, never same, since a check that throws would reject every end of the job (finalizeJob; R-045 Decision 12, Decision 17 F4), and a done end that is unproven fails the job with those words (R-255 Decision 1)",
 	},
 	{
 		path: "src/job/read-only.ts",
 		function: "takenState",
+		count: 1,
 		reason:
-			"git and the reads of the paths a worktree's status lists report a state they cannot take only by throwing; the read-only check gives that back as the words that end the job before its engine with kind launch at its start, and as unproven at its end (R-045 Decision 12)",
+			"git and the reads of the paths a worktree's status lists report a state they cannot take only by throwing Limen's environment error (GIT_FAILED, WORKTREE_MISSING) or a system error; the read-only check gives that back as the words that end the job before its engine with kind launch at its start, and as unproven at its end (R-045 Decision 12), and any other error, a defect, is thrown on (R-255 Decision 1)",
 	},
 	{
 		path: "src/job/land-conditions.ts",
 		function: "blockingOf",
+		count: 1,
 		reason:
 			"the land conditions' reading reports a failure of git's, which land would end in with exit 4, only by throwing Limen's environment error; the statement gives it back as what blocks the land, so one bad repository stops no wake of the hook (the note of R-071); any other error is thrown on",
 	},
 	{
 		path: "src/job/result.ts",
 		function: "readResult",
+		count: 1,
 		reason:
 			"the rule of a job folder's file reports a result it refuses (a link, a file of another kind, a second name) only by throwing BAD_DATA (jobFolderFileStart); the result's reader gives it back as a value, which the wake's line and the review's reason name and limen show --result throws (R-051 Decision 8, R-064 Decisions 5 and 6); any other failure is thrown on",
 	},
 	{
 		path: "src/job/landing.ts",
 		function: "closingAgain",
+		count: 1,
 		reason:
 			"the count of a ticket's rounds in a land run again after its merge reports a record or a records' folder it cannot read only by throwing Limen's environment error, BAD_DATA among them; the land gives it back as rounds that are unknown in the ticket's outcome, with the failure beside the land's result, since the merge is written (R-185 review round 1, F1); any other error is thrown on",
 	},
 	{
 		path: "src/main.ts",
 		function: "main",
+		count: 1,
 		reason:
 			"the shared wrapper is the one ending of every command (D-028, T-02): only a handler reads what a command threw, and this one gives it back as the command's failure, its message, the stack of an internal one, its final line and its class's exit code",
 	},
 	{
 		path: "src/main.ts",
 		function: "internalRun",
+		count: 1,
 		reason:
 			"the job wrapper's own run prints no final line (R-013): only a handler reads what it threw, and this one writes it into the job's record as the job's end, failed, kind internal (failInternalJob), prints its message and exits 1",
 	},
 	{
 		path: "src/operation.ts",
 		function: "cleanedUp",
+		count: 1,
 		reason:
 			"a cleanup after a step that failed reports its own failure only by throwing; the one function gives both back as one error, the step's class and code with the cleanup's reason added and both thrown values as its cause, which every caller throws or wraps, so neither hides the other (T-01)",
 	},
 	{
 		path: "src/parser.ts",
 		function: "tryParse",
+		count: 1,
 		reason:
 			"the shared parser reports words it refuses only by throwing its usage error (T-19); tryParse gives that back as no values, for a caller that only asks whether a line parses, as the next of a removed name and the ticket hook's check of a limen ticket new call do, and throws any other error on",
 	},
@@ -1063,7 +1121,7 @@ test("the handler scan does not count a handler of a function its exceptions lis
 		'function other() { try { run(); } catch (error) { if (hasCode(error, "EPERM")) { return; } throw error; } }',
 		"const held = () => read().catch(() => undefined);",
 	].join("\n");
-	const exceptions = [{ path: "src/a.ts", function: "listed", reason: "a fixture" }];
+	const exceptions = [{ path: "src/a.ts", function: "listed", count: 1, reason: "a fixture" }];
 	assert.deepEqual(
 		[throwlessSites("src/a.ts", text, exceptions), throwlessHandlers("src/b.ts", text, exceptions)],
 		[
@@ -1076,16 +1134,38 @@ test("the handler scan does not count a handler of a function its exceptions lis
 	);
 });
 
-test("R-240 Decision 1: each listed handler exception names a function of its file that holds a handler the scan would count", async () => {
-	const files = new Map((await knownSources(RUNTIME)).map(({ path, text }) => [path, text]));
-	const stale = HANDLER_EXCEPTIONS.filter((entry) => {
+/**
+ * Each entry of `exceptions` whose function holds another number of handlers the scan would count in the code of its
+ * file in `files` (by path) than the entry's count, a file that is not there holding none, as `<path>: <function>:
+ * count <found>, entry <count>`; an entry whose function holds none exempts nothing, so it fails whatever its count.
+ * R-255 pins each entry's count, so a second throwless handler in a listed function moves the check as one fewer does.
+ */
+function staleExceptions(files: ReadonlyMap<string, string>, exceptions: readonly HandlerException[]): string[] {
+	return exceptions.flatMap((entry) => {
 		const text = files.get(entry.path);
-		return text === undefined || !throwlessSites(entry.path, text, []).some((site) => site.function === entry.function);
+		const sites = text === undefined ? [] : throwlessSites(entry.path, text, []);
+		const found = sites.filter((site) => site.function === entry.function).length;
+		return found === entry.count && found > 0
+			? []
+			: [`${entry.path}: ${entry.function}: count ${found}, entry ${entry.count}`];
 	});
+}
+
+test("the staleness check of the handler exceptions fails an entry whose function holds another number of throwless handlers than its count, a second one or one fewer", () => {
+	const text = [
+		"function one() { try { run(); } catch {} }",
+		"function two() { try { run(); } catch {} try { run(); } catch {} }",
+	].join("\n");
+	const entry = (name: string, count: number) => ({ path: "src/a.ts", function: name, count, reason: "a fixture" });
 	assert.deepEqual(
-		stale.map((entry) => `${entry.path}: ${entry.function}`),
-		[],
+		staleExceptions(new Map([["src/a.ts", text]]), [entry("one", 1), entry("two", 1), entry("one", 2)]),
+		["src/a.ts: two: count 2, entry 1", "src/a.ts: one: count 1, entry 2"],
 	);
+});
+
+test("R-255: each listed handler exception names a function of its file that holds as many handlers the scan would count as its count", async () => {
+	const files = new Map((await knownSources(RUNTIME)).map(({ path, text }) => [path, text]));
+	assert.deepEqual(staleExceptions(files, HANDLER_EXCEPTIONS), []);
 });
 
 /**

@@ -31,7 +31,7 @@ import { environmentError, type LimenError } from "../outcome.ts";
 import { type ListedLines, platform, type UnitFiles } from "../platform/platform.ts";
 import { SWEEP_TIMER, USAGE_TIMER } from "../platform/systemd-units.ts";
 import { seatDir } from "../project/seat.ts";
-import { hasCode, unlessMissing } from "../system-error.ts";
+import { hasCode, isSystemError, unlessMissing } from "../system-error.ts";
 import { liveRegistration } from "./coordinator-registration.ts";
 import { coordinatorId, coordinatorOfScope } from "./coordinator-session.ts";
 import { jobOfScope } from "./launcher.ts";
@@ -250,7 +250,8 @@ function unitFinding(unit: string, what: string, readings: TimerReadings): Findi
 /**
  * The owners of the file at `path` (D-206): the uid of the path itself, a link not followed, and the uid of what is at
  * its real path. A path with nothing there, a link that leads nowhere at its real path included, is the one expected
- * absence (`unlessMissing`, T-01); any other failure says why, so the rule lists the timer and names it.
+ * absence (`unlessMissing`, T-01); any other failure of the system (`isSystemError`) says why, so the rule lists the
+ * timer and names it, and any other error, a defect of the code, is thrown on (R-255 Decision 1).
  */
 export function fileOwners(path: string): FileOwners {
 	try {
@@ -260,6 +261,9 @@ export function fileOwners(path: string): FileOwners {
 			atRealPath: unlessMissing(() => statSync(path))?.uid,
 		};
 	} catch (error) {
+		if (!isSystemError(error)) {
+			throw error;
+		}
 		return { kind: "failed", detail: error instanceof Error ? error.message : String(error) };
 	}
 }

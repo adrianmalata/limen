@@ -497,6 +497,17 @@ test("land's sync statement for the wake gives the writing job and the refusal l
 	);
 });
 
+// R-255 Change 2: a tip git cannot read is git's failure, which land would end in with exit 4, so the statement names
+// it; before, branchTip read it as a branch that is gone and the wake stated no land.
+test("land's sync statement for the wake blocks the land with GIT_FAILED when git cannot read the branch's tip, and does not throw it", async (t) => {
+	const p = await project(t);
+	const tip = await commitOnBranch(p, { "src/import.ts": "export const rows = 1;\n" });
+	const record = await work(p, [run(tip, "passed")]);
+	await rm(join(p.root, ".git"), { recursive: true, force: true });
+	const sync = branchLandSync(p.root, record);
+	assert.deepEqual([sync?.writer, sync?.blocked?.class, sync?.blocked?.code], [WORK, "environment", "GIT_FAILED"]);
+});
+
 // Risk of R-071: a record that cannot be read may be of the branch, so the reading ends as a ticket's count does, with
 // the one step of a damaged record, which leaves the folder where it is (R-237).
 test("land's conditions end in BAD_DATA with the one step of a damaged record when a record of the project cannot be read", async (t) => {

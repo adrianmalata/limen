@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { shownField } from "../boundary.ts";
 import { LimenError, type Refusal, refused } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
-import { branchTip, changedPaths, holdsCommit } from "../project/git.ts";
+import { branchTipOrFailure, changedPaths, holdsCommit } from "../project/git.ts";
 import { jobRole } from "../runtime/roles.ts";
 import { failedRunNote, failedRunText } from "./criteria-output.ts";
 import { isTerminal, repositoryOf } from "./job.ts";
@@ -86,10 +86,10 @@ export type BranchLand = { readonly writer: string; readonly blocked: LimenError
  * The land of the branch of the done job of `record` in the project at `root`, read with no wait for a wake's header
  * and `limen show`, each record read once (R-185 Risk): the land of the newest writing record on the branch, as land
  * reads it, at the branch's tip, with `limen land <writer>` as its own call; undefined for a job that is not done or
- * names no branch, and for a branch whose newest writing record is not done, is landed, or whose tip git does not give.
- * A record of the project that does not read blocks the land with its BAD_DATA, as it ends land's own reading, and so
- * does a failure of git's that would end the land (exit 4): the statement never throws them, so one bad record or
- * repository stops no wake of the hook (the note of R-071).
+ * names no branch, and for a branch whose newest writing record is not done, is landed, or that is gone. A record of
+ * the project that does not read blocks the land with its BAD_DATA, as it ends land's own reading, and so does a
+ * failure of git's that would end the land (exit 4), its read of the branch's tip among them (R-255): the statement
+ * never throws them, so one bad record or repository stops no wake of the hook (the note of R-071).
  */
 export function branchLandSync(root: string, record: JobRecord): BranchLand | undefined {
 	const { branch } = record;
@@ -105,9 +105,13 @@ export function branchLandSync(root: string, record: JobRecord): BranchLand | un
 	});
 	const repository = repositoryOf(root, record);
 	const writer = newest(writingRecords(onBranchOf(records, root, repository, branch)));
-	const tip = writer?.record.state === "done" && !writer.record.landed ? branchTip(repository, branch) : undefined;
+	const landable = writer?.record.state === "done" && !writer.record.landed;
+	const tip = landable ? branchTipOrFailure(repository, branch) : undefined;
 	if (writer === undefined || tip === undefined) {
 		return undefined;
+	}
+	if (tip instanceof LimenError) {
+		return { writer: writer.id, blocked: tip };
 	}
 	const [failure] = unread;
 	if (failure !== undefined) {

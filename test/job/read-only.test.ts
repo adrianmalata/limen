@@ -2,7 +2,9 @@
 // (A-081): HEAD, the branch's tip and the paths `git status` lists with their content, ignored files left out; a state
 // it cannot read is unproven.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -157,6 +159,32 @@ test("difference escapes a newline in a path it names", async (t) => {
 	const start = startState(root, undefined);
 	await writeFile(join(root, "line\nbreak"), "x\n");
 	assert.equal(difference(start, startState(root, undefined)), "1 path changed: line\\nbreak");
+});
+
+// R-255 Decision 1: the words that end a job before its engine name the environment's failure to take its start state;
+// a defect of the check is no such failure, so it goes on and ends the job as itself.
+test("recordStartState throws a defect of the start state's read on, a TypeError of lstat, rather than giving it back as the words of a launch end", async (t) => {
+	const root = await worktree(t);
+	const jobDir = await jobFolder(t);
+	const file = join(root, "notes.txt");
+	await writeFile(file, "left by --prepare\n");
+	const original = fs.lstatSync;
+	const lstat = t.mock.method(fs, "lstatSync", (path: fs.PathLike, options?: fs.StatSyncOptions) => {
+		if (String(path) === file) {
+			throw new TypeError("a defect of the check");
+		}
+		return original(path, options);
+	});
+	syncBuiltinESMExports();
+	try {
+		await assert.rejects(recordStartState(jobDir, { role: "reviewer", worktree: root, branch: "own" }), {
+			name: "TypeError",
+			message: "a defect of the check",
+		});
+	} finally {
+		lstat.mock.restore();
+		syncBuiltinESMExports();
+	}
 });
 
 // R-045 Decision 17 F4, Decision 12: an error while the end state is read is no reason to reject the job's end; the

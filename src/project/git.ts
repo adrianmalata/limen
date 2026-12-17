@@ -620,10 +620,28 @@ export function lastCommitOf(cwd: string, commit: string, folder: string, except
 	const words = ["log", "-1", "--no-show-signature", "--format=%H", commit, "--", `:(literal)${folder}`, ...left];
 	return requireGit(cwd, words).stdout.trim() || undefined;
 }
-/** The commit the branch `branch` points at, or undefined when there is no such branch. */
+/**
+ * The commit the branch `branch` points at, or undefined when there is no such branch (`rev-parse` exits 1). Any other
+ * failure of git, as in a folder that is no repository, throws GIT_FAILED with git's words, so a read that failed never
+ * reads as a branch that is gone (T-01, R-255).
+ */
 export function branchTip(cwd: string, branch: string): string | undefined {
+	const tip = branchTipOrFailure(cwd, branch);
+	if (tip instanceof LimenError) {
+		throw tip;
+	}
+	return tip;
+}
+/**
+ * `branchTip` with its GIT_FAILED given as a value, for the land statement of a wake and of `limen show`, which never
+ * throws git's failure (src/job/land-conditions.ts); a git that cannot run at all still throws.
+ */
+export function branchTipOrFailure(cwd: string, branch: string): string | undefined | LimenError {
 	const result = git(cwd, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`]);
-	return result.status === 0 ? result.stdout.trim() : undefined;
+	if (result.status === 0 || result.status === 1) {
+		return result.status === 0 ? result.stdout.trim() : undefined;
+	}
+	return environmentError("GIT_FAILED", result.stderr.trim() || result.stdout.trim() || "git rev-parse failed");
 }
 /** The tree of the commit `commit`. */
 export function treeOf(cwd: string, commit: string): string {

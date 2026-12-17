@@ -143,7 +143,10 @@ function copyCommit(root: string): string | undefined {
 	return commit instanceof LimenError ? undefined : commit;
 }
 
-/** The commit of local `main` of the project at `root`; undefined for a root that is no Git repository or has none. */
+/**
+ * The commit of local `main` of the project at `root`; undefined for a root with no `.git`, which is no Git repository,
+ * or with no `main`. A git that fails throws GIT_FAILED, which `readPart` gives as the Done part's unknown line (R-255).
+ */
 function gitMain(root: string): string | undefined {
 	return existsSync(join(root, ".git")) ? branchTip(root, "main") : undefined;
 }

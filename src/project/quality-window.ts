@@ -6,6 +6,8 @@
 // the seat sweep's quality step that leaves the wake and the coordinator's hook that computes its header at delivery
 // decide alike (T-25 (1)), and so does the one rule of how the window's start is named (`windowStart`), which shows a
 // findings file's path only in the form the quality role writes (Decision 9).
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
 import { closingCodes, landedJobOf, ticketDoneCodes } from "../spec/lanes.ts";
 import { TICKET_NUMBER } from "../spec/ticket-number.ts";
@@ -44,11 +46,12 @@ export type QualityWindow = {
 export type DueWindow = QualityWindow & { readonly first: Landing; readonly limit: number };
 
 /**
- * The window of the project at `root`, read from the history of its `main` (Change 2): none with no `main`, as in a
- * folder that is no Git repository. A git that fails throws GIT_FAILED (src/project/git.ts).
+ * The window of the project at `root`, read from the history of its `main` (Change 2): none with no `main`, and none
+ * in a folder with no `.git`, a workspace that is no Git repository, where git is not asked. A git that fails throws
+ * GIT_FAILED (src/project/git.ts), so a read that failed never reads as no `main` (R-255).
  */
 export function qualityWindow(root: string): QualityWindow {
-	const main = branchTip(root, MAIN);
+	const main = existsSync(join(root, ".git")) ? branchTip(root, MAIN) : undefined;
 	if (main === undefined) {
 		return { findings: undefined, landings: [] };
 	}

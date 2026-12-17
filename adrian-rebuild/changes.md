@@ -2048,3 +2048,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-257
 - Rollback: git revert $(git log --format=%H --grep='^R-257:' adrian-rebuild --)
+
+## 2026-12-17 R-255 The handler exceptions are final: each entry holds its count, R-251's catch-alls are narrowed or keep a reason, and `branchTip` tells a missing branch from a failed read
+- What: `test/structure.test.ts` (`HandlerException.count`, `staleExceptions` both ways, its fixture test, the list's comment); `src/project/git.ts` (`branchTip` throws GIT_FAILED for any exit but 0 and 1, `branchTipOrFailure`); `src/job/land-conditions.ts`, `src/project/quality-window.ts`, `src/project/replaying.ts`, `src/project/owner-view.ts` (its callers); `src/runtime/foreign-work.ts` (`fileOwners`), `src/job/read-only.ts` (`takenState`, `readOnlyEffect`'s reason), `src/job/group-rounds.ts` (`startRound`'s reason); `test/project/git.test.ts`, `test/job/land-conditions.test.ts`, `test/runtime/foreign-work.test.ts`, `test/job/read-only.test.ts`
+- Why: T-01, T-25, T-27, D-269, D-278
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-255.gate` → exit 0 (4599/4599, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-255.fails` → exit 0 (4 of 202 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-255
+- Rollback: git revert $(git log --format=%H --grep='^R-255:' adrian-rebuild --)

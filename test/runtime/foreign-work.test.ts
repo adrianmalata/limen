@@ -2,7 +2,9 @@
 // a line it keeps, which user timer it lists and the owners of a unit file it reads, the report's file and format as its
 // reader takes it, and the lines `limen seat sweep --status` shows of it.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -337,6 +339,27 @@ test("fileOwners gives a failure with its reason for a path below a folder the a
 		await chmod(locked, 0o700);
 	}
 	assert.deepEqual([owners.kind, owners.kind === "failed" && owners.detail.startsWith("EACCES: ")], ["failed", true]);
+});
+
+// R-255 Decision 1: a reading that failed names the system's failure; a defect of the code is no reading, so it ends
+// the sweep as itself instead of a line of the report.
+test("fileOwners throws a defect of its read on, a TypeError of lstat, rather than giving it back as a reading that failed", async (t) => {
+	const file = join(await folder(t), "x.timer");
+	await writeFile(file, "[Timer]\n");
+	const original = fs.lstatSync;
+	const lstat = t.mock.method(fs, "lstatSync", (path: fs.PathLike, options?: fs.StatSyncOptions) => {
+		if (String(path) === file) {
+			throw new TypeError("a defect of the read");
+		}
+		return original(path, options);
+	});
+	syncBuiltinESMExports();
+	try {
+		assert.throws(() => fileOwners(file), { name: "TypeError", message: "a defect of the read" });
+	} finally {
+		lstat.mock.restore();
+		syncBuiltinESMExports();
+	}
 });
 
 test("the report's file is foreign-work.json in the Limen home it is given", () => {

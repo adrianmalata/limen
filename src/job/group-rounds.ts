@@ -222,6 +222,8 @@ async function startRound(run: GroupRun, team: string, round: number, out: Comma
 			round,
 		);
 	} catch (error) {
+		// Any error, a defect's too, is this team's round file, so the other teams' rounds still start and the defect
+		// shows there with its words (R-255 Decision 1).
 		await atomicWrite(
 			`${roundFolder(run, round)}/${team}.md`,
 			`(round not started: ${error instanceof Error ? error.message : String(error)})\n`,

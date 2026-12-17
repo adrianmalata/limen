@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
 import {
+	branchTip,
 	changedInCheckout,
 	commitHasFile,
 	commitList,
@@ -240,6 +241,23 @@ test("GIT_FAILED: a git call that must succeed and fails throws an environment e
 	t.after(() => rm(folder, { recursive: true, force: true }));
 	assert.throws(
 		() => headCommit(folder),
+		(error: unknown) =>
+			error instanceof LimenError &&
+			error.class === "environment" &&
+			error.code === "GIT_FAILED" &&
+			/not a git repository/.test(error.message),
+	);
+});
+
+// R-251 review round 1, note 3: rev-parse exits 1 for a branch the repository lacks and 128 outside a repository or on
+// another fatal error; branchTip read every exit but 0 as no branch, so a read that failed dropped the branch silently.
+test("branchTip gives a branch's commit, undefined for a branch the repository lacks, and GIT_FAILED for a folder that is no repository", async (t) => {
+	const root = await project(t);
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "limen-git-")));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	assert.deepEqual([branchTip(root, "main"), branchTip(root, "gone")], [headCommit(root), undefined]);
+	assert.throws(
+		() => branchTip(folder, "main"),
 		(error: unknown) =>
 			error instanceof LimenError &&
 			error.class === "environment" &&

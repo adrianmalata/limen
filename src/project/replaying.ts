@@ -12,7 +12,7 @@
 // (src/project/main-move.ts), by compare-and-swap, and the checkout follows by the two-way read-tree that keeps every
 // other uncommitted file (R-134 Decision 7). It moves `main`, so only the registered coordinator runs it (D-184 (4),
 // R-131), and the branch stays until a person deletes it (A-002), so a run again recreates nothing.
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,8 +114,9 @@ export async function replayHeld(branch: string, cwd: string, again: string | nu
 
 /**
  * The plan of the replay of `branch` in the checkout at `root`, or the refusal: a branch of another form, a missing
- * branch, HEAD off `main`, a diff that does not apply, a recreated commit of another patch-id, or an uncommitted or
- * staged file on a path the move changes. It writes only objects.
+ * branch, as in a workspace with no `.git`, where git is not asked, HEAD off `main`, a diff that does not apply, a
+ * recreated commit of another patch-id, or an uncommitted or staged file on a path the move changes; a git that fails
+ * throws GIT_FAILED, never a missing branch (R-255). It writes only objects.
  */
 async function planReplay(root: string, branch: string): Promise<ReplayPlan> {
 	if (!HELD_NAME.test(branch)) {
@@ -125,7 +126,7 @@ async function planReplay(root: string, branch: string): Promise<ReplayPlan> {
 			"limen status",
 		);
 	}
-	const held = branchTip(root, branch);
+	const held = existsSync(join(root, ".git")) ? branchTip(root, branch) : undefined;
 	if (held === undefined) {
 		throw refused(
 			"HELD_BRANCH_MISSING",
