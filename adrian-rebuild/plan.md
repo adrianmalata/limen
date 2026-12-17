@@ -4764,7 +4764,7 @@ Columns:
 | R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | done |
 | R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | done |
 | R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | done |
-| R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | ready |
+| R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | active |
 | R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | planned |
 | R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
@@ -7101,7 +7101,8 @@ moved its entry. R-250's facts hold at `fcb58ac4` (its files unchanged since `42
 `fails-before.mjs` 13 of 331; round 1 **FAIL**, one blocking finding: a failed read of GitHub's answer body ended a poll
 as INTERNAL, as `readVisibility` now passes non-Limen errors on; round 2 by Decision 1 fixed it and two notes
 (`checkRead` takes only system errors, `copyCommit` reads the link once), gate 4558/4558, `fails-before.mjs` 17 of 346,
-round 2 PASS).
+round 2 PASS). R-251's facts checked again at `5cdb8b98` (its `ticket.md` → Problem); R-251 `active`, its implementer
+delegated.
 
 Next (for `limen-rebuild-126`, the handover of `limen-rebuild-125` after the night of D-274, 2026-12-17, about 09:40; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 7 tickets left, 5 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):

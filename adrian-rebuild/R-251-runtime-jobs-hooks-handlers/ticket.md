@@ -2,7 +2,7 @@
 R-237, hooki i pozostałe moduły `src/` nazywają swoje błędy; każda zapadka R-240 poza plikami R-082 dochodzi do zera.
 Bierze 53 handlery przy `88d88f0d`, nietypowany rzut `src/runtime/wrapper.ts`, `JSON.parse` w `src/runtime/pi-api.ts`
 i cztery rzutowania, uwagę R-234 (awaria poboczna zapisana raz) i punkt otwarty 4 z R-237 (krok uszkodzonego rekordu
-nazywa gałąź). Stan: napisany 16.12 przy `92767a73`, `ready`. -->
+nazywa gałąź). Stan: fakty sprawdzone ponownie przy `5cdb8b98` (17.12); napisany 16.12 przy `92767a73`, `ready`. -->
 
 # R-251 The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures
 Vision: V-3
@@ -42,6 +42,13 @@ Vision: V-3
   - `throw new Error(`: `src/runtime/wrapper.ts` 1; `JSON.parse`: `src/runtime/pi-api.ts` 1; casts: `src/job/job.ts` 2,
     `src/job/group-cabinet.ts` 1, `src/runtime/stream.ts` 1.
   - `src/main.ts` and `src/runtime/sweeping.ts` have no test file of their own.
+- At `5cdb8b98` (R-250's commit; checked by `limen-rebuild-126` before the start, as `plan.md` → `## State` asks):
+  `THROWLESS_HANDLERS` holds only this ticket's files, 50 handlers: R-250 removed the three `whenAbsent` sites of
+  `src/job/migration.ts` (2 left) and folded `ownerOf` of `src/runtime/foreign-work.ts` into `unlessMissing`
+  (`src/system-error.ts`; its 4 counted sites stay); `JSON_PARSE` is 0, so `src/runtime/pi-api.ts` holds no `JSON.parse`;
+  `UNTYPED_THROWS` is 1 (`src/runtime/wrapper.ts`); `CASTS.runtime` is 5, the scan's listing names them. R-250 added
+  `unlessMissing`, the one function that reads a missing path as none (its T-25 scan in `test/structure.test.ts`), and
+  `isSystemError` (`src/system-error.ts`), which tells a system error from Node's coded defects.
 
 ## Change
 
