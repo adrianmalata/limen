@@ -239,10 +239,7 @@ async function bodyWithin(response: Response, bound: Bound): Promise<Got> {
 	const chunks: Uint8Array[] = [];
 	let size = 0;
 	for (;;) {
-		const read = await reader.read().then(
-			(next) => next,
-			(error: unknown) => requestFailure(error, bound),
-		);
+		const read = await nextChunk(reader, bound);
 		if (typeof read === "string") {
 			return { reason: read };
 		}
@@ -255,6 +252,21 @@ async function bodyWithin(response: Response, bound: Bound): Promise<Got> {
 			return { reason: TOO_LARGE };
 		}
 		chunks.push(read.value);
+	}
+}
+
+/** One read of an answer's body: its next chunk, or that the body is done. */
+type Chunk = Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>;
+
+/**
+ * The next chunk of an answer's body that `reader` reads, or why the read failed (`requestFailure`), as a request that
+ * got no answer is the key's reason (`requested`).
+ */
+async function nextChunk(reader: ReadableStreamDefaultReader<Uint8Array>, bound: Bound): Promise<Chunk | string> {
+	try {
+		return await reader.read();
+	} catch (error) {
+		return requestFailure(error, bound);
 	}
 }
 

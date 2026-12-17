@@ -8,7 +8,7 @@
 // once per engine (A-066). It changes nothing it finds: no timer is stopped, no crontab entry or `at` job removed and
 // no process signalled (A-029: "it kills nothing"). A process moved into another cgroup on purpose stays G2's accepted
 // risk.
-import { lstatSync, type Stats, statSync } from "node:fs";
+import { lstatSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
@@ -31,7 +31,7 @@ import { environmentError, type LimenError } from "../outcome.ts";
 import { type AccountProcess, type ListedLines, platform, type UnitFiles } from "../platform/platform.ts";
 import { SWEEP_TIMER, USAGE_TIMER } from "../platform/systemd-units.ts";
 import { seatDir } from "../project/seat.ts";
-import { hasCode, missingPath } from "../system-error.ts";
+import { hasCode, unlessMissing } from "../system-error.ts";
 import { liveRegistration } from "./coordinator-registration.ts";
 import { coordinatorId, coordinatorOfScope } from "./coordinator-session.ts";
 import { jobOfScope } from "./launcher.ts";
@@ -249,25 +249,17 @@ function unitFinding(unit: string, what: string, readings: TimerReadings): Findi
 /**
  * The owners of the file at `path` (D-206): the uid of the path itself, a link not followed, and the uid of what is at
  * its real path. A path with nothing there, a link that leads nowhere at its real path included, is the one expected
- * absence (`missingPath`, T-01); any other failure says why, so the rule lists the timer and names it.
+ * absence (`unlessMissing`, T-01); any other failure says why, so the rule lists the timer and names it.
  */
 export function fileOwners(path: string): FileOwners {
 	try {
-		return { kind: "read", atPath: ownerOf(() => lstatSync(path)), atRealPath: ownerOf(() => statSync(path)) };
+		return {
+			kind: "read",
+			atPath: unlessMissing(() => lstatSync(path))?.uid,
+			atRealPath: unlessMissing(() => statSync(path))?.uid,
+		};
 	} catch (error) {
 		return { kind: "failed", detail: error instanceof Error ? error.message : String(error) };
-	}
-}
-
-/** The owner of what `stat` reads, or undefined when nothing is there; any other failure propagates. */
-function ownerOf(stat: () => Stats): number | undefined {
-	try {
-		return stat().uid;
-	} catch (error) {
-		if (missingPath(error)) {
-			return undefined;
-		}
-		throw error;
 	}
 }
 

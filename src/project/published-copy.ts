@@ -202,8 +202,28 @@ export function missingOf(layout: CopyLayout): MissingCopy | undefined {
 	return gap;
 }
 
-/** `missingOf`'s answer with the link's BAD_DATA as a value (`linkState`, `commitOfLink`). */
+/** `missingOf`'s answer with the link's BAD_DATA as a value (`linkedCopy`). */
 function copyGap(layout: CopyLayout): MissingCopy | BadData | undefined {
+	const copy = linkedCopy(layout);
+	return typeof copy === "string" ? undefined : copy;
+}
+
+/**
+ * The commit of the published copy of the project at `projectRoot` from one reading of its link, for the Done label of
+ * the owner parts: undefined while the copy is missing, as `missingCopy` finds it, and the link's BAD_DATA as a value,
+ * which `limen status` names on its copy line (R-133 Decision 11), so a link replaced after the read cannot fail it;
+ * any other failed read throws, as in `promptRoot`.
+ */
+export function copiedCommitOrDamage(projectRoot: string): string | BadData | undefined {
+	const copy = linkedCopy(copyLayout(realpathSync(projectRoot)));
+	return typeof copy === "string" || copy instanceof LimenError ? copy : undefined;
+}
+
+/**
+ * What one reading of the link of `layout` finds (`linkState`, `commitOfLink`): the commit of the tree it names
+ * while that tree is a folder, the copy while it is missing, or the link's BAD_DATA as a value.
+ */
+function linkedCopy(layout: CopyLayout): string | MissingCopy | BadData {
 	const target = linkState(layout);
 	if (target === undefined) {
 		return { link: layout.link, target: undefined };
@@ -215,7 +235,7 @@ function copyGap(layout: CopyLayout): MissingCopy | BadData | undefined {
 	if (commit instanceof LimenError) {
 		return commit;
 	}
-	return isFolder(layout.link) ? undefined : { link: layout.link, target };
+	return isFolder(layout.link) ? commit : { link: layout.link, target };
 }
 
 /** Whether `path`, its links followed, is a folder; false when it leads nowhere, and any other failed read throws. */

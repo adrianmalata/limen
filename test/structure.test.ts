@@ -717,6 +717,96 @@ const HANDLER_EXCEPTIONS: readonly HandlerException[] = [
 		reason:
 			"the routes reader reports a route the published copy lacks only by throwing ROUTE_MISSING from any depth of its validators; the scan gives that code back as the request's refusal, which it writes for the agents' side, and throws any other failure on, so the request waits",
 	},
+	{
+		path: "src/integrations/github-doctor.ts",
+		function: "checkRead",
+		reason:
+			"the GitHub doctor reports a check's read that fails as that check's FIX line, which names the failure, and fails with GITHUB_DOCTOR_FAILED (exit 4) after the rest of its report; only a handler reads the failure, and this one gives back Limen's typed error or a system error, the environment's, as its words, and throws any other error on, so a defect ends the doctor as itself (T-02)",
+	},
+	{
+		path: "src/integrations/github-poller.ts",
+		function: "orProjectFailure",
+		reason:
+			"the poll marks one registered project's failure only by a throw from any depth of its checks or its poll; the pass gives it back as that project's failure, which its line names while the other projects are still polled (R-044 Decision 5), and the poll then fails with the most severe one's class, code and next (D-028), a defect's internal class included",
+	},
+	{
+		path: "src/integrations/github-outbound.ts",
+		function: "readVisibility",
+		reason:
+			"the request function reports a repository answer it cannot give only by throwing Limen's typed error (the network, a credential, a status, BAD_DATA); the pass gives it back as a visibility that is unknown, which counts as public (A-026) and which the poll names on the project's line, and throws any other error on, so a defect ends the project's poll as itself",
+	},
+	{
+		path: "src/integrations/coordinator-refusals.ts",
+		function: "refusalIn",
+		reason:
+			"the read of a refusal file reports a file it cannot take or read only by throwing; limen status gives that back as the file's BAD_DATA entry with the error's words, so the rest of the status prints (R-029 review round 3, note (2))",
+	},
+	{
+		path: "src/integrations/coordinator-refusals.ts",
+		function: "listedRefusals",
+		reason:
+			"the listing of .limen/refusals reports a folder it cannot read only by throwing; limen status gives that back as one BAD_DATA entry, its pid unknown, with the error's words, so the rest of the status prints (R-102 review round 1, finding 3)",
+	},
+	{
+		path: "src/project/project-wake.ts",
+		function: "openedRegular",
+		reason:
+			"open(2) with O_NOFOLLOW says that a wake's file is a symbolic link only by ELOOP, a code that is no absence; the read gives it back, as a missing path, as no regular file, which it never follows (R-052 Decision 8), and throws any other failure on",
+	},
+	{
+		path: "src/project/project-wake.ts",
+		function: "groupRunOf",
+		reason:
+			"the run's read reports a run file that is gone, damaged, no regular file or unreadable only by throwing GROUP_NOT_FOUND, GROUP_RECORD or GROUP_UNREADABLE; the hook gives each back as a group wake with no header, which the wake's folder's log names by its kind's reason, so the delivery goes on to the project's other wakes (R-206 Decisions 11 and 12, review round 3 note 1); any other error is thrown on",
+	},
+	{
+		path: "src/project/project-wake.ts",
+		function: "dueQualityWindow",
+		reason:
+			"the window's read reports a limits file of the copy or a history of main it cannot read only by throwing LIMITS_UNREADABLE or GIT_FAILED; the hook gives either back as a quality wake with no header, which the wake's folder's log names by its kind's reason, so the delivery goes on to the project's other wakes (R-079 Decision 11); any other error is thrown on",
+	},
+	{
+		path: "src/project/project-wake.ts",
+		function: "checkRecordOf",
+		reason:
+			"the check record's read reports a record that is damaged, a link or too large only by throwing BAD_DATA; the hook gives it back as a check wake with no header, which the wake's folder's log names by its kind's reason, as for a record that is gone (R-122 Change 3); any other error is thrown on",
+	},
+	{
+		path: "src/project/owner-view.ts",
+		function: "readPart",
+		reason:
+			"a part's read reports Limen's failure only by throwing; the owner parts give it back as the part's line <label>: unknown (<CODE>: <message>), so the other parts still print (T-01, R-189 Decision (2)), and throw any other error on as a defect",
+	},
+	{
+		path: "src/project/model-prices.ts",
+		function: "readPrices",
+		reason:
+			"readFileSync reports a price file it cannot read only by throwing; the reader gives ENOENT back as no file and any other failure as PRICES_UNREADABLE, the environment's, which every reader names as the reason of each cost it leaves unknown",
+	},
+	{
+		path: "src/project/provider-usage.ts",
+		function: "readUsage",
+		reason:
+			"readFile reports a usage file it cannot read only by rejecting; the reader gives ENOENT back as no reading and any other failure as USAGE_UNREADABLE, the environment's, which every caller names as it treats it as no reading",
+	},
+	{
+		path: "src/research/fetch.ts",
+		function: "requested",
+		reason:
+			"fetch reports a request that got no answer only by rejecting, with a TypeError whose cause holds the system's code, or with the key's abort; the fetch gives either back as the key's reason, a source that failed, which the index names, and requestFailure throws any other error on",
+	},
+	{
+		path: "src/research/fetch.ts",
+		function: "nextChunk",
+		reason:
+			"the read of an answer's body reports a body the network or the key's time cut only by rejecting; the fetch gives it back as the key's reason, as requested does, and requestFailure throws any other error on",
+	},
+	{
+		path: "src/research/requests.ts",
+		function: "researchHandle",
+		reason:
+			'open(2) with O_NOFOLLOW says that a file of the research account is a symbolic link only by ELOOP, a code that is no absence; the read gives it back as the reason "a symbolic link", which names what the entry is and never what it holds, and throws any other failure on',
+	},
 ];
 
 /** A handler the scan counts: its line, and the function it stands in (`enclosingFunction`). */
@@ -885,16 +975,12 @@ test("R-240 Decision 1: each listed handler exception names a function of its fi
 const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"hook/communication.ts": 2,
 	"hook/statusline.ts": 1,
-	"src/integrations/coordinator-refusals.ts": 2,
-	"src/integrations/github-doctor.ts": 5,
-	"src/integrations/github-outbound.ts": 1,
-	"src/integrations/github-poller.ts": 5,
 	"src/job/criteria-runs.ts": 4,
 	"src/job/group-control.ts": 3,
 	"src/job/group-rounds.ts": 1,
 	"src/job/land-conditions.ts": 2,
 	"src/job/landing.ts": 1,
-	"src/job/migration.ts": 5,
+	"src/job/migration.ts": 2,
 	"src/job/read-only.ts": 3,
 	"src/job/reference.ts": 1,
 	"src/job/result.ts": 2,
@@ -904,14 +990,6 @@ const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"src/main.ts": 2,
 	"src/operation.ts": 1,
 	"src/parser.ts": 1,
-	"src/project/main-move.ts": 1,
-	"src/project/model-prices.ts": 1,
-	"src/project/owner-view.ts": 2,
-	"src/project/project-wake.ts": 4,
-	"src/project/provider-usage.ts": 1,
-	"src/research/engine-run.ts": 5,
-	"src/research/fetch.ts": 2,
-	"src/research/requests.ts": 1,
 	"src/runtime/foreign-work.ts": 4,
 	"src/runtime/launcher.ts": 1,
 	"src/runtime/pi-api.ts": 2,
@@ -969,6 +1047,158 @@ test("T-01: the handlers in src/, hook/, bin/ and seat/ that can end without a t
 		}
 	}
 	assert.deepEqual(handlerDifferences(found, THROWLESS_HANDLERS), []);
+});
+
+/** The codes of a missing path, the ones `missingPath` of src/system-error.ts reads (T-25 (2)). */
+const MISSING_PATH_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
+
+/** Whether one `||` term of `condition` tests the error named `name` for a missing path. */
+function testsMissingPath(condition: ts.Expression, name: string | undefined): boolean {
+	return chainTerms(condition, ts.SyntaxKind.BarBarToken).some(
+		(term) => isMissingPath(term, name) || MISSING_PATH_CODES.has(testedCode(term, name) ?? ""),
+	);
+}
+
+/** Whether `node` holds a `return` of its own, not one of a function inside it. */
+function holdsReturn(node: ts.Node): boolean {
+	if (ts.isFunctionLike(node)) {
+		return false;
+	}
+	return ts.isReturnStatement(node) || (ts.forEachChild(node, (child) => holdsReturn(child) || undefined) ?? false);
+}
+
+/** Whether the block `block` of a handler of the error named `name` gives a value back under a missing-path check of it. */
+function givesForMissingPath(block: ts.Block, name: string | undefined): boolean {
+	const visit = (node: ts.Node): boolean => {
+		if (ts.isFunctionLike(node)) {
+			return false;
+		}
+		if (ts.isIfStatement(node) && testsMissingPath(node.expression, name) && holdsReturn(node.thenStatement)) {
+			return true;
+		}
+		return ts.forEachChild(node, (child) => visit(child) || undefined) ?? false;
+	};
+	return visit(block);
+}
+
+/** Whether `node`, outside a function inside it, calls a function by one of the names `names`. */
+function callsOneOf(node: ts.Node, names: ReadonlySet<string>): boolean {
+	if (ts.isFunctionLike(node)) {
+		return false;
+	}
+	if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && names.has(node.expression.text)) {
+		return true;
+	}
+	return ts.forEachChild(node, (child) => callsOneOf(child, names) || undefined) ?? false;
+}
+
+/** The work whose failure the handler at `node` takes: a catch clause's try block, or the promise a rejection handler is called on. */
+function guardedWork(node: ts.Node): ts.Node | undefined {
+	if (ts.isCatchClause(node)) {
+		return node.parent.tryBlock;
+	}
+	return ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+		? node.expression.expression
+		: undefined;
+}
+
+/**
+ * Whether the function `fn` reads a missing path as none for a read it is given (T-25 (1), R-228 review round 1, note
+ * 5): a handler of the failure of a call of one of its parameters, a catch clause or a rejection handler, gives a value
+ * back under a missing-path check, or it returns a function that gives a value back under a missing-path check of the
+ * error it takes, as a rejection handler of its caller.
+ */
+function readsMissingPathAsNone(fn: ts.FunctionLikeDeclaration): boolean {
+	const parameters = new Set(fn.parameters.flatMap((parameter) => boundName(parameter.name) ?? []));
+	const visit = (node: ts.Node): boolean => {
+		if (ts.isFunctionLike(node)) {
+			const held = ts.isArrowFunction(node) || ts.isFunctionExpression(node) ? node : undefined;
+			const returned = held !== undefined && ts.isReturnStatement(held.parent) ? held : undefined;
+			const error = returned === undefined ? undefined : boundName(returned.parameters[0]?.name);
+			return (
+				returned !== undefined &&
+				error !== undefined &&
+				ts.isBlock(returned.body) &&
+				givesForMissingPath(returned.body, error)
+			);
+		}
+		const handler = handlerOf(node);
+		const work = guardedWork(node);
+		if (handler?.block && work && callsOneOf(work, parameters) && givesForMissingPath(handler.block, handler.name)) {
+			return true;
+		}
+		return ts.forEachChild(node, (child) => visit(child) || undefined) ?? false;
+	};
+	return fn.body !== undefined && visit(fn.body);
+}
+
+/** The name of the function `fn`: its own, or that of the variable that holds it; `(anonymous)` for none. */
+function functionName(fn: ts.FunctionLikeDeclaration): string {
+	if (fn.name && ts.isIdentifier(fn.name)) {
+		return fn.name.text;
+	}
+	return ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name) ? fn.parent.name.text : "(anonymous)";
+}
+
+/** The name of each function of the code `text` at `path` that reads a missing path as none for a read it is given. */
+function missingPathHelpers(path: string, text: string): string[] {
+	const kind = path.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
+	const names: string[] = [];
+	const visit = (node: ts.Node): void => {
+		const fn = ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node);
+		if ((fn || ts.isMethodDeclaration(node)) && readsMissingPathAsNone(node)) {
+			names.push(functionName(node));
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return names;
+}
+
+test("the missing-path helper scan finds a function that gives a value back for a missing path of a read it is given, by a catch, a rejection handler or a handler it returns", () => {
+	const forms = [
+		"function present<T>(read: () => T): T | undefined { try { return read(); } catch (error) { if (missingPath(error)) { return undefined; } throw error; } }",
+		'async function whenPresent<T>(read: () => Promise<T>) { try { return await read(); } catch (error) { if (hasCode(error, "ENOENT")) { return undefined; } throw error; } }',
+		"async function unlessGone(path: string, read: (path: string) => Promise<Stats>) { try { return await read(path); } catch (error) { if (missingPath(error)) { return undefined; } throw wrapped(error); } }",
+		'const ownerOf = (stat: () => Stats) => { try { return stat().uid; } catch (error) { if (missingPath(error) || hasCode(error, "ELOOP")) { return undefined; } throw error; } };',
+		'function orNone(read: () => Promise<string>) { return read().catch((error: unknown) => { if (codeOf(error) === "ENOTDIR") { return undefined; } throw error; }); }',
+		'function whenAbsent<T>(value: T): (error: unknown) => T { return (error) => { if (hasCode(error, "ENOENT")) { return value; } throw error; }; }',
+	];
+	assert.deepEqual(
+		forms.map((code) => [code, missingPathHelpers("src/a.ts", code).length]),
+		forms.map((code) => [code, 1]),
+	);
+});
+
+test("the missing-path helper scan finds no function that checks a missing path of its own read, wraps every failure of a read it is given, checks another code or calls unlessMissing", () => {
+	const forms = [
+		'function text(path: string) { try { return readFileSync(path, "utf8"); } catch (error) { if (missingPath(error)) { return undefined; } throw error; } }',
+		"async function readOf<T>(path: string, read: (path: string) => Promise<T>) { try { return await read(path); } catch (error) { throw wrapped(error); } }",
+		'function closed<T>(read: () => T) { try { return read(); } catch (error) { if (hasCode(error, "EACCES")) { return undefined; } throw error; } }',
+		"function info(read: () => Stats) { return unlessMissing(read); }",
+		"function opened<T>(path: string, read: (fd: number) => T) { let fd: number; try { fd = openSync(path); } catch (error) { if (missingPath(error)) { return undefined; } throw error; } return read(fd); }",
+	];
+	assert.deepEqual(
+		forms.map((code) => [code, missingPathHelpers("src/a.ts", code).length]),
+		forms.map((code) => [code, 0]),
+	);
+});
+
+/** The one function of a read that gives a missing path as none (T-25 (1)), which the scan below does not name. */
+const MISSING_PATH_HELPER = { path: "src/system-error.ts", function: "unlessMissing" } as const;
+
+// T-25 (1): one rule of a missing path for a read, so no module keeps a copy of its own, as five did (R-228 review
+// round 1, note 5; the fifth, of src/runtime/foreign-work.ts, came to light with this scan).
+test("T-25: no function of src/, hook/, bin/ or seat/ but unlessMissing of src/system-error.ts reads a missing path as none for a read it is given", async () => {
+	const found = (await knownSources(RUNTIME))
+		.filter(({ path }) => isCode(path))
+		.flatMap(({ path, text }) =>
+			missingPathHelpers(path, text)
+				.filter((name) => !(path === MISSING_PATH_HELPER.path && name === MISSING_PATH_HELPER.function))
+				.map((name) => `${path}: ${name}`),
+		);
+	assert.deepEqual(found, []);
 });
 
 /** The name of each function declaration in the TypeScript `text` at `path`, at any depth. */

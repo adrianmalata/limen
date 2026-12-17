@@ -9,7 +9,7 @@ import { type LockHolder, readHolder } from "../lock.ts";
 import { type CommandText, environmentError, LimenError } from "../outcome.ts";
 import { ROOT_NODE } from "../platform/engine-install.ts";
 import { platform } from "../platform/platform.ts";
-import { NODE_MAJOR, nodeFailure } from "../platform/requirements.ts";
+import { checkRequirements, GITHUB_DOCTOR_TOOLS, NODE_MAJOR, nodeFailure } from "../platform/requirements.ts";
 import {
 	type RootOwnedWalk,
 	rootOwnedNodeTop,
@@ -18,8 +18,8 @@ import {
 	rootOwnedTreeProblem,
 	rootOwnedUid,
 } from "../platform/root-owned.ts";
-import { COORDINATOR_START, liveRegistration, type Registration } from "../runtime/coordinator-registration.ts";
-import { hasCode, missingPath } from "../system-error.ts";
+import { COORDINATOR_START, liveRegistration } from "../runtime/coordinator-registration.ts";
+import { hasCode, isSystemError, unlessMissing } from "../system-error.ts";
 import {
 	bindingPath,
 	githubDir,
@@ -80,26 +80,39 @@ function command(bin: string, args: string[]): string | undefined {
 	return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
-/** What `read` gives, or undefined when the path it reads is missing; any other failure propagates (T-01). */
-async function whenPresent<T>(read: () => Promise<T>): Promise<T | undefined> {
-	try {
-		return await read();
-	} catch (error) {
-		if (missingPath(error)) {
-			return undefined;
-		}
-		throw error;
-	}
-}
-
 /** The stats of `path` through every link, or undefined when it is missing. */
 async function info(path: string): Promise<Stats | undefined> {
-	return whenPresent(() => stat(path));
+	return unlessMissing(() => stat(path));
 }
 
 /** The stats of `path` itself, a link not followed, or undefined when it is missing. */
 async function entryOf(path: string): Promise<Stats | undefined> {
-	return whenPresent(() => lstat(path));
+	return unlessMissing(() => lstat(path));
+}
+
+/** What a check's read gave (`value`), or the failure of the environment that kept it from reading (`failure`). */
+type CheckRead<T> = { readonly read: true; readonly value: T } | { readonly read: false; readonly failure: unknown };
+
+/**
+ * What `read` gives, or, when it fails in the environment, its failure, which the check names on its FIX line, so one
+ * read that fails ends no other check of the report (T-01): Limen's typed error, such as a pin or a registration that
+ * is damaged, or a system error (`isSystemError`), such as a file the doctor's account may not read. Any other
+ * failure, Node's own coded error included, is a defect of the code and goes on, so it ends the doctor as itself (T-02).
+ */
+async function checkRead<T>(read: () => Promise<T>): Promise<CheckRead<T>> {
+	try {
+		return { read: true, value: await read() };
+	} catch (error) {
+		if (!(error instanceof LimenError || isSystemError(error))) {
+			throw error;
+		}
+		return { read: false, failure: error };
+	}
+}
+
+/** The words of `failure`, as a FIX line names it. */
+function failureWords(failure: unknown): string {
+	return failure instanceof Error ? failure.message : String(failure);
 }
 
 /**
@@ -122,7 +135,7 @@ async function rootLink(path: string, entry: Stats, top: string): Promise<boolea
 		return false;
 	}
 	const named = resolve(await realpath(dirname(path)), await readlink(path));
-	return (await whenPresent(() => realpath(named))) === named;
+	return (await unlessMissing(() => realpath(named))) === named;
 }
 
 /**
@@ -198,6 +211,9 @@ type Doctor = {
  * the poller only to check that it parses (T-03). Never read or print the App key or sudo output.
  */
 export async function githubDoctor(root: string, out: CommandText, seat: Seat = seatDefaults()): Promise<void> {
+	// The system tools its checks run, declared beside the requirements (T-12, R-228 review round 1, note 4): one that
+	// is not on PATH refuses before any line, where a missing getfacl read as an ACL that grants nothing.
+	checkRequirements(GITHUB_DOCTOR_TOOLS);
 	let failures = 0;
 	const report: Report = (ok, label, fix) => {
 		out.line(`${ok ? "OK" : "FIX"} ${label}${ok ? "" : ` — ${fix}`}`);
@@ -272,7 +288,7 @@ async function checkRootInstall({ seat, report }: Doctor): Promise<boolean> {
 		const cli = seat.cli;
 		const link = await entryOf(cli);
 		const directory = await entryOf(dirname(cli));
-		const target = await whenPresent(() => realpath(cli));
+		const target = await unlessMissing(() => realpath(cli));
 		const selected = command("/bin/sh", ["-c", "command -v limen"]);
 		report(
 			!!link?.isSymbolicLink() &&
@@ -334,7 +350,7 @@ export async function checkAlternateNode({ seat, report }: NodeDoctor): Promise<
 async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean): Promise<void> {
 	const unitFile = seat.service;
 	const service = unitFile === undefined ? undefined : await info(unitFile);
-	const unit = unitFile === undefined ? undefined : await whenPresent(() => readFile(unitFile, "utf8"));
+	const unit = unitFile === undefined ? undefined : await unlessMissing(() => readFile(unitFile, "utf8"));
 	await checkAlternateNode({ seat, report });
 	report(
 		!!service?.isFile() &&
@@ -389,31 +405,21 @@ type SettingsDoctor = Pick<Doctor, "report" | "gid"> & { readonly seat: Pick<Sea
  * Root's settings file of the poller (T-03): root's, in the poller's group, mode 0640, and version 1 of its format,
  * which the poller then reads. `rootUid` is the owner the poller requires (`settingsOwner`): root's, or in test mode
  * the tests' own account. The fix names `worker`, the account whose uid the file holds. Only a missing file is an
- * absence; any other failure to read the file's entry is named (T-01).
+ * absence; any other failure of the environment to read the file's entry or its settings is named (`checkRead`, T-01).
  */
 export async function checkPollerSettings(
 	{ seat, report, gid }: SettingsDoctor,
 	worker: string,
 	rootUid = settingsOwner(),
 ): Promise<void> {
-	let entry: Stats | undefined;
-	let unread: string | undefined;
-	try {
-		entry = await lstat(seat.settings);
-	} catch (error) {
-		if (!hasCode(error, "ENOENT")) {
-			unread = `cannot read ${seat.settings}: ${error instanceof Error ? error.message : String(error)}`;
-		}
-	}
-	let unusable: string | undefined;
-	try {
-		await readGithubSettings(seat.settings, rootUid);
-	} catch (error) {
-		if (!(error instanceof LimenError) || error.code !== "GITHUB_SETTINGS") {
-			throw error;
-		}
-		unusable = error.message;
-	}
+	const read = await checkRead(() => lstat(seat.settings));
+	const entry = read.read ? read.value : undefined;
+	const unread =
+		read.read || hasCode(read.failure, "ENOENT")
+			? undefined
+			: `cannot read ${seat.settings}: ${failureWords(read.failure)}`;
+	const settings = await checkRead(() => readGithubSettings(seat.settings, rootUid));
+	const unusable = settings.read ? undefined : failureWords(settings.failure);
 	const placed =
 		!!entry?.isFile() && entry.uid === rootUid && entry.gid === gid && (entry.mode & 0o777) === SETTINGS_MODE;
 	const rewrite = `as root run ${SETUP} --worker ${worker} --app-id <App id> --key <key file>, which writes ${seat.settings} root's, group ${POLLER}, mode 0640`;
@@ -490,13 +496,9 @@ export async function checkPin(
 	label: string,
 ): Promise<void> {
 	const state = projectState(project, seat.state);
-	let pin: string | undefined;
-	let unread: string | undefined;
-	try {
-		pin = await readPin(state);
-	} catch (error) {
-		unread = `cannot read ${pinPath(state)}: ${error instanceof Error ? error.message : String(error)}`;
-	}
+	const read = await checkRead(() => readPin(state));
+	const pin = read.read ? read.value : undefined;
+	const unread = read.read ? undefined : `cannot read ${pinPath(state)}: ${failureWords(read.failure)}`;
 	const binding = await readBinding(project);
 	const fix =
 		unread ??
@@ -564,19 +566,17 @@ export async function checkPollLock(
 	project: string,
 	label: string,
 ): Promise<void> {
-	let holder: LockHolder;
-	try {
-		holder = await readHolder(pollLock(projectState(project, seat.state)));
-	} catch (error) {
-		report(false, `${label} poll lock`, `cannot read it: ${error instanceof Error ? error.message : String(error)}`);
+	const holder = await checkRead(() => readHolder(pollLock(projectState(project, seat.state))));
+	if (!holder.read) {
+		report(false, `${label} poll lock`, `cannot read it: ${failureWords(holder.failure)}`);
 		return;
 	}
-	report(true, `${label} poll lock: ${holderText(holder)}`, "");
+	report(true, `${label} poll lock: ${holderText(holder.value)}`, "");
 }
 
 /** The poller can read the seat's project registry, and this project is in it. Returns the registered projects. */
 async function checkSeatRegistry({ root, seat, report, pollerUid, gid }: Doctor): Promise<string[]> {
-	const registry = await whenPresent(() => readFile(seat.registry, "utf8"));
+	const registry = await unlessMissing(() => readFile(seat.registry, "utf8"));
 	let registryAccess =
 		registry !== undefined && pollerUid > 0 && aclAllows(seat.registry, seat.poller, "r", pollerUid, gid);
 	for (let parent = dirname(seat.registry); parent !== dirname(parent); parent = dirname(parent)) {
@@ -667,25 +667,20 @@ async function checkProjectCoordinator(doctor: Doctor, project: string, label: s
 /**
  * The project's registered coordinator is live and runs in a Herdr pane, which its registration names and where the
  * doorbell prompts (R-131): the registration decides, no longer Herdr's agent status of a pane the binding held. A
- * registration that does not read is a repair that names its typed error.
+ * registration that does not read, damaged or one the account cannot read, is a repair that names its error
+ * (`checkRead`).
  */
 export async function checkRegisteredCoordinator(
 	{ report }: Pick<Doctor, "report">,
 	project: string,
 	label: string,
 ): Promise<void> {
-	let registration: Registration | undefined;
-	let damaged: string | undefined;
-	try {
-		registration = await liveRegistration(project);
-	} catch (error) {
-		if (!(error instanceof LimenError)) {
-			throw error;
-		}
-		damaged = `${error.message}; move it aside, then start the coordinator again`;
-	}
+	const read = await checkRead(() => liveRegistration(project));
+	const damaged = read.read
+		? undefined
+		: `${failureWords(read.failure)}; move it aside, then start the coordinator again`;
 	report(
-		registration?.pane !== undefined,
+		read.read && read.value?.pane !== undefined,
 		`${label} live registered coordinator in a Herdr pane`,
 		damaged ??
 			`in a Herdr pane of this seat run ${COORDINATOR_START} ${project}; the doorbell prompts the pane its registration names`,

@@ -355,18 +355,30 @@ function questionRecord(file: string, name: string): QuestionRecord {
  * another folder, or holds an ending field its state does not, or lacks the one its state does (`ENDING`).
  */
 export function questionRecordIn(file: string, name: string, text: string): QuestionRecord {
-	const record = parseJson(file, text, recordOf);
+	const record = questionRecordOrDamage(file, name, text);
 	if (record instanceof LimenError) {
 		throw record;
 	}
+	return record;
+}
+
+/**
+ * `questionRecordIn` with its BAD_DATA given as a value, for the coordinator's hook, whose research wake has no header
+ * while the record does not read (src/project/project-wake.ts, R-215).
+ */
+export function questionRecordOrDamage(file: string, name: string, text: string): QuestionRecord | BadData {
+	const record = parseJson(file, text, recordOf);
+	if (record instanceof LimenError) {
+		return record;
+	}
 	if (record.folder !== name) {
-		throw refusedValue(file, { field: "folder", expected: `the name of its file, ${name}`, got: record.folder });
+		return refusedValue(file, { field: "folder", expected: `the name of its file, ${name}`, got: record.folder });
 	}
 	for (const [state, field] of ENDING) {
 		const value = record[field];
 		if ((value === undefined) === (record.state === state)) {
 			const expected = record.state === state ? `a ${field} in state ${state}` : `no ${field} in state ${record.state}`;
-			throw refusedValue(file, { field, expected, got: value });
+			return refusedValue(file, { field, expected, got: value });
 		}
 	}
 	return record;
@@ -560,14 +572,9 @@ export async function readSpoolRequest(path: string): Promise<QuestionRequest | 
  * other failed open or read are the file system's, and throw.
  */
 export async function researchFileText(path: string, bytes: number, noun: string): Promise<string | NoRequest> {
-	let handle: FileHandle;
-	try {
-		handle = await open(path, RESEARCH_READ);
-	} catch (error) {
-		if (hasCode(error, "ELOOP")) {
-			return { why: "a symbolic link" };
-		}
-		throw error;
+	const handle = await researchHandle(path);
+	if ("why" in handle) {
+		return handle;
 	}
 	try {
 		const info = await handle.stat();
@@ -590,6 +597,21 @@ export async function researchFileText(path: string, bytes: number, noun: string
 			: buffer.toString("utf8", 0, length);
 	} finally {
 		await handle.close();
+	}
+}
+
+/**
+ * The research account's file `path` opened with no link followed and no wait on a pipe (`RESEARCH_READ`), or that it
+ * is a symbolic link, which open(2) says by ELOOP; any other failed open is the file system's, and throws.
+ */
+async function researchHandle(path: string): Promise<FileHandle | NoRequest> {
+	try {
+		return await open(path, RESEARCH_READ);
+	} catch (error) {
+		if (hasCode(error, "ELOOP")) {
+			return { why: "a symbolic link" };
+		}
+		throw error;
 	}
 }
 

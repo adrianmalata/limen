@@ -18,12 +18,19 @@ import {
 	roundResultText,
 } from "../job/group-cabinet.ts";
 import { noContinuation, takeOver } from "../job/land-conditions.ts";
-import { folderThere, type JobRecord, QUESTION_ID, readRecordSync, startOrder } from "../job/record.ts";
+import {
+	folderThere,
+	type JobRecord,
+	QUESTION_ID,
+	readRecordSync,
+	recordOrDamageSync,
+	startOrder,
+} from "../job/record.ts";
 import { roundLimit, ticketRecordsSync, ticketRoundsSync } from "../job/rounds.ts";
 import { parseSynthesis } from "../job/synthesis.ts";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
-import { coordinatorQuestion } from "../owner/questions.ts";
+import { questionFile } from "../owner/questions.ts";
 import { limenCommand } from "../parser.ts";
 import {
 	type FiledFile,
@@ -31,17 +38,17 @@ import {
 	FOLDER as QUESTION_FOLDER,
 	type QuestionFailureKind,
 	questionRecordFile,
-	questionRecordIn,
+	questionRecordOrDamage,
 	refusalFile,
 	refusalIn,
 } from "../research/requests.ts";
 import { coordinatorId } from "../runtime/coordinator-session.ts";
 import { jobRole } from "../runtime/roles.ts";
 import { hasCode, missingPath } from "../system-error.ts";
-import { readCheckRecord } from "./check-records.ts";
+import { type CheckRecord, readCheckRecord } from "./check-records.ts";
 import { researchPath } from "./coverage-rule.ts";
 import { branchTip, commitsNotIn, holdsCommit, isAncestor } from "./git.ts";
-import { copyLayout, readRepositoryFile, repositoryFilePath } from "./published-copy.ts";
+import { copyLayout, repositoryFileOrDamage, repositoryFilePath } from "./published-copy.ts";
 import { dueWindow, windowStart } from "./quality-window.ts";
 import { heldBranch } from "./replaying.ts";
 
@@ -235,20 +242,31 @@ function wakeText(path: string): string | undefined {
  * also when a folder above it is no folder.
  */
 function regularFile<T>(path: string, read: (descriptor: number, size: number) => T): T | undefined {
-	let descriptor: number;
-	try {
-		descriptor = openSync(path, READ_FLAGS);
-	} catch (error) {
-		if (missingPath(error) || hasCode(error, "ELOOP")) {
-			return undefined;
-		}
-		throw error;
+	const descriptor = openedRegular(path);
+	if (descriptor === undefined) {
+		return undefined;
 	}
 	try {
 		const info = fstatSync(descriptor);
 		return !info.isFile() || info.nlink > 1 ? undefined : read(descriptor, info.size);
 	} finally {
 		closeSync(descriptor);
+	}
+}
+
+/**
+ * The file `path` opened with no link followed and no wait on a pipe (`READ_FLAGS`), or undefined when it is not
+ * there, also when a folder above it is no folder, or is a symbolic link, which open(2) says by ELOOP and which no read
+ * follows (R-052 Decision 8); any other failure goes on.
+ */
+function openedRegular(path: string): number | undefined {
+	try {
+		return openSync(path, READ_FLAGS);
+	} catch (error) {
+		if (missingPath(error) || hasCode(error, "ELOOP")) {
+			return undefined;
+		}
+		throw error;
 	}
 }
 
@@ -309,12 +327,12 @@ function holdHeader(root: string, sha: string): string | undefined {
  */
 function checkHeader(root: string, sha: string): string | undefined {
 	const real = realpathSync(root);
-	const record = unlessDamaged(() => readCheckRecord(real, sha));
+	const record = checkRecordOf(real, sha);
 	if (record === undefined) {
 		return undefined;
 	}
-	const file = unlessDamaged(() => readRepositoryFile(repositoryFilePath(copyLayout(real).state)));
-	if (file === undefined) {
+	const file = repositoryFileOrDamage(repositoryFilePath(copyLayout(real).state));
+	if (file === undefined || file instanceof LimenError) {
 		return undefined;
 	}
 	const { repository } = file;
@@ -349,7 +367,8 @@ function checkHeader(root: string, sha: string): string | undefined {
  * escalation or holds no resolution. It holds no text the coordinator wrote in the question.
  */
 function escalationHeader(root: string, id: string): string | undefined {
-	const question = unlessDamaged(() => coordinatorQuestion(root, id));
+	const file = questionFile(root, id);
+	const question = file instanceof LimenError ? undefined : file;
 	const { ticket, resolved } = question ?? {};
 	if (question?.kind !== "escalation" || ticket === undefined || resolved === undefined) {
 		return undefined;
@@ -391,7 +410,7 @@ function repairStep(job: JobRecord, ticket: string): string {
  * delivery (A-008; R-206 Decisions 2, 6, 7 and 10-12).
  */
 function groupHeader(root: string, id: string): string | undefined {
-	const run = unlessRunUnread(() => readRunSync(root, id));
+	const run = groupRunOf(root, id);
 	if (run === undefined || run.finishedAt === undefined || run.closed) {
 		return undefined;
 	}
@@ -432,8 +451,8 @@ function noFinalResult(id: string, ended: string): string {
  * (R-206 review round 3 note 2, R-208 Change 6).
  */
 function finalJobEnd(root: string, job: string): string | undefined {
-	const record = unlessDamaged(() => readRecordSync(join(root, ".limen", "jobs", job)), "NOT_MIGRATED");
-	if (record === undefined) {
+	const record = recordOrDamageSync(join(root, ".limen", "jobs", job));
+	if (record === undefined || record instanceof LimenError) {
 		return "has no record that reads";
 	}
 	return record.state === "done" ? undefined : `${job} ended ${record.state}`;
@@ -489,14 +508,14 @@ function noSynthesis(line: number | null): string {
 }
 
 /**
- * The run `read` gives, or undefined while its file is gone, holds no run or a field not of Limen's form, is no regular
- * file within its bound, or cannot be read (GROUP_NOT_FOUND, GROUP_RECORD, GROUP_UNREADABLE), as `unlessDamaged` gives
- * for damaged data, so the hook's delivery goes on to the project's other wakes (R-206 review round 3 note 1); any
- * other failure goes on.
+ * The run `id` of the project at `root`, read with no wait, or undefined while its file is gone, holds no run or a field
+ * not of Limen's form, is no regular file within its bound, or cannot be read (GROUP_NOT_FOUND, GROUP_RECORD,
+ * GROUP_UNREADABLE), a wake with no header, so the hook's delivery goes on to the project's other wakes (R-206 review
+ * round 3 note 1); any other failure goes on.
  */
-function unlessRunUnread(read: () => GroupRun): GroupRun | undefined {
+function groupRunOf(root: string, id: string): GroupRun | undefined {
 	try {
-		return read();
+		return readRunSync(root, id);
 	} catch (error) {
 		if (["GROUP_NOT_FOUND", "GROUP_RECORD", "GROUP_UNREADABLE"].some((code) => hasCode(error, code))) {
 			return undefined;
@@ -512,18 +531,20 @@ const SETTLE =
 /**
  * The header of the wake of the research question `folder` (R-215 Change 1, B13): one line of the fact, then the
  * command, as the group wake's (4(a) 2, Q-161 (a)), from the question's record, read with no wait as a regular file
- * within its bound through its one validator (`questionRecordIn`), since a job can write it. Done: the judgment's path,
- * which Limen builds from the folder, and the record's count of open divergences, which the research step counted when
- * it filed the judgment, or the line that breaks a judgment that is no synthesis, or that it holds no divergence line
- * (T-35 Check, A-113, `doneHeader`); refused: the research state's refusal, which the research account alone writes
- * (`refusedHeader`); failed: the failure's kind and the files filed before it (`failedHeader`). Undefined while the
- * record does not read so, is damaged, or holds a question still queued, and for a refused question while its refusal
- * does not read.
+ * within its bound through its one validator (`questionRecordOrDamage`), since a job can write it. Done: the
+ * judgment's path, which Limen builds from the folder, and the record's count of open divergences, which the research
+ * step counted when it filed the judgment, or the line that breaks a judgment that is no synthesis, or that it holds no
+ * divergence line (T-35 Check, A-113, `doneHeader`); refused: the research state's refusal, which the research account
+ * alone writes (`refusedHeader`); failed: the failure's kind and the files filed before it (`failedHeader`). Undefined
+ * while the record does not read so, is damaged, or holds a question still queued, and for a refused question while its
+ * refusal does not read.
  */
 function researchHeader(root: string, folder: string): string | undefined {
 	const real = realpathSync(root);
 	const file = questionRecordFile(real, folder);
-	const record = researchFile(file, (text) => questionRecordIn(file, folder, text));
+	const text = researchText(file);
+	const read = text === undefined ? undefined : questionRecordOrDamage(file, folder, text);
+	const record = read instanceof LimenError ? undefined : read;
 	if (record?.state === "done" && record.judgment !== undefined) {
 		return doneHeader(folder, record.judgment);
 	}
@@ -558,7 +579,8 @@ function doneHeader(folder: string, count: JudgmentCount): string {
  */
 function refusedHeader(root: string, folder: string): string | undefined {
 	const file = refusalFile(coordinatorId(root), folder);
-	const refusal = researchFile(file, (text) => refusalIn(file, text));
+	const text = researchText(file);
+	const refusal = text === undefined ? undefined : refusalIn(file, text);
 	if (refusal === undefined || "why" in refusal) {
 		return undefined;
 	}
@@ -583,14 +605,12 @@ function failedHeader(folder: string, kind: QuestionFailureKind, filed: readonly
 }
 
 /**
- * What `parse` gives of the text of the file `path`, read with no wait as a regular file of at most
- * `QUESTION_FILE_BYTES`; undefined when it does not read so, or when `parse` takes it as damaged data (BAD_DATA).
+ * The text of the file `path`, read with no wait as a regular file of at most `QUESTION_FILE_BYTES`; undefined when it
+ * does not read so. Its validator gives damaged data (BAD_DATA) as a value.
  */
-function researchFile<T>(path: string, parse: (text: string) => T): T | undefined {
-	return unlessDamaged(() =>
-		regularFile(path, (descriptor, size) =>
-			size > QUESTION_FILE_BYTES ? undefined : parse(startText(descriptor, size)),
-		),
+function researchText(path: string): string | undefined {
+	return regularFile(path, (descriptor, size) =>
+		size > QUESTION_FILE_BYTES ? undefined : startText(descriptor, size),
 	);
 }
 
@@ -605,7 +625,7 @@ function researchFile<T>(path: string, parse: (text: string) => T): T | undefine
  * writes, else by the commit that added it (Decision 9).
  */
 function qualityHeader(root: string, sha: string): string | undefined {
-	const due = unlessUnread(() => dueWindow(root));
+	const due = dueQualityWindow(root);
 	if (due?.first.sha !== sha) {
 		return undefined;
 	}
@@ -625,13 +645,13 @@ function newestWritingJob(records: readonly JobRecord[]): JobRecord | undefined 
 }
 
 /**
- * What `read` gives, or undefined when the limits file of the project's copy or git does not read (LIMITS_UNREADABLE,
- * GIT_FAILED), as `unlessDamaged` gives for damaged data, so the hook's delivery goes on to the project's other wakes
- * (R-079 Decision 11); any other failure goes on.
+ * The quality window of the project at `root` when a pass is due (`dueWindow`), or undefined, also while the limits
+ * file of the project's copy or main's history does not read (LIMITS_UNREADABLE, GIT_FAILED), a wake with no header, so
+ * the hook's delivery goes on to the project's other wakes (R-079 Decision 11); any other failure goes on.
  */
-function unlessUnread<T>(read: () => T | undefined): T | undefined {
+function dueQualityWindow(root: string): ReturnType<typeof dueWindow> {
 	try {
-		return read();
+		return dueWindow(root);
 	} catch (error) {
 		if (hasCode(error, "LIMITS_UNREADABLE") || hasCode(error, "GIT_FAILED")) {
 			return undefined;
@@ -641,14 +661,15 @@ function unlessUnread<T>(read: () => T | undefined): T | undefined {
 }
 
 /**
- * What `read` gives, or undefined when what it reads is damaged data (BAD_DATA), or a typed error of the code `also`
- * takes the same way; any other failure goes on.
+ * The check record of the commit `sha` in the project at the real path `real` (`readCheckRecord`), or undefined while
+ * there is none and while it is damaged, a link or too large (BAD_DATA), a wake with no header, as for a record that is
+ * gone (R-122 Change 3); any other failure goes on.
  */
-function unlessDamaged<T>(read: () => T | undefined, also?: string): T | undefined {
+function checkRecordOf(real: string, sha: string): CheckRecord | undefined {
 	try {
-		return read();
+		return readCheckRecord(real, sha);
 	} catch (error) {
-		if (error instanceof LimenError && (error.code === "BAD_DATA" || error.code === also)) {
+		if (hasCode(error, "BAD_DATA")) {
 			return undefined;
 		}
 		throw error;

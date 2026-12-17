@@ -1918,6 +1918,8 @@ test("GITHUB_DOCTOR_FAILED: github doctor on a project that is no seat exits 4 w
 	const p = await plant({ modules: ["github"] });
 	t.after(() => p.cleanup());
 	const env = await connecting(p);
+	// A getfacl that reads no ACL, which the doctor requires on PATH (R-228 review round 1, note 4), on any machine.
+	await writeFile(join(p.bin, "getfacl"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 	const before = snapshot(p.root, [STATE]);
 	const run = limen(p, ["github", "doctor"], { env });
 	assert.deepEqual(

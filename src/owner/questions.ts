@@ -160,9 +160,10 @@ export function coordinatorQuestion(root: string, id: string): Question | undefi
 /**
  * The one reader of a question file: the coordinator's question `id` of the project at `root`, undefined when its file
  * is not there, and the typed error BAD_DATA, returned, for a file that is no question, or whose number is not its
- * name's, so each caller decides whether it ends the read; any other failed read is the file system's.
+ * name's, so each caller decides whether it ends the read, as the escalation wake's header does
+ * (src/project/project-wake.ts); any other failed read is the file system's.
  */
-function questionFile(root: string, id: string): Question | BadData | undefined {
+export function questionFile(root: string, id: string): Question | BadData | undefined {
 	const file = join(questionsFolder(root), `${id}.json`);
 	let text: string;
 	try {

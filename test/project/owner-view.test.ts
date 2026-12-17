@@ -3,13 +3,14 @@
 // board's Now and Next that the coordinator's board digest takes (T-37 (3), D-244 (12)).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import fs, { existsSync, type PathLike, realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openQuestions } from "../../src/owner/questions.ts";
 import { ownerParts, ticketPart } from "../../src/project/owner-view.ts";
-import { copiedCommit } from "../../src/project/published-copy.ts";
+import { copiedCommit, copyLayout } from "../../src/project/published-copy.ts";
 import { projectStatus } from "../../src/project/summary.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import { commitWithBoard, own, repository, republish, testCopyRoot, writeRecord } from "../plant.ts";
@@ -201,6 +202,36 @@ test("T-15: a published copy of local main's commit says local main has 0 more c
 	await republish(root, copies);
 	const [label] = await ownerParts(root, { since: DAY, now: NOW });
 	assert.equal(label, `Done (published ${copiedCommit(root).slice(0, 12)}, local main has 0 more commits): nothing`);
+});
+
+// R-250 review round 1, note 5 (R-133 Decision 11): the Done label read the copy's link twice, so a link replaced
+// between the two reads failed the Done part, where one read gives the commit the link named.
+test("the Done label reads the published copy's link once, so a link replaced after that read still gives its commit", async (t) => {
+	const { root, copies } = await emptyProject(t);
+	await republish(root, copies);
+	const published = copiedCommit(root);
+	const link = copyLayout(realpathSync(root)).link;
+	const real = fs.readlinkSync;
+	let reads = 0;
+	const mocked = t.mock.method(fs, "readlinkSync", (path: PathLike) => {
+		if (path !== link) {
+			return real(path);
+		}
+		reads++;
+		return reads === 1 ? real(path) : "elsewhere";
+	});
+	// The module of the published copy imports readlinkSync by name, so it sees the mock only after the named exports
+	// are synced.
+	syncBuiltinESMExports();
+	t.after(() => {
+		mocked.mock.restore();
+		syncBuiltinESMExports();
+	});
+	const [label] = await ownerParts(root, { since: DAY, now: NOW });
+	assert.deepEqual(
+		[label, reads],
+		[`Done (published ${published.slice(0, 12)}, local main has 0 more commits): nothing`, 1],
+	);
 });
 
 // T-15's footer check, T-21 (2): the state "waiting for the owner" has one source, the open questions.

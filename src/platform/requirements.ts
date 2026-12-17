@@ -1,7 +1,7 @@
 // The system requirements of Limen, declared in the platform adapter (T-12 (2), A-083), each with a probe whose
 // failure names the tool or the feature. `limen init` and `limen workspace init` run the check first, and the
-// coordinator's start tool (seat/coordinator.ts) runs the same function. A failure is an environment error (exit code
-// 4, T-02).
+// coordinator's start tool (seat/coordinator.ts) runs the same function; `limen github doctor` runs it on the tools of
+// its own list. A failure is an environment error (exit code 4, T-02).
 // Pi and the bridge are declared with their versions in the module of the engine's install
 // (src/platform/engine-install.ts, T-25 (1)), and this module checks them: another version than the declared
 // one refuses with ENGINE_VERSION, naming both (T-32 (3)), here and in the engine's check before a job exists
@@ -253,9 +253,36 @@ export const REQUIREMENTS: readonly Requirement[] = [
 	{ tool: "herdr", probe: herdrFailure },
 ];
 
-/** Runs every probe in order and throws the first failure, so the refusal names one tool and exits with code 4. */
-export function checkRequirements(): void {
-	for (const { probe } of REQUIREMENTS) {
+/**
+ * The system tools `limen github doctor` runs besides those of `REQUIREMENTS` (R-228 review round 1, note 4): getfacl
+ * and stat read the ACL rights and the owner of the poller's paths, and test -r asks the kernel whether this account can
+ * read the App's key. The GitHub module is off by default, so the doctor checks them when it starts, and `limen init`
+ * and the coordinator's start do not, which would refuse a seat that never runs the doctor.
+ */
+export const GITHUB_DOCTOR_TOOLS: readonly Requirement[] = [
+	{
+		tool: "getfacl",
+		probe: present("getfacl", "limen github doctor reads the poller's ACL rights with it. Install acl."),
+	},
+	{
+		tool: "stat",
+		probe: present("stat", "limen github doctor reads the owner of the poller's paths with it. Install coreutils."),
+	},
+	{
+		tool: "test",
+		probe: present(
+			"test",
+			"limen github doctor asks the kernel with test -r whether this account can read the App's key. Install coreutils.",
+		),
+	},
+];
+
+/**
+ * Runs every probe of `requirements`, the declared tools by default, in order and throws the first failure, so the
+ * refusal names one tool and exits with code 4.
+ */
+export function checkRequirements(requirements: readonly Requirement[] = REQUIREMENTS): void {
+	for (const { probe } of requirements) {
 		const failure = probe();
 		if (failure) {
 			throw failure;

@@ -822,9 +822,11 @@ const READ_REFUSALS: Readonly<Record<string, ReadFailure>> = {
 /**
  * The account's tools on the test project's PATH: in no group with sudo and with no sudo of its own, so `github
  * ensure` passes its privilege check and reads the project's binding on an account that is not root; under uid 0
- * `assertUnprivileged` refuses before it runs `id`, so the stubs cannot hold there.
+ * `assertUnprivileged` refuses before it runs `id`, so the stubs cannot hold there. A getfacl that reads no ACL stands
+ * for the one `github doctor` requires on PATH (R-228 review round 1, note 4), so the doctor runs its checks on a
+ * machine without the package acl too.
  */
-const UNPRIVILEGED = { id: "#!/bin/sh\necho staff\n", sudo: "#!/bin/sh\nexit 1\n" };
+const UNPRIVILEGED = { id: "#!/bin/sh\necho staff\n", sudo: "#!/bin/sh\nexit 1\n", getfacl: "#!/bin/sh\nexit 1\n" };
 /**
  * The jobs of the test below: the finished one by its token, its branch and the root of its project, a running one
  * whose wrapper is dead by its token, and the folder of the project's coordinator sessions.

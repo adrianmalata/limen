@@ -1,7 +1,8 @@
-// src/integrations/github-outbound.ts: how much of a job's result or log a terminal comment on GitHub carries (T-10).
+// src/integrations/github-outbound.ts: how much of a job's result or log a terminal comment on GitHub carries (T-10),
+// and how a pass reads the repository's visibility (A-026).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { terminalComment } from "../../src/integrations/github-outbound.ts";
+import { readVisibility, terminalComment } from "../../src/integrations/github-outbound.ts";
 import type { GithubClaim } from "../../src/integrations/github-review.ts";
 
 /** Claim 104 on pull request 7, a task's request. */
@@ -35,5 +36,15 @@ test("a terminal comment of a job with no result carries the last 10 lines of it
 	assert.equal(
 		fenced(terminalComment(CLAIM, JOB, { result: "", log: `${lines.join("\n")}\n` }, PRIVATE)),
 		lines.slice(2).join("\n"),
+	);
+});
+
+// T-02: a failure of the visibility's read that is no Limen error is a defect of the code, which ends the pass as
+// itself (class 5); the read took it for a repository whose visibility is unknown.
+test("readVisibility throws a failure of its read that is no Limen error on, as a defect", async () => {
+	const defect = new TypeError("a defect of the read");
+	await assert.rejects(
+		readVisibility(() => Promise.reject(defect)),
+		(error: unknown) => error === defect,
 	);
 });

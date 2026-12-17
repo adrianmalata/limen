@@ -2000,3 +2000,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-249
 - Rollback: git revert $(git log --format=%H --grep='^R-249:' adrian-rebuild --)
+
+## 2026-12-17 R-250 GitHub, research and the project modules name their failures and parse through validators
+- What: `src/integrations/` (`github-doctor` with `checkRead` and `GITHUB_DOCTOR_TOOLS`, `github-poller` with `answerData` and `projectPass`, `github-outbound`'s `readVisibility`, `coordinator-refusals`), `src/project/` (`project-wake`, `owner-view`, `main-move`, `published-copy`'s `copiedCommitOrDamage`), `src/research/` (`engine-run`, `fetch`, `requests`), `src/system-error.ts` (`unlessMissing`, `isSystemError`), `src/platform/requirements.ts`, `src/platform/root-owned.ts`, `seat/github-setup.ts`, `src/job/migration.ts`, `src/job/record.ts`, `src/owner/questions.ts`, `src/runtime/foreign-work.ts`, `docs/commands.md`; tests of these modules; `test/structure.test.ts` (`THROWLESS_HANDLERS` without these files, `HANDLER_EXCEPTIONS` at 28 entries, the T-25 scan of one missing-path helper)
+- Why: T-01, T-12, T-25 (1), T-27 (2), D-269 (3), (5) (open points 7, 10 and 11), D-275; R-228 `review.md` → Round 1, notes 4 and 5; R-229 `review.md` → Round 1, note 4
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-250.gate` → exit 0 (4558/4558, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-250.fails` → exit 0 (17 of 346 fail at HEAD); review PASS in round 2
+- Measurement: measured
+- Commit: R-250
+- Rollback: git revert $(git log --format=%H --grep='^R-250:' adrian-rebuild --)

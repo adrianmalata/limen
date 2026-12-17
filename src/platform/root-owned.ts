@@ -25,7 +25,7 @@
 import { lstatSync, readdirSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { testKnob } from "../config.ts";
-import { missingPath } from "../system-error.ts";
+import { unlessMissing } from "../system-error.ts";
 
 /** Root's uid. */
 const ROOT_UID = 0;
@@ -71,18 +71,6 @@ export type RootOwnedWalk = {
 	readonly start?: "path" | "above";
 };
 
-/** `read`'s value for a path, or undefined when the path is not there; any other error propagates (T-01). */
-function present<T>(read: () => T): T | undefined {
-	try {
-		return read();
-	} catch (error) {
-		if (missingPath(error)) {
-			return undefined;
-		}
-		throw error;
-	}
-}
-
 /** The answer for the missing part `part`. */
 function missing(part: string): RootOwnedProblem {
 	return { kind: "missing", part, text: `${part} is missing` };
@@ -95,7 +83,7 @@ function missing(part: string): RootOwnedProblem {
 function firstMissing(path: string): string {
 	const target = resolve(path);
 	let found = target;
-	for (let part = target; present(() => statSync(part)) === undefined; part = dirname(part)) {
+	for (let part = target; unlessMissing(() => statSync(part)) === undefined; part = dirname(part)) {
 		found = part;
 		if (part === dirname(part)) {
 			break;
@@ -129,11 +117,11 @@ function writer(part: string, stats: Stats, owners: readonly number[]): RootOwne
  */
 export function rootOwnedProblem(path: string, top: string, walk: RootOwnedWalk = {}): RootOwnedProblem | undefined {
 	const owners = walk.owners ?? [rootOwnedUid()];
-	const real = present(() => realpathSync(path));
+	const real = unlessMissing(() => realpathSync(path));
 	if (real === undefined) {
 		return missing(firstMissing(path));
 	}
-	const end = present(() => realpathSync(top)) ?? SYSTEM_TOP;
+	const end = unlessMissing(() => realpathSync(top)) ?? SYSTEM_TOP;
 	for (let part = real; ; part = dirname(part)) {
 		const problem = part === real && walk.start === "above" ? undefined : partProblem(part, owners);
 		if (problem !== undefined) {
@@ -147,7 +135,7 @@ export function rootOwnedProblem(path: string, top: string, walk: RootOwnedWalk 
 
 /** Why the part `part` of a walk is not root's alone: missing, or another account than `owners` can change it. */
 function partProblem(part: string, owners: readonly number[]): RootOwnedProblem | undefined {
-	const stats = present(() => statSync(part));
+	const stats = unlessMissing(() => statSync(part));
 	return stats === undefined ? missing(part) : writer(part, stats, owners);
 }
 
@@ -193,7 +181,7 @@ export function rootOwnedTreeProblem(
 function byRealPath(accepted: AcceptedLinks): AcceptedLinks {
 	return new Map(
 		[...accepted].map(([link, target]) => {
-			const folder = present(() => realpathSync(dirname(link))) ?? dirname(link);
+			const folder = unlessMissing(() => realpathSync(dirname(link))) ?? dirname(link);
 			return [join(folder, basename(link)), target];
 		}),
 	);
@@ -205,17 +193,17 @@ function treeProblem(path: string, walk: Walk): RootOwnedProblem | undefined {
 	if (above !== undefined) {
 		return above;
 	}
-	const real = present(() => realpathSync(path));
+	const real = unlessMissing(() => realpathSync(path));
 	if (real === undefined) {
 		return missing(path);
 	}
-	return present(() => statSync(real))?.isDirectory() === true ? entriesProblem(real, walk) : undefined;
+	return unlessMissing(() => statSync(real))?.isDirectory() === true ? entriesProblem(real, walk) : undefined;
 }
 
 /** Whether the entry `entry`, whose own stats are `stats`, is a link the walk accepts as it is. */
 function acceptedLink(entry: string, stats: Stats, walk: Walk): boolean {
 	const target = walk.accepted.get(entry);
-	return target !== undefined && stats.uid === walk.root && present(() => readlinkSync(entry)) === target;
+	return target !== undefined && stats.uid === walk.root && unlessMissing(() => readlinkSync(entry)) === target;
 }
 
 /** The first entry below the real folder `folder` that is not root's alone, unless the walk has walked the folder. */
@@ -224,13 +212,13 @@ function entriesProblem(folder: string, walk: Walk): RootOwnedProblem | undefine
 		return undefined;
 	}
 	walk.walked.add(folder);
-	const names = present(() => readdirSync(folder));
+	const names = unlessMissing(() => readdirSync(folder));
 	if (names === undefined) {
 		return missing(folder);
 	}
 	for (const name of names.sort()) {
 		const entry = join(folder, name);
-		const stats = present(() => lstatSync(entry));
+		const stats = unlessMissing(() => lstatSync(entry));
 		if (stats === undefined) {
 			return missing(entry);
 		}

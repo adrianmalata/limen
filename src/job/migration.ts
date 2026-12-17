@@ -60,7 +60,7 @@ import {
 } from "../spec/ticket-migration.ts";
 import { openOutcomes } from "../spec/ticket-outcome.ts";
 import { untypedTickets } from "../spec/tickets.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, unlessMissing } from "../system-error.ts";
 import { readRun } from "./group-cabinet.ts";
 import { hexEndOf, TOKEN, tokenOf } from "./id.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
@@ -720,22 +720,12 @@ export async function oldLabel(jobDir: string): Promise<string> {
 async function oldFiles(jobDir: string): Promise<Map<Moved, string>> {
 	const files = new Map<Moved, string>();
 	for (const name of MOVED) {
-		const text = await readFile(join(jobDir, name), "utf8").catch(whenAbsent(undefined));
+		const text = await unlessMissing(() => readFile(join(jobDir, name), "utf8"));
 		if (text !== undefined) {
 			files.set(name, text.trim());
 		}
 	}
 	return files;
-}
-
-/** A catch that gives `value` for an absent file (`ENOENT`) and rethrows any other error (T-01). */
-function whenAbsent<T>(value: T): (error: unknown) => T {
-	return (error) => {
-		if (hasCode(error, "ENOENT")) {
-			return value;
-		}
-		throw error;
-	};
 }
 
 /** A folder's step, and the record it leaves the folder with (with `dryRun`, would leave); none for a folder it moves. */
@@ -959,7 +949,7 @@ function identityOf(values: OldValues): JobRecord["identity"] {
 
 /** The failure of a failed job by today's patterns: its last `failed:` log line, else its engine's stop reason. */
 async function oldFailure(jobDir: string, stopReason: string): Promise<JobRecord["failure"]> {
-	const log = await readFile(join(jobDir, "log"), "utf8").catch(whenAbsent(""));
+	const log = (await unlessMissing(() => readFile(join(jobDir, "log"), "utf8"))) ?? "";
 	const line = log.split("\n").findLast((entry) => /^\[limen [^\]]*\] failed: /.test(entry));
 	const detail = line ? line.replace(/^\[limen [^\]]*\] failed: /, "") : stopReason;
 	return detail ? failureFrom(detail) : null;
@@ -967,7 +957,7 @@ async function oldFailure(jobDir: string, stopReason: string): Promise<JobRecord
 
 /** When the file was last written, as an ISO time; null when it is missing. */
 async function modifiedAt(jobDir: string, name: string): Promise<string | null> {
-	const info: Stats | undefined = await stat(join(jobDir, name)).catch(whenAbsent(undefined));
+	const info: Stats | undefined = await unlessMissing(() => stat(join(jobDir, name)));
 	return info ? new Date(info.mtimeMs).toISOString() : null;
 }
 

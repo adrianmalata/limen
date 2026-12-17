@@ -5,6 +5,7 @@
 // guarantee (T-25 (1)): the poller (src/integrations/github-poller.ts) posts these bodies and builds none of them. Its
 // refusal reply and its pending notice carry only its own text and GitHub's logins, so they stay its own (Decision 7).
 import { limitValue } from "../limit-registry.ts";
+import { LimenError } from "../outcome.ts";
 import { type GithubClaim, githubBranch, githubSubject } from "./github-review.ts";
 import { secretIn } from "./secret-scan.ts";
 
@@ -18,19 +19,24 @@ const LOG_LINES = limitValue("github-log-lines");
 /** A repository's visibility for one pass: private only when GitHub said so; `unread` names a read that failed. */
 export type Visibility = { readonly private: boolean; readonly unread?: string };
 
+/** GitHub's answer for the repository as a pass reads it, through the poller's validator (T-27 (2)): whether it is private. */
+export type RepositoryAnswer = { readonly private: boolean };
+
 /**
- * The visibility of the repository that `read` gives as GitHub's API answers it, read once per pass: private only when
- * the answer's `private` is `true`. Any other value, and any failure of the read, counts as public (A-026), a failure
- * with its reason in `unread`, which the poll reports, so it never passes unseen (T-01).
+ * The visibility of the repository whose answer `read` gives, read once per pass: private only when GitHub says so. A
+ * failure of the read, Limen's typed error of the network, a credential, a status or an answer whose `private` is no
+ * boolean (BAD_DATA), counts as public (A-026), with its reason in `unread`, which the poll reports, so it never passes
+ * unseen (T-01); any other failure is a defect of the code and goes on (T-02).
  */
-export async function readVisibility(read: () => Promise<unknown>): Promise<Visibility> {
-	let answer: unknown;
+export async function readVisibility(read: () => Promise<RepositoryAnswer>): Promise<Visibility> {
 	try {
-		answer = await read();
+		return { private: (await read()).private };
 	} catch (error) {
-		return { private: false, unread: error instanceof Error ? error.message : String(error) };
+		if (!(error instanceof LimenError)) {
+			throw error;
+		}
+		return { private: false, unread: error.message };
 	}
-	return { private: typeof answer === "object" && answer !== null && "private" in answer && answer.private === true };
 }
 
 /** The claim's job as the poller found it: its id, state and branch, whether it is the pinned review, its folder. */

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { finalLine, LimenError } from "../../src/outcome.ts";
 import { BRIDGE, ENGINE_SETUP, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
+import * as requirements from "../../src/platform/requirements.ts";
 import { NODE_MAJOR, nodeFailure, REQUIREMENTS } from "../../src/platform/requirements.ts";
 import { withEnvironment } from "../environment.ts";
 import { engineInstallRoot, failingSystemdRun, fakeSystemd, folderWithPi, installedAs, oldGit } from "../plant.ts";
@@ -115,6 +116,37 @@ test("MISSING_TOOL: the requirements declare gh, and its probe passes with gh on
 		],
 		[undefined, ["environment", "MISSING_TOOL"], true, true, true],
 		missing?.message ?? "the probe found no failure",
+	);
+});
+
+// R-228 review round 1, note 4 (T-12): limen github doctor runs getfacl, stat and test -r, which no list declared; the
+// GitHub module is off by default, so they are the doctor's own list, which limen init and the coordinator's start do not
+// check.
+test("the GitHub doctor's tools getfacl, stat and test are declared in a list of their own, apart from the requirements every project checks", () => {
+	const doctor = requirements.GITHUB_DOCTOR_TOOLS?.map(({ tool }) => tool);
+	assert.deepEqual(
+		[doctor, REQUIREMENTS.filter(({ tool }) => doctor?.includes(tool) === true)],
+		[["getfacl", "stat", "test"], []],
+	);
+});
+
+test("MISSING_TOOL: the check of the GitHub doctor's tools refuses with an environment error naming getfacl when only stat and test are on PATH", async (t) => {
+	const bin = await folder(t);
+	for (const tool of ["stat", "test"]) {
+		await writeFile(join(bin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+	}
+	withEnvironment(t, { PATH: bin });
+	assert.throws(
+		() => requirements.checkRequirements(requirements.GITHUB_DOCTOR_TOOLS),
+		(error: unknown) => {
+			assert.ok(error instanceof LimenError, String(error));
+			assert.deepEqual(
+				[error.class, error.code, error.message.startsWith("getfacl is not on PATH")],
+				["environment", "MISSING_TOOL", true],
+				error.message,
+			);
+			return true;
+		},
 	);
 });
 

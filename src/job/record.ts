@@ -859,7 +859,15 @@ export async function recordOrDamage(jobDir: string): Promise<JobRecord | undefi
 }
 /** `readRecord` for a caller that cannot wait, such as a hook or the numbering of `limen ticket new`. */
 export function readRecordSync(jobDir: string): JobRecord | undefined {
-	return thrown(recordOrStep(jobDir, guardedReadSync(join(jobDir, RECORD), RECORD_BYTES)));
+	return thrown(recordOrDamageSync(jobDir));
+}
+/**
+ * `recordOrDamage` for a caller that cannot wait, as the group wake's header reads the record of its final job, which a
+ * record that does not read leaves with no state to name (src/project/project-wake.ts). Any other failure of the read
+ * throws.
+ */
+export function recordOrDamageSync(jobDir: string): JobRecord | undefined | LimenError {
+	return recordOrStep(jobDir, guardedReadSync(join(jobDir, RECORD), RECORD_BYTES));
 }
 /**
  * The record in `folder`, whose name is not the job's id, as `readRecord` reads one, with its id checked against `id`:

@@ -36,7 +36,7 @@ import {
 import { environmentError, LimenError, type Refusal, refused, usageError } from "../src/outcome.ts";
 import { ROOT_NODE } from "../src/platform/engine-install.ts";
 import { type RootOwnedProblem, rootOwnedProblem } from "../src/platform/root-owned.ts";
-import { hasCode, missingPath } from "../src/system-error.ts";
+import { hasCode, missingPath, unlessMissing } from "../src/system-error.ts";
 import { accountEntry, foundAccount, foundGroup } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
 import { type ReadLine, readRegistry, registryOf } from "./registries.ts";
@@ -283,23 +283,9 @@ function requireNoSudo(input: GithubSetupInput, worker: string, again: string): 
 }
 
 /**
- * What `read` gives for `path`, or undefined when `path` is missing; another failure ends the setup with
- * PATH_UNREADABLE (exit 4, T-01).
- */
-async function unlessMissing<T>(path: string, read: (path: string) => Promise<T>): Promise<T | undefined> {
-	try {
-		return await read(path);
-	} catch (error) {
-		if (missingPath(error)) {
-			return undefined;
-		}
-		throw unreadablePath(path, error, AGAIN);
-	}
-}
-
-/**
- * What `read` gives for `path`, a path a check of the setup reads after an earlier read found it there; any failure
- * ends the setup with PATH_UNREADABLE (exit 4), naming the path, the reason and `step`, never an internal error (N6).
+ * What `read` gives for `path`, a path a check of the setup reads after an earlier read found it there, or one whose
+ * absence `read` gives as undefined through `unlessMissing` (src/system-error.ts); any failure ends the setup with
+ * PATH_UNREADABLE (exit 4), naming the path, the reason and `step`, never an internal error (N6).
  */
 async function readOf<T>(path: string, read: (path: string) => Promise<T>, step = AGAIN): Promise<T> {
 	try {
@@ -332,7 +318,7 @@ const partState = (problem: RootOwnedProblem) => (problem.kind === "missing" ? "
  * The folders are those above its real path, up to the seat's root.
  */
 async function rootOnly(input: GithubSetupInput, path: string): Promise<string | undefined> {
-	const info = await unlessMissing(path, (each) => lstat(each));
+	const info = await readOf(path, (each) => unlessMissing(() => lstat(each)));
 	if (info === undefined) {
 		return "is missing";
 	}
@@ -355,7 +341,7 @@ async function rootOnly(input: GithubSetupInput, path: string): Promise<string |
  * another account writes, which no check here judges; then its real file is judged as `rootOnly` judges a file.
  */
 async function rootNode(input: GithubSetupInput, path: string): Promise<string | undefined> {
-	const info = await unlessMissing(path, (each) => lstat(each));
+	const info = await readOf(path, (each) => unlessMissing(() => lstat(each)));
 	if (info === undefined || !info.isSymbolicLink()) {
 		return rootOnly(input, path);
 	}
@@ -368,7 +354,7 @@ async function rootNode(input: GithubSetupInput, path: string): Promise<string |
 		return `is a link below ${above.part}, which ${partState(above)}`;
 	}
 	const target = resolve(folder, await readOf(path, (each) => readlink(each)));
-	const real = await unlessMissing(target, (each) => realpath(each));
+	const real = await readOf(target, (each) => unlessMissing(() => realpath(each)));
 	if (real !== target) {
 		return `links to ${target}, which ${real === undefined ? "is missing" : `leads through another link to ${real}`}`;
 	}

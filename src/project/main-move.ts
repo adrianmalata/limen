@@ -111,15 +111,13 @@ export async function moveMain(move: MainMove): Promise<readonly string[]> {
 	if (!moveHead(root, from, to, move.reflog, move.by)) {
 		throw move.headMoved();
 	}
-	let followed: unknown;
 	try {
 		followCommit(root, from, to);
 	} catch (error) {
-		followed = error;
+		// `afterMove` runs once `main` moved, also when the checkout could not follow, as the hold step's wake.
+		await move.afterMove?.();
+		throw checkoutNotFollowed(root, { from, to, paths }, error, move.next);
 	}
 	await move.afterMove?.();
-	if (followed !== undefined) {
-		throw checkoutNotFollowed(root, { from, to, paths }, followed, move.next);
-	}
 	return paths;
 }

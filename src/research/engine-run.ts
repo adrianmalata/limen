@@ -41,6 +41,7 @@ import { stopGraceMs } from "../runtime/reap.ts";
 import { type JobRole, jobRole, resolvePreamble } from "../runtime/roles.ts";
 import { createStreamParser, type StreamEvent } from "../runtime/stream.ts";
 import { deadlineSteer, deadlineSteerText } from "../runtime/wrapper.ts";
+import { bestEffort, type SideFailureSink } from "../side.ts";
 import { missingPath } from "../system-error.ts";
 import { entryKind, entryThere } from "./requests.ts";
 import {
@@ -239,12 +240,17 @@ async function closeRecord(jobDir: string, ended: Ended, what: string, report: R
 	const { ending, stopReason } = ended;
 	const failure = ending.failure === null ? null : { ...ending.failure, resetAt: ending.resetAt };
 	const set = { failure, stopReason: stopReason === "" ? null : stopReason };
-	const why = await transition(jobDir, { from: ["running"], to: ending.state, set }).then(
-		(moved) => (moved === undefined ? "it was missing or not running" : undefined),
-		(error: unknown) => String(error),
+	const problem = (why: string) =>
+		sideProblem(jobDir, `its record did not move to ${ending.state} at the run's end: ${why}`, { what, report });
+	// The record's move is a side channel of the run's end, whose one result is the end file (B8).
+	const unmoved: SideFailureSink = { add: ({ error }) => problem(String(error)) };
+	const moved = await bestEffort(
+		unmoved,
+		"the record's move",
+		async () => (await transition(jobDir, { from: ["running"], to: ending.state, set })) !== undefined,
 	);
-	if (why !== undefined) {
-		await sideProblem(jobDir, `its record did not move to ${ending.state} at the run's end: ${why}`, { what, report });
+	if (moved === false) {
+		await problem("it was missing or not running");
 	}
 }
 
@@ -258,9 +264,12 @@ async function sideProblem(
 	run: { readonly what: string; readonly report: RunnerReport },
 ): Promise<void> {
 	run.report.problems.push(`${run.what}: ${problem}`);
-	await appendLimenLog(jobDir, problem).catch((error: unknown) => {
-		run.report.problems.push(`${run.what}: the job's log could not be written: ${String(error)}`);
-	});
+	const unlogged: SideFailureSink = {
+		add: ({ error }) => {
+			run.report.problems.push(`${run.what}: the job's log could not be written: ${String(error)}`);
+		},
+	};
+	await bestEffort(unlogged, "the job's log", () => appendLimenLog(jobDir, problem));
 }
 
 /**
@@ -488,14 +497,16 @@ async function recordedReset(
 	jobDir: string,
 	run: { readonly what: string; readonly report: RunnerReport },
 ): Promise<string | null> {
-	return readRecord(jobDir).then(
-		(record) => record?.rateLimit?.resetAt ?? null,
-		async (error: unknown) => {
-			const problem = `its record did not read, so the end takes the reset its limit's text names: ${String(error)}`;
-			await sideProblem(jobDir, problem, run);
-			return null;
-		},
-	);
+	const unread: SideFailureSink = {
+		add: ({ error }) =>
+			sideProblem(
+				jobDir,
+				`its record did not read, so the end takes the reset its limit's text names: ${String(error)}`,
+				run,
+			),
+	};
+	const record = await bestEffort(unread, "the record's reset", () => readRecord(jobDir));
+	return record?.rateLimit?.resetAt ?? null;
 }
 
 /**
@@ -543,23 +554,27 @@ function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role:
 	};
 	child.stdout?.setEncoding("utf8");
 	child.stdout?.on("data", (chunk: string) => take(parser.push(chunk)));
+	// The job's log and the deadline steer are side channels of the run (T-01): a failure is a problem of the run, which
+	// the runner names and ends with, and the engine runs on.
+	const sideFailed: SideFailureSink = {
+		add: ({ channel, error }) => {
+			failed.push(`${channel}: ${String(error)}`);
+		},
+	};
 	child.stderr?.on("data", (chunk: Buffer) => {
 		stderrLine.add(chunk);
-		logging = logging
-			.then(() => appendFile(join(jobDir, "log"), chunk))
-			.catch((error: unknown) => {
-				failed.push(`its stderr could not be written to the job's log: ${String(error)}`);
-			});
+		logging = logging.then(async () => {
+			await bestEffort(sideFailed, "its stderr could not be written to the job's log", () =>
+				appendFile(join(jobDir, "log"), chunk),
+			);
+		});
 	});
 	const steer = deadlineSteer(timeout, STEER_PERCENT);
 	const steerTimer = setTimeout(() => {
 		const text = deadlineSteerText({ role }, steer.minutes);
-		steering = enqueueSteer(jobDir, "limen-deadline", text).then(
-			() => undefined,
-			(error: unknown) => {
-				failed.push(`its deadline steer could not be queued: ${String(error)}`);
-			},
-		);
+		steering = bestEffort(sideFailed, "its deadline steer could not be queued", () =>
+			enqueueSteer(jobDir, "limen-deadline", text),
+		).then(() => undefined);
 	}, steer.at);
 	const timeoutTimer = setTimeout(() => end({ kind: "timeout", detail: `timeout after ${timeout}ms` }), timeout);
 	const exit = new Promise<Exit>((resolve) => {

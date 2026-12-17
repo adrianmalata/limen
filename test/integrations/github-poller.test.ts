@@ -1,20 +1,25 @@
 // The poller's claims and replies (src/integrations/github-poller.ts), with GitHub answered in the test's process: the
 // replies for a claim whose job retire moved to the job archive, before or during the reconcile; the mode of the
 // claim's readable copy under a strict umask; a pass whose settings file is missing; the no-job answer it takes only
-// from the project's live registered coordinator; the typed error of a no-job answer, a claim or a pull request that
-// does not read, and a 404 that ends a comment quietly (T-27 (2)); the text a new claim keeps of the thread's authors,
-// and where it cuts it (T-10), the comments of its discussion and a handoff's receipt too; and what the App's comments
-// carry by the repository's visibility and the secret scan (A-026).
+// from the project's live registered coordinator; the typed error of a no-job answer, a claim, a pull request or a
+// repository answer that does not read, a cursor that does not read, and a 404 that ends a comment quietly (T-27 (2));
+// the text a new claim keeps of the thread's authors, and where it cuts it (T-10), the comments of its discussion, the
+// status of a listing of them, and a handoff's receipt too; and what the App's comments carry by the repository's
+// visibility and the secret scan (A-026).
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import * as poller from "../../src/integrations/github-poller.ts";
 import {
 	acceptGithubComment,
 	boundedContext,
 	pollGithub,
+	pollGithubIssues,
 	reconcileGithubClaim,
 	unconfirmedReceipt,
 } from "../../src/integrations/github-poller.ts";
@@ -38,6 +43,12 @@ const PRIVATE = { private: true };
 const RESULT = "Fixed the crash in widget.ts.\n";
 /** A GitHub token's form, built from parts so no file of the tree holds one. */
 const TOKEN_FORM = `${"ghp"}_${"k7M2".repeat(9)}`;
+
+/**
+ * Node's own fetch, as the file loads: Node restores a test's mocks in the order it made them, so a test that mocks
+ * fetch twice leaves its first mock in place for the tests after it.
+ */
+const NODE_FETCH = globalThis.fetch;
 
 /** A JSON answer of GitHub. */
 const answered = (body: unknown, status = 200) =>
@@ -620,4 +631,100 @@ test("a new claim asks GitHub once for the right of each login, the requester's 
 	const { binding, asked, fields } = await newClaimProject(t, "alice", entries);
 	await acceptGithubComment(fields, binding, REQUEST);
 	assert.deepEqual(Object.fromEntries(asked), { alice: 1, mallory: 1 });
+});
+
+// R-229 review round 1, note 4 (T-27 (2)): the poller read the repository's answer through a validator that took any
+// value, so an answer whose `private` was no boolean counted as public with no word of why.
+test("a pass whose repository answer holds no boolean private reads its visibility as unknown, naming the field", async (t) => {
+	const { pass: fields } = await archivedClaimJob(t, {}, { visibility: { private: "true" } });
+	const { visibility } = await poller.projectPass(fields);
+	assert.deepEqual([visibility.private, visibility.unread?.includes("private")], [false, true], visibility.unread);
+});
+
+// R-250 review round 1, finding 1 (T-02): the poller read the body of GitHub's answer outside the handler of its
+// request, so an answer that ended after its headers failed the pass as INTERNAL, where an answer the network did not
+// bring is GITHUB_NETWORK, an unknown visibility.
+test("a pass whose repository answer ends after its headers reads its visibility as unknown, naming the request", async (t) => {
+	const server = createServer((_, response) => {
+		response.writeHead(200, { "content-type": "application/json", "content-length": "64" });
+		response.write('{"private":', () => response.destroy());
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	t.after(() => {
+		server.closeAllConnections();
+		server.close();
+	});
+	const address = server.address();
+	assert.ok(address !== null && typeof address === "object", "the server listens on a port");
+	const asked: string[] = [];
+	t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
+		asked.push(url);
+		return NODE_FETCH(`http://127.0.0.1:${address.port}/`, init);
+	});
+	// A pass reads only GitHub, so its project and its state need no folder.
+	const fields = { root: "/nonexistent/project", state: "/nonexistent/poller", pin: REPO, token: "token", appId: APP };
+	const { visibility } = await poller.projectPass(fields);
+	assert.deepEqual(
+		[asked, visibility.private, visibility.unread?.startsWith(`GitHub GET /repos/${REPO} failed`)],
+		[[REPOSITORY], false, true],
+		visibility.unread,
+	);
+});
+
+// T-01: a cursor of the poller's state that could not be read, a folder or one the poller may not read, read as no
+// cursor, so the poll listed every issue since the connection again with no word of why.
+test("a poll of a project's issues whose cursor cannot be read fails with the read's error and asks GitHub for no issue", async (t) => {
+	const { state, binding, fields } = await newClaimProject(t, "alice", []);
+	await mkdir(join(state, "issue-cursor.json"));
+	const fetch = globalThis.fetch;
+	const asked: string[] = [];
+	t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
+		asked.push(url);
+		return fetch(url, init);
+	});
+	const pass = { ...fields, visibility: PRIVATE, writers: new Map<string, boolean>() };
+	await assert.rejects(pollGithubIssues(pass, binding), (error: Error & { code?: string }) => error.code === "EISDIR");
+	assert.deepEqual(
+		asked.filter((url) => url.includes("/issues?")),
+		[],
+	);
+});
+
+/** A comment's accept on pull request 7 whose listing `listing` of the pull's discussion GitHub answers `response`. */
+async function acceptWithListing(t: TestContext, listing: "comments" | "reviews", response: () => Response) {
+	const project = await newClaimProject(t, "alice", []);
+	const fetch = globalThis.fetch;
+	t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) =>
+		url === `${REPOSITORY}/pulls/7/${listing}?per_page=100` ? response() : fetch(url, init),
+	);
+	return { ...project, accepted: acceptGithubComment(project.fields, project.binding, REQUEST) };
+}
+
+// T-02: a 403 of GitHub's rate limit is the network's, which a later poll retries (D-028); the discussion took it for
+// a listing the App may not read, read from the error's words.
+test("a pull's discussion listing that GitHub answers with a rate limit's 403 fails the comment's accept as transient and makes no claim", async (t) => {
+	const limited = () => new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } });
+	const { state, accepted } = await acceptWithListing(t, "comments", limited);
+	await assert.rejects(accepted, (error: Error & { class?: string; code?: string }) => {
+		assert.deepEqual([error.class, error.code], ["transient", "GITHUB_NETWORK"], error.message);
+		return true;
+	});
+	assert.equal(existsSync(join(state, "claims", "104.json")), false);
+});
+
+test("a pull's discussion listing that GitHub answers 403 for no rate limit, or 404, is a line of the claim's discussion that names the thread", async (t) => {
+	const forbidden = await acceptWithListing(t, "comments", () => new Response("{}", { status: 403 }));
+	await forbidden.accepted;
+	const missing = await acceptWithListing(t, "reviews", () => new Response("{}", { status: 404 }));
+	await missing.accepted;
+	const [comments, reviews] = [await heldClaim(forbidden.state), await heldClaim(missing.state)];
+	assert.deepEqual(
+		[
+			comments.discussion?.includes(`[comments unavailable via App; see ${THREAD}`),
+			reviews.discussion?.includes(`[reviews unavailable via App; see ${THREAD}`),
+		],
+		[true, true],
+		`${comments.discussion}\n---\n${reviews.discussion}`,
+	);
 });

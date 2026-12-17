@@ -28,7 +28,7 @@ import { OUTCOME_FILE } from "../spec/ticket-outcome.ts";
 import { ticketFolderOf, ticketTitle } from "../spec/tickets.ts";
 import { wrapped } from "../word-cut.ts";
 import { branchTip, commitsNotIn, fileAtCommit, repositoryReader } from "./git.ts";
-import { copiedCommit, missingCopy } from "./published-copy.ts";
+import { copiedCommitOrDamage } from "./published-copy.ts";
 
 /** The widest line of the owner parts (T-10): the registry's line width, as every generated view has. */
 const OWNER_WIDTH = limitValue("line-width");
@@ -134,19 +134,13 @@ function doneLabel(root: string): string {
 }
 
 /**
- * The commit of the published copy of the project at `root`, read from its link; undefined while the copy is missing,
- * and while its link is damaged, which `limen status` names on its copy line, so that the rest of status still prints
- * (R-133 Decision 11).
+ * The commit of the published copy of the project at `root`, from one reading of its link; undefined while the copy
+ * is missing, and while its link is damaged, which `limen status` names on its copy line, so that the rest of status
+ * still prints (R-133 Decision 11): `copiedCommitOrDamage` gives either as a value.
  */
 function copyCommit(root: string): string | undefined {
-	try {
-		return missingCopy(root) === undefined ? copiedCommit(root) : undefined;
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
-			return undefined;
-		}
-		throw error;
-	}
+	const commit = copiedCommitOrDamage(root);
+	return commit instanceof LimenError ? undefined : commit;
 }
 
 /** The commit of local `main` of the project at `root`; undefined for a root that is no Git repository or has none. */

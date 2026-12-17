@@ -80,3 +80,15 @@ None: no on-disk format changes.
 `git revert $(git log --format=%H --grep='^R-250:' adrian-rebuild --)`.
 
 ## Decisions
+
+1. (2026-12-17, the main session, review round 1, `review.md`) The findings to fix in round 2: (1) a failure of
+   reading the body of GitHub's answer (`await response.text()` in `api` and wherever else the poller reads a body,
+   `src/integrations/github-poller.ts`) is the network's: it becomes the same typed `networkFailure` that `answer`
+   gives a failed request, so `readVisibility` reads it as an unknown visibility as before, and `outcome.md` →
+   Deviation 5 says what reaches its pass-through; a test has a loopback answer stall or end after its headers and
+   fails before the fix; (2) `checkRead` (`src/integrations/github-doctor.ts`) takes only a system error (one with a
+   `syscall`, or a code that is no Node `ERR_` code) and Limen's error for the environment's; Node's coded defects end
+   the doctor as INTERNAL, with a test; (3) `copyCommit` (`src/project/owner-view.ts`) reads the copy's link once,
+   so a link replaced between two reads cannot throw where the old code did not. Each fix of a mechanism has a test
+   that fails before it, in the working tree. `outcome.md` → Tests written first notes that the visibility test also
+   fails on the mechanism (review note 6).

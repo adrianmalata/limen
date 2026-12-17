@@ -20,8 +20,10 @@ import {
 	pollerServiceText,
 } from "../../src/integrations/github-doctor.ts";
 import { withLock } from "../../src/lock.ts";
+import { failureOf } from "../../src/outcome.ts";
 import { NODE_MAJOR } from "../../src/platform/requirements.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
+import { hasCode } from "../../src/system-error.ts";
 import { withEnvironment } from "../environment.ts";
 import { own } from "../plant.ts";
 
@@ -345,10 +347,28 @@ test("the settings line names an error of its read other than a missing file", a
 	assert.ok(fixes[0]?.includes(read), fixes[0]);
 });
 
+// R-250 review round 1, note 2 (T-02): the doctor took any error with a code for the environment's, so Node's own
+// coded error, a defect of the code that makes the call, was a FIX line where it ends the doctor as itself.
+test("the settings line fails with Node's own coded error of its read, a defect, as an internal error, and writes no line", async () => {
+	const lines: string[] = [];
+	const report = (_ok: boolean, label: string) => {
+		lines.push(label);
+	};
+	const settings = "/etc/limen-github/poller\0.json";
+	await assert.rejects(
+		checkPollerSettings({ seat: { settings }, report, gid: process.getgid?.() ?? -1 }, "worker", process.getuid?.()),
+		(error: unknown) => {
+			assert.deepEqual([failureOf(error).class, hasCode(error, "ERR_INVALID_ARG_VALUE")], ["internal", true]);
+			return true;
+		},
+	);
+	assert.deepEqual(lines, []);
+});
+
 /**
  * Stubs, in a new folder `bin` below `parent`, of the system programs a full doctor run calls: the limen-github group
- * is the test's own, `id` names no account's uid, sudo refuses and systemctl answers nothing; the PATH that finds them
- * first.
+ * is the test's own, `id` names no account's uid, sudo refuses, systemctl answers nothing and getfacl, which the doctor
+ * requires on PATH (R-228 note), reads no ACL; the PATH that finds them first.
  */
 async function stubbedPath(parent: string): Promise<string> {
 	const bin = join(parent, "bin");
@@ -358,6 +378,7 @@ async function stubbedPath(parent: string): Promise<string> {
 		id: "#!/bin/sh\necho staff\n",
 		sudo: "#!/bin/sh\nexit 1\n",
 		systemctl: "#!/bin/sh\nexit 1\n",
+		getfacl: "#!/bin/sh\nexit 1\n",
 	};
 	for (const [name, script] of Object.entries(tools)) {
 		await writeFile(join(bin, name), script, { mode: 0o755 });
@@ -498,4 +519,41 @@ test("the coordinator line is OK for a live registration in a Herdr pane, and a 
 		[false, label],
 		[true, label],
 	]);
+});
+
+// R-228 review round 1, note 5 (T-01): the doctor ended with a registration it could not read, a failure of the
+// environment, as an error of its own where its line names the repair.
+test("the coordinator line names a registration file it cannot read as its repair, where the doctor ended with the read's error", async (t) => {
+	const { project } = await seat(t);
+	await mkdir(registrationFile(project));
+	const fixes: string[] = [];
+	const report = (ok: boolean, _label: string, fix: string) => {
+		fixes.push(ok ? "" : fix);
+	};
+	await checkRegisteredCoordinator({ report }, project, LABEL);
+	assert.deepEqual(
+		[fixes.length, fixes[0]?.includes("EISDIR"), fixes[0]?.includes("start the coordinator again")],
+		[1, true, true],
+		fixes.join("\n"),
+	);
+});
+
+// R-228 review round 1, note 4 (T-12): the doctor ran getfacl, stat and test -r with no declaration, and read a
+// getfacl that is not there as an ACL that grants nothing.
+test("MISSING_TOOL: github doctor on a seat whose PATH holds no getfacl fails with exit class environment naming it, and writes no line", async (t) => {
+	const { project, state } = await seat(t);
+	withEnvironment(t, { PATH: state });
+	const lines: string[] = [];
+	await assert.rejects(
+		githubDoctor(project, { line: (line) => lines.push(line), diagnostic: () => {} }),
+		(error: Error & { class?: string; code?: string }) => {
+			assert.deepEqual(
+				[error.class, error.code, error.message.startsWith("getfacl is not on PATH")],
+				["environment", "MISSING_TOOL", true],
+				error.message,
+			);
+			return true;
+		},
+	);
+	assert.deepEqual(lines, []);
 });

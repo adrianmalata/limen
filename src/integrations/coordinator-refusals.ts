@@ -129,12 +129,9 @@ export type ProcessRefusal = { readonly pid: string; readonly at: string | null;
  * entry, its pid `unknown` (R-102 review round 1, finding 3).
  */
 export async function coordinatorRefusals(root: string): Promise<ProcessRefusal[]> {
-	let entries: Dirent[];
-	try {
-		entries = await refusalEntries(root);
-	} catch (error) {
-		const detail = typedRefusal(refusalsFolder(root), error, "a folder Limen can read").message;
-		return [{ pid: "unknown", at: null, detail }];
+	const entries = await listedRefusals(root);
+	if (entries instanceof LimenError) {
+		return [{ pid: "unknown", at: null, detail: entries.message }];
 	}
 	const found: ProcessRefusal[] = [];
 	for (const name of entries.map((entry) => entry.name).sort()) {
@@ -153,6 +150,18 @@ export async function coordinatorRefusals(root: string): Promise<ProcessRefusal[
 		);
 	}
 	return found;
+}
+
+/**
+ * The entries of the project's `.limen/refusals/` at `root` (`refusalEntries`), or the BAD_DATA error of a folder there
+ * that is no folder or cannot be read, which `limen status` shows as one entry, so the rest of it prints.
+ */
+async function listedRefusals(root: string): Promise<Dirent[] | LimenError> {
+	try {
+		return await refusalEntries(root);
+	} catch (error) {
+		return typedRefusal(refusalsFolder(root), error, "a folder Limen can read");
+	}
 }
 
 /**

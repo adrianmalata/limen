@@ -8,6 +8,7 @@ import { atomicWrite } from "../atomic-write.ts";
 import {
 	arrayOf,
 	at,
+	boolean,
 	checkValue,
 	either,
 	isoTime,
@@ -30,7 +31,14 @@ import { moduleOn } from "../project/modules.ts";
 import { liveRegistration } from "../runtime/coordinator-registration.ts";
 import { runLimen } from "../runtime/launcher.ts";
 import { hasCode } from "../system-error.ts";
-import { answerComment, readVisibility, startComment, terminalComment, type Visibility } from "./github-outbound.ts";
+import {
+	answerComment,
+	type RepositoryAnswer,
+	readVisibility,
+	startComment,
+	terminalComment,
+	type Visibility,
+} from "./github-outbound.ts";
 import {
 	claimId,
 	claimIdOf,
@@ -117,8 +125,14 @@ function numberedOf(value: unknown, field: string): Numbered {
 	return { id: githubNumber(fields.get("id"), at(field, "id")) };
 }
 
-/** Any answer, which its reader judges itself: the repository, whose visibility src/integrations/github-outbound.ts reads. */
-const anyAnswer = (value: unknown): unknown => value;
+/**
+ * The validator of the repository's answer as a pass reads its visibility (A-026): GitHub's `private`, a boolean, which
+ * src/integrations/github-outbound.ts reads as a typed value (R-229 review round 1, note 4).
+ */
+function visibilityOf(value: unknown, field: string): RepositoryAnswer {
+	const fields = object()(value, field);
+	return { private: boolean(fields.get("private"), at(field, "private")) };
+}
 
 type Comment = {
 	id: number;
@@ -260,8 +274,8 @@ type PassFields = {
 type Pass = PassFields & { readonly visibility: Visibility; readonly writers: Map<string, boolean> };
 
 /** The pass of `fields`: the repository's visibility read once, from GitHub (A-026), and no login asked about yet. */
-async function projectPass(fields: PassFields): Promise<Pass> {
-	const visibility = await readVisibility(() => api(`/repos/${fields.pin}`, fields.token, anyAnswer));
+export async function projectPass(fields: PassFields): Promise<Pass> {
+	const visibility = await readVisibility(() => api(`/repos/${fields.pin}`, fields.token, visibilityOf));
 	return { ...fields, visibility, writers: new Map() };
 }
 /**
@@ -404,31 +418,44 @@ function statusFailure(what: string, response: Response): LimenError {
 }
 
 /**
- * The one request function (D-028): GitHub's successful answer to the request, as `validator` reads it, so an answer
- * that does not read is BAD_DATA, which names the request and the field (T-27 (2)); any other status fails as
- * `statusFailure` says.
+ * GitHub's successful answer `response` to the request `what`, as `validator` reads it, so an answer that does not
+ * read is BAD_DATA, which names the request and the field (T-27 (2)). A body that ends early, or that stalls past the
+ * request's time, is an answer the network did not bring, the same failure as a request that got none (`answer`).
+ */
+async function answerData<T>(what: string, response: Response, validator: Validator<T>): Promise<T> {
+	const text = await response.text().catch((cause: unknown) => {
+		throw networkFailure(`${what} failed while its answer was read: ${reason(cause)}`, cause);
+	});
+	return githubData(what, text, validator);
+}
+
+/**
+ * The one request function (D-028): GitHub's successful answer to the request, as `answerData` reads it; any other
+ * status fails as `statusFailure` says.
  */
 async function api<T>(path: string, token: string, validator: Validator<T>, method = "GET", body?: object): Promise<T> {
 	const response = await answer(path, token, method, body);
 	if (!response.ok) {
 		throw statusFailure(requestName(method, path), response);
 	}
-	return githubData(requestName(method, path), await response.text(), validator);
+	return answerData(requestName(method, path), response, validator);
 }
 
 /**
  * GitHub's answer to a read, as `api` gives it, or undefined when GitHub answers HTTP 404, for a missing resource or a
- * hidden collaborator; either ends the handoff quietly. The status comes from the answer, never from an error's text.
+ * hidden collaborator; either ends the handoff quietly. With `refused`, a 403 that is no rate limit is undefined too,
+ * a listing the App's rights do not cover; a rate limit's 403 is the network's, as `statusFailure` says (D-028). The
+ * status comes from the answer, never from an error's text.
  */
-async function found<T>(path: string, token: string, validator: Validator<T>): Promise<T | undefined> {
+async function found<T>(path: string, token: string, validator: Validator<T>, refused = false): Promise<T | undefined> {
 	const response = await answer(path, token, "GET");
-	if (response.status === 404) {
+	if (response.status === 404 || (refused && response.status === 403 && !rateLimit403(response))) {
 		return undefined;
 	}
 	if (!response.ok) {
 		throw statusFailure(requestName("GET", path), response);
 	}
-	return githubData(requestName("GET", path), await response.text(), validator);
+	return answerData(requestName("GET", path), response, validator);
 }
 
 async function installationToken(repo: string, jwt: string): Promise<string> {
@@ -1034,15 +1061,15 @@ async function discussionOf(
 			? [`/repos/${binding.repo}/pulls/${trigger.pr}/comments`, `/repos/${binding.repo}/pulls/${trigger.pr}/reviews`]
 			: []),
 	]) {
-		let entries: DiscussionEntry[];
-		try {
-			entries = await api(`${endpoint}?per_page=${LISTING_COMMENTS}`, pass.token, arrayOf(discussionEntryOf));
-		} catch (error) {
-			if (!endpoint.includes("/issues/") && /HTTP (403|404)/.test(String(error))) {
-				discussion.push(`[${endpoint.split("/").at(-1)} unavailable via App; see ${link}]`);
-				continue;
-			}
-			throw error;
+		const listing = `${endpoint}?per_page=${LISTING_COMMENTS}`;
+		// A pull's review comments and reviews may lie outside the App's rights, which is a line of the discussion; the
+		// issue's own comments never do, so any failure of theirs is the accept's.
+		const entries = endpoint.includes("/issues/")
+			? await api(listing, pass.token, arrayOf(discussionEntryOf))
+			: await found(listing, pass.token, arrayOf(discussionEntryOf), true);
+		if (entries === undefined) {
+			discussion.push(`[${endpoint.split("/").at(-1)} unavailable via App; see ${link}]`);
+			continue;
 		}
 		const others = endpoint.includes("/issues/") ? entries.filter((entry) => entry.id !== trigger.id) : entries;
 		const kept = await writersOnly(pass, binding, others, link, endpoint.split("/").at(-1) ?? endpoint);
@@ -1164,10 +1191,9 @@ function issueCursorOf(value: unknown, field: string): IssueCursor {
 // `since` filters on update time, never earlier than creation, so every issue opened after the cursor is listed again.
 export async function pollGithubIssues(pass: Pass, binding: GithubBinding): Promise<void> {
 	const cursorPath = join(pass.state, "issue-cursor.json");
-	const cursor = await readFile(cursorPath, "utf8").then(
-		(text) => githubData(cursorPath, text, issueCursorOf),
-		() => ({ number: 0, createdAt: binding.connectedAt }),
-	);
+	const text = await stateText(cursorPath);
+	const cursor =
+		text === undefined ? { number: 0, createdAt: binding.connectedAt } : githubData(cursorPath, text, issueCursorOf);
 	const since = new Date(Date.parse(cursor.createdAt) - 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 	for (let page = 1; ; page++) {
 		const issues = await api(
@@ -1207,10 +1233,9 @@ function commentCursorOf(value: unknown, field: string): CommentCursor {
 // Keep a durable cursor of comments, with one second overlap for comments sharing a GitHub timestamp.
 async function pollComments(pass: Pass, binding: GithubBinding): Promise<void> {
 	const cursorPath = join(pass.state, "cursor.json");
-	const cursor = await readFile(cursorPath, "utf8").then(
-		(text) => githubData(cursorPath, text, commentCursorOf),
-		() => ({ id: 0, createdAt: binding.connectedAt }),
-	);
+	const text = await stateText(cursorPath);
+	const cursor =
+		text === undefined ? { id: 0, createdAt: binding.connectedAt } : githubData(cursorPath, text, commentCursorOf);
 	const since = new Date(Math.max(Date.parse(binding.connectedAt), Date.parse(cursor.createdAt) - 1000))
 		.toISOString()
 		.replace(/\.\d{3}Z$/, "Z");
@@ -1285,35 +1310,54 @@ async function pinOf(state: string): Promise<string | undefined> {
 
 /**
  * What the pass does with the registered project `root`, read and written nowhere: its github switch (R-044), its
- * binding, and root's pin, which must name the repository the binding names before any API call (D-170, A-063).
+ * binding, and root's pin, which must name the repository the binding names before any API call (D-170, A-063); a
+ * failure of its checks is the project's (`orProjectFailure`).
  */
 async function planned(root: string, stateRoot: string): Promise<Planned> {
+	const plan = await orProjectFailure(() => projectPlan(root, stateRoot));
+	return "failed" in plan ? { root, failed: plan.failed } : plan.done;
+}
+
+/** The checks of `planned` for the registered project `root`, which throw a failure of the project's. */
+async function projectPlan(root: string, stateRoot: string): Promise<Planned> {
 	if (resolve(root) !== root) {
 		return { root };
 	}
+	// One project's switch does not stop the others (R-044 Decision 5). The switch is the published copy's, which the
+	// poller's account reads as every account does (R-137). A limits file it cannot read throws LIMITS_UNREADABLE
+	// (src/project/limits.ts), and a project with no copy NO_PUBLISHED_COPY: the project's failure, never a project
+	// switched off.
+	if (!moduleOn(root, "github")) {
+		return { root, skip: "skipped: the github module is off in this project" };
+	}
+	const binding = await readBinding(root);
+	if (!binding) {
+		return { root };
+	}
+	const state = projectState(root, stateRoot);
+	const pin = await pinOf(state);
+	if (pin === undefined) {
+		return { root, skip: `skipped: root has pinned no repository for it (${SETUP} --pin ${root} <owner/repo>)` };
+	}
+	if (!sameRepo(pin, binding.repo)) {
+		return { root, skip: `skipped: its binding names ${binding.repo}, and root's pin names ${pin}` };
+	}
+	return { root, poll: { root, state, pin, binding } };
+}
+
+/**
+ * What `work`, the checks or the poll of one registered project, gives (`done`), or what it threw (`failed`): the
+ * pass names a project's failure on its line in its turn and goes on to the other projects (R-044 Decision 5), then
+ * fails with the most severe one's class, code and next (D-028), a defect's internal class included, so no failure is
+ * lost and one project's stops no other.
+ */
+async function orProjectFailure<T>(
+	work: () => Promise<T>,
+): Promise<{ readonly done: T } | { readonly failed: unknown }> {
 	try {
-		// One project's switch does not stop the others (R-044 Decision 5). The switch is the published copy's, which the
-		// poller's account reads as every account does (R-137). A limits file it cannot read throws LIMITS_UNREADABLE
-		// (src/project/limits.ts), and a project with no copy NO_PUBLISHED_COPY: the project's failure, never a project
-		// switched off.
-		if (!moduleOn(root, "github")) {
-			return { root, skip: "skipped: the github module is off in this project" };
-		}
-		const binding = await readBinding(root);
-		if (!binding) {
-			return { root };
-		}
-		const state = projectState(root, stateRoot);
-		const pin = await pinOf(state);
-		if (pin === undefined) {
-			return { root, skip: `skipped: root has pinned no repository for it (${SETUP} --pin ${root} <owner/repo>)` };
-		}
-		if (!sameRepo(pin, binding.repo)) {
-			return { root, skip: `skipped: its binding names ${binding.repo}, and root's pin names ${pin}` };
-		}
-		return { root, poll: { root, state, pin, binding } };
+		return { done: await work() };
 	} catch (error) {
-		return { root, failed: error };
+		return { failed: error };
 	}
 }
 
@@ -1478,11 +1522,12 @@ async function pollProjects(plan: Plan, out: CommandText): Promise<Failure[]> {
 			failed(entry.root, entry.failed);
 		} else if ("poll" in entry) {
 			const { poll } = entry;
-			try {
+			const polled = await orProjectFailure(async () => {
 				await ownState(poll.state);
 				await withPollLock(poll.state, () => pollProject(poll, plan, out));
-			} catch (error) {
-				failed(entry.root, error);
+			});
+			if ("failed" in polled) {
+				failed(entry.root, polled.failed);
 			}
 		} else if (entry.skip !== undefined) {
 			out.line(`${entry.root}: ${entry.skip}`);
