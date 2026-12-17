@@ -23,11 +23,10 @@
 				// A preset warning, raised. `message?.role !== "user"` reads in one pass; `!message || message.role !== "user"` makes
 				// the reader join two terms.
 				"useOptionalChain": "error",
-				// A function the reader cannot hold at once. Split it into named steps. 25 is the low end of the 25 to 40 range Adam set.
-				// Each function over the limit carries a `biome-ignore` with its reason; search for `biome-ignore lint/complexity` to list them.
+				// A function the reader cannot hold at once. Split it into named steps.
+				// A function over a limit carries a `biome-ignore` only where the rule is wrong at that place, with that reason.
 				"noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 25 } },
-				// A function longer than one screen. Most functions over 70 lines, blank lines not counted, are also over the complexity
-				// limit; at 60 the rule would also flag the keeper command, the sample of the target style.
+				// A function longer than one screen, 70 lines with blank lines not counted, makes the reader scroll to follow it.
 				"noExcessiveLinesPerFunction": {
 					"level": "error",
 					"options": { "maxLines": 70, "skipBlankLines": true, "skipIifes": true }
@@ -61,24 +60,6 @@
 			}
 		}
 	},
-	// Target style for new and rewritten code. Today it binds only the files listed here.
-	"overrides": [
-		{
-			"includes": ["src/commands/keeper.ts"],
-			"linter": {
-				"rules": {
-					"style": {
-						// A nested ternary makes the reader evaluate every branch. Use `if` and early returns.
-						"noNestedTernary": "error"
-					},
-					"complexity": {
-						// A function the reader cannot hold at once. Split it into named steps.
-						"noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 20 } }
-					}
-				}
-			}
-		}
-	],
 	"assist": {
 		"actions": {
 			"source": {

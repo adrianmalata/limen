@@ -2032,3 +2032,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-253
 - Rollback: git revert $(git log --format=%H --grep='^R-253:' adrian-rebuild --)
+
+## 2026-12-17 R-254 The lint configuration names no deleted file or person, and Picture's front-matter parser is split into named steps
+- What: `src/picture/frontmatter.ts` (named steps, no `biome-ignore`, `emptyLineMap` in place of the cast); `test/picture/frontmatter.test.ts` (25 characterization tests); `test/structure.test.ts` (`CASTS.runtime` 0, `DEBT_SUPPRESSIONS` empty, the names scan reads `biome.jsonc`); `biome.jsonc` (the override gone, the limits' comments); `CONTRIBUTING.md`, `.agents/limen/styleguide.md` (the override's sentences)
+- Why: T-27, T-21, D-269, D-278
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-254.gate` → exit 0 (4592/4592, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-254.fails` → exit 0 (3 of 143 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-254
+- Rollback: git revert $(git log --format=%H --grep='^R-254:' adrian-rebuild --)

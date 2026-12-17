@@ -383,10 +383,10 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 });
 
 // T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
-// `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lower them by
-// the casts they remove, and R-082 brings both to zero. Test fixtures use `satisfies`; R-239 left test/ none, and R-251
-// left the runtime only R-082's own, in src/picture/frontmatter.ts.
-const CASTS = { runtime: 1, test: 0 } as const;
+// `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lowered them by
+// the casts they removed: R-239 left test/ none, R-251 left the runtime one, in src/picture/frontmatter.ts, and R-254
+// removed that last one. Test fixtures use `satisfies`; R-082 turns both counts into zero assertions.
+const CASTS = { runtime: 0, test: 0 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;
 	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
@@ -3903,14 +3903,11 @@ function suppressionsOf(path: string, text: string): { readonly unreasoned: stri
 
 /**
  * T-27 (1)'s ratchet: the suppressions whose reason holds a debt word, as `<path>: <rule>`, once per comment. The scan
- * compares the list both ways, so a part of R-082 that splits a function takes its entry out in the same commit, and
- * R-082 empties the list (T-27 (1)'s stage 6 condition).
+ * compares the list both ways, so a commit that adds a debt suppression fails it. R-254 removed the last three, in
+ * src/picture/frontmatter.ts, by splitting its parser into named steps, and R-082 turns the list into a zero assertion
+ * (T-27 (1)'s stage 6 condition).
  */
-const DEBT_SUPPRESSIONS: readonly string[] = [
-	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
-	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
-	"src/picture/frontmatter.ts: lint/complexity/noExcessiveCognitiveComplexity",
-];
+const DEBT_SUPPRESSIONS: readonly string[] = [];
 
 test("the suppression scan finds a suppression with no reason and one whose reason holds a debt word in any case, and skips a reason, a longer word, a string and other comments", () => {
 	const code = [
@@ -3964,6 +3961,16 @@ test("T-27: the biome-ignore comments in src/, hook/, bin/, seat/ and test/ whos
 
 /** The folders whose files the names scan reads whole: T-21's but `docs/` (R-081), and the other folders of code. */
 const NAMED = ["src", "hook", "seat", "bin", "templates"] as const;
+/**
+ * The files outside those folders that the names scan reads whole: the lint configuration, whose comments give the
+ * reason of each rule (R-254).
+ */
+const NAMED_FILES = ["biome.jsonc"] as const;
+
+/** The text of each file of `paths`, by its path from the root of the repository. */
+function rootSources(paths: readonly string[]): Promise<Array<{ path: string; text: string }>> {
+	return Promise.all(paths.map(async (path) => ({ path, text: await readFile(join(root, path), "utf8") })));
+}
 
 /**
  * Each name of `PEOPLE` in `text`, the file at `path`, as `<path>:<line>: <name>`, but a name that stands inside a
@@ -3992,8 +3999,8 @@ test("the names scan finds a name as a word in any case in a comment, a string a
 
 // T-21: the product names a role, never a person, since a model reads a person's name in its text as an instruction to
 // ask that person.
-test("T-21: no person's name in src/, hook/, seat/, bin/ and templates/, except the listed ones", async () => {
-	const files = await knownSources(NAMED);
+test("T-21: no person's name in src/, hook/, seat/, bin/, templates/ and biome.jsonc, except the listed ones", async () => {
+	const files = [...(await knownSources(NAMED)), ...(await rootSources(NAMED_FILES))];
 	const found = files.flatMap(({ path, text }) => personNames(path, text));
 	const unused = ATTRIBUTION.filter(({ token }) => !files.some(({ text }) => text.includes(token))).map(
 		({ token }) => token,

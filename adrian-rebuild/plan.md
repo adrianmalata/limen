@@ -4822,7 +4822,7 @@ Columns:
 | R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | done |
 | R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | done |
 | R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | done |
-| R-254 | The lint configuration names no deleted file or person, and Picture's front-matter parser is split into named steps | 9 | T-27, D-269, D-278 | R-240 | M | delegated | night | — | — | — | ready |
+| R-254 | The lint configuration names no deleted file or person, and Picture's front-matter parser is split into named steps | 9 | T-27, D-269, D-278 | R-240 | M | delegated | night | — | — | — | done |
 | R-255 | The handler exceptions are final: each entry holds its count, R-251's catch-alls are narrowed or keep a reason, and `branchTip` tells a missing branch from a failed read | 9 | T-01, T-25, T-27, D-269, D-278 | R-251 | M | delegated | night | — | — | — | planned |
 | R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | planned |
 | R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | ready |
@@ -7166,14 +7166,11 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-127` (2026-12-17, from about 17:33 CET): `close-previous` closed `limen-rebuild-126`, and `log-previous`
-moved its entry. A read-only inventory of R-082's remainder at `031271bf` (the session's scratchpad,
-`/tmp/claude-1000/s/333104625426/scratchpad/R-082-left.md`; of 33 items 14 done, 3 in part, 13 left, 3 not R-082's)
-led to D-278: R-082 split into R-254–R-258, R-082 last. The `ticket.md` files of R-257 and R-254 written, their grep
-criteria run at HEAD by D-025 (every match one the ticket removes), both `ready`. R-085's variants sheet and the night
-question went to Adrian as Q-184 and Q-185 (`.night/sheets/Q-184.md`, version 2 after D-250 (4) (b)'s check, which
-found a false claim, a glossary word misused and the persisted data of the renames). Adrian answered "zgodnie z
-rekomendacjami" (D-279); R-259 planned; the night of D-279 (3) starts after D-024's preflight.
+Night run (2026-12-17/18, D-279, until 08:00, started 18:00 by `night.mjs`): `log-previous` moved `limen-rebuild-127`'s
+entry. R-254 `done` (implementer `DONE` with three deviations, the style guide's override bullet settled as Decision
+1; gate exit 0, 4592/4592, tools 872/872; `fails-before.mjs` exit 0, 3 of 143 fail at `a1d69592`; review: the first
+reply rejected by `review-verdict.mjs` for its form, the second PASS in round 1 with five notes, none to fix). R-257
+next.
 
 Next (for `limen-rebuild-127`, 2026-12-17, about 18:00; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 8 tickets left: R-254–R-258 and R-082, `delegated`, and the pair

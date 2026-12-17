@@ -98,3 +98,10 @@ None: no on-disk format, command or hook changes.
 `git revert $(git log --format=%H --grep='^R-254:' adrian-rebuild --)`.
 
 ## Decisions
+
+1. 2026-12-17 (settled by the night run of D-279 under D-183 and D-186; Adrian's to overturn): the implementer removed
+   `.agents/limen/styleguide.md`'s bullet "Files that the `biome.jsonc` override lists follow the target style: no
+   nested ternary, and cognitive complexity at most 20 per function", which Change 4 makes false, though `## Change`
+   does not name the file. Kept: D-269 (5) 10 ("a sentence the change makes false changes in its commit"), which
+   Change 5 already applies to `CONTRIBUTING.md`, predicts it; the file is no reserved path (`compare --git` exit 0).
+   Rejected: leaving a false rule in the style guide until R-081.
