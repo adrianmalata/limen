@@ -59,21 +59,46 @@ type Seat = {
 	service?: string;
 	sudoers?: string;
 };
+/**
+ * The seat's fixed path `path`, which root's setup and deploy install: itself, or in test mode the same path below the
+ * folder the test knob LIMEN_GITHUB_SEAT names, which stands for `/` there, so a test's account can lay out the seat
+ * that only root's account can make (R-253). Outside test mode the knob is not read (T-03), so the seat's run reads
+ * these paths whatever its environment holds.
+ */
+function seatPath(path: string): string {
+	const folder = testKnob("LIMEN_GITHUB_SEAT");
+	return folder === undefined ? path : join(folder, path);
+}
+
+/**
+ * The seat the doctor checks: the fixed paths of root's install (`seatPath`), and the key, root's settings file, the
+ * poller's state and the project registry from the modules that own them, each read from a test knob in test mode only.
+ */
 const seatDefaults = (): Seat => ({
-	release: "/opt/limen",
+	release: seatPath("/opt/limen"),
 	key: appKeyFile(),
 	settings: settingsFile(),
 	state: pollerStateRoot(),
 	registry: join(testKnob("LIMEN_HOME") || homedir(), ".limen/projects"),
 	timer: "limen-github.timer",
 	poller: POLLER,
-	node: ROOT_NODE,
-	herdr: "/usr/local/bin/herdr",
-	cli: "/usr/local/bin/limen",
-	service: "/etc/systemd/system/limen-github.service",
-	alternateNode: "/usr/local/bin/node",
-	sudoers: "/etc/sudoers.d/limen-github",
+	node: seatPath(ROOT_NODE),
+	herdr: seatPath("/usr/local/bin/herdr"),
+	cli: seatPath("/usr/local/bin/limen"),
+	service: seatPath("/etc/systemd/system/limen-github.service"),
+	alternateNode: seatPath("/usr/local/bin/node"),
+	sudoers: seatPath("/etc/sudoers.d/limen-github"),
 });
+
+/**
+ * The worker's uid, the account the doctor runs as: its own, or in test mode the test knob LIMEN_WORKER_UID's, so the
+ * test's account, which owns the fixture's files of the poller and so stands for the poller, has a worker of another
+ * uid beside it (R-253). Outside test mode the knob is not read (T-03).
+ */
+function workerAccountUid(): number {
+	const knob = testKnob("LIMEN_WORKER_UID");
+	return knob === undefined ? (process.getuid?.() ?? -1) : Number(knob);
+}
 
 function command(bin: string, args: string[]): string | undefined {
 	const result = spawnSync(bin, args, { encoding: "utf8", timeout: 3000 });
@@ -248,7 +273,7 @@ export async function githubDoctor(root: string, out: CommandText, seat: Seat = 
 function checkSeatIdentities(seat: Seat, report: Report): { pollerUid: number; gid: number; worker: string } {
 	const pollerId = command("id", ["-u", seat.poller]);
 	const pollerUid = pollerId && /^\d+$/.test(pollerId) ? Number(pollerId) : -1;
-	const workerUid = process.getuid?.() ?? -1;
+	const workerUid = workerAccountUid();
 	const worker = userInfo().username;
 	const groups = command("id", ["-nG"]);
 	const sudo = spawnSync("sudo", ["-n", "-l"], { encoding: "utf8", timeout: 2000 });
@@ -354,7 +379,7 @@ async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean
 	await checkAlternateNode({ seat, report });
 	report(
 		!!service?.isFile() &&
-			service.uid === 0 &&
+			service.uid === rootOwnedUid() &&
 			(service.mode & 0o022) === 0 &&
 			!!unit &&
 			pollerServiceText(unit, seat) &&
@@ -369,7 +394,7 @@ async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean
 	);
 	const sudoers = seat.sudoers ? await info(seat.sudoers) : undefined;
 	report(
-		!!sudoers?.isFile() && sudoers.uid === 0 && (sudoers.mode & 0o777) === 0o440,
+		!!sudoers?.isFile() && sudoers.uid === rootOwnedUid() && (sudoers.mode & 0o777) === 0o440,
 		"root-owned narrow sudo policy file",
 		`as root run ${SETUP}, which writes the sudo policy and validates it with visudo -cf`,
 	);

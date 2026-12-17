@@ -117,6 +117,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * LIMEN_SESSION, the marker of a session's processes, and LIMEN_MAIN_BY, which only the git call that moves main gets,
  * are the two names of the hook on main (R-156). LIMEN_LOCK_WAITERS is the folder where a call of the lock module that
  * waits for a live owner writes its sign, the cross-process form of the `busy` pause (R-244, Decision 4).
+ * LIMEN_GITHUB_SEAT is the folder below which the tests lay out the fixed paths of `github doctor`'s seat, and
+ * LIMEN_WORKER_UID the uid the doctor takes as its worker's, so the tests' account stands for the poller (R-253).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -168,6 +170,8 @@ const INVENTORY = {
 		"LIMEN_GITHUB_KEY_FILE",
 		"LIMEN_GITHUB_STATE_DIR",
 		"LIMEN_GITHUB_LIMEN_BIN",
+		"LIMEN_GITHUB_SEAT",
+		"LIMEN_WORKER_UID",
 		"LIMEN_COPY_ROOT",
 		"LIMEN_RESEARCH_SPOOL",
 		"LIMEN_RESEARCH_STATE",

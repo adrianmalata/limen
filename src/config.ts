@@ -158,6 +158,16 @@ export const ENVIRONMENT = {
 		carries: "a folder in place of /var/lib/limen-github/state, the root of the poller's state",
 	},
 	LIMEN_GITHUB_LIMEN_BIN: { kind: "test", carries: "a file in place of /opt/limen/bin/limen" },
+	LIMEN_GITHUB_SEAT: {
+		kind: "test",
+		carries:
+			"a folder in place of / for github doctor's fixed paths of the seat: below it the release opt/limen, the CLI link usr/local/bin/limen, Herdr usr/local/bin/herdr, root's Node usr/bin/node, the other Node usr/local/bin/node, the poller's unit in etc/systemd/system and its sudo policy in etc/sudoers.d",
+	},
+	LIMEN_WORKER_UID: {
+		kind: "test",
+		carries:
+			"the uid github doctor takes as the worker's, the account it runs as, in place of its own, so the tests' account can stand for the poller beside it",
+	},
 	LIMEN_COPY_ROOT: {
 		kind: "test",
 		carries: "a folder in place of /var/lib/limen/published, where the owner channel keeps each project's copy",

@@ -24,8 +24,9 @@ import { failureOf } from "../../src/outcome.ts";
 import { NODE_MAJOR } from "../../src/platform/requirements.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { hasCode } from "../../src/system-error.ts";
+import { doctorSeat } from "../doctor-seat.ts";
 import { withEnvironment } from "../environment.ts";
-import { own } from "../plant.ts";
+import { own, plant } from "../plant.ts";
 
 const REPO = "acme/widget";
 const LABEL = "project p";
@@ -556,4 +557,59 @@ test("MISSING_TOOL: github doctor on a seat whose PATH holds no getfacl fails wi
 		},
 	);
 	assert.deepEqual(lines, []);
+});
+
+/**
+ * The report of a doctor run in this process on the project at `root`, with its seat from the environment, which ends
+ * as `ends` says: it passes, or it fails with GITHUB_DOCTOR_FAILED, the end of a report with a line to repair.
+ */
+async function report(root: string, ends: "passes" | "fails"): Promise<string[]> {
+	const lines: string[] = [];
+	const run = githubDoctor(root, { line: (line) => lines.push(line), diagnostic: () => {} });
+	if (ends === "passes") {
+		await run;
+	} else {
+		await assert.rejects(run, { code: "GITHUB_DOCTOR_FAILED" });
+	}
+	return lines;
+}
+
+/** The lines of `lines` that are not OK. */
+const notOk = (lines: readonly string[]) => lines.filter((line) => !line.startsWith("OK "));
+
+// R-253 Change 5, T-03: the knobs of the doctor's test seat change what a security check reads, so only test mode
+// reads them, and outside it the seat's run reads root's paths, uid 0 as root's and its own uid as the worker's.
+test("T-03: github doctor reads its test seat's knobs in test mode alone, and outside it reports as with none of them set", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await doctorSeat(p, REPO);
+	withEnvironment(t, { ...env, LIMEN_TEST_MODE: "0" });
+	const outside = await report(p.root, "fails");
+	const knobs = Object.keys(env).filter((name) => name.startsWith("LIMEN_"));
+	for (const name of knobs) {
+		delete process.env[name];
+	}
+	const unset = await report(p.root, "fails");
+	Object.assign(process.env, env, { LIMEN_TEST_MODE: "1" });
+	const inside = await report(p.root, "passes");
+	assert.deepEqual([outside, notOk(inside)], [unset, []]);
+});
+
+/** The labels of the lines of the poller's unit and of its sudo policy. */
+const UNIT_ROWS = ["safe poller service command and PATH", "root-owned narrow sudo policy file"];
+
+// R-253 Change 2: the doctor asked uid 0 for the owner of the poller's unit and its sudo policy, where its other
+// checks of root's files ask the uid that stands for root's (R-228), so no seat a test builds passed those two.
+test("the poller's unit and sudo policy lines take the files of LIMEN_ROOT_UID's account as root's, and ask to repair them for uid 0", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	withEnvironment(t, await doctorSeat(p, REPO));
+	const rows = (lines: readonly string[]) => lines.filter((line) => UNIT_ROWS.some((row) => line.includes(row)));
+	const testsUid = rows(await report(p.root, "passes"));
+	process.env.LIMEN_ROOT_UID = "0";
+	const uidZero = rows(await report(p.root, "fails"));
+	assert.deepEqual(
+		[testsUid, uidZero.map((line) => line.split(" ")[0])],
+		[UNIT_ROWS.map((row) => `OK ${row}`), ["FIX", "FIX"]],
+	);
 });

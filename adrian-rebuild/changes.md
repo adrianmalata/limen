@@ -2024,3 +2024,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-252
 - Rollback: git revert $(git log --format=%H --grep='^R-252:' adrian-rebuild --)
+
+## 2026-12-17 R-253 `github doctor` runs on a seat a test can build, and has its success test
+- What: `src/integrations/github-doctor.ts` (the seat's fixed paths below `LIMEN_GITHUB_SEAT` in test mode, the service's and the sudoers file's owner through `rootOwnedUid()`, the worker's uid from `LIMEN_WORKER_UID` in test mode); `src/config.ts` (the two knobs, kind `test`); `test/doctor-seat.ts` (the seat builder); `test/cli/github.test.ts` (the success test), `test/integrations/github-doctor.test.ts` (T-03 and the owner tests), `test/registry.test.ts` (`WITHOUT_SUCCESS_TEST` empty), `test/config.test.ts`
+- Why: T-28, T-03, D-076, D-277; R-247 Decision 3
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-253.gate` → exit 0 (4567/4567, tools 872/872; the run before it exit 1, Decision 1); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-253.fails` → exit 0 (4 of 198 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-253
+- Rollback: git revert $(git log --format=%H --grep='^R-253:' adrian-rebuild --)

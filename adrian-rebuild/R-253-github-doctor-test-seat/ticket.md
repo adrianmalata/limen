@@ -86,3 +86,16 @@ None: no on-disk format changes, and the seat's doctor run is unchanged.
 `git revert $(git log --format=%H --grep='^R-253:' adrian-rebuild --)`.
 
 ## Decisions
+
+1. (2026-12-17, the main session, protocol step 4, D-220 (4)) The main session's gate
+   (`node_modules/.rebuild-review/R-253.gate`) → exit 1: `npm run check` passed (4567 of 4567), and the tools' tests
+   failed 5 of 872, every test of `adrian-rebuild/tools/test-context-size.mjs` that measures a ref ("for a ref with the
+   context message module, the report gives each role's context message …" and four more), each with
+   `Error [ERR_MODULE_NOT_FOUND]: Cannot find module '…/limen-size-…/pkg/seat/units.ts' imported from
+   …/pkg/test/plant.ts`: `context-size.mjs` copies a ref's `src`, `hook`, `bin`, `templates`, `test`, `picture`,
+   `docs/seat`, `.pi`, `.omp` and `.agents` (`AREAS`), no `seat/`, and this change's `doctorSeat` made
+   `test/plant.ts` import `githubUnitFiles` of `seat/units.ts`. The fix: `test/plant.ts` imports nothing of `seat/`;
+   the doctor's seat builder (`doctorSeat`, with its imports of `seat/units.ts` and of the GitHub constants) moves to
+   its own helper in `test/` that the two test files using it import (T-29 (e)), so the plant every test loads stays
+   as it was; `adrian-rebuild/tools/` does not change. Check: `node --test adrian-rebuild/tools/test-context-size.mjs`
+   → exit 0, with the criteria of `## Acceptance`.

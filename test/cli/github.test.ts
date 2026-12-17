@@ -9,8 +9,10 @@ import { type TestContext, test } from "node:test";
 import { worktreeLock } from "../../src/job/creation.ts";
 import { withLock } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { NODE_MAJOR } from "../../src/platform/requirements.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
+import { doctorSeat } from "../doctor-seat.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	editRecord,
@@ -1910,6 +1912,47 @@ test("GITHUB_CLAIM_REFUSED: github work on a claim the poller refused exits 1, n
 		[1, { class: "refused", code: "GITHUB_CLAIM_REFUSED", next: null }, true, before],
 		run.stderr,
 	);
+});
+
+/** The checks of `github doctor` on the seat, by their labels, in the order of its report. */
+const SEAT_CHECKS = [
+	"worker has no sudo and is distinct from poller",
+	"isolated poller identity",
+	"worker in limen-github group",
+	"root-owned poller release",
+	"root-owned Limen CLI available on PATH",
+	`root-owned Node ${NODE_MAJOR} or newer interpreter`,
+	"root-owned Herdr handoff binary",
+	"alternate Node path is not worker-controlled",
+	"safe poller service command and PATH",
+	"root-owned narrow sudo policy file",
+	"poller and CLI revision match",
+	"root's poller settings file",
+	"App PEM poller-only and unreadable by worker",
+	"private poller state",
+	"enabled active GitHub timer",
+	"readable seat project registry",
+	"project registered on this seat",
+] as const;
+/** The checks of `github doctor` on each project, by their labels after the project's, in the order of its report. */
+const PROJECT_CHECKS = [
+	"registry ACL and binding access",
+	".limen/github not writable by the limen-github group",
+	"root's pin of its repository",
+	"folder of the poller's state",
+	"poll lock: free",
+	"coordinator binding",
+	"live registered coordinator in a Herdr pane",
+] as const;
+
+// T-28, D-076: the doctor's success through the CLI, its golden output, on a seat a test builds (R-253).
+test("limen github doctor: on a seat as root's setup and deploy leave it, names every check OK and exits 0", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await doctorSeat(p, REPO);
+	const run = limen(p, ["github", "doctor"], { env });
+	const checks = [...SEAT_CHECKS, ...PROJECT_CHECKS.map((check) => `project ${p.root} ${check}`)];
+	assert.deepEqual([run.status, outputText(run)], [0, checks.map((check) => `OK ${check}\n`).join("")], run.stderr);
 });
 
 // T-02 class 4: the doctor's failed checks are the seat's permissions, files and services, and each failed line names
