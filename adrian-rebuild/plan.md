@@ -4173,6 +4173,20 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   in `.night/drafts/` (D-102 (1)), and at the runner's end checks them at the new HEAD, makes them `ready` and restarts
   with the same `--until` (D-227 (2)). Check: R-085 `ticket.md` → `## Decisions`; `## Tickets` rows R-085 and R-259;
   `## Stages` → Stage 9 and the cost table; `.night/status.json`; `## State`.
+- 2026-12-17 D-280 (settled by `limen-rebuild-127` under D-183 and D-186, as D-275 split R-238; Adrian's to overturn):
+  R-085's scope after D-279 (1) holds T-18's words in about 40 files of `src/`, `hook/`, `seat/`, `bin/` and
+  `templates/` (`PLANT_LIMITS` 36 and `PLANT_ROUTES` 31 uses among them), the data an older Limen wrote that holds one
+  (a GitHub job's `task.md` marker, Picture's node kind, the group run file's `lead`), T-18's scan, and beside them the
+  table of old names, the final help, the seat tools' lines and two refusals: about two M parts. (1) **Split**: R-085
+  (M, `pair`, `night` by D-054 (3) with D-279 (1) in its `## Decisions`) keeps the texts: the table of old names
+  removed with a `limen migrate` report of the removed names a project's own text still uses (its migration), the
+  final help, the seat tools' lines and the two refusals; R-260 (L, `delegated`, `night`, after R-085 and R-259) takes
+  T-18's words out of identifiers and texts, reads the old data in both forms or rewrites Picture's map through
+  `limen migrate`, and adds T-18's scan and the glossary test, last, once no old name's table holds the words. R-081
+  also depends on R-260. (2) R-082, R-085 and R-260 are `ready (D-NNN)` with their `ticket.md` (D-054 (1)), so one
+  restart of the night of D-279 (3) holds every part. (3) Stage 9 counts 49 tickets, 8 / 38 / 3. Rejected: R-085 whole
+  (one review of a few hundred renames, a migration and the help texts). Check: `## Tickets` rows R-085, R-260, R-081;
+  `## Stages` → Stage 9 and the cost table; R-085 and R-260 `ticket.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4427,7 +4441,7 @@ questions; their number cannot be known in advance.
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 48: 8 / 38 / 2 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
+| 9 | a1.0.0 | 49: 8 / 38 / 3 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4549,7 +4563,8 @@ real waiting), R-247 (the success tests) and R-248 (single tests and opening lin
 cleanup race with the hook's sweep, A-118); from D-277, R-253 (`github doctor`'s test seat and success test). From D-278,
 R-082's remainder in R-254 (the lint configuration and the front-matter parser), R-255 (the final handler exceptions),
 R-256 (the tests' JSON reads), R-257 (two waits' seams) and R-258 (a clock a test can drive), R-082 still last. From
-D-279, R-259 (the word plant leaves `test/`) before R-085.
+D-279, R-259 (the word plant leaves `test/`) before R-085; from D-280, R-260 (T-18's words leave the code) between
+them.
 
 ## Tickets
 
@@ -4823,20 +4838,21 @@ Columns:
 | R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | done |
 | R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | done |
 | R-254 | The lint configuration names no deleted file or person, and Picture's front-matter parser is split into named steps | 9 | T-27, D-269, D-278 | R-240 | M | delegated | night | — | — | — | done |
-| R-255 | The handler exceptions are final: each entry holds its count, R-251's catch-alls are narrowed or keep a reason, and `branchTip` tells a missing branch from a failed read | 9 | T-01, T-25, T-27, D-269, D-278 | R-251 | M | delegated | night | — | — | — | planned |
-| R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | planned |
+| R-255 | The handler exceptions are final: each entry holds its count, R-251's catch-alls are narrowed or keep a reason, and `branchTip` tells a missing branch from a failed read | 9 | T-01, T-25, T-27, D-269, D-278 | R-251 | M | delegated | night | — | — | — | ready |
+| R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | ready |
 | R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | done |
 | R-258 | Limen's own time limits run on a clock a test can drive, the spawn's handshake included | 9 | T-31, D-270, D-276, D-278 | R-257 | L | delegated | night | — | — | — | planned |
-| R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | planned |
+| R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | ready |
+| R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | ready (D-280) |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
-| R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258 | L | pair | day-after | — | — | — | planned |
-| R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | planned |
+| R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258, R-260 | L | pair | day-after | — | — | — | planned |
+| R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | ready (D-278) |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
-| R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279 | R-080, R-219, R-259 | M | pair | day-after | yes | — | — | planned |
+| R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279, D-280 | R-080, R-219, R-259, R-260 | M | pair | night | yes | — | — | ready (D-279, D-280) |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | done |
 
 Taste rules with no ticket of their own:
@@ -7166,30 +7182,24 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-17/18, D-279, until 08:00, started 18:00 by `night.mjs`): `log-previous` moved `limen-rebuild-127`'s
-entry. R-254 `done` (implementer `DONE` with three deviations, the style guide's override bullet settled as Decision
-1; gate exit 0, 4592/4592, tools 872/872; `fails-before.mjs` exit 0, 3 of 143 fail at `a1d69592`; review: the first
-reply rejected by `review-verdict.mjs` for its form, the second PASS in round 1 with five notes, none to fix; commit
-`107de210`). R-257 `done` (implementer `DONE` with four deviations; gate exit 0, 4594/4594, tools 872/872;
-`fails-before.mjs` exit 0, 2 of 105 fail at `107de210`; review PASS in round 1 with five notes, note 4 fixed in
-`outcome.md` by the main session, the research runner's own decoder left in `outcome.md` → Open point 1). The run
-ends with `no-ticket` in `.night/status.json`: no other stage-9 ticket is `ready`. No question in
-`.night/questions.md`; settled by the night under D-183 and D-186, Adrian's to overturn: R-254 Decision 1.
+`limen-rebuild-127` (2026-12-17, again from about 19:37 CET, after run 1 of the night of D-279): `log-previous` moved
+the night's entry (R-254 and R-257 `done`, `no-ticket`, R-254 Decision 1). The drafts checked at `ae60fadf` and
+written: R-255 (its AC-2 dropped, since five other functions of `src/project/git.ts` end as `branchTip` does; they go
+to its `outcome.md` as an open point), R-256, R-259 and R-082; D-280 splits R-085 into R-260 (T-18's words out of the
+code, `delegated`) and R-085 (the texts, the table of old names, T-18's scan last), R-260's AC-2 on identifiers only so
+the old GitHub marker may stay as a named constant. R-255, R-256 and R-259 `ready`; R-082 `ready (D-278)`, R-260
+`ready (D-280)`, R-085 `ready (D-279, D-280)` with `Run` `night`. Every grep criterion run at `ae60fadf` matches only
+sites its ticket removes (D-025). The night restarts after D-024's preflight with `--until 08:00` (D-227 (2)).
 
-Next (for the day session after the night run of D-279, 2026-12-17, from about 19:45; stage 9 goes on, the prompt's
-stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 7 tickets left: R-255, R-256, R-258,
-R-259 and R-082, `delegated`, and the pair tickets R-085 and R-081):
-0. First read `## Vision`, D-274–D-279 and the entry above. List for Adrian, one line, what the night settled (R-254
-   Decision 1), his to overturn.
-1. The night of D-279 ended early with `no-ticket` after R-254 and R-257: by D-227 (2) the day session checks the
-   drafts of R-255, R-256, R-082, R-259 and R-085 (`.night/drafts/`, D-102 (1)) at the new HEAD, makes them `ready`
-   (R-085's `## Decisions` takes D-279 (1) dated, and its `Run` becomes `night`, D-054 (3); R-259 before R-085),
-   commits, pushes, repeats D-024's preflight and restarts `night.mjs --until 08:00`. R-258 (after R-257, now `done`)
-   needs its own inventory by day (D-161 (b)) before its `ticket.md`.
-2. R-255, R-256, R-082: their facts are in `limen-rebuild-127`'s inventory (`state-log.md`, its entry; its §1 rows,
-   §4, §5) and in R-082's notes of `## Tickets`; R-082's `ticket.md` names the code of a Node system error after
-   `UNTYPED` (D-278 (1); the inventory's open point 1: survey the plain errors that reach `failureOf` first).
-3. R-081 last, after R-082, R-085 and R-258.
+Next (for `limen-rebuild-127` and the night of D-279, 2026-12-17, about 19:45; stage 9 goes on, the prompt's stage 5;
+tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left: R-255, R-256, R-258, R-259, R-260
+and R-082, `delegated`, and the pair tickets R-085 (`night`, D-279) and R-081):
+0. First read `## Vision`, D-274–D-280 and the entry above.
+1. The night takes, in dependency order, R-255, R-256 and R-259, then R-082 (after R-255 and R-256), R-260 (after R-259)
+   and R-085 (after R-259 and R-260). Each `ticket.md` is written; one whose facts moved since `ae60fadf` is settled by
+   the night under D-054 (2) and D-183.
+2. R-258 (after R-257, `done`) needs its own inventory by day (D-161 (b)) before its `ticket.md`.
+3. R-081 last, after R-082, R-085, R-258 and R-260.
 4. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
