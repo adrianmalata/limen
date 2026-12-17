@@ -1120,17 +1120,24 @@ const RECORDED = new WeakSet<object>();
 export function recorded<A extends unknown[], R>(handler: (...args: A) => Promise<R>): (...args: A) => Promise<R>;
 export function recorded<A extends unknown[], R>(handler: (...args: A) => R): (...args: A) => R | Promise<never>;
 export function recorded(handler: (...args: unknown[]) => unknown): (...args: unknown[]) => unknown {
-	const wrapped = (...args: unknown[]): unknown => {
-		let result: unknown;
-		try {
-			result = handler(...args);
-		} catch (error) {
-			return afterRefusal(error);
-		}
-		return result instanceof Promise ? result.catch(afterRefusal) : result;
-	};
+	const wrapped = (...args: unknown[]): unknown => guardedCall(handler, args);
 	RECORDED.add(wrapped);
 	return wrapped;
+}
+
+/**
+ * What `handler` returns for `args`, as it returns it; what it throws, or what its promise rejects with, goes through
+ * `afterRefusal`, which writes a guard's refusal and rejects with the same error, so Pi gets every failure as a
+ * rejection.
+ */
+function guardedCall(handler: (...args: unknown[]) => unknown, args: readonly unknown[]): unknown {
+	let result: unknown;
+	try {
+		result = handler(...args);
+	} catch (error) {
+		return afterRefusal(error);
+	}
+	return result instanceof Promise ? result.catch(afterRefusal) : result;
 }
 
 /** Whether `handler` came from `recorded`. */

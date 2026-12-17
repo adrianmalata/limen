@@ -28,13 +28,14 @@ import {
 import { limitValue } from "../limit-registry.ts";
 import { BORN } from "../lock.ts";
 import { environmentError, type LimenError } from "../outcome.ts";
-import { type AccountProcess, type ListedLines, platform, type UnitFiles } from "../platform/platform.ts";
+import { type ListedLines, platform, type UnitFiles } from "../platform/platform.ts";
 import { SWEEP_TIMER, USAGE_TIMER } from "../platform/systemd-units.ts";
 import { seatDir } from "../project/seat.ts";
 import { hasCode, unlessMissing } from "../system-error.ts";
 import { liveRegistration } from "./coordinator-registration.ts";
 import { coordinatorId, coordinatorOfScope } from "./coordinator-session.ts";
 import { jobOfScope } from "./launcher.ts";
+import { orSweepFailure } from "./reap.ts";
 
 /** The report's file in the account's Limen home. */
 const FOREIGN_WORK_FILE = "foreign-work.json";
@@ -280,23 +281,19 @@ async function foreignEngines(
 		failures.push(error);
 	};
 	for (const root of projects) {
-		try {
-			const registration = await liveRegistration(root);
-			if (registration !== undefined) {
-				live.add(coordinatorId(registration.root));
-			}
-		} catch (error) {
-			failed(`the coordinator's registration of ${root}`, error);
+		const registration = await orSweepFailure(() => liveRegistration(root));
+		if ("failed" in registration) {
+			failed(`the coordinator's registration of ${root}`, registration.failed);
+		} else if (registration.done !== undefined) {
+			live.add(coordinatorId(registration.done.root));
 		}
 	}
-	let processes: readonly AccountProcess[];
-	try {
-		processes = await platform.accountProcesses();
-	} catch (error) {
-		failed("the account's processes", error);
+	const listed = await orSweepFailure(() => platform.accountProcesses());
+	if ("failed" in listed) {
+		failed("the account's processes", listed.failed);
 		return [];
 	}
-	return processes.flatMap(({ pid, born, startedAt, argv, cgroup }) => {
+	return listed.done.flatMap(({ pid, born, startedAt, argv, cgroup }) => {
 		const engine = engineOf(argv);
 		const command = kept(argv.join(" "));
 		return engine === undefined || attributed(cgroup, live) ? [] : [{ pid, engine, born, startedAt, command }];

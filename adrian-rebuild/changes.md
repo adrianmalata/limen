@@ -2008,3 +2008,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-250
 - Rollback: git revert $(git log --format=%H --grep='^R-250:' adrian-rebuild --)
+
+## 2026-12-17 R-251 The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero
+- What: `src/runtime/` (`reap` with `orSweepFailure`, `sweeping`, `foreign-work`, `research-step`, `resuming`, `queue-diagnosis`, `pi-api` with `guardedCall`, `wrapper` with `TRANSPORT_MISSING`, `stream`), `src/job/` (`record` with the log line before the record, `group-cabinet`'s typed run validator, `group-control`, `criteria-runs`, `migration`, `read-only`, `land-conditions`, `result`, `reference` naming the branch of a damaged record, `statistics`, `steer-inbox`, `usage`, `job`), `hook/` (`communication`, `statusline`, `steering` keeping one entry per failure); `docs/commands.md`, `docs/jobs.md`, `docs/groups.md`; tests of these modules and `test/plant.ts`; `test/structure.test.ts` (`THROWLESS_HANDLERS` empty, `UNTYPED_THROWS` 0, `CASTS.runtime` 1, `HANDLER_EXCEPTIONS` at 48 entries)
+- Why: T-01, T-02, T-27 (2), D-269 (3), (5) (open points 7, 10 and 11), D-275; R-234 `review.md` → Round 2, notes 1 and 2, `outcome.md` → Open point 3; R-237 `outcome.md` → Open point 4
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-251.gate` → exit 0 (4563/4563, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-251.fails` → exit 0 (9 of 403 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-251
+- Rollback: git revert $(git log --format=%H --grep='^R-251:' adrian-rebuild --)

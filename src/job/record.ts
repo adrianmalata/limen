@@ -45,7 +45,13 @@ import { limitValue } from "../limit-registry.ts";
 import { withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import { BOOT_ID } from "../platform/platform.ts";
-import { type GitWorktree, listWorktrees, workspaceByEntries, workspaceRepositories } from "../project/git.ts";
+import {
+	branchTip,
+	type GitWorktree,
+	listWorktrees,
+	workspaceByEntries,
+	workspaceRepositories,
+} from "../project/git.ts";
 import { bestEffortSync, listSink } from "../side.ts";
 import { CRITERION_ID, type Criterion, FIXED_IDS, GATE_ID } from "../spec/acceptance.ts";
 import { TICKET_NUMBER } from "../spec/ticket-number.ts";
@@ -931,10 +937,12 @@ function damageStep(jobDir: string, id: string): string {
 }
 
 /**
- * Where the work of the job `id`, whose folder is `jobDir`, is, as git's worktree list names it without the record:
- * each worktree of the project's repositories whose folder has the job's id as its name, as its spawn names it, or that
- * holds the job's own branch `limen/<id>` (`jobWorktrees`). The list is a side channel of the read's BAD_DATA (T-01):
- * a list git cannot give names git's words, and the BAD_DATA stays whole (R-237 Risk).
+ * Where the work of the job `id`, whose folder is `jobDir`, is, as git names it without the record: each worktree of
+ * the project's repositories whose folder has the job's id as its name, as its spawn names it, or that holds the job's
+ * own branch `limen/<id>`, and each repository whose branch `limen/<id>` no such worktree holds, as when the worktree
+ * is gone and the branch still holds the work (`jobWork`, D-269 (4) (b), R-237 Open point 4). The reads are a side
+ * channel of the read's BAD_DATA (T-01): a list git cannot give names git's words, and the BAD_DATA stays whole (R-237
+ * Risk).
  */
 function recordlessWork(jobDir: string, id: string): string {
 	const root = projectOfFolder(jobDir);
@@ -942,7 +950,7 @@ function recordlessWork(jobDir: string, id: string): string {
 		return `no project's .limen/ holds ${jobDir}, so git's worktree list is not read`;
 	}
 	const failures: SideFailure[] = [];
-	const found = bestEffortSync(listSink(failures), "git's worktree list", () => jobWorktrees(root, id));
+	const found = bestEffortSync(listSink(failures), "git's worktree list", () => jobWork(root, id));
 	if (found === undefined) {
 		const words = shownField(failures[0]?.message ?? "");
 		return `git's worktree list could not be read, so no worktree of job ${id} is named: ${words}`;
@@ -950,11 +958,18 @@ function recordlessWork(jobDir: string, id: string): string {
 	if (typeof found === "string") {
 		return found;
 	}
-	if (found.length === 0) {
-		return `git's worktree list names no worktree of job ${id}`;
+	const branches = found.branches.map((repository) => branchWords(`limen/${id}`, repository));
+	if (found.worktrees.length === 0) {
+		return [`git's worktree list names no worktree of job ${id}`, ...branches].join("; ");
 	}
-	return found.map(workWords).join("; ");
+	return [...found.worktrees.map(workWords), ...branches].join("; ");
 }
+
+/**
+ * What git names of a job's work without its record: the worktrees of its list that hold it, and each repository whose
+ * branch of the job holds it while none of those worktrees does.
+ */
+type JobWork = { readonly worktrees: readonly GitWorktree[]; readonly branches: readonly string[] };
 
 /**
  * The project whose `.limen/` holds the folder `folder`: the folder above the nearest `.limen` of its path, as a job
@@ -971,11 +986,12 @@ function projectOfFolder(folder: string): string | undefined {
 
 /**
  * The worktrees that git's list of each repository of the project at `root` names for the job `id`: its folder has the
- * job's id as its name, or it holds the branch `limen/<id>`. Or why git does not read the list: another account owns
- * the project, where git's ownership check would refuse it, and where Limen starts no git as another account, as the
- * GitHub poller never does (A-063). The repositories are the project's own, or a workspace's (`workspaceRepositories`).
+ * job's id as its name, or it holds the branch `limen/<id>`; and each repository whose branch `limen/<id>` exists while
+ * none of its listed worktrees holds it, read only then. Or why git does not read them: another account owns the
+ * project, where git's ownership check would refuse it, and where Limen starts no git as another account, as the GitHub
+ * poller never does (A-063). The repositories are the project's own, or a workspace's (`workspaceRepositories`).
  */
-function jobWorktrees(root: string, id: string): readonly GitWorktree[] | string {
+function jobWork(root: string, id: string): JobWork | string {
 	if (lstatSync(root).uid !== process.getuid?.()) {
 		return `another account owns ${root}, so git's worktree list is not read`;
 	}
@@ -983,9 +999,23 @@ function jobWorktrees(root: string, id: string): readonly GitWorktree[] | string
 	const workspace = !own && workspaceByEntries(root);
 	const repositories = own ? [root] : workspace ? workspaceRepositories(root).map((name) => join(root, name)) : [];
 	const branch = `limen/${id}`;
-	return repositories.flatMap((repository) =>
-		listWorktrees(repository).filter((worktree) => basename(worktree.path) === id || worktree.branch === branch),
-	);
+	const worktrees: GitWorktree[] = [];
+	const branches: string[] = [];
+	for (const repository of repositories) {
+		const listed = listWorktrees(repository).filter(
+			(worktree) => basename(worktree.path) === id || worktree.branch === branch,
+		);
+		worktrees.push(...listed);
+		if (!listed.some((worktree) => worktree.branch === branch) && branchTip(repository, branch) !== undefined) {
+			branches.push(repository);
+		}
+	}
+	return { worktrees, branches };
+}
+
+/** The words of the step that name the job's branch `branch` of `repository`, which no listed worktree holds. */
+function branchWords(branch: string, repository: string): string {
+	return `the branch ${shownField(branch)} of ${shownField(repository)} holds the job's work, and no worktree holds it`;
 }
 
 /** The words of the step that name a worktree of git's list and its branch, each escaped, so the line stays one. */
@@ -1891,16 +1921,18 @@ export async function recordRefusal(jobDir: string, refusal: Refusal): Promise<v
 }
 
 /**
- * Writes the failure of a side channel of the running job `jobDir` into its record's side failures, which `limen show`
- * and `limen status --all` name, and the line `<channel>: <message>` into its log (T-01). A job that no longer runs
- * keeps the log line alone, since its end wrote its record's last side failures.
+ * Writes the failure of a side channel of the running job `jobDir`: the line `<channel>: <message>` into its log, then
+ * the failure into its record's side failures, which `limen show` and `limen status --all` name (T-01). The log goes
+ * first, so a log that cannot be appended throws before the record changes, and a caller that writes the failure again
+ * after either write failed records it once (R-234 Open point 3). A job that no longer runs keeps the log line alone,
+ * since its end wrote its record's last side failures.
  */
 export async function recordSideFailure(jobDir: string, failure: SideFailure): Promise<void> {
+	await appendLimenLog(jobDir, `${failure.channel}: ${failure.message}`);
 	await transition(jobDir, {
 		from: ["running"],
 		set: (record) => ({ sideFailures: [...record.sideFailures, failure] }),
 	});
-	await appendLimenLog(jobDir, `${failure.channel}: ${failure.message}`);
 }
 
 /**

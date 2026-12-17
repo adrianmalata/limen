@@ -5,12 +5,12 @@
 // as the folder `steer/delivered/<number>/`, whose `text` is the steer as the model got it, its origin's prefix first,
 // and deletes the envelope, so that prefix is the one record of a delivered steer's origin, which `limen stats
 // --signals` reads back (`deliveredSteers`, R-138 Decision (7)).
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { at, type BadData, matching, object, oneOf, parseJson } from "../boundary.ts";
 import { type Refusal, refused } from "../outcome.ts";
-import { hasCode, missingPath } from "../system-error.ts";
+import { hasCode, missingPath, unlessMissing } from "../system-error.ts";
 
 /** Who wrote a steer: the registered coordinator, through `limen steer`, or Limen's notice before the job's timeout. */
 export type SteerOrigin = "coordinator" | "limen-deadline";
@@ -145,7 +145,7 @@ export async function deliveredSteers(jobDir: string): Promise<DeliveredSteers> 
 	const origins: SteerOrigin[] = [];
 	let unread = 0;
 	for (const name of names.filter((each) => /^\d+$/.test(each)).sort()) {
-		const text = await readFile(join(folder, name, "text"), "utf8").catch(noText);
+		const text = await entryText(join(folder, name, "text"));
 		const origin = ORIGINS.find((each) => text?.startsWith(`${ORIGIN_PREFIX[each]} `));
 		if (origin === undefined) {
 			unread += 1;
@@ -155,10 +155,11 @@ export async function deliveredSteers(jobDir: string): Promise<DeliveredSteers> 
 	}
 	return { origins, unread };
 }
-/** A delivered entry's `text` that is not there, or that is no file, is none; any other failed read goes on (T-01). */
-function noText(error: unknown): undefined {
-	if (missingPath(error) || hasCode(error, "EISDIR")) {
-		return undefined;
-	}
-	throw error;
+/**
+ * The text of a delivered entry at `path`: none when nothing is there (`unlessMissing`) or what is there is no file, as
+ * a folder in its place; any other failed read goes on (T-01).
+ */
+async function entryText(path: string): Promise<string | undefined> {
+	const info = await unlessMissing(() => stat(path));
+	return info?.isFile() ? await readFile(path, "utf8") : undefined;
 }

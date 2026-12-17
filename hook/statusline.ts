@@ -18,6 +18,7 @@ import {
 	recorded,
 } from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
+import { bestEffort, type SideFailureSink } from "../src/side.ts";
 
 /** How often the status line reads `usage.json`, which the seat's usage timer writes every 2 minutes (D-165). */
 export const USAGE_READ_MS = 5_000;
@@ -124,12 +125,16 @@ function statusFooter(rawContext: unknown, ui: Pick<PiUi, "notify">, parts: PiFo
 	};
 	const every = (ms: number, work: () => Promise<void>): NodeJS.Timeout => {
 		const run = recorded(work);
-		const timer = setInterval(() => {
-			run().catch((error: unknown) => {
+		// A refresh is a side channel of the session (T-01): one that fails stops its timer and is noted once.
+		const stopped: SideFailureSink = {
+			add: ({ error }) => {
 				clearInterval(timer);
 				const reason = error instanceof Error ? error.message : String(error);
 				note("refresh", `The status line stopped reading: ${reason}`);
-			});
+			},
+		};
+		const timer = setInterval(() => {
+			void bestEffort(stopped, "status line refresh", run);
 		}, ms);
 		timer.unref();
 		return timer;

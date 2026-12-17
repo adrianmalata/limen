@@ -18,7 +18,7 @@ import { type JobReader, newestOnWorktree } from "../job/unlanded.ts";
 import { STATE_CHANGED } from "../operation.ts";
 import { type CommandText, failureOf, LimenError, type Success } from "../outcome.ts";
 import { readUsage, type UsageReading, usageReset } from "../project/provider-usage.ts";
-import { eachRecord, type JobFailure } from "./reap.ts";
+import { eachRecord, type JobFailure, orSweepFailure } from "./reap.ts";
 
 /** The command that checks a resume again, the `next` of its STATE_CHANGED. */
 const AGAIN = "limen seat sweep";
@@ -129,20 +129,20 @@ async function resumeJob(
 		return;
 	}
 	const said: CommandText = { line: (text) => out.line(`resume of ${record.id}: ${text}`), diagnostic: out.diagnostic };
-	try {
-		const started = await start(resumeRequest(record, resume), root, said);
-		const id = started.ids?.job ?? "a new job";
+	const started = await orSweepFailure(() => start(resumeRequest(record, resume), root, said));
+	if ("done" in started) {
+		const id = started.done.ids?.job ?? "a new job";
 		out.line(
 			`resumed ${record.id} after the subscription limit as ${id}, resume ${resume.attempt} of ${QUOTA_RESUMES}`,
 		);
-	} catch (error) {
-		if (!heldBack(error)) {
-			failed.push({ jobDir, error });
-			return;
-		}
-		const failure = failureOf(error);
-		out.line(`not resumed ${record.id}: ${failure.message} (${failure.code})`);
+		return;
 	}
+	if (!heldBack(started.failed)) {
+		failed.push({ jobDir, error: started.failed });
+		return;
+	}
+	const failure = failureOf(started.failed);
+	out.line(`not resumed ${record.id}: ${failure.message} (${failure.code})`);
 }
 
 /** The refusals of a resume that leave its job as it was, so the run names them and fails nothing (`heldBack`). */
@@ -210,14 +210,12 @@ async function releaseOwedWake(
 	if (owedWake === undefined || record.migrated !== undefined || Date.now() < due(owedWake)) {
 		return;
 	}
-	try {
-		const after = await writeOwedWake(jobDir, (owed) =>
-			owed !== undefined && Date.now() >= due(owed) ? undefined : owed,
-		);
-		if (after !== undefined && after.owedWake === undefined) {
-			out.line(`released the owed wake of ${record.id}`);
-		}
-	} catch (error) {
-		failed.push({ jobDir, error });
+	const written = await orSweepFailure(() =>
+		writeOwedWake(jobDir, (owed) => (owed !== undefined && Date.now() >= due(owed) ? undefined : owed)),
+	);
+	if ("failed" in written) {
+		failed.push({ jobDir, error: written.failed });
+	} else if (written.done !== undefined && written.done.owedWake === undefined) {
+		out.line(`released the owed wake of ${record.id}`);
 	}
 }

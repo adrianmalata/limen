@@ -27,7 +27,7 @@ import {
 	string,
 } from "../boundary.ts";
 import { LimenError } from "../outcome.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, unlessMissing } from "../system-error.ts";
 
 /**
  * What session entries recorded, a job's own or the coordinator's: the routes that answered, the assistant turns and
@@ -258,27 +258,27 @@ function ownFrom(startedAt: string | null): number {
  * expected absence, so that any other failure to list it, as a `session` that is a file, goes on (T-01).
  */
 function transcriptFiles(session: string): string[] {
-	return jsonlFiles(session, ["ENOENT"]) ?? [];
-}
-/**
- * The session files directly in the folder `dir` that `limen stats --sessions` names, by name; undefined when no
- * folder is there: nothing at the path (ENOENT), or a file (ENOTDIR), which the command refuses alike.
- */
-export function sessionFiles(dir: string): string[] | undefined {
-	return jsonlFiles(dir, ["ENOENT", "ENOTDIR"]);
-}
-/** The `*.jsonl` files directly in the folder `dir`, by name; undefined when listing it fails with a code of `absent`. */
-function jsonlFiles(dir: string, absent: readonly string[]): string[] | undefined {
 	try {
-		return readdirSync(dir)
-			.filter((name) => name.endsWith(".jsonl"))
-			.sort();
+		return jsonlFiles(session);
 	} catch (error) {
-		if (absent.some((code) => hasCode(error, code))) {
-			return undefined;
+		if (hasCode(error, "ENOENT")) {
+			return [];
 		}
 		throw error;
 	}
+}
+/**
+ * The session files directly in the folder `dir` that `limen stats --sessions` names, by name; undefined when no
+ * folder is there: nothing at the path (ENOENT), or a file (ENOTDIR), which the command refuses alike (`unlessMissing`).
+ */
+export function sessionFiles(dir: string): string[] | undefined {
+	return unlessMissing(() => jsonlFiles(dir));
+}
+/** The `*.jsonl` files directly in the folder `dir`, by name; a listing that fails throws. */
+function jsonlFiles(dir: string): string[] {
+	return readdirSync(dir)
+		.filter((name) => name.endsWith(".jsonl"))
+		.sort();
 }
 
 /**

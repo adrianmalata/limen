@@ -240,25 +240,39 @@ async function executeRun(plan: RunPlan, out: CommandText): Promise<void> {
 async function atTip(plan: RunPlan, reasons: string[]): Promise<CriterionResult[]> {
 	const repository = repositoryOf(plan.root, plan.record);
 	const place = placeOf(repository, plan.id);
-	const made = await makePlace(plan, repository, place).then(
-		() => true,
-		(error: unknown) => {
-			reasons.push(`the worktree at ${plan.run.tip.slice(0, 12)} could not be made: ${thrownText(error)}`);
-			return false;
-		},
-	);
-	if (!made) {
+	const made = await reasonOf(() => makePlace(plan, repository, place));
+	if ("failed" in made) {
+		reasons.push(`the worktree at ${plan.run.tip.slice(0, 12)} could not be made: ${made.failed}`);
 		return [];
 	}
 	try {
 		return await eachResult(plan, place, reasons);
 	} finally {
-		await removePlace(plan.jobDir, repository, place).catch((error: unknown) =>
-			appendLimenLog(
-				plan.jobDir,
-				`the worktree ${place.worktree} of a criteria run was not removed: ${thrownText(error)}`,
-			),
-		);
+		// The worktree's removal is a side channel of the run, whose results stand (T-01): its failure is a line of the
+		// job's log, and the daily prune removes the worktree, which no record names.
+		const removal: SideFailureSink = {
+			add: ({ error }) =>
+				appendLimenLog(
+					plan.jobDir,
+					`the worktree ${place.worktree} of a criteria run was not removed: ${thrownText(error)}`,
+				),
+		};
+		await bestEffort(removal, "criteria worktree removal", () => removePlace(plan.jobDir, repository, place));
+	}
+}
+
+/**
+ * `work`'s value as `done`, or the words of what it threw as `failed`: a criteria run marks a worktree at its tip that
+ * git cannot make and a command whose scope does not start only by a rejection from any depth of that work, so only a
+ * handler reads it, listed with this reason among the handler scan's exceptions (test/structure.test.ts, R-240
+ * Decision 1). The run gives it back as its own reason or that ID's, which it records with its outcome and the job's
+ * wake names (R-159), and goes on with the IDs after it.
+ */
+async function reasonOf<T>(work: () => Promise<T>): Promise<{ readonly done: T } | { readonly failed: string }> {
+	try {
+		return { done: await work() };
+	} catch (error) {
+		return { failed: thrownText(error) };
 	}
 }
 
@@ -415,14 +429,11 @@ async function runOne(
 	try {
 		const began = Date.now();
 		const mark = ranMark(plan.jobDir, plan.run.tip, planned.id);
-		const started = await startCriterion(planned.command, { cwd: place.worktree, env, output, mark }).then(
-			(value) => value,
-			(error: unknown) => ({ failed: thrownText(error) }),
-		);
+		const started = await reasonOf(() => startCriterion(planned.command, { cwd: place.worktree, env, output, mark }));
 		if ("failed" in started) {
 			return { notRun: `${planned.id} did not start: ${started.failed}` };
 		}
-		const { end, timedOut } = await endOf(plan, started, planned.minutes * minuteMs());
+		const { end, timedOut } = await endOf(plan, started.done, planned.minutes * minuteMs());
 		const ms = Date.now() - began;
 		const { tail, cut } = outputTail(output);
 		const { id, command } = planned;

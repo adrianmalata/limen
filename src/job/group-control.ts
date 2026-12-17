@@ -22,6 +22,7 @@ import { PLANT_ROUTES, type RoleRoute, teamRoutes } from "../project/routes.ts";
 import { COORDINATOR_START } from "../runtime/coordinator-registration.ts";
 import { engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
+import { bestEffort, type SideFailureSink } from "../side.ts";
 import type { GroupIdentity, GroupMember, GroupRun, TeamRoute } from "./group-cabinet.ts";
 import {
 	FINAL_ROUND,
@@ -41,7 +42,7 @@ import { roundNames } from "./group-packet.ts";
 import { teamJobLabel } from "./group-rounds.ts";
 import { parseDuration } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
-import { type JobRecord, readRecord, TEAM_ROLE, transition } from "./record.ts";
+import { readRecord, recordOrDamage, TEAM_ROLE, transition } from "./record.ts";
 import { ticketNumberOf } from "./rounds.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "./spawning.ts";
 import { stopJob } from "./stopping.ts";
@@ -589,11 +590,13 @@ async function printGroupStatus(identity: GroupIdentity, out: CommandText): Prom
 	if (!run.finishedAt && !run.stopped) {
 		// A round whose last finish could not start the next one moves on here. That start is a side step of a status,
 		// which a failed start does not make false, so its failure is printed and the status goes on.
-		await startGroupAdvance(run).catch((error: unknown) =>
-			out.diagnostic(
-				`the group's next round could not start: ${error instanceof Error ? error.message : String(error)}`,
-			),
-		);
+		const printedFailure: SideFailureSink = {
+			add: ({ error }) =>
+				out.diagnostic(
+					`the group's next round could not start: ${error instanceof Error ? error.message : String(error)}`,
+				),
+		};
+		await bestEffort(printedFailure, "the group's next round", () => startGroupAdvance(run));
 	}
 }
 /**
@@ -884,14 +887,9 @@ async function writeClosed(planned: GroupRun): Promise<string | undefined> {
  */
 async function landJobLine(root: string, id: string): Promise<string> {
 	const line = (state: string) => `land job ${id} of the final result: ${state}`;
-	let record: JobRecord | undefined;
-	try {
-		record = await readRecord(`${root}/.limen/jobs/${id}`);
-	} catch (error) {
-		if (!(error instanceof LimenError)) {
-			throw error;
-		}
-		return line(`its record in .limen/jobs/ cannot be read (${error.code})`);
+	const record = await recordOrDamage(`${root}/.limen/jobs/${id}`);
+	if (record instanceof LimenError) {
+		return line(`its record in .limen/jobs/ cannot be read (${record.code})`);
 	}
 	const state = record?.landed ? `landed in ${record.landed.sha.slice(0, 12)}` : record?.state;
 	return line(state ?? "no record in .limen/jobs/");

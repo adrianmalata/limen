@@ -8,6 +8,7 @@
 // of the unit.
 import { limitValue } from "../limit-registry.ts";
 import { platform, type UnitUsage } from "../platform/platform.ts";
+import { bestEffort, type SideError } from "../side.ts";
 import { coordinatorOfScope } from "./coordinator-session.ts";
 import { jobOfScope } from "./launcher.ts";
 
@@ -34,13 +35,23 @@ export async function queueDiagnosis(reading: () => Promise<string>): Promise<st
 
 /**
  * The units of the user manager, or why there are none to rank: no user manager, or the failure of their read, whose
- * message names the path it failed on and so is quoted.
+ * message names the path it failed on and so is quoted. The read is a side channel of the diagnosis (T-01): its failure
+ * goes through `bestEffort` to a sink that keeps it, and the diagnosis names it in place of the rankings.
  */
-function unitsRead(): Promise<readonly UnitUsage[] | string> {
-	return platform.userUnits().then(
-		(units) => units ?? "none, since this process runs under no systemd user manager",
-		(error: unknown) => `not read: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
-	);
+async function unitsRead(): Promise<readonly UnitUsage[] | string> {
+	const failures: SideError[] = [];
+	const sink = {
+		add: (failure: SideError) => {
+			failures.push(failure);
+		},
+	};
+	const units = await bestEffort(sink, "the user manager's units", () => platform.userUnits());
+	const [failure] = failures;
+	if (failure !== undefined) {
+		const { error } = failure;
+		return `not read: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`;
+	}
+	return units ?? "none, since this process runs under no systemd user manager";
 }
 
 /** A unit with the value a ranking orders it by. */

@@ -27,8 +27,7 @@ export type JobInput = {
 /** The states a job ends in; `needs-decision` that of a worker that asked the owner (T-05 (1), R-068). */
 export type TerminalState = "done" | "failed" | "stopped" | "needs-decision";
 export const TERMINAL_STATES: readonly TerminalState[] = ["done", "failed", "stopped", "needs-decision"];
-export const isTerminal = (state: string): state is TerminalState =>
-	(TERMINAL_STATES as readonly string[]).includes(state);
+export const isTerminal = (state: string): state is TerminalState => TERMINAL_STATES.some((each) => each === state);
 /**
  * Whether a job whose record holds `state` ever ran: a record past `starting`; a folder with no record never did. The
  * daily prune moves only folders that never ran into the job archive, so a claim's lookup and `limen stats` skip them
@@ -155,15 +154,22 @@ export function makeJobId(label: string, token = jobToken()): string {
 			.replace(/-$/, "") || "job";
 	return `${new Date().toISOString().slice(0, 10)}-${slug}-${token}`;
 }
+/** The milliseconds of each unit of a duration `parseDuration` reads. */
+const DURATION_UNITS: ReadonlyMap<string, number> = new Map([
+	["ms", 1],
+	["s", 1_000],
+	["m", 60_000],
+	["h", 3_600_000],
+]);
 export function parseDuration(value: string): number {
 	const match = /^(\d+)(ms|s|m|h)$/.exec(value);
 	if (!match) {
 		throw usageError("BAD_DURATION", `invalid timeout ${JSON.stringify(value)}; use 500ms, 90s, 20m, or 2h`);
 	}
 	const amount = Number(match[1]);
-	const unit = match[2] as "ms" | "s" | "m" | "h";
-	const multipliers = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000 } as const;
-	const milliseconds = amount * multipliers[unit];
+	// The pattern takes only these units, so every match names one of them.
+	const multiplier = DURATION_UNITS.get(match[2] ?? "") ?? Number.NaN;
+	const milliseconds = amount * multiplier;
 	if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(milliseconds)) {
 		throw usageError("BAD_DURATION", "timeout must be a positive safe integer");
 	}

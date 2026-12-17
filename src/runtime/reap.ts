@@ -85,6 +85,25 @@ export function scopeHolds(record: JobRecord): boolean {
 /** A job folder the reaper could not read or end, and why; the sweep names each one and goes on (z. 10, T-01). */
 export type JobFailure = { readonly jobDir: string; readonly error: unknown };
 
+/** What `orSweepFailure` gives: the work's value, or what it threw. */
+export type SweepItem<T> = { readonly done: T } | { readonly failed: unknown };
+
+/**
+ * `work`'s value as `done`, or what it threw as `failed`: the seat sweep marks the failure of one of its items (a job,
+ * a research question, a reading of the account's foreign work, or a step of a project or of the run) only by a throw
+ * from any depth of that item's work, so only a handler reads it, listed with this reason among the handler scan's
+ * exceptions (test/structure.test.ts, R-240 Decision 1). Its caller names the failure with the item's place, and the
+ * run ends with the worst class among them once every other item is done (`runFailure` of src/runtime/sweeping.ts,
+ * whose `stepFailure` keeps a defect internal), so one item's failure stops no other (z. 10, T-01).
+ */
+export async function orSweepFailure<T>(work: () => T | Promise<T>): Promise<SweepItem<T>> {
+	try {
+		return { done: await work() };
+	} catch (error) {
+		return { failed: error };
+	}
+}
+
 /**
  * Each job folder of `jobsRoot` with its record, read one by one (R-032 review round 1, note 8): a folder an older
  * Limen wrote (NOT_MIGRATED) or a record that does not read (BAD_DATA) goes into `failed` and stops no other job. The
@@ -97,13 +116,14 @@ export async function eachRecord(
 ): Promise<void> {
 	for (const id of await jobFolderNames(jobsRoot)) {
 		const jobDir = `${jobsRoot}/${id}`;
-		try {
+		const read = await orSweepFailure(async () => {
 			if (unmigratedFolder(jobDir)) {
 				throw notMigrated(jobsRoot, id);
 			}
 			await work(id, jobDir, await readRecord(jobDir));
-		} catch (error) {
-			failed.push({ jobDir, error });
+		});
+		if ("failed" in read) {
+			failed.push({ jobDir, error: read.failed });
 		}
 	}
 }

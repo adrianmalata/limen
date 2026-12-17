@@ -5,7 +5,7 @@
 // the time a wait in the start queue took (R-190), and the job archive's listing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -24,12 +24,14 @@ import {
 	readRecord,
 	readRecordSync,
 	recordRefusal,
+	recordSideFailure,
 	serialized,
 	timeWaited,
 	transition,
 	writeMarker,
 } from "../../src/job/record.ts";
 import { LimenError } from "../../src/outcome.ts";
+import { branchAt, damagedLiveJob, damageMessage, git, noWorktreeOf, repository } from "../plant.ts";
 
 const ID = "2026-11-21-record-1a2b3c4d";
 
@@ -343,6 +345,37 @@ test("BAD_DATA: a damaged record of a project whose repository git cannot read k
 			`repair ${join(dir, "record.json")} by hand from the job's log ${join(dir, "log")}, and leave the job folder ${dir} where it is`,
 		],
 	);
+});
+
+// R-237 Open point 4 (R-251 Change 4): the step named worktrees only, so a job whose worktree is gone while its branch
+// still holds its work got "git's worktree list names no worktree", with no branch named (D-269 (4) (b)).
+test("BAD_DATA: a damaged record of a job whose worktree is gone names in its step the job's branch, which still holds its work", async (t) => {
+	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-record-")));
+	t.after(() => rm(parent, { recursive: true, force: true }));
+	const root = join(parent, "repo");
+	await repository(root);
+	const damaged = await damagedLiveJob(root, "2026-12-16-damaged-0a1b2c3d");
+	git(root, "worktree", "remove", "--force", damaged.worktree);
+	const error = await thrown(() => readRecord(damaged.dir));
+	const work = `${noWorktreeOf(damaged.dir)}; ${branchAt(damaged.branch, root)}`;
+	assert.deepEqual([error.code, error.message], ["BAD_DATA", damageMessage(damaged.dir, work)]);
+});
+
+// R-234 Open point 3 (R-251 Change 3): the record took the failure before the log line, so each write again after a log
+// that could not be appended added the failure to the record's side failures once more.
+test("recordSideFailure whose log cannot be appended leaves the record as it was, so writing the failure again records it once", async (t) => {
+	const dir = await recorded(t, RUNNING);
+	await mkdir(join(dir, "log"));
+	const failure = {
+		channel: "steer receipt",
+		message: "the log could not be appended",
+		at: "2026-11-21T10:05:00.000Z",
+	};
+	await assert.rejects(recordSideFailure(dir, failure), { code: "EISDIR" });
+	const kept = (await readRecord(dir))?.sideFailures;
+	await rm(join(dir, "log"), { recursive: true });
+	await recordSideFailure(dir, failure);
+	assert.deepEqual([kept, (await readRecord(dir))?.sideFailures], [[], [failure]]);
 });
 
 /** A job folder whose `record.json` is gone and whose record text sits in a file beside the folder. */

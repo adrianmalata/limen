@@ -27,6 +27,7 @@ import {
 	limen,
 	type Plant,
 	plant,
+	RUN_STARTED,
 	registerThisProcess,
 	repository,
 	spawnJob,
@@ -363,11 +364,12 @@ describe("stop refuses a word that names no one job it controls", () => {
 	test("JOB_OTHER_TEAM: a group member's stop of another team's job exits 1, names limen show in next, and leaves the snapshot identical", async () => {
 		const [own, other] = ["2026-11-21-team-one-1d1d1d1d", "2026-11-21-team-two-2d2d2d2d"];
 		const members = [
-			{ id: own, team: "team-1", role: "team" },
-			{ id: other, team: "team-2", role: "team" },
+			{ id: own, team: "team-1", role: "team", deadline: 0 },
+			{ id: other, team: "team-2", role: "team", deadline: 0 },
 		];
+		const group = { id: "teams", root: q.root, feature: "spec/features/active/F001-demo", ...RUN_STARTED, members };
 		await mkdir(join(q.root, ".limen", "groups", "teams"), { recursive: true });
-		await writeFile(join(q.root, ".limen", "groups", "teams", "run.json"), JSON.stringify({ root: q.root, members }));
+		await writeFile(join(q.root, ".limen", "groups", "teams", "run.json"), JSON.stringify(group));
 		for (const id of [own, other]) {
 			await writeRecord(jobDir(q, id), { state: "starting", label: "team", spawnerPid: process.pid });
 		}

@@ -16,7 +16,7 @@ import type { Parsed } from "../parser.ts";
 import { limenRoot } from "../project/git.ts";
 import { JOB_ID, TOKEN, tokenOf } from "./id.ts";
 import { jobToken, makeJobId } from "./job.ts";
-import { archivedJobs, type JobRecord, jobFolderNames, jobFolders, readRecord } from "./record.ts";
+import { archivedJobs, type JobRecord, jobFolderNames, jobFolders, readRecord, recordOrDamage } from "./record.ts";
 
 /** A shorter hint matches no id suffix and no label prefix, as the matcher before the resolver did. */
 const HINT_LENGTH = limitValue("reference-hint-characters");
@@ -172,7 +172,7 @@ async function hints(
 	const found: Candidate[] = [];
 	for (const id of ids) {
 		const byId = owners.includes(id) || (long && id.endsWith(word));
-		const record = await recordOrDamage(`${jobsRoot}/${id}`);
+		const record = await damagedAsWord(`${jobsRoot}/${id}`);
 		const label = record === "damaged" ? null : (record?.label ?? null);
 		const byLabel = label !== null && (label === word || (long && label.toLowerCase().startsWith(word.toLowerCase())));
 		if (!(byId || byLabel)) {
@@ -194,16 +194,19 @@ function listed(candidates: readonly Candidate[]): string[] {
 	return more > 0 ? [...shown, `  and ${more} more; ${ALL} lists every job`] : shown;
 }
 
-/** The record of a job folder, or `damaged` when it cannot be read as one (BAD_DATA, src/job/record.ts). */
-async function recordOrDamage(jobDir: string): Promise<JobRecord | undefined | "damaged"> {
-	try {
-		return await readRecord(jobDir);
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
-			return "damaged";
-		}
-		throw error;
+/**
+ * The record of a job folder, or `damaged` when it cannot be read as one (BAD_DATA, `recordOrDamage` of
+ * src/job/record.ts); a folder an older Limen wrote (NOT_MIGRATED) is thrown, as `readRecord` throws it.
+ */
+async function damagedAsWord(jobDir: string): Promise<JobRecord | undefined | "damaged"> {
+	const record = await recordOrDamage(jobDir);
+	if (!(record instanceof LimenError)) {
+		return record;
 	}
+	if (record.code !== "BAD_DATA") {
+		throw record;
+	}
+	return "damaged";
 }
 
 /** How a command names `id`: by its token when no other id ends in it, else by the full id (T-20 (6)). */

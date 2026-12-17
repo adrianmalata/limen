@@ -52,7 +52,7 @@ import {
 	resultFolders,
 } from "../research/runs.ts";
 import { coordinatorId } from "./coordinator-session.ts";
-import type { JobFailure } from "./reap.ts";
+import { type JobFailure, orSweepFailure } from "./reap.ts";
 import { usageReading } from "./resuming.ts";
 
 /** The command whose next run tries a failed filing again, the `next` of its failure. */
@@ -107,11 +107,10 @@ export async function researchStep(root: string, out: CommandText): Promise<read
 	const failedAt = (folder: string, error: unknown) =>
 		failed.push({ jobDir: join(real, ".limen", "research", `${folder}.json`), error });
 	for (const { folder } of records.filter((record) => record.state !== "queued")) {
-		try {
-			// A run cut after a question's end left no wake; one that is there, delivered or not, stays as it is.
-			await leaveProjectWake(real, "research", folder);
-		} catch (error) {
-			failedAt(folder, error);
+		// A run cut after a question's end left no wake; one that is there, delivered or not, stays as it is.
+		const left = await orSweepFailure(() => leaveProjectWake(real, "research", folder));
+		if ("failed" in left) {
+			failedAt(folder, left.failed);
 		}
 	}
 	const open = records.filter((record) => record.state === "queued");
@@ -126,10 +125,11 @@ export async function researchStep(root: string, out: CommandText): Promise<read
 	};
 	for (const { folder } of open) {
 		const question: Question = { root: real, project, folder, on, usage };
-		try {
-			await withLock({ file: join(real, ".limen", TICKET_LANES) }, () => settleQuestion(question, out));
-		} catch (error) {
-			failedAt(folder, error);
+		const settled = await orSweepFailure(() =>
+			withLock({ file: join(real, ".limen", TICKET_LANES) }, () => settleQuestion(question, out)),
+		);
+		if ("failed" in settled) {
+			failedAt(folder, settled.failed);
 		}
 	}
 	return failed;

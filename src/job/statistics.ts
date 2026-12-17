@@ -51,7 +51,7 @@ import {
 	type QuestionKind,
 	type Route,
 	RUN_OUTCOMES,
-	readRecord,
+	recordOrDamage,
 	timeWaited,
 	waitOf,
 } from "./record.ts";
@@ -402,9 +402,12 @@ async function readProjectJobs(
  * the record alone, with no usage and a cost of nothing, since no transcript is read (`readJobRecords`).
  */
 async function readJob(jobDir: string, prices: PriceList | undefined): Promise<Job | "damaged" | undefined> {
-	const record = await readRecord(jobDir).catch(unparsed);
-	if (record === undefined || record === "damaged") {
-		return record;
+	const record = await recordOrDamage(jobDir);
+	if (record instanceof LimenError) {
+		return unparsed(record);
+	}
+	if (record === undefined) {
+		return undefined;
 	}
 	if (prices === undefined) {
 		return { record, usage: undefined, cost: sumCosts([]), unread: 0, steers: undefined };
@@ -413,9 +416,9 @@ async function readJob(jobDir: string, prices: PriceList | undefined): Promise<J
 	const cost = costOfEntries(entries, prices);
 	return { record, usage: usageOf(entries), cost, unread: unread.length, steers: undefined };
 }
-/** A record the read refused (BAD_DATA) does not parse; any other failure goes on (T-01). */
-function unparsed(error: unknown): "damaged" {
-	if (error instanceof LimenError && error.code === "BAD_DATA") {
+/** A record the read refused (BAD_DATA) does not parse; a folder an older Limen wrote (NOT_MIGRATED) goes on (T-01). */
+function unparsed(error: LimenError): "damaged" {
+	if (error.code === "BAD_DATA") {
 		return "damaged";
 	}
 	throw error;

@@ -658,6 +658,14 @@ export function workAt(worktree: string, branch: string): string {
 	return `the worktree ${worktree} on the branch ${branch} holds the job's work`;
 }
 
+/**
+ * The words of the one step of a damaged record for a job whose branch `branch` of the repository `repository` still
+ * holds its work while no worktree of git's list holds it, as when its worktree is gone (R-251 Change 4).
+ */
+export function branchAt(branch: string, repository: string): string {
+	return `the branch ${branch} of ${repository} holds the job's work, and no worktree holds it`;
+}
+
 /** The words of the one step of a damaged record for the job of `dir`, whose worktree git's list does not name. */
 export function noWorktreeOf(dir: string): string {
 	return `git's worktree list names no worktree of job ${basename(dir)}`;
@@ -750,6 +758,20 @@ export type GroupRunMember = {
 	readonly round?: number;
 	readonly parent?: string;
 };
+
+/**
+ * The fields of a group's run.json that every start writes and that a test's own run does not set: what the run's reader
+ * requires besides the run's id, root, feature and members (src/job/group-cabinet.ts, R-251 Change 2).
+ */
+export const RUN_STARTED = {
+	startedAt: 0,
+	teams: [],
+	workersPerTeam: 1,
+	deadline: 0,
+	reserveMs: 60_000,
+	stopped: false,
+	closed: false,
+} as const;
 
 /** The members of the group `id` of the plant `p`, in the order its run.json lists them now. */
 export function groupMembers(p: Plant, id: string): GroupRunMember[] {

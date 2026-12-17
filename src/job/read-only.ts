@@ -25,7 +25,7 @@ import { limitValue } from "../limit-registry.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { branchTip, headCommit, type StatusEntry, statusEntries } from "../project/git.ts";
 import { jobRole } from "../runtime/roles.ts";
-import { hasCode } from "../system-error.ts";
+import { unlessMissing } from "../system-error.ts";
 import type { JobRecord } from "./record.ts";
 
 /** The file of a job folder that holds its start state; a continuation carries its parent's (R-045 Decision 14). */
@@ -227,19 +227,15 @@ function contentHash(file: string): string {
 	}
 }
 
-/** The start state of the job folder `jobDir`, or why it cannot be read: missing, unreadable or damaged (BAD_DATA). */
+/** The start state of the job folder `jobDir`, or why it cannot be read: missing or damaged (BAD_DATA). */
 async function readStartState(jobDir: string): Promise<StartState | string> {
 	const file = join(jobDir, START_STATE_FILE);
-	const read = await readFile(file, "utf8").then(
-		(text) => ({ text }),
-		(error: unknown) => ({
-			unread: hasCode(error, "ENOENT") ? `${file} is missing` : `${file} cannot be read: ${error}`,
-		}),
-	);
-	if ("unread" in read) {
-		return read.unread;
+	// Any other failure of the read throws, which `readOnlyEffect` gives back as unproven with its words.
+	const text = await unlessMissing(() => readFile(file, "utf8"));
+	if (text === undefined) {
+		return `${file} is missing`;
 	}
-	const state = parseJson(file, read.text, startStateOf);
+	const state = parseJson(file, text, startStateOf);
 	return state instanceof LimenError ? state.message : state;
 }
 

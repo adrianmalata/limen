@@ -23,6 +23,7 @@ import {
 } from "../job/record.ts";
 import { enqueueSteer } from "../job/steer-inbox.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
+import { LimenError } from "../outcome.ts";
 import { platform, type SignalResult } from "../platform/platform.ts";
 import { limitCount } from "../project/limits.ts";
 import { bestEffort, listSink, type SideFailureSink, sideFailure } from "../side.ts";
@@ -1071,10 +1072,20 @@ async function settledBy(done: Promise<void>, deadline: number): Promise<void> {
 	await Promise.race([done, passed]);
 	clearTimeout(timer);
 }
+/**
+ * The value of the transport name `name`, which the launcher sets for every job's wrapper (src/runtime/launcher.ts);
+ * TRANSPORT_MISSING, internal (T-02), when the wrapper runs without it, since only Limen's own code starts a wrapper,
+ * and the job's end names it (`failInternalJob`).
+ */
 function requiredEnvironment(name: TransportName): string {
 	const value = transport(name);
 	if (!value) {
-		throw new Error(`internal job wrapper is missing ${name}`);
+		throw new LimenError({
+			class: "internal",
+			code: "TRANSPORT_MISSING",
+			message: `internal job wrapper is missing ${name}`,
+			next: null,
+		});
 	}
 	return value;
 }

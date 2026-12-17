@@ -20,6 +20,7 @@ import {
 	limen,
 	type Plant,
 	plant,
+	RUN_STARTED,
 	republish,
 	switchModules,
 	TICKET,
@@ -761,7 +762,7 @@ test("the report names a damaged archived record it could not read and calls the
 
 /** Writes the run `id` of the group of `p`'s ticket with `fields`, as group start and its later steps leave it. */
 async function groupRun(p: Plant, id: string, fields: Readonly<Record<string, unknown>>): Promise<void> {
-	const run = { id, root: p.root, feature: dirname(TICKET), teams: [], members: [], ...fields };
+	const run = { id, root: p.root, feature: dirname(TICKET), ...RUN_STARTED, members: [], ...fields };
 	await mkdir(join(p.root, ".limen/groups", id), { recursive: true });
 	await writeFile(join(p.root, ".limen/groups", id, "run.json"), `${JSON.stringify(run)}\n`);
 }

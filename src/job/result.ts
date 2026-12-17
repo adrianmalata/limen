@@ -36,10 +36,20 @@ export function resultPath(jobDir: string): string {
 
 /**
  * The result of the job folder `jobDir` under the one rule, with at most its first `bytes` bytes: undefined while it
- * has none, such as before the job's `finish`; BAD_DATA naming the file when the rule refuses it.
+ * has none, such as before the job's `finish`; the rule's BAD_DATA naming the file, as a value, when it refuses it. The
+ * rule reports such a result only by throwing (`jobFolderFileStart`), so only a handler reads it, listed with this
+ * reason among the handler scan's exceptions (test/structure.test.ts, R-240 Decision 1): the wake's line and the
+ * review's reason name it, `limen show --result` throws it, and any other failure of the read is thrown on.
  */
-function readResult(jobDir: string, bytes: number): FileStart | undefined {
-	return jobFolderFileStart(resultPath(jobDir), bytes);
+function readResult(jobDir: string, bytes: number): FileStart | undefined | LimenError {
+	try {
+		return jobFolderFileStart(resultPath(jobDir), bytes);
+	} catch (error) {
+		if (error instanceof LimenError && error.code === "BAD_DATA") {
+			return error;
+		}
+		throw error;
+	}
 }
 
 /**
@@ -48,14 +58,9 @@ function readResult(jobDir: string, bytes: number): FileStart | undefined {
  * never points at a command that refuses (F8); undefined while there is no result.
  */
 export function resultLine(jobDir: string): string | undefined {
-	let found: FileStart | undefined;
-	try {
-		found = readResult(jobDir, 0);
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
-			return `Result: not readable: ${error.message}`;
-		}
-		throw error;
+	const found = readResult(jobDir, 0);
+	if (found instanceof LimenError) {
+		return `Result: not readable: ${found.message}`;
 	}
 	if (found === undefined) {
 		return undefined;
@@ -71,14 +76,9 @@ export function resultLine(jobDir: string): string | undefined {
  * names only the file and Limen's words, never the result's text. Any other failure to read it goes on.
  */
 export function verdictSource(jobDir: string): string | { readonly missing: string } {
-	let found: FileStart | undefined;
-	try {
-		found = readResult(jobDir, VERDICT_READ);
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
-			return { missing: `the result is not readable: ${error.message}` };
-		}
-		throw error;
+	const found = readResult(jobDir, VERDICT_READ);
+	if (found instanceof LimenError) {
+		return { missing: `the result is not readable: ${found.message}` };
 	}
 	if (found === undefined) {
 		return { missing: "no result" };
@@ -103,6 +103,9 @@ export function verdictSource(jobDir: string): string | { readonly missing: stri
 export function resultView(id: string, jobDir: string): string {
 	const path = resultPath(jobDir);
 	const found = readResult(jobDir, RESULT_READ);
+	if (found instanceof LimenError) {
+		throw found;
+	}
 	if (found === undefined) {
 		return `Job ${id} has no result: ${path} does not exist.`;
 	}

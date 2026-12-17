@@ -74,7 +74,7 @@ import { ownJobScope } from "./launcher.ts";
 import { ownerStep } from "./owner-step.ts";
 import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine, trashLine } from "./pruning.ts";
 import { qualityStep } from "./quality-step.ts";
-import { confirmDeadJobs, eachRecord, endLeftoverScopes, type JobFailure } from "./reap.ts";
+import { confirmDeadJobs, eachRecord, endLeftoverScopes, type JobFailure, orSweepFailure } from "./reap.ts";
 import { researchStep } from "./research-step.ts";
 import { resumeAfterQuota } from "./resuming.ts";
 import { retiredLine, retireMarkedJobs } from "./retiring.ts";
@@ -219,13 +219,11 @@ async function sweepSeat(out: CommandText): Promise<void> {
 	for (const failures of await Promise.all(projects.map((root) => sweepProject(root, live, out)))) {
 		failed.push(...failures);
 	}
-	try {
-		const removed = await removeDeadEntries();
-		if (removed > 0) {
-			out.line(`removed ${removed} dead ${removed === 1 ? "entry" : "entries"} of the start queue`);
-		}
-	} catch (error) {
-		failed.push({ where: "the start queue", error });
+	const dead = await orSweepFailure(removeDeadEntries);
+	if ("failed" in dead) {
+		failed.push({ where: "the start queue", error: dead.failed });
+	} else if (dead.done > 0) {
+		out.line(`removed ${dead.done} dead ${dead.done === 1 ? "entry" : "entries"} of the start queue`);
 	}
 	failed.push(...(await reportForeignWork(projects, out)));
 	out.line(`swept ${projects.length} ${projects.length === 1 ? "project" : "projects"}`);
@@ -275,17 +273,17 @@ async function recoverCriteriaRuns(jobs: string, out: CommandText): Promise<read
  * returned to be named with the run's other failures (T-01), and the report still holds what the other readings found.
  */
 async function reportForeignWork(projects: readonly string[], out: CommandText): Promise<readonly Failed[]> {
-	try {
+	const reported = await orSweepFailure(async () => {
 		const { report, failures } = await gatherForeignWork(projects, new Date());
 		await writeForeignWork(foreignWorkFile(), report);
 		const found = foundLine(report);
 		if (found !== undefined) {
 			out.line(found);
 		}
-		return failures.map((error) => ({ where: FOREIGN_WORK, error }));
-	} catch (error) {
-		return [{ where: FOREIGN_WORK, error }];
-	}
+		return failures;
+	});
+	const failures = "failed" in reported ? [reported.failed] : reported.done;
+	return failures.map((error) => ({ where: FOREIGN_WORK, error }));
 }
 
 /**
@@ -343,10 +341,11 @@ async function sweepProject(
 	const jobs = join(root, ".limen", "jobs");
 	const failed: Failed[] = [];
 	const step = async (work: () => Promise<readonly JobFailure[] | undefined>) => {
-		try {
-			failed.push(...((await work()) ?? []).map(({ jobDir, error }) => ({ where: jobDir, error })));
-		} catch (error) {
-			failed.push({ where: root, error });
+		const ran = await orSweepFailure(work);
+		if ("failed" in ran) {
+			failed.push({ where: root, error: ran.failed });
+		} else {
+			failed.push(...(ran.done ?? []).map(({ jobDir, error }) => ({ where: jobDir, error })));
 		}
 	};
 	await step(() => confirmDeadJobs(jobs));
@@ -413,13 +412,11 @@ async function sweepProject(
  */
 async function dailySteps(root: string, out: CommandText): Promise<readonly Failed[]> {
 	const where = (step: string) => `${root} (daily ${step})`;
-	let due: boolean;
-	try {
-		due = dailyDue(root);
-	} catch (error) {
-		return [{ where: where("stamp"), error }];
+	const due = await orSweepFailure(() => dailyDue(root));
+	if ("failed" in due) {
+		return [{ where: where("stamp"), error: due.failed }];
 	}
-	if (!due) {
+	if (!due.done) {
 		return [];
 	}
 	const kept = new Set<string>();
@@ -454,20 +451,20 @@ async function dailySteps(root: string, out: CommandText): Promise<readonly Fail
 	];
 	const failed: Failed[] = [];
 	for (const [name, work] of steps) {
-		try {
-			printed(out, await work());
-		} catch (error) {
-			failed.push({ where: where(name), error });
+		const ran = await orSweepFailure(work);
+		if ("failed" in ran) {
+			failed.push({ where: where(name), error: ran.failed });
+		} else {
+			printed(out, ran.done);
 		}
 	}
 	if (failed.length > 0) {
 		return failed;
 	}
-	try {
-		// The bare time, which `Date.parse` reads as it is.
-		await atomicWrite(join(root, ".limen", DAILY_STAMP), new Date().toISOString());
-	} catch (error) {
-		return [{ where: where("stamp"), error }];
+	// The bare time, which `Date.parse` reads as it is.
+	const stamp = await orSweepFailure(() => atomicWrite(join(root, ".limen", DAILY_STAMP), new Date().toISOString()));
+	if ("failed" in stamp) {
+		return [{ where: where("stamp"), error: stamp.failed }];
 	}
 	out.line(`ran the daily steps of ${root}`);
 	return [];
@@ -498,21 +495,25 @@ async function ringUnheard(root: string, jobs: string, out: CommandText): Promis
 	const failed: JobFailure[] = [];
 	for (const id of await jobFolderNames(jobs)) {
 		const job = join(jobs, id);
-		try {
-			const record = unmigratedFolder(job) ? undefined : await readRecord(job);
-			const due = record && seatEvent(job, record);
-			if (!(record && due?.since) || Date.now() - due.since < SEAT_RING_MS || !claimSeatEvent(job, due)) {
-				continue;
-			}
-			const title = `limen: ${record.label || id}${due.headline}`;
-			if (!(await showSeatNotification(title, `job ${id} · ${root}`))) {
-				out.diagnostic(`seat notification failed for ${id}; event recorded to avoid an ambiguous retry`);
-			}
-		} catch (error) {
-			failed.push({ jobDir: job, error });
+		const rung = await orSweepFailure(() => ringFor(root, job, id, out));
+		if ("failed" in rung) {
+			failed.push({ jobDir: job, error: rung.failed });
 		}
 	}
 	return failed;
+}
+
+/** One Herdr notification for the event of the job `id` in `job` that no coordinator heard of, once it is due and claimed. */
+async function ringFor(root: string, job: string, id: string, out: CommandText): Promise<void> {
+	const record = unmigratedFolder(job) ? undefined : await readRecord(job);
+	const due = record && seatEvent(job, record);
+	if (!(record && due?.since) || Date.now() - due.since < SEAT_RING_MS || !claimSeatEvent(job, due)) {
+		return;
+	}
+	const title = `limen: ${record.label || id}${due.headline}`;
+	if (!(await showSeatNotification(title, `job ${id} · ${root}`))) {
+		out.diagnostic(`seat notification failed for ${id}; event recorded to avoid an ambiguous retry`);
+	}
 }
 
 const modified = (path: string) => (fs.existsSync(path) ? fs.statSync(path).mtimeMs : 0);

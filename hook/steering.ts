@@ -13,7 +13,7 @@ import {
 import { join } from "node:path";
 import { atomicRenameSync, atomicWriteSync } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
-import { readRecordSync, recordSideFailure, TEAM_ROLE } from "../src/job/record.ts";
+import { readRecordSync, recordSideFailure, type SideFailure, TEAM_ROLE } from "../src/job/record.ts";
 import { ORIGIN_PREFIX, type SteerEnvelope, steerEnvelope } from "../src/job/steer-inbox.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
@@ -88,8 +88,9 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 		role: null,
 		held: false,
 		finished: false,
-		failures: [],
+		failures: new Map<string, SideFailure>(),
 		named: new Set<string>(),
+		writing: undefined,
 	};
 	const steer = steerTo(pi);
 	const stop = () => {
@@ -103,8 +104,8 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 			clearTimeout(changeTimer);
 		}
 		changeTimer = undefined;
-		Object.assign(state, { jobDir: undefined, held: false, finished: false });
-		state.failures.length = 0;
+		Object.assign(state, { jobDir: undefined, held: false, finished: false, writing: undefined });
+		state.failures.clear();
 		state.named.clear();
 	};
 	// A timer's walk has no caller to throw to, so its own failure is kept with the walk's side failures.
@@ -168,44 +169,80 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
  * What the hook keeps of its session: the job's folder once its inbox is ready, the role its record names, whether the
  * group hook holds the job's run open at its end now, and whether the job called `finish`, which ends it, so that no
  * end of a run is held for a steer after it (R-149 Decision 3); the side failures its walks kept that no write took
- * yet, and each one written in this session, so a failure each walk meets again is written once (T-01).
+ * yet, one entry per failure by its channel and message, each one written in this session by the same key, so a
+ * failure each walk meets again is kept and written once (T-01), and the write of them a handler runs now.
  */
 type SteeringSession = {
 	jobDir: string | undefined;
 	role: string | null;
 	held: boolean;
 	finished: boolean;
-	readonly failures: SideError[];
+	readonly failures: Map<string, SideFailure>;
 	readonly named: Set<string>;
+	writing: Promise<void> | undefined;
 };
 
-/** The sink of the session `state`'s side failures: it keeps each one until a handler writes it (`keepFailures`). */
+/** The key that tells one side failure from another: its channel and its message, as the job's log names it. */
+function failureKey(failure: SideFailure): string {
+	return `${failure.channel}: ${failure.message}`;
+}
+
+/**
+ * The sink of the session `state`'s side failures: it keeps each one until a handler writes it (`keepFailures`), once,
+ * so a failure that a timer's walk meets every 500 ms while no Pi event comes neither grows the list nor is written
+ * twice (R-234 review round 2, note 1).
+ */
 function kept(state: SteeringSession): SyncSideFailureSink {
 	return {
 		add: (failure) => {
-			state.failures.push(failure);
+			const entry = sideFailure(failure);
+			const key = failureKey(entry);
+			if (!(state.named.has(key) || state.failures.has(key))) {
+				state.failures.set(key, entry);
+			}
 		},
 	};
 }
 
 /**
- * Writes each side failure the session `state` kept into the job's record and its log (`recordSideFailure`), once per
- * session, in order, and awaits each write: a failed one is the handler's failure, which Pi names, and it stays kept with
- * those after it, so the next event writes it again before its walk hands anything over (R-234 Decisions 1 and 4).
+ * Writes the side failures the session `state` kept into the job's record and its log (`recordSideFailure`), once per
+ * session, in order, in one pass, and awaits each write. A handler that comes while another one writes, as Pi may run
+ * the handlers of parallel tool calls at once, awaits that write first, so no failure is written twice and a write that
+ * fails is its failure too (R-234 review round 2, note 2). A failed write is the handler's failure, which Pi names, and
+ * the failure stays kept with those after it, so the next event writes it again before its walk hands anything over
+ * (R-234 Decisions 1 and 4).
  */
 async function keepFailures(state: SteeringSession): Promise<void> {
+	for (let other = state.writing; other !== undefined; other = state.writing) {
+		await other;
+	}
 	const job = state.jobDir;
-	for (let failure = state.failures[0]; job !== undefined && failure !== undefined; failure = state.failures[0]) {
-		const entry = sideFailure(failure);
-		const key = `${entry.channel}: ${entry.message}`;
-		if (!state.named.has(key)) {
-			await recordSideFailure(job, entry);
-			state.named.add(key);
+	if (job === undefined || state.failures.size === 0) {
+		return;
+	}
+	const writing = writeKept(state, job);
+	state.writing = writing;
+	try {
+		await writing;
+	} finally {
+		if (state.writing === writing) {
+			state.writing = undefined;
 		}
-		const written = state.failures.indexOf(failure);
-		if (written !== -1) {
-			state.failures.splice(written, 1);
+	}
+}
+
+/**
+ * Writes each failure kept in `state` into the job `job`, in order, and marks it written once its write succeeded; it
+ * stops when the session that kept them ended meanwhile, whose state the next session starts empty.
+ */
+async function writeKept(state: SteeringSession, job: string): Promise<void> {
+	for (const [key, entry] of [...state.failures]) {
+		if (state.jobDir !== job) {
+			return;
 		}
+		await recordSideFailure(job, entry);
+		state.failures.delete(key);
+		state.named.add(key);
 	}
 }
 

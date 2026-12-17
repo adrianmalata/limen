@@ -14,7 +14,13 @@ import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { ownerState } from "../../src/runtime/liveness.ts";
-import { deadlineSteer, deadlineSteerText, endGate, failInternalJob } from "../../src/runtime/wrapper.ts";
+import {
+	deadlineSteer,
+	deadlineSteerText,
+	endGate,
+	failInternalJob,
+	runInternalJob,
+} from "../../src/runtime/wrapper.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	engineEvents,
@@ -219,6 +225,12 @@ test("an error the job's wrapper throws ends its job failed, kind internal, with
 		detail: "internal job wrapper is missing LIMEN_TASK_FILE",
 		resetAt: null,
 	});
+});
+
+// R-251 Change 2: the wrapper's one untyped throw, a transport name its launcher sets and did not, ended UNTYPED.
+test("TRANSPORT_MISSING: a job's wrapper run without a transport name its launcher sets fails as an internal error that names it", async (t) => {
+	withEnvironment(t, { LIMEN_JOB_DIR: "" });
+	await assert.rejects(runInternalJob(), { class: "internal", code: "TRANSPORT_MISSING", message: /LIMEN_JOB_DIR/ });
 });
 
 // A-086, E-1: the bridge drops Pi's system prompt, so the role's text rides the job's context message instead.

@@ -12,7 +12,7 @@ import { jobRole } from "../runtime/roles.ts";
 import { failedRunNote, failedRunText } from "./criteria-output.ts";
 import { isTerminal, repositoryOf } from "./job.ts";
 import { filedOnMain } from "./prior-findings.ts";
-import { type CriteriaRun, type JobRecord, jobFoldersSync, readRecordSync, startOrder } from "./record.ts";
+import { type CriteriaRun, type JobRecord, jobFoldersSync, recordOrDamageSync, startOrder } from "./record.ts";
 import { ticketNumberOf } from "./rounds.ts";
 import { branchChange, countsAsPassed, onlySpec, outsideSpec } from "./spec-only.ts";
 import type { JobReader } from "./unlanded.ts";
@@ -120,15 +120,15 @@ export function branchLandSync(root: string, record: JobRecord): BranchLand | un
 
 /** The record of `jobDir`, or undefined; one that does not read (BAD_DATA) is kept in `unread` and reads as none. */
 function readableRecordSync(jobDir: string, unread: LimenError[]): JobRecord | undefined {
-	try {
-		return readRecordSync(jobDir);
-	} catch (error) {
-		if (error instanceof LimenError && error.code === "BAD_DATA") {
-			unread.push(error);
-			return undefined;
-		}
-		throw error;
+	const read = recordOrDamageSync(jobDir);
+	if (!(read instanceof LimenError)) {
+		return read;
 	}
+	if (read.code !== "BAD_DATA") {
+		throw read;
+	}
+	unread.push(read);
+	return undefined;
 }
 
 /**

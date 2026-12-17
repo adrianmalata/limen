@@ -364,6 +364,20 @@ test("a rejected entry whose move to steer/rejected fails is the job's side fail
 	);
 });
 
+// R-234 review round 2, note 2 (R-251 Change 3): two handlers that came at once, as Pi may run the tool_result handlers
+// of parallel tool calls, each wrote the same kept failure, so the job's record named it twice.
+test("a side failure kept for the next event is recorded once when two tool results come at once", async (t) => {
+	const job = await jobSession(t, "worker");
+	await writeFile(join(job, "steer", "rejected"), "a file where the folder goes\n");
+	const hook = await session(t);
+	await plantEntry(job, "0001", "check the logs\n");
+	// This result's walk meets the failed move to steer/rejected, which it keeps for the next event.
+	await hook.toolResult();
+	await Promise.all([hook.toolResult(), hook.toolResult()]);
+	const failures = (readRecordSync(job)?.sideFailures ?? []).map(({ channel }) => channel);
+	assert.deepEqual(failures, ["steer rejection"]);
+});
+
 // R-234 Decision 4 (review round 1, finding 1): the handler wrote the walk's side failures after the walk had moved an
 // entry to steer/delivered, so a log that could not be appended threw, Pi dropped the patch, and a steer counted as
 // delivered never reached the model.

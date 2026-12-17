@@ -214,17 +214,24 @@ test("a coordinator's workers and a group's teams nest as one tree with their st
 	await folder(jobs, "helper", planted({ spawnedBy: "boss" }));
 	await folder(jobs, "orphan", planted({ spawnedBy: "2026-01-01-long-gone-00000000" }));
 	await mkdir(join(root, ".limen", "groups", "g1"), { recursive: true });
+	const deadline = Date.parse("2026-10-09T09:15:00Z");
 	const roster = [
-		{ id: "w1", team: "team-1", role: "worker" },
-		{ id: "c1", team: "team-1", role: "coordinator" },
-		{ id: "c2", team: "team-2", role: "coordinator" },
-		{ id: "w2", team: "team-2", role: "worker" },
+		{ id: "w1", team: "team-1", role: "worker", deadline },
+		{ id: "c1", team: "team-1", role: "coordinator", deadline },
+		{ id: "c2", team: "team-2", role: "coordinator", deadline },
+		{ id: "w2", team: "team-2", role: "worker", deadline },
 	];
 	const run = {
 		id: "g1",
+		root,
 		feature: "spec/features/active/F929-biome",
-		deadline: Date.parse("2026-10-09T09:15:00Z"),
+		startedAt: deadline - 3_600_000,
 		teams: ["team-1", "team-2"],
+		workersPerTeam: 1,
+		deadline,
+		reserveMs: 60_000,
+		stopped: false,
+		closed: false,
 	};
 	await writeFile(join(root, ".limen/groups/g1/run.json"), JSON.stringify({ ...run, members: roster }));
 	const snapshot = await activityReader(jobs, NO_SIDE_FAILURE)();

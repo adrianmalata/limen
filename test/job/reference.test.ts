@@ -8,7 +8,7 @@ import test, { type TestContext } from "node:test";
 import { jobArgument, resolveJob, withNewJobId } from "../../src/job/reference.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { type Command, parse } from "../../src/parser.ts";
-import { repository, writeRecord } from "../plant.ts";
+import { RUN_STARTED, repository, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const IMPL = "2026-08-13-f001-implementation-7a2f0b1c";
@@ -178,7 +178,13 @@ test("JOB_OTHER_TEAM: a group member controls only its own team's jobs, gets the
 	await mkdir(join(root, ".limen", "groups", "g1"), { recursive: true });
 	await writeFile(
 		join(root, ".limen", "groups", "g1", "run.json"),
-		JSON.stringify({ root, members: [{ id: FIX, team: "a" }] }),
+		JSON.stringify({
+			id: "g1",
+			root,
+			feature: "spec/features/active/F001-demo",
+			...RUN_STARTED,
+			members: [{ id: FIX, team: "a", role: "team", deadline: 0 }],
+		}),
 	);
 	const environment = { LIMEN_GROUP_ID: "g1", LIMEN_CONTEXT_ROOT: root, LIMEN_JOB_ID: FIX, LIMEN_TEAM_ID: "a" };
 	Object.assign(process.env, environment);

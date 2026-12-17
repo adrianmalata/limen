@@ -126,7 +126,7 @@ function toolDetail(args: unknown): string {
 		return "";
 	}
 	for (const key of ["command", "path", "file_path"]) {
-		const value = (args as Record<string, unknown>)[key];
+		const value: unknown = Reflect.get(args, key);
 		if (typeof value === "string") {
 			return value.trim().replace(/\s+/g, " ").slice(0, limitValue("tool-detail-characters"));
 		}

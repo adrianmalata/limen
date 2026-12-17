@@ -43,7 +43,8 @@ export type GroupRun = {
 	leadPane?: string;
 	startedAt: number;
 	teams: string[];
-	routes: Record<string, TeamRoute>;
+	/** The route of each team; a run written before per-team routes has none and never advances (`teamRoute`). */
+	routes?: Record<string, TeamRoute>;
 	workersPerTeam: number;
 	/** Round names in order; the first is every team's first job. */
 	rounds: string[];
@@ -54,7 +55,11 @@ export type GroupRun = {
 	deadline: number;
 	reserveMs: number;
 	stopped: boolean;
-	closed: boolean;
+	/**
+	 * Whether `limen group close` closed the run, false from its start; a run that holds no such field is closed for no
+	 * reader, and open for none that asks `closed === false`, as `retainedGroupJob` does.
+	 */
+	closed?: boolean;
 	members: GroupMember[];
 	teamExtensions?: Record<string, string[]>;
 	/**
@@ -226,74 +231,161 @@ function noRun(id: string, source: RunSource): LimenError {
 }
 
 /**
- * The run `id` that `text`, the content of its `file`, holds, with the defaults of the runs older Limens wrote. A job
- * can write the file, and its readers index, count and print the fields checked here, a group's wake among them
- * (src/project/project-wake.ts), so a value of another form is GROUP_RECORD, named by its field and never by its value,
- * not a TypeError of a later read (R-206 Decisions 11 and 12, T-27 (2)).
+ * The run `id` that `text`, the content of its `file`, holds, with the defaults of the runs older Limens wrote, as a
+ * typed value (T-27 (2)): a job can write the file, and its readers index, count and print its fields, a group's wake
+ * among them (src/project/project-wake.ts), so a value of another form is GROUP_RECORD, named by its field and never by
+ * its value, not a TypeError of a later read (R-206 Decisions 11 and 12). The fields every Limen's start wrote are
+ * required; those an older Limen's run lacks are optional (`routes`, `closed`, `finishedAt` and the later ones), and
+ * `rounds` and `round` take the one round of team jobs a run had before rounds, so no default changes what an old run
+ * does (R-231 Deviation 5). The fields no reader takes, such as an older run's route words, stay as the file holds them,
+ * so a writer that rewrites the run keeps them.
  */
 function runOf(file: string, id: string, text: string): GroupRun {
-	const run = runJson(file, id, text);
-	// A run recorded before rounds had one round of team jobs; without routes it never advances.
-	run.rounds ??= ["draft"];
-	run.round ??= 0;
-	const damaged = damagedField(run);
-	if (damaged !== undefined) {
-		throw refused("GROUP_RECORD", `invalid ${damaged.field} in group ${id}: expected ${damaged.expected}`);
-	}
-	run.members = run.members.map((member) => ({ ...member, role: recordedRole(member.role, id) }));
-	if ("teamExtensions" in run) {
-		const selections = run.teamExtensions;
-		// The lists are complete for the run's teams, so teams that are no list are damaged too, never read as one.
-		if (
-			!selections ||
-			typeof selections !== "object" ||
-			Array.isArray(selections) ||
-			!Array.isArray(run.teams) ||
-			Object.keys(selections).length !== run.teams.length ||
-			!run.teams.every(
-				(team) =>
-					Object.hasOwn(selections, team) &&
-					Array.isArray(selections[team]) &&
-					selections[team]?.every((path) => typeof path === "string" && isAbsolute(path)),
-			)
-		) {
-			throw refused(
-				"GROUP_RECORD",
-				`invalid teamExtensions in group ${id}: expected complete team lists of absolute local paths`,
-			);
+	const fields = runJson(file, id, text);
+	const take = <T>(field: string, form: RunForm<T>, value: unknown = fields.get(field)): T => {
+		if (!form.holds(value)) {
+			throw refused("GROUP_RECORD", `invalid ${field} in group ${id}: expected ${form.expected}`);
 		}
-	}
+		return value;
+	};
+	const optional = <T>(field: string, form: RunForm<T>): T | undefined =>
+		fields.has(field) ? take(field, form) : undefined;
+	// A run recorded before rounds had one round of team jobs; without routes it never advances.
+	const rounds = take("rounds", textList("a list of round names"), fields.get("rounds") ?? ["draft"]);
+	const round = take("round", indexOf(rounds), fields.get("round") ?? 0);
+	const listed = take("members", MEMBER_OBJECTS);
+	const finishedAt = optional("finishedAt", FINISH);
+	const closed = optional("closed", FLAG);
+	const teamExtensions = optional("teamExtensions", extensionsOf(fields.get("teams")));
 	// A land job is printed and read by its id, so a value that names no job is damaged data, never a path (R-205).
-	if ("landJob" in run && !(typeof run.landJob === "string" && SESSION_ID.test(run.landJob))) {
-		throw refused("GROUP_RECORD", `invalid landJob in group ${id}: expected the id of the group's land job`);
-	}
-	return run;
+	const landJob = optional("landJob", LAND_JOB);
+	const members = listed.map((member, index) => memberOf(member, `members[${index}]`, id, take));
+	const [routes, lead, leadPane] = [optional("routes", ROUTES), optional("lead", TEXT), optional("leadPane", TEXT)];
+	const startFailure = optional("startFailure", START_FAILURE);
+	return {
+		...Object.fromEntries(fields),
+		id: take("id", TEXT),
+		root: take("root", TEXT),
+		feature: take("feature", TEXT),
+		startedAt: take("startedAt", NUMBER),
+		teams: take("teams", textList("a list of team names")),
+		workersPerTeam: take("workersPerTeam", NUMBER),
+		rounds,
+		round,
+		deadline: take("deadline", NUMBER),
+		reserveMs: take("reserveMs", NUMBER),
+		stopped: take("stopped", FLAG),
+		members,
+		...(finishedAt === undefined ? {} : { finishedAt }),
+		...(closed === undefined ? {} : { closed }),
+		...(teamExtensions === undefined ? {} : { teamExtensions }),
+		...(landJob === undefined ? {} : { landJob }),
+		...(routes === undefined ? {} : { routes }),
+		...(lead === undefined ? {} : { lead }),
+		...(leadPane === undefined ? {} : { leadPane }),
+		...(startFailure === undefined ? {} : { startFailure }),
+	};
 }
 
+/** The form of a field of a run's file: whether a value has it, and the form in words, which a refusal names. */
+type RunForm<T> = { readonly holds: (value: unknown) => value is T; readonly expected: string };
+/** How `runOf` takes the field `field` of the form `form`, or the value `value` it read itself, or refuses it. */
+type Take = <T>(field: string, form: RunForm<T>, value?: unknown) => T;
+
+/** Whether `value` is a JSON object, not a list. */
+function isFields(value: unknown): value is Readonly<Record<string, unknown>> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+const TEXT: RunForm<string> = { holds: (value) => typeof value === "string", expected: "a text" };
+const NUMBER: RunForm<number> = { holds: (value) => typeof value === "number", expected: "a number" };
+const FLAG: RunForm<boolean> = { holds: (value) => typeof value === "boolean", expected: "true or false" };
+const FINISH: RunForm<number> = {
+	holds: (value): value is number => Number.isSafeInteger(value),
+	expected: "the time the run finished, in milliseconds",
+};
+/** A list of texts, `expected` in words. */
+function textList(expected: string): RunForm<string[]> {
+	return { holds: (value) => Array.isArray(value) && value.every((each) => typeof each === "string"), expected };
+}
+/** The index of one of `rounds`. */
+function indexOf(rounds: readonly string[]): RunForm<number> {
+	return {
+		holds: (value): value is number =>
+			Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) < rounds.length,
+		expected: "the index of one of its rounds",
+	};
+}
+const MEMBER_OBJECTS: RunForm<Readonly<Record<string, unknown>>[]> = {
+	holds: (value) => Array.isArray(value) && value.every(isFields),
+	expected: "a list of member objects",
+};
+/** The team lists of a run whose teams are `teams`: complete for its teams, each a list of absolute local paths. */
+function extensionsOf(teams: unknown): RunForm<Record<string, string[]>> {
+	// The lists are complete for the run's teams, so teams that are no list are damaged too, never read as one.
+	return {
+		holds: (value): value is Record<string, string[]> =>
+			isFields(value) &&
+			Array.isArray(teams) &&
+			Object.keys(value).length === teams.length &&
+			teams.every((team) => {
+				const paths = typeof team === "string" && Object.hasOwn(value, team) ? value[team] : undefined;
+				return Array.isArray(paths) && paths.every((path) => typeof path === "string" && isAbsolute(path));
+			}),
+		expected: "complete team lists of absolute local paths",
+	};
+}
+const LAND_JOB: RunForm<string> = {
+	holds: (value): value is string => typeof value === "string" && SESSION_ID.test(value),
+	expected: "the id of the group's land job",
+};
+const ROUTE: RunForm<TeamRoute> = {
+	holds: (value): value is TeamRoute =>
+		isFields(value) && ["engine", "provider", "model", "thinking"].every((key) => typeof value[key] === "string"),
+	expected: "a route of its engine, provider, model and thinking",
+};
+const ROUTES: RunForm<Record<string, TeamRoute>> = {
+	holds: (value): value is Record<string, TeamRoute> => isFields(value) && Object.values(value).every(ROUTE.holds),
+	expected: "a route of its engine, provider, model and thinking for each team",
+};
+const START_FAILURE: RunForm<{ team: string; message: string; at: number }> = {
+	holds: (value): value is { team: string; message: string; at: number } =>
+		isFields(value) &&
+		typeof value.team === "string" &&
+		typeof value.message === "string" &&
+		typeof value.at === "number",
+	expected: "the team, the message and the time of a start that failed",
+};
 /**
- * The first field of `run` not of the form every Limen writes, with that form: its rounds a list of names, its round
- * the index of one of them, its members a list of objects, and its finish, once there, a time in milliseconds and its
- * closing, once there, true or false; undefined when each is.
+ * The roles of a member as Limen reads them (`recordedRole`): a team's own job or a worker. Its words are read when the
+ * module loads, before the record module's `TEAM_ROLE` is, since the two modules import each other.
  */
-function damagedField(run: GroupRun): { readonly field: string; readonly expected: string } | undefined {
-	const [rounds, round, members]: unknown[] = [run.rounds, run.round, run.members];
-	if (!(Array.isArray(rounds) && rounds.every((name) => typeof name === "string"))) {
-		return { field: "rounds", expected: "a list of round names" };
-	}
-	if (!(typeof round === "number" && Number.isSafeInteger(round) && round >= 0 && round < rounds.length)) {
-		return { field: "round", expected: "the index of one of its rounds" };
-	}
-	const object = (member: unknown) => typeof member === "object" && member !== null && !Array.isArray(member);
-	if (!(Array.isArray(members) && members.every(object))) {
-		return { field: "members", expected: "a list of member objects" };
-	}
-	if ("finishedAt" in run && !Number.isSafeInteger(run.finishedAt)) {
-		return { field: "finishedAt", expected: "the time the run finished, in milliseconds" };
-	}
-	if ("closed" in run && typeof run.closed !== "boolean") {
-		return { field: "closed", expected: "true or false" };
-	}
-	return undefined;
+const MEMBER_ROLE: RunForm<typeof TEAM_ROLE | "worker"> = {
+	holds: (value): value is typeof TEAM_ROLE | "worker" => value === TEAM_ROLE || value === "worker",
+	expected: "a team's role or a worker's",
+};
+/** A round of a member: a whole number from 0. */
+const MEMBER_ROUND: RunForm<number> = {
+	holds: (value): value is number => Number.isSafeInteger(value) && Number(value) >= 0,
+	expected: "the index of a round",
+};
+
+/**
+ * The member `fields`, the entry `field` of the members of the run `id`, as a typed value: its job, its team, its
+ * deadline, and its role as the one mapping of the team's role gives it (`recordedRole`, R-208 Change 4); its parent and
+ * its round when the entry holds them. Each field of another form is refused by `take`.
+ */
+function memberOf(fields: Readonly<Record<string, unknown>>, field: string, id: string, take: Take): GroupMember {
+	const named = (key: string) => `${field}.${key}`;
+	const role = take(named("role"), TEXT, fields.role);
+	return {
+		...fields,
+		id: take(named("id"), TEXT, fields.id),
+		team: take(named("team"), TEXT, fields.team),
+		role: take(named("role"), MEMBER_ROLE, recordedRole(role, id)),
+		deadline: take(named("deadline"), NUMBER, fields.deadline),
+		...("parent" in fields ? { parent: take(named("parent"), TEXT, fields.parent) } : {}),
+		...("round" in fields ? { round: take(named("round"), MEMBER_ROUND, fields.round) } : {}),
+	};
 }
 
 /**
@@ -301,15 +393,13 @@ function damagedField(run: GroupRun): { readonly field: string; readonly expecte
  * (T-27 (2)); GROUP_RECORD for no JSON and for a value that is no object, naming the file and never its text, which a
  * job can write (T-01, R-206 Decision 12).
  */
-function runJson(file: string, id: string, text: string): GroupRun {
+function runJson(file: string, id: string, text: string): ReadonlyMap<string, unknown> {
 	const fields = parseJson(file, text, object());
 	if (fields instanceof LimenError) {
 		const what = fields.expected === "JSON" ? "is no JSON" : "holds no JSON object";
 		throw refused("GROUP_RECORD", `the run file ${file} of group ${id} ${what}`);
 	}
-	// `runOf` checks each field a reader indexes, counts or prints; the others stay as the run's start wrote them, and a
-	// run of an older Limen lacks some of them (`runOf`'s defaults), so no validator gives the whole type.
-	return Object.fromEntries(fields) as GroupRun;
+	return fields;
 }
 export async function saveJson(path: string, value: unknown): Promise<void> {
 	await atomicWrite(path, `${JSON.stringify(value, null, 2)}\n`);

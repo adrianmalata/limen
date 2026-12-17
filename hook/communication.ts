@@ -59,6 +59,7 @@ import {
 import { jobAudience } from "../src/runtime/roles.ts";
 import { markHookStart, START_TIMES_TYPE, startTimes } from "../src/runtime/start-times.ts";
 import { assistantStopReason } from "../src/runtime/stream.ts";
+import { bestEffort, bestEffortSync, type SyncSideFailureSink } from "../src/side.ts";
 import { BOARD } from "../src/spec/board.ts";
 import { wrapped } from "../src/word-cut.ts";
 
@@ -252,9 +253,9 @@ function ownerEntries(pi: Pick<PiApi, "on" | "appendEntry" | "registerEntryRende
 			const context = piContext("agent_end", rawContext, ["cwd", "sessionManager"]);
 			const held = heldEntries(piSessionEntries("agent_end", context));
 			const failures: ChannelFailure[] = [];
-			await appendOwnerEntries(pi, sessionRoot(context.cwd), held).catch((error: unknown) => {
-				failures.push(channelFailure(FOOTER, error));
-			});
+			await bestEffort(channelSink(failures, FOOTER), FOOTER.channel, () =>
+				appendOwnerEntries(pi, sessionRoot(context.cwd), held),
+			);
 			return failures.length === 0 ? undefined : keepFailures(context.cwd, failures, "agent_end");
 		}),
 	);
@@ -447,16 +448,21 @@ function channelFailure(channel: SideChannel, error: unknown): ChannelFailure {
 	return { channel, message: `${channel.lost}: ${error instanceof Error ? error.message : String(error)}` };
 }
 
+/** The sink that adds a failure of the side channel `channel` to `failures` (`channelFailure`), for a handler to keep. */
+function channelSink(failures: ChannelFailure[], channel: SideChannel): SyncSideFailureSink {
+	return {
+		add: ({ error }) => {
+			failures.push(channelFailure(channel, error));
+		},
+	};
+}
+
 /**
- * Runs `work`, the work of the side channel `channel`, and adds its failure to `failures` instead of throwing it, a
- * guard's refusal included, which as a refusal would end a job `failed` (T-01, T-32 (4)).
+ * Runs `work`, the work of the side channel `channel`, through `bestEffortSync`, which adds its failure to `failures`
+ * instead of throwing it, a guard's refusal included, which as a refusal would end a job `failed` (T-01, T-32 (4)).
  */
 function sideWork(failures: ChannelFailure[], channel: SideChannel, work: () => void): void {
-	try {
-		work();
-	} catch (error) {
-		failures.push(channelFailure(channel, error));
-	}
+	bestEffortSync(channelSink(failures, channel), channel.channel, work);
 }
 
 /**

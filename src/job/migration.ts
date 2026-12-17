@@ -60,8 +60,8 @@ import {
 } from "../spec/ticket-migration.ts";
 import { openOutcomes } from "../spec/ticket-outcome.ts";
 import { untypedTickets } from "../spec/tickets.ts";
-import { hasCode, unlessMissing } from "../system-error.ts";
-import { readRun } from "./group-cabinet.ts";
+import { unlessMissing } from "../system-error.ts";
+import { type GroupRun, readRun } from "./group-cabinet.ts";
 import { hexEndOf, TOKEN, tokenOf } from "./id.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import {
@@ -81,6 +81,7 @@ import {
 	progressPath,
 	type Queued,
 	readRecord,
+	recordOrDamage,
 	recordPath,
 	serialized,
 	writeMarker,
@@ -541,14 +542,10 @@ async function groupLines(root: string): Promise<string[]> {
 	const open: string[] = [];
 	// The groups' folders are listed as the job folders are, by the record module's lister (T-25 (1)).
 	for (const id of (await jobFolderNames(join(root, ".limen/groups"))).sort()) {
-		const run = await readRun(root, id).catch((error: unknown) => {
-			if (error instanceof LimenError) {
-				open.push(`group ${id}: its run file does not read (${error.code}), so it may be open; inspect it`);
-				return undefined;
-			}
-			throw error;
-		});
-		if (run !== undefined && !run.stopped && !run.closed) {
+		const run = await readableRun(root, id);
+		if (run instanceof LimenError) {
+			open.push(`group ${id}: its run file does not read (${run.code}), so it may be open; inspect it`);
+		} else if (!run.stopped && !run.closed) {
 			const [stop, close] = [
 				limenCommand("group stop", { positionals: [id] }),
 				limenCommand("group close", { positionals: [id] }),
@@ -561,19 +558,35 @@ async function groupLines(root: string): Promise<string[]> {
 	return [...leads, ...open];
 }
 
+/**
+ * The run `id` of the project at `root`, or the typed error its read gave as a value: the run's reader reports every
+ * failure of its file only by throwing Limen's typed error (`readRun`, R-206 review round 3 note 3, R-208 Change 6),
+ * which the report names by its code while it goes on with the next run; any other error is thrown on.
+ */
+async function readableRun(root: string, id: string): Promise<GroupRun | LimenError> {
+	try {
+		return await readRun(root, id);
+	} catch (error) {
+		if (error instanceof LimenError) {
+			return error;
+		}
+		throw error;
+	}
+}
+
 /** The records of the job archive, and how many it could not read: a damaged one (BAD_DATA), as `limen stats` counts. */
 async function archivedRecords(root: string): Promise<{ readonly records: JobRecord[]; readonly damaged: number }> {
 	const records: JobRecord[] = [];
 	let damaged = 0;
 	for (const { jobDir } of await archivedJobs(root)) {
-		const record = await readRecord(jobDir).catch((error: unknown) => {
-			if (hasCode(error, "BAD_DATA")) {
-				damaged += 1;
-				return undefined;
-			}
-			throw error;
-		});
-		records.push(...(record ? [record] : []));
+		const record = await recordOrDamage(jobDir);
+		if (record instanceof LimenError && record.code === "BAD_DATA") {
+			damaged += 1;
+		} else if (record instanceof LimenError) {
+			throw record;
+		} else if (record !== undefined) {
+			records.push(record);
+		}
 	}
 	return { records, damaged };
 }
