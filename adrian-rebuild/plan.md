@@ -4765,8 +4765,8 @@ Columns:
 | R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | done |
 | R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | done |
 | R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | done |
-| R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | planned |
-| R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | planned |
+| R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | active |
+| R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | ready |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -7110,7 +7110,8 @@ round 2 PASS). R-251's facts checked again at `5cdb8b98` (its `ticket.md` → Pr
 `DONE` with six deviations, among them a typed validator for the group run file, whose required fields every start
 since `a95d64da` writes, the reviewer's check of history; its own runs at the old code were refused by the auto-mode
 check, so the main session's `fails-before.mjs` is the proof, 9 of 403; gate 4563/4563; review PASS in round 1 with
-six notes, notes 3 and 5 to a new R-082 note, notes 1 and 4 to `outcome.md` → Open points).
+six notes, notes 3 and 5 to a new R-082 note, notes 1 and 4 to `outcome.md` → Open points). The `ticket.md` files of R-252 and R-253 written at `2732ad41`; R-252
+`active`, its implementer delegated; R-253 `ready`.
 
 Next (for `limen-rebuild-126`, the handover of `limen-rebuild-125` after the night of D-274, 2026-12-17, about 09:40; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 7 tickets left, 5 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):
