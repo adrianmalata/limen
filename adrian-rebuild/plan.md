@@ -4763,7 +4763,7 @@ Columns:
 | R-247 | Every registry command has its success test | 9 | T-28, D-076, D-270 | R-230, R-231, R-239, R-241, R-243, R-244 | M | delegated | night | — | — | — | done |
 | R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | done |
 | R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | done |
-| R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | ready |
+| R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | active |
 | R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | ready |
 | R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | planned |
 | R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | planned |
@@ -7095,12 +7095,9 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-125` (2026-12-17, about 09:40 CET): after the night's end (`end-time` at 09:34; R-249 `done` at
-`de7f36a3`, 7 tickets `done` over the night, no question), `log-previous` moved the night run's entry. Adrian asked how
-much of stage 9 is left: 7 of 42 tickets (R-250, R-251, R-252, R-253, R-082; R-085 and R-081 pair); the growth from
-stage 9's first 6 tickets is 27 tickets of splits (D-269, D-270, D-275) and 9 of new scope (R-146, R-219–R-224,
-R-252, R-253), mostly from D-269 (2)'s handler scan, about 200 sites against the inventory's 98. The session, its
-context past D-167's bound, hands over to `limen-rebuild-126` at this safe point.
+`limen-rebuild-126` (2026-12-17, from about 09:36 CET): `close-previous` closed `limen-rebuild-125`, and `log-previous`
+moved its entry. R-250's facts hold at `fcb58ac4` (its files unchanged since `4242f3b3`: the 30 handlers of
+`THROWLESS_HANDLERS` and the four missing-path helpers stand); R-250 `active`, its implementer delegated.
 
 Next (for `limen-rebuild-126`, the handover of `limen-rebuild-125` after the night of D-274, 2026-12-17, about 09:40; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 7 tickets left, 5 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):
