@@ -4825,7 +4825,7 @@ Columns:
 | R-254 | The lint configuration names no deleted file or person, and Picture's front-matter parser is split into named steps | 9 | T-27, D-269, D-278 | R-240 | M | delegated | night | — | — | — | done |
 | R-255 | The handler exceptions are final: each entry holds its count, R-251's catch-alls are narrowed or keep a reason, and `branchTip` tells a missing branch from a failed read | 9 | T-01, T-25, T-27, D-269, D-278 | R-251 | M | delegated | night | — | — | — | planned |
 | R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | planned |
-| R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | ready |
+| R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | done |
 | R-258 | Limen's own time limits run on a clock a test can drive, the spawn's handshake included | 9 | T-31, D-270, D-276, D-278 | R-257 | L | delegated | night | — | — | — | planned |
 | R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
@@ -7169,24 +7169,27 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 Night run (2026-12-17/18, D-279, until 08:00, started 18:00 by `night.mjs`): `log-previous` moved `limen-rebuild-127`'s
 entry. R-254 `done` (implementer `DONE` with three deviations, the style guide's override bullet settled as Decision
 1; gate exit 0, 4592/4592, tools 872/872; `fails-before.mjs` exit 0, 3 of 143 fail at `a1d69592`; review: the first
-reply rejected by `review-verdict.mjs` for its form, the second PASS in round 1 with five notes, none to fix). R-257
-next.
+reply rejected by `review-verdict.mjs` for its form, the second PASS in round 1 with five notes, none to fix; commit
+`107de210`). R-257 `done` (implementer `DONE` with four deviations; gate exit 0, 4594/4594, tools 872/872;
+`fails-before.mjs` exit 0, 2 of 105 fail at `107de210`; review PASS in round 1 with five notes, note 4 fixed in
+`outcome.md` by the main session, the research runner's own decoder left in `outcome.md` → Open point 1). The run
+ends with `no-ticket` in `.night/status.json`: no other stage-9 ticket is `ready`. No question in
+`.night/questions.md`; settled by the night under D-183 and D-186, Adrian's to overturn: R-254 Decision 1.
 
-Next (for `limen-rebuild-127`, 2026-12-17, about 18:00; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
-`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 8 tickets left: R-254–R-258 and R-082, `delegated`, and the pair
-tickets R-085 and R-081):
-0. First read `## Vision`, D-274–D-278 and the entry above.
-1. Adrian answered Q-184 and Q-185 "zgodnie z rekomendacjami" (D-279): R-085's two help lines (a), and the night of
-   2026-12-17/18 by D-257's pattern, `--until 08:00`, started after D-024's preflight with R-257 and R-254. While it
-   runs: drafts of R-255, R-256, R-082, R-259 and R-085 in `.night/drafts/` (D-102 (1)); R-085's `## Decisions` takes
-   D-279 (1) dated, and its `Run` becomes `night` (D-054 (3)); R-259 comes before R-085. At the runner's end: the
-   `.night/questions.md` entries below the threshold settled (D-227 (1)), the drafts checked at the new HEAD and made
-   `ready`, commit, push, D-024's preflight, the restart with `--until 08:00` (D-227 (2)).
-2. R-255, R-256, R-082: their facts are in the inventory above (its §1 rows, §4, §5) and in R-082's notes of
-   `## Tickets`; R-082's `ticket.md` names the code of a Node system error after `UNTYPED` (D-278 (1); the inventory's
-   open point 1: survey the plain errors that reach `failureOf` first). R-258's `ticket.md` needs its own inventory by
-   day (D-161 (b)).
-3. R-081 last, after R-082, R-085, R-257 and R-258.
+Next (for the day session after the night run of D-279, 2026-12-17, from about 19:45; stage 9 goes on, the prompt's
+stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 7 tickets left: R-255, R-256, R-258,
+R-259 and R-082, `delegated`, and the pair tickets R-085 and R-081):
+0. First read `## Vision`, D-274–D-279 and the entry above. List for Adrian, one line, what the night settled (R-254
+   Decision 1), his to overturn.
+1. The night of D-279 ended early with `no-ticket` after R-254 and R-257: by D-227 (2) the day session checks the
+   drafts of R-255, R-256, R-082, R-259 and R-085 (`.night/drafts/`, D-102 (1)) at the new HEAD, makes them `ready`
+   (R-085's `## Decisions` takes D-279 (1) dated, and its `Run` becomes `night`, D-054 (3); R-259 before R-085),
+   commits, pushes, repeats D-024's preflight and restarts `night.mjs --until 08:00`. R-258 (after R-257, now `done`)
+   needs its own inventory by day (D-161 (b)) before its `ticket.md`.
+2. R-255, R-256, R-082: their facts are in `limen-rebuild-127`'s inventory (`state-log.md`, its entry; its §1 rows,
+   §4, §5) and in R-082's notes of `## Tickets`; R-082's `ticket.md` names the code of a Node system error after
+   `UNTYPED` (D-278 (1); the inventory's open point 1: survey the plain errors that reach `failureOf` first).
+3. R-081 last, after R-082, R-085 and R-258.
 4. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
@@ -7195,7 +7198,8 @@ tickets R-085 and R-081):
    the group proof repository `limen-group-proof` and the research account stay installed.
 5. Stray files for Adrian (`rm` and `mv` are denied to the sessions): `/tmp/r214-round2-fails-before.txt` and
    `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); today's
-   `node_modules/.rebuild-review/R-252.status-head-0` to `-9` and the implementers' files there are ignored and harmless.
+   `node_modules/.rebuild-review/R-252.status-head-0` to `-9`, the night's `r254-explore.mjs` and the implementers'
+   files there are ignored and harmless.
 6. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
@@ -7211,7 +7215,8 @@ tickets R-085 and R-081):
    path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The handover after
    `limen-rebuild-127` is `limen-rebuild-128`. A new file goes into the index only after a round's `compare --git` and
    out of it again before the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and
-   its prompt names the finding form (four parts, ` · ` between them). A tool input decodes ` `-style escapes into the
+   its prompt names the finding form (four parts, ` · ` between them) and says that `## Criteria` holds one line per
+   criterion and nothing else (R-254's first reply was rejected for a details list there). A tool input decodes ` `-style escapes into the
    character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { isTerminal } from "../../src/job/job.ts";
 import { type Identity, readProgressSync, readRecordSync, transition } from "../../src/job/record.ts";
 import { limitValue } from "../../src/limit-registry.ts";
@@ -14,7 +15,9 @@ import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { ownerState } from "../../src/runtime/liveness.ts";
+import type { StreamEvent } from "../../src/runtime/stream.ts";
 import {
+	createStdoutDecoder,
 	deadlineSteer,
 	deadlineSteerText,
 	endGate,
@@ -383,6 +386,46 @@ test("the 80 % steer comes at 80 % of a job's time limit and names the whole min
 			{ at: 2_400, minutes: 1 },
 		],
 	);
+});
+
+/** A reply's text with two-byte letters (ż, ó, ł, ć) and a three-byte one (€), which a pipe can cut between chunks. */
+const LETTERS = "zażółć €";
+
+/** The events the engine's stdout decoder gives for `chunks` in their order, with its flush at the stream's end. */
+function decodedEvents(chunks: readonly Buffer[]): StreamEvent[] {
+	const decoder = createStdoutDecoder();
+	return [...chunks.flatMap((chunk) => decoder.push(chunk)), ...decoder.flush()];
+}
+
+// R-246's note (2), R-257: a pipe can cut a multi-byte letter between two chunks, and the end-to-end runs seldom do, so
+// the decoder is fed every cut here. The stream ends right after a whole letter, so its last line comes from the flush.
+test("the engine's stdout decoder gives the events of the whole stream however its bytes are cut, one byte a chunk or at any byte, inside a two-byte or a three-byte letter too", () => {
+	const reply = JSON.stringify({
+		type: "message_end",
+		message: { role: "assistant", content: [{ type: "text", text: LETTERS }] },
+	});
+	const bytes = Buffer.from(`${reply}\n${LETTERS}`);
+	const whole = [
+		{ kind: "assistant", text: LETTERS },
+		{ kind: "log", line: LETTERS },
+	];
+	const cutAt = (at: number) => decodedEvents([bytes.subarray(0, at), bytes.subarray(at)]);
+	const points = Array.from({ length: bytes.length - 1 }, (_, n) => n + 1);
+	assert.deepEqual(
+		{
+			whole: decodedEvents([bytes]),
+			bytewise: decodedEvents([...bytes].map((byte) => Buffer.of(byte))),
+			cutsThatDiffer: points.filter((at) => !isDeepStrictEqual(cutAt(at), whole)),
+		},
+		{ whole, bytewise: whole, cutsThatDiffer: [] },
+	);
+});
+
+// R-257: the stream's own decoder (`setEncoding`) gave the cut bytes left at the stream's end as U+FFFD, so a line whose
+// last letter the end cuts still reaches the log.
+test("the engine's stdout decoder gives a last line whose letter the stream's end cuts with U+FFFD in its place", () => {
+	const cut = Buffer.from(LETTERS).subarray(0, -1);
+	assert.deepEqual(decodedEvents([cut]), [{ kind: "log", line: "zażółć \uFFFD" }]);
 });
 
 // R-039 Decision 13: an engine with no standing instructions would end as a false success. The job waits in the start

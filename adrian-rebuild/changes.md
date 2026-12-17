@@ -2040,3 +2040,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-254
 - Rollback: git revert $(git log --format=%H --grep='^R-254:' adrian-rebuild --)
+
+## 2026-12-17 R-257 Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress
+- What: `src/runtime/wrapper.ts` (`createStdoutDecoder`, no `setEncoding`); `src/job/finalize.ts` (`FinalizeOptions.beforeTransition`); `test/runtime/wrapper.test.ts` (the decoder's cut and end tests), `test/job/finalize.test.ts` (T-05 at the seam, the FIFO gone), `test/hook/wake.test.ts` (`THINKING`, a valid progress)
+- Why: T-31, D-270, D-276, D-278
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-257.gate` → exit 0 (4594/4594, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-257.fails` → exit 0 (2 of 105 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-257
+- Rollback: git revert $(git log --format=%H --grep='^R-257:' adrian-rebuild --)

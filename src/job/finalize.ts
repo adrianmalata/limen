@@ -87,9 +87,19 @@ export function requestedEnd(reason: string, doneBy: DoneBy | undefined): JobEnd
 	return doneBy === undefined ? { state: "stopped", detail: reason } : { state: "done", detail: reason, doneBy };
 }
 
-/** The states the job may end from (starting or running by default), and what the winner does around its scope's end. */
+/**
+ * The states the job may end from (starting or running by default), what the finisher waits for before its
+ * transition, and what the winner does around its scope's end.
+ */
 export type FinalizeOptions = {
 	readonly from?: readonly ("starting" | "running")[];
+	/**
+	 * What the finisher waits for after its first read of the record and before its terminal transition, which reads the
+	 * record again under the job's lock: a test writes there what another writer can write in that gap, as a worker's
+	 * `limen ask` its question (T-05 (1)), so the gap is an event and no wait for time (R-257). None by default; no
+	 * finisher sets it, since it holds the job's end for as long as it runs.
+	 */
+	readonly beforeTransition?: () => Promise<void>;
 	/**
 	 * What the winner waits for after the steps that follow the transition and before it ends the job's scope: the grace
 	 * of the job's process group after a TERM, so that the scope's SIGKILL meets only what the TERM left. None by default.
@@ -156,6 +166,7 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 	sideFailures.push(...failures);
 	const due = await dueEnd(jobDir, record, end);
 	const peak = options.cpuPeakPercent === undefined ? {} : { cpuPeakPercent: options.cpuPeakPercent };
+	await options.beforeTransition?.();
 	const ended = await transition(jobDir, {
 		from,
 		// The record the lock holds, so a question recorded after the read above still counts (R-068 Decisions (8) 2).

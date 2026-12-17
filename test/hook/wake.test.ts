@@ -701,6 +701,12 @@ test("a seat registry the session's start cannot write keeps the failure in its 
 	);
 });
 
+/**
+ * The progress of a running job that thinks and has run no tool, with every field the progress validator asks for,
+ * `lastTool` null among them, so a sweep reads a running job and no damage (R-252 review round 1 note 3, R-257).
+ */
+const THINKING = '{"activity":"think","lastTool":null,"toolCalls":0}\n';
+
 /** A running job of the test process, labelled `label`, whose progress file holds `progress`. */
 async function runningJob(jobs: string, id: string, label: string, progress: string): Promise<void> {
 	const at = new Date().toISOString();
@@ -730,7 +736,7 @@ test("a damaged progress.json: the status line still shows every running job, an
 test("the status line names three of five running jobs and counts the other two", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-five-");
 	for (const [at, name] of ["alpha", "beta", "gamma", "delta", "epsilon"].entries()) {
-		await runningJob(jobs, `2026-11-21-${name}-001${at}`, name, '{"activity":"think","toolCalls":0}\n');
+		await runningJob(jobs, `2026-11-21-${name}-001${at}`, name, THINKING);
 	}
 	const coordinator = startCoordinator("wake-five-session");
 	await waitFor(coordinator.root, "the status line of five jobs", () =>
@@ -764,7 +770,7 @@ test("A-118: once the hook's shutdown has settled, a sweep that was reading as i
 	const job = join(jobs, "2026-12-17-held-0045");
 	const identity = { pid: parent, born: "1", bootId: platform.bootId() ?? null };
 	await writeRecord(job, { state: "running", label: "held", identity, startedAt: new Date().toISOString() });
-	await writeFile(join(job, "progress.json"), '{"activity":"think","lastTool":null,"toolCalls":0}\n');
+	await writeFile(join(job, "progress.json"), THINKING);
 	const gate = Promise.withResolvers<void>();
 	const failure = new Error("EIO: i/o error, read");
 	let reading = false;
@@ -800,7 +806,7 @@ test("A-118: once the hook's shutdown has settled, a sweep that was reading as i
 test("T-24: the status line names a job whose built label's title names F003 and whose record names F007 by its label, F007 last", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-record-ticket-");
 	const job = join(jobs, "2026-12-08-f007-worker-0001");
-	await runningJob(jobs, basename(job), "Port F003 dates · worker r1 · F007", '{"activity":"think","toolCalls":0}\n');
+	await runningJob(jobs, basename(job), "Port F003 dates · worker r1 · F007", THINKING);
 	await editRecord(job, () => ({ ticket: "spec/features/active/F007-port/ticket.md" }));
 	const coordinator = startCoordinator("wake-record-ticket-session");
 	await waitFor(coordinator.root, "the status line of one job", () =>
@@ -813,7 +819,7 @@ test("T-24: the status line names a job whose built label's title names F003 and
 // T-24: a record from before R-063 names no ticket, and its label is no source of one.
 test("T-24: the status line names a job whose record names no ticket by its label as it is", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-no-ticket-");
-	await runningJob(jobs, "2026-12-08-hand-0002", "fix F001 by hand · worker", '{"activity":"think","toolCalls":0}\n');
+	await runningJob(jobs, "2026-12-08-hand-0002", "fix F001 by hand · worker", THINKING);
 	const coordinator = startCoordinator("wake-no-ticket-session");
 	await waitFor(coordinator.root, "the status line of one job", () =>
 		coordinator.statuses.some((status) => status?.startsWith("limen 1 · ")),
@@ -830,10 +836,10 @@ test("T-24: in Herdr a coordinator's tab renamed to another name is named the pr
 	withEnvironment(t, { HERDR_ENV: "1", HERDR_TAB_ID: "tab-1", HERDR_PANE_ID: "pane-1", LIMEN_HERDR: herdr.binary });
 	const renames = () =>
 		herdr.calls().flatMap(([noun, verb, tab, name]) => (noun === "tab" && verb === "rename" ? [`${tab} ${name}`] : []));
-	await runningJob(jobs, "2026-12-07-alpha-0001", "alpha", '{"activity":"think","toolCalls":0}\n');
+	await runningJob(jobs, "2026-12-07-alpha-0001", "alpha", THINKING);
 	startCoordinator("wake-tab-session");
 	await waitFor(root, "the tab's first rename", () => renames().length > 0);
-	await runningJob(jobs, "2026-12-07-beta-0002", "beta", '{"activity":"think","toolCalls":0}\n');
+	await runningJob(jobs, "2026-12-07-beta-0002", "beta", THINKING);
 	await waitFor(root, "the tab's second rename", () => renames().length > 1);
 	const project = basename(root);
 	assert.deepEqual(renames(), [`tab-1 ${project} · 1 running`, `tab-1 ${project} · 2 running`]);

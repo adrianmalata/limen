@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, watch } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { atomicWrite } from "../atomic-write.ts";
 import { engineEnvironment, type TransportName, testKnob, transport } from "../config.ts";
 import { finalizeJob, isFailedStopReason, type JobEnd, requestedEnd } from "../job/finalize.ts";
@@ -396,7 +397,7 @@ async function runEngine(run: WrapperRun, start: EngineStart): Promise<void> {
 		ended: false,
 	};
 	const [program, ...args] = await engineArgv(run.jobDir, start);
-	const parser = createStreamParser();
+	const decoder = createStdoutDecoder();
 	// A TERM or a stop request before this point ends the job here, during its setup, and no engine starts after it
 	// (A-020): `termed` is read after the record's read, and nothing waits between it and the spawn, so no TERM can come
 	// between them.
@@ -405,13 +406,13 @@ async function runEngine(run: WrapperRun, start: EngineStart): Promise<void> {
 		await endBeforeEngine(run, " during setup");
 		return;
 	}
-	const started = startEngine(engine, parser, { program, args, cwd: start.worktree, env: start.environment });
+	const started = startEngine(engine, decoder, { program, args, cwd: start.worktree, env: start.environment });
 	await appendLine(run.sink, run.jobDir, `worker started, time limit ${formatDuration(timeoutMs)}`);
 	const disarm = armLimits(engine, start.record, timeoutMs);
 	const result = await started.outcome;
 	engine.ended = true;
 	disarm();
-	applyEvents(engine, parser.flush());
+	applyEvents(engine, decoder.flush());
 	await run.pending;
 	await endOfEngine(engine, result, (current) =>
 		engineEnding(result, engine.seen, current, start.profile.id, started.stderrLine()),
@@ -485,15 +486,29 @@ type EngineCommand = {
 /** The engine once started: how it ends, and the first line of its stderr. */
 type StartedEngine = { readonly outcome: Promise<EngineOutcome>; readonly stderrLine: () => string };
 
+/** The decoder of the engine's stdout: its chunks of bytes in, the events of Pi's stream out (`createStreamParser`). */
+type StdoutDecoder = { push(chunk: Buffer): StreamEvent[]; flush(): StreamEvent[] };
+
 /**
- * Starts the engine in this process group and sends its stream into the job's files: stdout's events through
- * `applyEvents`, stderr whole into the log.
+ * The decoder of the engine's stdout: `push` takes each chunk as the pipe gives it and returns the events of the lines
+ * it completes, and `flush`, at the stream's end, those of the rest. A pipe can cut a multi-byte UTF-8 letter between
+ * two chunks; the decoder keeps the cut bytes for the next one, and gives those the end still holds as U+FFFD, as a
+ * stream's own decoder of `setEncoding` does.
  */
-function startEngine(
-	engine: EngineRun,
-	parser: ReturnType<typeof createStreamParser>,
-	command: EngineCommand,
-): StartedEngine {
+export function createStdoutDecoder(): StdoutDecoder {
+	const decoder = new StringDecoder("utf8");
+	const parser = createStreamParser();
+	return {
+		push: (chunk) => parser.push(decoder.write(chunk)),
+		flush: () => [...parser.push(decoder.end()), ...parser.flush()],
+	};
+}
+
+/**
+ * Starts the engine in this process group and sends its stream into the job's files: stdout's chunks through `decoder`
+ * and its events through `applyEvents`, stderr whole into the log.
+ */
+function startEngine(engine: EngineRun, decoder: StdoutDecoder, command: EngineCommand): StartedEngine {
 	const { run, seen } = engine;
 	const child = spawn(command.program, command.args, {
 		cwd: command.cwd,
@@ -501,9 +516,7 @@ function startEngine(
 		env: command.env,
 	});
 	run.engine = child;
-	// A pipe can cut a multi-byte UTF-8 letter between two chunks; the stream's decoder keeps the cut bytes for the next one.
-	child.stdout?.setEncoding("utf8");
-	child.stdout?.on("data", (chunk: string) => applyEvents(engine, parser.push(chunk)));
+	child.stdout?.on("data", (chunk: Buffer) => applyEvents(engine, decoder.push(chunk)));
 	// The first line of stderr, bounded, beside the whole in the log: Pi's no-login end names its cause there (A-116).
 	const stderrLine = stderrFirstLine();
 	child.stderr?.on("data", (chunk: Buffer | string) => {
