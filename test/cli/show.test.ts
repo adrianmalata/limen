@@ -556,6 +556,30 @@ test("the detail of a job with no landed marker whose branch exists shows the li
 	);
 });
 
+// D-076: the golden test of the whole output.
+test("limen show: the detail of a finished job, by its token, with its branch's diff, its log and its scope", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitOnNewBranch(p.root, "limen/demo", "work.txt");
+	await finished(jobDir(p, READ), { ...SCOPE_READINGS, cpuPeakPercent: 37 });
+	const tip = git(p.root, "rev-parse", "limen/demo").slice(0, 12);
+	const run = limen(p, ["show", "1a2b3c4d"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(run.stdout.split("\n"), [
+		"DONE demo · id 2026-11-22-scope-1a2b3c4d · branch limen/demo · elapsed 0s · silent 0s",
+		"  diff:",
+		"  work.txt | 1 +",
+		"   1 file changed, 1 insertion(+)",
+		"  log:",
+		"  [limen 2026-11-22T10:00:00.000Z] done: pi exited 0",
+		"  scope memory peak 50.0 MiB · CPU 2.5 s, peak 37% · OOM kills 0",
+		"  land:",
+		`    Land: blocked: land refused: no review of limen/demo is recorded, and its change touches work.txt outside spec/, so it lands only on a PASS at the commit it merges, ${tip}; review that commit`,
+		'{"class":"ok","code":null,"next":null}',
+		"",
+	]);
+});
+
 /** A worker's question to the owner, as `limen ask` writes it into the record. */
 const QUESTION = {
 	id: "Q-007",

@@ -1,13 +1,4 @@
-// `limen ticket`: check refuses a failing ticket through the final line, an open ticket's untyped `## Acceptance` among
-// them (R-063) and a changed open ticket that breaks T-22's rules (R-155), new takes its number under the lock and with
-// --survey writes a survey ticket's criteria (R-157), and done closes a ticket with its board and its outcome.md in one commit, marks its landed jobs and closes their Herdr
-// tabs, or refuses before anything moves (T-38), and run again goes on with the markers an earlier close owes; start,
-// drop and commit each make one commit of the ticket, or move its folder in a workspace with no Git, or refuse with
-// nothing changed (R-065); a ticket's estimate, which new writes and which commit and check keep fixed once a commit
-// holds the ticket (R-145), with the closed tickets' work times new lists and the basis its first commit needs (R-219);
-// every command that writes the board refuses inside a job's scope (R-187); and with the
-// picture module on, a move and spec fix rewrite each map source at a ticket's old folder, and check refuses one that
-// names a folder HEAD holds elsewhere or nowhere (R-167).
+// `limen ticket`: what check, new, start, drop, commit and done write or refuse, and how they keep the board and the map.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -300,6 +291,37 @@ test("TICKET_CHECK_FAILED: ticket check of a branch that adds a ticket from tick
 		[0, true, 1, "TICKET_CHECK_FAILED", true, before],
 		run.stderr,
 	);
+});
+
+// D-076: the golden test of the whole output.
+test("limen ticket check: a branch that adds a planned ticket with typed criteria passes against main", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const text = [
+		"---",
+		"opened: 2026-12-04",
+		"---",
+		"",
+		"# F002 · A planned ticket passes",
+		"",
+		"## Outcome",
+		"",
+		"It runs.",
+		"",
+		"## Acceptance",
+		"",
+		"- AC-1 Check: `npm test`",
+		"- AC-2 Judgment: It holds.",
+		"",
+	].join("\n");
+	await ticketBranch(p, "next", { "spec/features/planned/F002-next/ticket.md": text });
+	const run = limen(p, ["ticket", "check", "next"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(run.stdout.split("\n"), [
+		"ticket check: 1 changed ticket on next pass against main",
+		'{"class":"ok","code":null,"next":null}',
+		"",
+	]);
 });
 
 // R-063 Decision 3, R-061 Decision 4: a done ticket is history, which no spawn reads again, so its prose stays.

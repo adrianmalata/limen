@@ -315,6 +315,31 @@ test("limen github connect: while root has pinned no repository for the project,
 	);
 });
 
+// D-076: github ensure's success test, the read the poller runs before its handoff (R-131): a project bound to its
+// origin's repository, on an account that cannot sudo, whose registered coordinator lives in a Herdr pane, gets the
+// line that names the coordinator's process, its pane and the repository.
+test("limen github ensure: a bound project's live registered coordinator in its Herdr pane is named with its pid, its pane and the repository", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await connecting(p);
+	await mkdir(join(p.root, ".limen/github"), { recursive: true });
+	const binding = { repo: REPO, user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
+	const run = limen(p, ["github", "ensure", p.root], { env });
+	assert.deepEqual(
+		[run.status, run.stdout.split("\n")],
+		[
+			0,
+			[
+				`live coordinator pid ${process.pid} in Herdr coord:p1 for ${REPO}`,
+				'{"class":"ok","code":null,"next":null}',
+				"",
+			],
+		],
+		run.stderr,
+	);
+});
+
 /**
  * A plant with the github module on whose cleanup first gives the root of the poller's state beside it its mode back,
  * so a test may take every bit from that root and the plant's folder still goes.

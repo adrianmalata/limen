@@ -2,7 +2,8 @@
 `limen <słowa polecenia>: …`, a dla polecenia `read` jest to złoty test całego wyjścia. Lista `WITHOUT_SUCCESS_TEST`
 (13 poleceń) znika, a testy trafiają do plików swoich poleceń. Rozstrzyga punkty otwarte 7 i 8 inwentarza R-083: fikstura
 seata, na której `github doctor` przechodzi w całości, i test `picture serve`, który czyta podaną odpowiedź serwera.
-Zmienia tylko `test/`. Stan: napisany 16.12 przy `92767a73`, `ready`. -->
+Zmienia tylko `test/`. Stan: napisany 16.12 przy `92767a73`; 17.12 w nocy Decyzja 3 (D-277): `github doctor` nie
+przejdzie na fiksturze bez zmiany `src/`, więc zostaje jedynym wpisem listy, a jego test sukcesu dostaje ticket R-253. -->
 
 # R-247 Every registry command has its success test
 Vision: V-7
@@ -46,18 +47,21 @@ Vision: V-7
 
 ## Change
 
-1. **A success test per command.** Each of the 13 commands gets a test named `limen <command words>: …` in its file
+1. **A success test per command.** Each of the 13 commands but `github doctor` (Decision 3) gets a test named `limen
+   <command words>: …` in its file
    (D-270 (2) (b), (d)): `test/cli/board.test.ts`, `test/cli/show.test.ts`, `test/cli/ticket.test.ts` (`ticket check`),
-   `test/cli/seat-queue.test.ts` (new), `test/cli/github.test.ts` (`doctor`, `ensure`), `test/cli/picture.test.ts`
+   `test/cli/seat-queue.test.ts` (new), `test/cli/github.test.ts` (`ensure`), `test/cli/picture.test.ts`
    (`serve`), `test/cli/steer.test.ts`, `test/cli/stop.test.ts`, `test/cli/group.test.ts` (`share`, `stop`, `advance`)
    and `test/cli/workspace.test.ts` (`init`). A read's test compares its whole `stdout` (§4 item 8); a change's test
    checks its exit 0, its final line and the state it wrote.
-2. **`github doctor` (open point 7, Decision 1).** Its test runs the CLI on a seat fixture in which every line passes.
+2. **`github doctor` (open point 7, Decisions 1 and 3).** No fixture passes every line without a change of `src/`, so
+   its success test is R-253's (Decision 3).
 3. **`picture serve` (open point 8, Decision 2).** Its test starts the command, reads its served answer whole and stops
    it, bounded by its test.
-4. **The list goes.** `WITHOUT_SUCCESS_TEST` and its comment go; the test asserts that no registry command lacks its
-   success test. `READS_NOT_RUN` and `READ_REFUSALS` keep their reasons, as the T-04 read test still runs on a test
-   project that is no seat.
+4. **The list keeps one entry (Decision 3).** `WITHOUT_SUCCESS_TEST` holds `github doctor` alone, with its reason
+   (the CLI runs the doctor on its default seat, whose root-owned paths and uids no test can make) and R-253, which
+   brings it to zero; its comment says so. `READS_NOT_RUN` and `READ_REFUSALS` keep their reasons, as the T-04 read
+   test still runs on a test project that is no seat.
 5. **Openings (T-29 (5), D-270 (2) (a)).** Every test file this change writes opens with one comment line on what it
    tests.
 
@@ -72,7 +76,9 @@ Vision: V-7
 - AC-1: `node --test test/registry.test.ts` → exit 0.
 - AC-2: `node --test test/cli/board.test.ts test/cli/show.test.ts test/cli/ticket.test.ts test/cli/seat-queue.test.ts test/cli/github.test.ts` → exit 0.
 - AC-3: `node --test test/cli/picture.test.ts test/cli/steer.test.ts test/cli/stop.test.ts test/cli/group.test.ts test/cli/workspace.test.ts` → exit 0.
-- AC-4: `git grep -n -e 'WITHOUT_SUCCESS_TEST' -- test` → exit 1.
+- AC-4 (judgment): by Decision 3, `WITHOUT_SUCCESS_TEST` (`test/registry.test.ts`) lists `github doctor` alone, with
+  its reason and R-253; AC-1's rule, which compares the list with the commands that lack a success test, holds that no
+  other command lacks one.
 - AC-5: `npx tsc --noEmit` → exit 0.
 - AC-6: `npx biome check --error-on-warnings test` → exit 0.
 - AC-7 (judgment): each read's success test compares its whole output (a reference file only for a long one), and
@@ -106,3 +112,21 @@ None: only tests change.
    on, waits through `until` for the address it serves, compares the whole body of `/activity.json` with the expected
    one, and stops the process in `t.after`; `READS_NOT_RUN` keeps it, since the T-04 read test still cannot run it to
    an end.
+3. (2026-12-17, settled by the night run of D-274 under D-183 and D-186, `plan.md` D-277; the implementer's
+   `BLOCKED`, Decision 1's last sentence) `limen github doctor` cannot exit 0 on any test fixture without a change of
+   `src/`: `githubDoctorCommand` (`src/commands/github-read.ts`) runs `githubDoctor(repoRoot(cwd), out)` on the default
+   seat (`src/integrations/github-doctor.ts`, `release: "/opt/limen"`, `cli: "/usr/local/bin/limen"`, `service:
+   "/etc/systemd/system/limen-github.service"`, `sudoers: "/etc/sudoers.d/limen-github"`), whose checks ask for files
+   owned by uid 0 (`service.uid === 0`, `sudoers.uid === 0`) and for a poller's uid distinct from the worker's that
+   owns the poller's files, which a test's own account cannot make. (a) R-247 lands the other twelve success tests,
+   and `WITHOUT_SUCCESS_TEST` keeps `github doctor` alone with that reason (Change 4, AC-4); a new ticket R-253 gives
+   the doctor a seat a test can build and adds its success test, which brings the list to zero. Rejected: (b) R-247
+   waits for R-253, which holds twelve tests that need nothing of it; (c) R-247 changes the doctor's checks in `src/`,
+   outside its scope, a change of a security check in a ticket of tests. Why: a split is the session's (D-183), every
+   source predicts it (the list may only shrink, D-076; one change per ticket), and the doctor's test seat is a change
+   of what a security check reads, which needs its own ticket and review.
+4. (2026-12-17, the main session, review round 1, `review.md`) The findings to fix in round 2: (1) the `limen group
+   share:` test (`test/cli/group.test.ts`) asserts that its group's events folder holds exactly the one event whose id
+   the share printed (note 1); (2) the live stand-in child with its identity, now written in both
+   `test/cli/steer.test.ts` and `test/cli/group.test.ts`, becomes one helper of `test/plant.ts` that both use (T-25
+   (2), note 2). Note 3 is rejected (`review.md`).

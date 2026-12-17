@@ -1,13 +1,12 @@
 // `limen steer`: what a steer of a running job refuses and writes, and how its correction reaches the job's model.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { JobRecord } from "../../src/job/record.ts";
-import { platform } from "../../src/platform/platform.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	engineEvents,
@@ -15,6 +14,7 @@ import {
 	jobDir,
 	jobFile,
 	limen,
+	liveProcess,
 	type Plant,
 	plant,
 	registerThisProcess,
@@ -39,15 +39,11 @@ const ID = "2026-12-16-steer-1a2b3c4d";
 async function steeredPlant(
 	t: TestContext,
 	fields: Partial<JobRecord> = {},
-): Promise<{ readonly p: Plant; readonly dir: string; readonly child: ReturnType<typeof spawn> }> {
+): Promise<{ readonly p: Plant; readonly dir: string; readonly child: ChildProcess }> {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await registerThisProcess(p.root);
-	const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1 << 30)"], { detached: true, stdio: "ignore" });
-	t.after(() => child.kill("SIGKILL"));
-	const info = await platform.processInfo(child.pid ?? 0);
-	assert.ok(info.kind === "present", "the job's process is present");
-	const identity = { pid: info.process.pid, born: info.process.born, bootId: platform.bootId() ?? null };
+	const { child, identity } = await liveProcess(t);
 	const dir = jobDir(p, ID);
 	const startedAt = new Date().toISOString();
 	await writeRecord(dir, { state: "running", role: "worker", identity, startedAt, ...fields });
@@ -127,6 +123,25 @@ test("STEER_INBOX_FULL: a steer of a job whose entry numbers are all taken exits
 			{ class: "refused", code: "STEER_INBOX_FULL", next: null },
 			`no steer can reach ${ID} any more: every entry number up to 9999 is taken, and a delivered or rejected entry keeps its number\n`,
 			before,
+		],
+		run.stderr,
+	);
+});
+
+// D-076: the steer's success test. A-028: the correction goes into the job's inbox as the coordinator's envelope, under
+// the next free number, which the steer names; the job's steering hook delivers it, which the tests below prove.
+test("limen steer: a steer of a running worker writes the correction as its inbox's first entry and names that entry", async (t) => {
+	const { p, dir } = await steeredPlant(t);
+	const run = limen(p, ["steer", ID, "fix the test first"]);
+	const inbox = join(dir, "steer", "inbox");
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), readdirSync(inbox), readFileSync(join(inbox, "0001"), "utf8")],
+		[
+			0,
+			{ class: "ok", code: null, next: null },
+			`steered ${ID} · 0001\n`,
+			["0001"],
+			`${JSON.stringify({ from: "coordinator", text: "fix the test first" })}\n`,
 		],
 		run.stderr,
 	);

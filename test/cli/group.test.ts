@@ -34,6 +34,7 @@ import {
 	LOST_FILER,
 	landable,
 	limen,
+	liveProcess,
 	memberEnv,
 	moduleRequest,
 	type Plant,
@@ -875,6 +876,72 @@ test("GROUP_STOP_INCOMPLETE: group stop of a member still live after the stop's 
 	assert.deepEqual(
 		[stop.status, readOutcome(stop)],
 		[3, { class: "transient", code: "GROUP_STOP_INCOMPLETE", next: `limen group stop ${run.id}` }],
+		stop.stderr,
+	);
+});
+
+/** The job of team-2's reserved slot in `stoppable`'s run, which never started, so it has no record. */
+const RESERVED = "2026-11-19-f001-team-2-worker-5e6f7a8b";
+
+/**
+ * A run of two teams on the plant `p`: team-1's member runs as a sleeping child of this test in a process group of its
+ * own, as a job's engine runs, with no wrapper, so the stop that signals it ends its job; team-2's member is a reserved
+ * slot whose job never started. The child goes after the test `t`.
+ */
+async function stoppable(p: Plant, t: TestContext) {
+	const deadline = Date.now() + 60 * 60_000;
+	const run = await partialRun(p, {
+		members: [
+			{ id: MEMBER, team: "team-1", role: "coordinator", deadline, round: 0 },
+			{ id: RESERVED, team: "team-2", role: "coordinator", deadline, round: 0 },
+		],
+	});
+	const { identity } = await liveProcess(t);
+	const startedAt = new Date().toISOString();
+	await writeRecord(jobDir(p, MEMBER), {
+		state: "running",
+		label: "team-1",
+		group: run.id,
+		team: "team-1",
+		identity,
+		startedAt,
+	});
+	return run;
+}
+
+// D-076: group stop's success test. The stop marks the run stopped, so no member starts any more, ends each live member
+// with the group's reason and the reserved slot as well, and reports no member it could not stop. It runs beside the
+// test (`start`): the member is this test's child, which only this process reaps, so a stop that blocked the test would
+// find the exited child still in its process group while it waits for that group to end.
+test("limen group stop: the run is stopped, its live member and its reserved slot end stopped, and the stop reports no failure", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const env = await asCoordinator(p);
+	const run = await stoppable(p, t);
+	const stop = await start(p, ["group", "stop", run.id], { env }).done;
+	const [member, reserved] = [jobRecord(p, MEMBER), jobRecord(p, RESERVED)];
+	assert.deepEqual(
+		{
+			status: stop.status,
+			stdout: stop.stdout.split("\n"),
+			stopped: (await runOf(p, run.id)).stopped,
+			member: [member?.state, member?.stopRequested],
+			reserved: [reserved?.state, reserved?.group, reserved?.team],
+			report: JSON.parse(await readFile(join(p.root, ".limen/groups", run.id, "stop-report.json"), "utf8")).failures,
+		},
+		{
+			status: 0,
+			stdout: [
+				`stopped ${MEMBER}: group stopped by the coordinator`,
+				"group stopped; recovery work and unread events retained until close",
+				'{"class":"ok","code":null,"next":null}',
+				"",
+			],
+			stopped: true,
+			member: ["stopped", "group stopped by the coordinator"],
+			reserved: ["stopped", run.id, "team-2"],
+			report: [],
+		},
 		stop.stderr,
 	);
 });
@@ -1865,6 +1932,42 @@ test("each recipient reads a finding once, and a share queues no receipt for the
 	);
 });
 
+// D-076: group share's success test. The coordinator's finding is one event of its group, the coordinator's, and a
+// queued receipt for each member it reaches; the share prints the event's id, which names its file (R-231).
+test("limen group share: the coordinator's finding is one event of its group with a queued receipt for its member, and the share prints its id", async (t) => {
+	const p = await groupPlant(t);
+	const { id } = await partialRun(p);
+	const text = "Finding: the stale revisions conflict. Check: npm test";
+	const before = Date.now();
+	const run = limen(p, ["group", "share", id, text], { env: COORDINATOR });
+	const [shared = ""] = run.stdout.split("\n");
+	const file = `${shared}.json`;
+	const events = join(cabinetOf(p, id), "events");
+	const event = JSON.parse(readFileSync(join(events, file), "utf8"));
+	const receipt = join(cabinetOf(p, id), "receipts", MEMBER, file);
+	assert.deepEqual(
+		{
+			status: run.status,
+			stdout: run.stdout.split("\n"),
+			events: readdirSync(events),
+			event,
+			sharedAt: before <= event.at && event.at <= Date.now(),
+			receipts: readdirSync(join(cabinetOf(p, id), "receipts")),
+			receipt: JSON.parse(readFileSync(receipt, "utf8")),
+		},
+		{
+			status: 0,
+			stdout: [shared, '{"class":"ok","code":null,"next":null}', ""],
+			events: [file],
+			event: { id: shared, at: event.at, author: "coordinator", team: "coordinator", kind: "finding", text },
+			sharedAt: true,
+			receipts: [MEMBER],
+			receipt: { event: shared, recipient: MEMBER, attempts: 0, state: "queued" },
+		},
+		run.stderr,
+	);
+});
+
 // T-10: the share's bound of the registry; a longer finding is linked as an artifact instead. A finding is an argument,
 // so one out of bounds is a usage error (T-02), checked before anything is written (T-38 (1)).
 test("SHARE_LENGTH: group share refuses a finding of more than 4000 characters, exits 2, names the bound, and leaves the snapshot identical", async (t) => {
@@ -1949,6 +2052,50 @@ test("GROUP_MEMBER_UNCOMMITTED: group close of a run whose member worktree holds
 		[run.status, readOutcome(run), outputText(run).includes(`has uncommitted work in ${tree}`), snapshot(p.root)],
 		[1, { class: "refused", code: "GROUP_MEMBER_UNCOMMITTED", next: null }, true, before],
 		run.stderr,
+	);
+});
+
+// D-076: group advance's success test, at the end of a group's last round, the advance that finishes it: an advance that
+// starts a next round needs a whole run of the group, which the test of three rounds below makes. The finish writes the
+// round's result, the group's result, the run's finish and the coordinator's wake, in that order (R-206).
+test("limen group advance: a run whose final round's job ended done gets its round result and its result, is marked finished, and leaves its wake", async (t) => {
+	const p = await groupPlant(t);
+	const { run } = await finishedRun(p, { finishedAt: undefined });
+	await writeFile(join(jobDir(p, FINAL_JOB), "result"), "the group's one result\n");
+	const before = Date.now();
+	const advanced = limen(p, ["group", "advance", run.id], { env: COORDINATOR });
+	const cabinet = cabinetOf(p, run.id);
+	const round = join(cabinet, "rounds", "1-final", "team-1.md");
+	const finishedAt = (await readRun(p.root, run.id)).finishedAt ?? 0;
+	const route = "pi p/m high";
+	assert.deepEqual(
+		{
+			status: advanced.status,
+			stdout: advanced.stdout,
+			round: readFileSync(round, "utf8"),
+			result: readFileSync(join(cabinet, "result.md"), "utf8").split("\n"),
+			finished: before <= finishedAt && finishedAt <= Date.now(),
+			wake: readFileSync(join(p.root, ".limen", "project-wakes", `group-${run.id}`, "wake"), "utf8"),
+		},
+		{
+			status: 0,
+			stdout: '{"class":"ok","code":null,"next":null}\n',
+			round: "the group's one result\n",
+			result: [
+				`Group ${FEATURE} (${run.id}) finished round 1 of 1 (final).`,
+				`Final result (team-1, ${route}): ${round}`,
+				"the group's one result",
+				"Teams:",
+				`- team-1 · ${route} · done after round 1 · ${FINAL_BRANCH}`,
+				"Findings the teams shared: none",
+				`All round results: ${cabinet}/rounds/`,
+				`Next: settle the final result's open divergences, run limen group land ${run.id} to make a job at its tip, which review and limen land take as any job, then run limen group close ${run.id}.`,
+				"",
+			],
+			finished: true,
+			wake: `group ${run.id}\n`,
+		},
+		advanced.stderr,
 	);
 });
 

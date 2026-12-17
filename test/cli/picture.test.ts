@@ -1,12 +1,12 @@
-// `limen picture build`: `--strict` refuses a map with an error diagnostic and writes nothing, its `--json` model
-// included (T-38, D-061), and the model pins the project's open requests (R-080); `limen picture serve` refuses a port
-// it cannot take.
+// `limen picture`: build's check of the map and its model, and the activity serve answers or the port it refuses.
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { closeSync, openSync, readFileSync } from "node:fs";
+import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, limen, plant } from "../plant.ts";
+import { git, jobDir, LIMEN, limen, plant, until, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 /** A module node whose id does not match its file name, an error of the map. */
@@ -180,6 +180,73 @@ test("picture build --dir of a folder whose nodes cannot be listed exits 4 with 
 		[run.status, readOutcome(run).code, /EACCES/.test(outputText(run)), snapshot(p.root)],
 		[4, "CHECK_FAILED", true, before],
 		run.stderr,
+	);
+});
+
+/** A job of the plant that ended done a minute before the test, which the served activity lists. */
+const SERVED = "2026-12-17-f001-worker-1a2b3c4d";
+
+// D-076, R-247 Decision 2: a server has no other output, so serve's success test reads its served answer whole. It
+// starts on a port the system gives (--port 0) and says where it serves; both its streams go to one file beside the
+// plant, whose writes are file events, so `until` reads its lines as they come; the server stops with the test.
+test("limen picture serve: it says where it serves, and /activity.json answers the activity of the project's jobs whole", async (t) => {
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const dir = jobDir(p, SERVED);
+	const ended = Date.now() - 60_000;
+	const [startedAt, finishedAt] = [new Date(ended - 300_000).toISOString(), new Date(ended).toISOString()];
+	const route = { engine: "pi", provider: "p", model: "m", thinking: "high" };
+	await writeRecord(dir, { state: "done", label: "F001 worker", role: "worker", route, startedAt, finishedAt });
+	// The job wrote no progress, log or session, so its last event is its record's last change.
+	const lastEventAt = new Date((await stat(join(dir, "record.json"))).mtimeMs).toISOString();
+	const output = join(p.parent, "serve.out");
+	const streams = openSync(output, "w");
+	const started = Date.now();
+	const serve = spawn(process.execPath, [LIMEN, "picture", "serve", "--port", "0"], {
+		cwd: p.root,
+		env: p.env,
+		stdio: ["ignore", streams, streams],
+	});
+	closeSync(streams);
+	t.after(() => serve.kill());
+	// The final line, or an end with none, which raises no file event and the re-check of `until` finds.
+	await until(p.parent, () => readFileSync(output, "utf8").includes('{"class":') || serve.exitCode !== null, t.signal);
+	const text = readFileSync(output, "utf8");
+	const url = `http://127.0.0.1:${/http:\/\/127\.0\.0\.1:(\d+)\//.exec(text)?.[1] ?? ""}/`;
+	assert.equal(
+		text,
+		`picture: serving ${url}activity.json and /events; Ctrl-C stops\n{"class":"ok","code":null,"next":null}\n`,
+	);
+	const answer = await fetch(`${url}activity.json`, { signal: t.signal });
+	const body = await answer.text();
+	// The time of the server's last read of the jobs, which it takes once a second while it serves.
+	const at = /^\{"at":"([^"]*)"/.exec(body)?.[1] ?? "";
+	const job = {
+		id: SERVED,
+		label: "F001 worker",
+		work: ["F001"],
+		engine: "pi",
+		model: "",
+		state: "done",
+		doing: "",
+		detail: "",
+		lastEventAt,
+		startedAt,
+		finishedAt,
+		tools: 0,
+		role: "worker",
+		parent: null,
+		group: null,
+		team: null,
+	};
+	assert.deepEqual(
+		[
+			answer.status,
+			answer.headers.get("content-type"),
+			body,
+			started <= Date.parse(at) && Date.parse(at) <= Date.now(),
+		],
+		[200, "application/json; charset=utf-8", `${JSON.stringify({ at, jobs: [job], groups: [] })}\n`, true],
 	);
 });
 

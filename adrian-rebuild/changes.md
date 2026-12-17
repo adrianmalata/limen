@@ -1976,3 +1976,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10)
 - Commit: R-246
 - Rollback: git revert $(git log --format=%H --grep='^R-246:' adrian-rebuild --)
+
+## 2026-12-17 R-247 Every registry command has its success test
+- What: success tests named `limen <command words>: …` for `board`, `show`, `ticket check`, `seat queue` (new `test/cli/seat-queue.test.ts`), `github ensure`, `picture serve` (its served `/activity.json` whole), `stop`, `steer`, `workspace init`, `group share`, `group stop` and `group advance`, in their commands' files; `test/plant.ts` (`liveProcess`, one live stand-in for the steer and group tests); `test/registry.test.ts` (`WITHOUT_SUCCESS_TEST` holds `github doctor` alone, with its reason and R-253); one opening line in each test file it writes; `plan.md` (D-277, R-253)
+- Why: T-28, T-29 (5), T-25 (2), D-076, D-270 (1)–(3); row R-247 of the R-083 inventory; D-277
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-247.gate` → exit 0 (4511/4511, tools 872/872), after each round; `fails-before.mjs` not run (no change of mechanism; the implementer's in-tree run shows the list's rule failing before its change); review PASS in round 2
+- Measurement: unmeasured (plan.md → Measurement: M-10)
+- Commit: R-247
+- Rollback: git revert $(git log --format=%H --grep='^R-247:' adrian-rebuild --)

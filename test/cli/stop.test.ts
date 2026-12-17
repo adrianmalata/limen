@@ -98,15 +98,16 @@ async function blockedJob(t: TestContext): Promise<{ readonly p: Plant; readonly
 }
 
 // A-052: the wrapper tells a stop from any other TERM only by the request in the record; before, only a queued job's
-// stop wrote it, and a running job's request was a log line alone.
-test("limen stop of a running job records its reason as the job's stop request and ends the job stopped with it", async (t) => {
+// stop wrote it, and a running job's request was a log line alone. The stop's success test (D-076): its line of text
+// names the end of whichever finisher won (A-019), so the test reads the final line and the record, not that text.
+test("limen stop: a running job's stop records its reason as the job's stop request and ends the job stopped with it", async (t) => {
 	const { p, id } = await blockedJob(t);
 	const run = limen(p, ["stop", id, "the ticket changed"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.equal(waitJob(p, id), "stopped");
 	assert.deepEqual(
-		[jobRecord(p, id)?.stopRequested, jobRecord(p, id)?.failure, terminalLines(p, id)],
-		["the ticket changed", null, ["] stopped: the ticket changed"]],
+		[readOutcome(run), jobRecord(p, id)?.stopRequested, jobRecord(p, id)?.failure, terminalLines(p, id)],
+		[{ class: "ok", code: null, next: null }, "the ticket changed", null, ["] stopped: the ticket changed"]],
 	);
 });
 

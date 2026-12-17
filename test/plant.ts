@@ -8,7 +8,8 @@
 // of a process into such a tree (`treeProcess`), a fetch sink that records every request a Limen process makes, a
 // seat with its start queue for the queue's tests (`queueSeat`), the writer of a plant's start reading, which writes
 // it whole (`writeStartReading`, R-212), this process's identity as a job's live owner
-// (`own`), the folder of an in-process test's copies (`testCopyRoot`), the records that make a done job
+// (`own`), a job's live process with no wrapper, which a stop or a steer finds (`liveProcess`, R-247), the folder of
+// an in-process test's copies (`testCopyRoot`), the records that make a done job
 // landable, a passed run and a reviewer's PASS at its tip (`landable`), the words of a spawn of a worker or a reviewer
 // by its ticket's number, the plant's own F001 unless the script names another, with the test's script as its lead
 // (`spawnWords`, R-181), a place of the plant's map whose `sources:` a test writes (`writeSeam`, R-167), and the
@@ -1795,6 +1796,19 @@ export async function own(): Promise<Identity> {
 		throw new Error(`this process ${process.pid} is not present: ${info.kind}`);
 	}
 	return { pid: process.pid, born: info.process.born, bootId: platform.bootId() ?? null };
+}
+
+/** A job's live process that a stop or a steer finds, with no wrapper: an idle child in its own process group. */
+export async function liveProcess(
+	t: TestContext,
+): Promise<{ readonly child: ChildProcess; readonly identity: Identity }> {
+	const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1 << 30)"], { detached: true, stdio: "ignore" });
+	t.after(() => child.kill("SIGKILL"));
+	const info = await platform.processInfo(child.pid ?? 0);
+	if (info.kind !== "present") {
+		throw new Error(`the live process ${child.pid} is not present: ${info.kind}`);
+	}
+	return { child, identity: { pid: info.process.pid, born: info.process.born, bootId: platform.bootId() ?? null } };
 }
 
 /** A boot id that is not the current boot's, for a record whose owner ran before a reboot. */

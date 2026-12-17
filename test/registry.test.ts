@@ -778,23 +778,11 @@ test("T-38: every refusal test that runs a change command through the plant's li
 
 /**
  * D-076: the registry commands that no test named `limen <command words>: …` proves on success yet; for a read
- * command that test is its golden test of the whole output. The list may only shrink, and R-083 brings it to zero.
+ * command that test is its golden test of the whole output. The list may only shrink. Its one entry is `github doctor`
+ * (D-277): the CLI runs the doctor on its default seat, whose root-owned paths and uids no test can make, and R-253
+ * gives the doctor a seat a test can build, with its success test, which brings the list to zero.
  */
-const WITHOUT_SUCCESS_TEST: readonly string[] = [
-	"board",
-	"github doctor",
-	"github ensure",
-	"group advance",
-	"group share",
-	"group stop",
-	"picture serve",
-	"seat queue",
-	"show",
-	"steer",
-	"stop",
-	"ticket check",
-	"workspace init",
-];
+const WITHOUT_SUCCESS_TEST: readonly string[] = ["github doctor"];
 
 test("T-28: every registry command has a success test named limen <command words>: …, except the listed ones, and no listed one has", async () => {
 	const { cases } = await coverage();
