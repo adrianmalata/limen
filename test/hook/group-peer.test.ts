@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import groupPeer from "../../hook/group-peer.ts";
+import { arrayOf, at, boolean, numberIn, object, optionalFields, string } from "../../src/boundary.ts";
 import {
 	COORDINATOR_RECIPIENT,
 	type GroupIdentity,
@@ -20,6 +21,7 @@ import { acceptBatch, observeBatch, shareEvent } from "../../src/job/group-event
 import { enqueueSteer } from "../../src/job/steer-inbox.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { hookEntry } from "../../src/runtime/hook-set.ts";
+import { checkedJson } from "../checked-json.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import {
 	commitFeature,
@@ -130,13 +132,31 @@ function coordinatorOf(member: GroupIdentity): GroupIdentity {
 	return { run: member.run, recipient: COORDINATOR_RECIPIENT };
 }
 
+/** What the tests read of a receipt of a group's cabinet: its state, its attempts and its lease's token, owner and mark. */
+type Receipt = {
+	readonly state: string;
+	readonly attempts: number;
+	readonly token?: string;
+	readonly owner?: number;
+	readonly uncertain?: boolean;
+};
+
+/** A whole number of at least 0: a count of attempts or a pid. */
+const WHOLE = numberIn({ integer: true, min: 0 });
+
+/** A receipt's file as `Receipt` reads it, by the validators of src/boundary.ts (T-27 (2)). */
+function receiptFields(value: unknown, field: string): Receipt {
+	const fields = object()(value, field);
+	const lease = optionalFields(fields, field, { token: string, owner: WHOLE, uncertain: boolean });
+	const state = string(fields.get("state"), at(field, "state"));
+	return { state, attempts: WHOLE(fields.get("attempts"), at(field, "attempts")), ...lease };
+}
+
 /** The receipt of `event` for `recipient` in the cabinet of the group of `recipient`. */
-async function receiptOf(
-	recipient: GroupIdentity,
-	event: string,
-): Promise<{ readonly state: string; readonly token?: string; readonly owner?: number; readonly uncertain?: boolean }> {
+async function receiptOf(recipient: GroupIdentity, event: string): Promise<Receipt> {
 	const path = join(recipient.run.root, ".limen/groups", recipient.run.id, "receipts", recipient.recipient);
-	return JSON.parse(await readFile(join(path, `${event}.json`), "utf8"));
+	const file = join(path, `${event}.json`);
+	return checkedJson(file, await readFile(file, "utf8"), receiptFields);
 }
 
 /** The state of the receipt of `event` for `recipient` in the cabinet of the group of `recipient`. */
@@ -240,10 +260,23 @@ type DeliveryData = {
 	readonly findingsForToolResult?: number;
 };
 
+/** A delivered event as `DeliveryData` reads it: its kind and its text. */
+function deliveredEvent(value: unknown, field: string): DeliveryData["events"][number] {
+	const fields = object()(value, field);
+	return { kind: string(fields.get("kind"), at(field, "kind")), text: string(fields.get("text"), at(field, "text")) };
+}
+
+/** A delivery's JSON line as `DeliveryData` reads it, by the validators of src/boundary.ts (T-27 (2)). */
+function deliveryFields(value: unknown, field: string): DeliveryData {
+	const fields = object()(value, field);
+	const events = arrayOf(deliveredEvent)(fields.get("events"), at(field, "events"));
+	return { events, ...optionalFields(fields, field, { findingsForToolResult: WHOLE }) };
+}
+
 /** The JSON line of the delivery `text`, its second line. */
 function deliveryData(text = ""): DeliveryData {
 	const [, line = "{}"] = text.split("\n");
-	return JSON.parse(line);
+	return checkedJson("a delivery's JSON line", line, deliveryFields);
 }
 
 /**
@@ -782,7 +815,8 @@ test("a team's job with a worker allowance gets each worker's end once, the last
 	const answered = readdirSync(receipts)
 		.filter((name) => !name.startsWith(`lifecycle-${final}-`))
 		.map((name) => {
-			const receipt: { state: string; attempts: number } = JSON.parse(readFileSync(join(receipts, name), "utf8"));
+			const file = join(receipts, name);
+			const receipt = checkedJson(file, readFileSync(file, "utf8"), receiptFields);
 			return `${receipt.state} ${receipt.attempts}`;
 		});
 	assert.deepEqual(

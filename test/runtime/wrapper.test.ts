@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { object, optionalFields, string } from "../../src/boundary.ts";
 import { isTerminal } from "../../src/job/job.ts";
 import { type Identity, readProgressSync, readRecordSync, transition } from "../../src/job/record.ts";
 import { limitValue } from "../../src/limit-registry.ts";
@@ -24,8 +25,10 @@ import {
 	failInternalJob,
 	runInternalJob,
 } from "../../src/runtime/wrapper.ts";
+import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 import {
+	engineArgs,
 	engineEvents,
 	exitedWithin,
 	fakeSystemd,
@@ -242,7 +245,7 @@ test("A-086: a job's engine starts with no --append-system-prompt in its argv", 
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say done");
 	assert.equal(waitJob(p, id), "done");
-	const argv: string[] = JSON.parse(jobFile(p, id, "fake-argv.json"));
+	const argv = engineArgs(p, id);
 	assert.equal(argv.includes("--append-system-prompt"), false, argv.join(" "));
 });
 
@@ -319,7 +322,7 @@ test("a job's engine argv names the hooks of its set, in its order, and no other
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say done");
 	assert.equal(waitJob(p, id), "done");
-	const argv: string[] = JSON.parse(jobFile(p, id, "fake-argv.json"));
+	const argv = engineArgs(p, id);
 	const hooks = argv.flatMap((word, index) =>
 		argv[index - 1] === "--extension" && word.startsWith(`${HOOKS}/`) ? [word] : [],
 	);
@@ -469,7 +472,8 @@ test("a review job's wrapper writes start-state.json at its candidate's commit b
 	const worker = candidateJob(p);
 	const review = spawnJob(p, "commit", ["--review", "--branch", worker.branch]);
 	waitJob(p, review);
-	const start: { head?: string } = JSON.parse(jobFile(p, review, "start-state.json") || "{}");
+	const head = (value: unknown, field: string) => optionalFields(object()(value, field), field, { head: string });
+	const start = checkedJson("start-state.json", jobFile(p, review, "start-state.json") || "{}", head);
 	assert.deepEqual(
 		{ head: start.head, worker: existsSync(join(jobDir(p, worker.id), "start-state.json")) },
 		{ head: git(p.root, "rev-parse", worker.branch), worker: false },

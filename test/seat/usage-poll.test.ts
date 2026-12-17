@@ -8,9 +8,9 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import { runUsagePoll, USAGE_URL, type UsageFetch, type UsageRequest } from "../../seat/usage-poll.ts";
-import type { Outcome } from "../../src/outcome.ts";
+import { LimenError, type Outcome } from "../../src/outcome.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
-import { type UsageReading, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
+import { readUsage, type UsageReading, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 
 /** The time of every run of these tests. */
@@ -93,6 +93,15 @@ function run(where: Where, fetch: UsageFetch, args = ["run"]) {
 
 /** The text of `usage.json` in `seat`. */
 const fileText = (seat: string) => readFile(usageFile(seat), "utf8");
+
+/** The reading usage.json of the seat folder `seat` holds, read by its module's reader (T-27 (2)). */
+async function written(seat: string): Promise<UsageReading> {
+	const reading = await readUsage(usageFile(seat));
+	if (reading instanceof LimenError) {
+		throw reading;
+	}
+	return reading ?? assert.fail(`${usageFile(seat)} holds no reading`);
+}
 
 test("a run writes the answer's two windows to usage.json, read and attempted now, and names both on its line", async (t) => {
 	const where = await folders(t);
@@ -217,9 +226,9 @@ for (const failure of FAILURES) {
 		const where = await folders(t, failure.credentials === undefined ? login() : failure.credentials);
 		await writeUsage(usageFile(where.seat), EARLIER);
 		const outcome = await run(where, fakeFetch(failure.answer ?? answered(200, ANSWER)).fetch);
-		const written: UsageReading = JSON.parse(await fileText(where.seat));
+		const kept = await written(where.seat);
 		assert.deepEqual(
-			[outcome.code, written.attemptedAt, written.failure?.code, written.readAt, written.windows],
+			[outcome.code, kept.attemptedAt, kept.failure?.code, kept.readAt, kept.windows],
 			[failure.exit, new Date(NOW).toISOString(), failure.code, EARLIER.readAt, EARLIER.windows],
 			outcome.stderr,
 		);
@@ -296,8 +305,8 @@ test("a failed run whose usage.json before does not read keeps no reading from i
 	await mkdir(where.seat, { recursive: true });
 	await writeFile(usageFile(where.seat), "{ damaged");
 	await run(where, fakeFetch(answered(503)).fetch);
-	const written: UsageReading = JSON.parse(await fileText(where.seat));
-	assert.deepEqual([written.readAt, written.windows], [null, { fiveHour: null, sevenDay: null }]);
+	const kept = await written(where.seat);
+	assert.deepEqual([kept.readAt, kept.windows], [null, { fiveHour: null, sevenDay: null }]);
 });
 
 // T-02: the file system is the environment's.
@@ -358,9 +367,9 @@ test("the token is in no file, line or message of a run, also when the endpoint'
 test("CREDENTIALS_UNREADABLE: the failure of a login file that does not read holds no part of its text", async (t) => {
 	const where = await folders(t, login().slice(0, 60));
 	const outcome = await run(where, fakeFetch(answered(200, ANSWER)).fetch);
-	const written: UsageReading = JSON.parse(await fileText(where.seat));
+	const kept = await written(where.seat);
 	assert.deepEqual(
-		[outcome.code, written.failure, [outcome.stdout, outcome.stderr].some((text) => text.includes(TOKEN.slice(0, 8)))],
+		[outcome.code, kept.failure, [outcome.stdout, outcome.stderr].some((text) => text.includes(TOKEN.slice(0, 8)))],
 		[4, { code: "CREDENTIALS_UNREADABLE", detail: `${where.credentials}: expected JSON` }, false],
 	);
 });

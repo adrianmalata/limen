@@ -27,6 +27,7 @@ import {
 	registerThisProcess,
 	TEAM_ROUTE,
 	TICKET,
+	transcriptEntry,
 	viewedAlone,
 	waitJob,
 } from "../plant.ts";
@@ -77,14 +78,6 @@ function loadHook() {
 	return { handlers, sent, fire };
 }
 
-/** An entry of the fake engine's Pi-shaped transcript, with the fields of a custom message. */
-type Entry = {
-	readonly type: string;
-	readonly customType?: string;
-	readonly content?: unknown;
-	readonly display?: unknown;
-};
-
 /**
  * Runs the fake engine on the job `JOB_ID` of `root` with the real hook entry and the task `fixed.md`'s text then
  * `script`, a blank line apart, as the job's task holds its fixed text before its own part; its exit status, its
@@ -107,7 +100,7 @@ async function runFake(root: string, job: string, script: readonly string[]) {
 		encoding: "utf8",
 		timeout: 30_000,
 	});
-	const entries = engineLines<Entry>(join(job, "session"), "fake.jsonl");
+	const entries = engineLines(join(job, "session"), "fake.jsonl", transcriptEntry);
 	const after = entries.slice(entries.findIndex((entry) => entry.type === "compaction"));
 	const messages = after.flatMap((entry) =>
 		entry.customType === FIXED_TYPE ? [{ content: entry.content, display: entry.display }] : [],

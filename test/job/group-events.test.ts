@@ -7,10 +7,12 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { arrayOf, at, numberIn, object, optionalFields, string, type Validator } from "../../src/boundary.ts";
 import { COORDINATOR_RECIPIENT, type GroupIdentity, type GroupRun, groupPath } from "../../src/job/group-cabinet.ts";
 import { acceptBatch, type GroupEvent, shareEvent, unreadFindings } from "../../src/job/group-events.ts";
 import { validated } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
+import { checkedJson } from "../checked-json.ts";
 import { repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -23,11 +25,38 @@ type DeliveryData = {
 	readonly evidence: string;
 };
 
-/** The text of a delivery split at its line breaks: its first line, its second parsed as JSON, and any line after. */
+/** A whole number of at least 0: a length or a count of a delivery. */
+const COUNT = numberIn({ integer: true, min: 0 });
+
+/** One event of a delivery's JSON line, with no field but those A-069 gives. */
+function deliveredEvent(value: unknown, field: string): DeliveryData["events"][number] {
+	const fields = object(["author", "job", "kind", "length", "text"])(value, field);
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	return {
+		author: read("author", string),
+		job: read("job", string),
+		kind: read("kind", string),
+		length: read("length", COUNT),
+		text: read("text", string),
+	};
+}
+
+/** A delivery's JSON line, with no field but those of `DeliveryData`, so a test compares it whole. */
+function deliveryData(value: unknown, field: string): DeliveryData {
+	const fields = object(["events", "omitted", "findingsForToolResult", "retained", "evidence"])(value, field);
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	return {
+		events: read("events", arrayOf(deliveredEvent)),
+		omitted: read("omitted", COUNT),
+		...optionalFields(fields, field, { findingsForToolResult: COUNT, retained: string }),
+		evidence: read("evidence", string),
+	};
+}
+
+/** The text of a delivery split at its line breaks: its first line, its second read as JSON, and any line after. */
 function delivery(text = ""): { readonly header: string; readonly data: DeliveryData; readonly rest: string[] } {
 	const [header = "", line = "", ...rest] = text.split("\n");
-	const data: DeliveryData = JSON.parse(line);
-	return { header, data, rest };
+	return { header, data: checkedJson("a delivery's JSON line", line, deliveryData), rest };
 }
 
 /** A running group of one team at a temporary root, with no member job yet; its lead and a member of team-1. */

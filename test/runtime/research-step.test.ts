@@ -9,7 +9,14 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { projectWakes } from "../../src/project/project-wake.ts";
 import type { JobRoute } from "../../src/project/routes.ts";
-import { queuedQuestions, queueQuestion, refuseRequest } from "../../src/research/requests.ts";
+import {
+	type QuestionRecord,
+	questionRecordFile,
+	questionRecordIn,
+	queuedQuestions,
+	queueQuestion,
+	refuseRequest,
+} from "../../src/research/requests.ts";
 import {
 	collectRun,
 	makeResultsFolder,
@@ -96,9 +103,10 @@ async function step(f: Fixture): Promise<{ readonly lines: string[]; readonly co
 	return { lines, codes };
 }
 
-/** The question's record of `f`, as JSON. */
-async function record(f: Fixture, folder = FOLDER): Promise<Record<string, unknown>> {
-	return JSON.parse(await readFile(join(f.root, ".limen", "research", `${folder}.json`), "utf8"));
+/** The question's record of `f`, read by the one validator of a question's record (T-27 (2)). */
+async function record(f: Fixture, folder = FOLDER): Promise<QuestionRecord> {
+	const file = questionRecordFile(f.root, folder);
+	return questionRecordIn(file, folder, await readFile(file, "utf8"));
 }
 
 /** The paths the commit `commit` of the project of `f` changes, and its trailer. */

@@ -23,10 +23,12 @@ import {
 	reconcileGithubClaim,
 	unconfirmedReceipt,
 } from "../../src/integrations/github-poller.ts";
+import { type GithubClaim, githubClaimOf } from "../../src/integrations/github-review.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { limitValue } from "../../src/limit-registry.ts";
 import type { CommandText } from "../../src/outcome.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
+import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 import { own, writeRecord } from "../plant.ts";
 
@@ -500,11 +502,10 @@ test("a comment on a thread GitHub answers HTTP 404 for, as a pull request and a
 	assert.deepEqual([existsSync(join(state, "claims", "104.json")), writes], [false, []]);
 });
 
-/** The poller's own claim 104 in the project's folder of its state. */
-async function heldClaim(
-	state: string,
-): Promise<{ title?: string; body?: string; discussion?: string; command?: string }> {
-	return JSON.parse(await readFile(join(state, "claims", "104.json"), "utf8"));
+/** The poller's own claim 104 in the project's folder of its state, read by the claim's validator (T-27 (2)). */
+async function heldClaim(state: string): Promise<GithubClaim> {
+	const file = join(state, "claims", "104.json");
+	return checkedJson(file, await readFile(file, "utf8"), githubClaimOf);
 }
 
 /** The address of pull request 7 on GitHub, which a claim's cut title, body and discussion name. */

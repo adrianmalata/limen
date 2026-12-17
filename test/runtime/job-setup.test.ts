@@ -5,8 +5,10 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { arrayOf, string } from "../../src/boundary.ts";
 import { ENVIRONMENT, engineEnvironment } from "../../src/config.ts";
 import { setUpJob } from "../../src/runtime/job-setup.ts";
+import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	jobFile,
@@ -44,7 +46,7 @@ test("the prepare command runs with the engine's environment, with no Herdr name
 		LIMEN_SETUP_PREPARE: `${JSON.stringify(process.execPath)} -e ${JSON.stringify(record)}`,
 	});
 	await setUpJob(job, project, engineEnvironment(process.env, { LIMEN_JOB: "1", LIMEN_JOB_ID: "job-setup" }));
-	const got: string[] = JSON.parse(readFileSync(names, "utf8"));
+	const got = checkedJson(names, readFileSync(names, "utf8"), arrayOf(string));
 	const wrapperNames = Object.entries(ENVIRONMENT).flatMap(([name, entry]) =>
 		entry.kind === "transport" && entry.reader === "wrapper" ? [name] : [],
 	);

@@ -9,6 +9,7 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenWake, { notMigratedNotice } from "../../hook/wake.ts";
 import { TEMPORARY_NAME } from "../../src/atomic-write.ts";
+import { boolean, object, optionalFields, string } from "../../src/boundary.ts";
 import { coordinatorRefusals } from "../../src/integrations/coordinator-refusals.ts";
 import {
 	type CriteriaRun,
@@ -53,6 +54,7 @@ import {
 	repository,
 	republish,
 	spawnJob,
+	transcriptEntry,
 	until,
 	waitJob,
 	within,
@@ -1676,13 +1678,22 @@ export default function notes(pi) {
 `;
 }
 
+/** A note of the notes extension in seen.jsonl: a run's start, a user message's text, or a settle. */
+function runNote(value: unknown, field: string) {
+	return optionalFields(object(["start", "enter", "settled"])(value, field), field, {
+		start: string,
+		enter: string,
+		settled: boolean,
+	});
+}
+
 /**
  * The runs the notes extension in `dir` saw, as steps: `start <name>` and `enter <name>` for a run's start and a user
  * message that names a job of `names` (its id, its name), `settled` for each settle; the task's own start, while it
  * waits at `block`, names no job and is left out.
  */
 function runSteps(dir: string, names: Readonly<Record<string, string>>): string[] {
-	const seen = engineLines<{ start?: string; enter?: string; settled?: true }>(dir, "seen.jsonl");
+	const seen = engineLines(dir, "seen.jsonl", runNote);
 	return seen.flatMap((note) => {
 		if (note.settled) {
 			return ["settled"];
@@ -1786,14 +1797,6 @@ test("A-090: two wakes due in one sweep while the coordinator is idle enter one 
 	);
 });
 
-/** An entry of a Pi session transcript as the fake writes it (test/fake-session.mjs), with the fields read here. */
-type TranscriptEntry = {
-	readonly type?: string;
-	readonly customType?: string;
-	readonly content?: unknown;
-	readonly message?: { readonly role?: string; readonly content?: unknown };
-};
-
 /** The text of a message's content: a string, or its text parts joined. */
 function contentText(content: unknown): string {
 	if (typeof content === "string") {
@@ -1805,7 +1808,7 @@ function contentText(content: unknown): string {
 
 /** Each entry of the transcript of the fake coordinator in `dir` that holds `text`, as `<type> <custom type or role>`. */
 function entriesHolding(dir: string, text: string): string[] {
-	const entries = engineLines<TranscriptEntry>(join(dir, "session"), "fake.jsonl");
+	const entries = engineLines(join(dir, "session"), "fake.jsonl", transcriptEntry);
 	return entries.flatMap((entry) => {
 		const said = contentText(entry.type === "custom_message" ? entry.content : entry.message?.content);
 		return said.includes(text) ? [`${entry.type} ${entry.customType ?? entry.message?.role}`] : [];
@@ -2168,8 +2171,7 @@ function sleptOnce(p: Plant, name: string, script: string): { readonly sentence:
 	const run = spawnSync(p.pi, args, { cwd: p.root, env, encoding: "utf8", timeout: WAIT_MS });
 	assert.equal(run.status, 0, run.stderr);
 	const record = engineViews(dir)[1]?.messages.at(-1);
-	type Entry = { type?: string; message?: { role?: string; isError?: unknown } };
-	const entries = engineLines<Entry>(join(dir, "session"), "fake.jsonl");
+	const entries = engineLines(join(dir, "session"), "fake.jsonl", transcriptEntry);
 	const result = entries.find((entry) => entry.type === "message" && entry.message?.role === "toolResult");
 	return {
 		sentence: record?.role === "tool" && record.text.join("\n").includes(WAKE_SENTENCE),

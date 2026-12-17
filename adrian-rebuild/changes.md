@@ -2056,3 +2056,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-255
 - Rollback: git revert $(git log --format=%H --grep='^R-255:' adrian-rebuild --)
+
+## 2026-12-17 R-256 Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse`
+- What: `test/structure.test.ts` (`castsIn` counts `typedParse`: a declaration, a typed return and a typed arrow taking `JSON.parse`; its fixture test; the comment above `CASTS`); `test/checked-json.ts` (new: `checkedJson`, `stringsByName`); `test/plant.ts` (`engineLines` takes a validator, `engineEvents`, `engineViews`, `requests`, `transcriptEntry`, `engineArgs`, `jobWait`'s waiter reads through `readRecordSync`); the 36 reads of `test/cli/continue.test.ts`, `test/cli/escalate.test.ts`, `test/cli/github.test.ts`, `test/cli/group.test.ts`, `test/cli/spawn.test.ts`, `test/hook/entry.test.ts`, `test/hook/group-peer.test.ts`, `test/integrations/github-poller.test.ts`, `test/job/filing.test.ts`, `test/job/group-events.test.ts`, `test/project/routes.test.ts`, `test/research/engine-run.test.ts`, `test/runtime/escalation-step.test.ts`, `test/runtime/job-setup.test.ts`, `test/runtime/research-step.test.ts`, `test/runtime/wrapper.test.ts`, `test/seat/coordinator.test.ts`, `test/seat/engine-setup.test.ts`, `test/seat/engine-setup-fixture.ts`, `test/seat/usage-poll.test.ts`; the typed `engineLines` callers of `test/fake-engine.test.ts`, `test/hook/wake.test.ts`, `test/hook/fixed-text.test.ts`
+- Why: T-25, T-27, D-269, D-278
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-256.gate` → exit 0 (4600/4600, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-256.fails` → exit 1 with no failing test, as a change of tests only expects (D-276 (4)); the fixture test's in-tree run before the scan changed → exit 1 (`outcome.md` → Fails before); review PASS in round 1
+- Measurement: measured
+- Commit: R-256
+- Rollback: git revert $(git log --format=%H --grep='^R-256:' adrian-rebuild --)

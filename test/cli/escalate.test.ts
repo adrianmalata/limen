@@ -6,7 +6,9 @@ import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { type Question, questionOf } from "../../src/job/record.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
+import { checkedJson } from "../checked-json.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { fakeCgroup, git, limen, type Plant, plant, registerThisProcess, spentRounds } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
@@ -46,9 +48,10 @@ function escalate(p: Plant, parts: readonly string[] = PARTS, env: Readonly<Reco
 	return limen(p, ["escalate", "F012", ...parts], { env });
 }
 
-/** The question file `id` of the plant, as JSON. */
-function questionFile(p: Plant, id: string): Record<string, unknown> {
-	return JSON.parse(readFileSync(join(p.root, ".limen", "questions", `${id}.json`), "utf8"));
+/** The question file `id` of the plant, read by the question's validator (T-27 (2)). */
+function questionFile(p: Plant, id: string): Question {
+	const file = join(p.root, ".limen", "questions", `${id}.json`);
+	return checkedJson(file, readFileSync(file, "utf8"), questionOf);
 }
 
 // A-015 L3: "limen escalate, which checks in code that four parts are present and non-empty … and stores it with the

@@ -2,7 +2,7 @@
 // systemd-run and Herdr: Pi's argv and environment, each refusal class, the proxy names the egress rule needs, the
 // published copy it needs, Pi's end, the registration and its takeover, the tab.
 import assert from "node:assert/strict";
-import fs, { existsSync, type PathLike, readFileSync } from "node:fs";
+import fs, { existsSync, type PathLike } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -16,7 +16,12 @@ import { LimenError, type Outcome } from "../../src/outcome.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { COPY_INSTALL, copyLayout } from "../../src/project/published-copy.ts";
-import { COORDINATOR_START, registrationFile } from "../../src/runtime/coordinator-registration.ts";
+import {
+	COORDINATOR_START,
+	lastRegistration,
+	type Registration,
+	registrationFile,
+} from "../../src/runtime/coordinator-registration.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -202,9 +207,10 @@ function scopeRun(calls: readonly Call[]): Call {
 	return call;
 }
 
-/** The registration the fixture's project holds, as its file holds it. */
-function registration(f: Fixture): Record<string, unknown> {
-	return JSON.parse(readFileSync(registrationFile(f.project), "utf8"));
+/** The registration the fixture's project holds, read by the registration module's reader (T-27 (2)). */
+async function registration(f: Fixture): Promise<Registration> {
+	const last = await lastRegistration(f.project);
+	return last?.registration ?? assert.fail(`${registrationFile(f.project)} holds no registration`);
 }
 
 /** This process's start time in clock ticks, as the system reports it. */
@@ -1065,7 +1071,7 @@ test("COORDINATOR_LIVE: a start while the registered coordinator's process lives
 			run.stderr.includes(`pid ${process.pid}`),
 			run.stderr.includes("2026-12-02T01:00:00.000Z"),
 			runner.calls,
-			registration(f),
+			await registration(f),
 		],
 		[1, true, true, true, [], live],
 		run.stderr,
@@ -1083,7 +1089,7 @@ test("a registration written on another boot is taken over, though its pid and s
 		startedAt: "2026-12-01T01:00:00.000Z",
 	});
 	const run = await runCoordinator(input(f, recording().run));
-	assert.deepEqual([run.code, registration(f).bootId === OTHER_BOOT], [0, false], run.stderr);
+	assert.deepEqual([run.code, (await registration(f)).bootId === OTHER_BOOT], [0, false], run.stderr);
 });
 
 test("a registration whose pid no process has is taken over", async (t) => {
@@ -1096,7 +1102,7 @@ test("a registration whose pid no process has is taken over", async (t) => {
 		startedAt: "2026-12-01T01:00:00.000Z",
 	});
 	const run = await runCoordinator(input(f, recording().run));
-	assert.deepEqual([run.code, registration(f).pid], [0, process.pid], run.stderr);
+	assert.deepEqual([run.code, (await registration(f)).pid], [0, process.pid], run.stderr);
 });
 
 test("BAD_DATA: a registration that is no registration exits 4 naming its file, and runs nothing", async (t) => {
@@ -1117,7 +1123,7 @@ test("the registration holds the project root, the tool's own pid with its start
 	const before = Date.now();
 	const run = await runCoordinator({ ...input(f, recording().run), environment: { ...SHELL_ENVIRONMENT, ...PANE } });
 	assert.equal(run.code, 0, run.stderr);
-	const { startedAt, ...rest } = registration(f);
+	const { startedAt, ...rest } = await registration(f);
 	assert.deepEqual(rest, {
 		root: f.project,
 		pid: process.pid,
@@ -1131,7 +1137,7 @@ test("the registration holds the project root, the tool's own pid with its start
 test("a start outside a Herdr pane registers no pane", async (t) => {
 	const f = await fixture(t);
 	assert.equal((await runCoordinator(input(f, recording().run))).code, 0);
-	assert.equal(Object.hasOwn(registration(f), "pane"), false);
+	assert.equal(Object.hasOwn(await registration(f), "pane"), false);
 });
 
 // T-24, D-179 (6): the start tool names the coordinator's tab with the project's folder name.

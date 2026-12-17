@@ -1,11 +1,11 @@
 // src/job/filing.ts: Limen files a done review's verdict and a research question's reports and judgment on main.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { emptyRecord, type JobRecord } from "../../src/job/record.ts";
+import { emptyRecord, type JobRecord, readRecordOf } from "../../src/job/record.ts";
 import type { Review } from "../../src/job/verdict.ts";
 import { judgeTips } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
@@ -54,6 +54,17 @@ function filedText(id: string, candidate: string, verdict: "PASS" | "FAIL", roun
 	return `${[...header, ...answers, "", reply].join("\n")}\n`;
 }
 
+/**
+ * The record that the terminal claim of the job `id` in its folder `dir` holds, read by the record module's validator
+ * (T-27 (2)) from a copy as a folder's record.json, since the module exports no reader of a claim.
+ */
+async function claimedRecord(t: TestContext, dir: string, id: string): Promise<JobRecord> {
+	const copy = await mkdtemp(join(tmpdir(), "limen-claim-"));
+	t.after(() => rm(copy, { recursive: true, force: true }));
+	await copyFile(join(dir, "terminal"), join(copy, "record.json"));
+	return (await readRecordOf(copy, id)) ?? assert.fail(`${copy} holds no record`);
+}
+
 /** The subject, the trailer and the paths of the commit `commit` of the plant, and its parents. */
 function commitOf(p: Plant, commit: string) {
 	return {
@@ -75,7 +86,7 @@ test("limen file-review: a reviewer of F001 that ends done with a PASS gets a pe
 	const reply = `PASS ${candidate.slice(0, 12)}\\nAC-1: met: the plant holds its one ticket  \\nAC-tests: met: no test changed`;
 	const review = spawnJob(p, `finish ${reply}`, ["--review", "--branch", branch]);
 	assert.equal(waitJob(p, review), "done");
-	const claimed: JobRecord = JSON.parse(readFileSync(join(jobDir(p, review), "terminal"), "utf8"));
+	const claimed = await claimedRecord(t, jobDir(p, review), review);
 	const filing = jobRecord(p, review)?.filing;
 	const main = git(p.root, "rev-parse", "main");
 	const path = `${FOLDER}/review-1.md`;

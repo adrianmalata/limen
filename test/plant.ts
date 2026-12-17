@@ -42,6 +42,17 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { atomicWrite, atomicWriteSync } from "../src/atomic-write.ts";
+import {
+	arrayOf,
+	at,
+	boolean,
+	numberIn,
+	object,
+	oneOf,
+	optionalFields,
+	string,
+	type Validator,
+} from "../src/boundary.ts";
 import { type RecordedCriteria, reviewCriteria } from "../src/job/criteria.ts";
 import { dueFiling } from "../src/job/filing.ts";
 import { isTerminal, makeJobId, repositoryOf, TERMINAL_STATES } from "../src/job/job.ts";
@@ -67,7 +78,7 @@ import { branchTip } from "../src/project/git.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import type { Module } from "../src/project/modules.ts";
 import { COPY_FOLDER, copyFolder, copyLayout, copyTrees, readCopy, treeName } from "../src/project/published-copy.ts";
-import type { BridgeView } from "../src/runtime/bridge-view.ts";
+import { type BridgeView, HISTORY_REPLACED, PRESET, type ViewRecord } from "../src/runtime/bridge-view.ts";
 import { registrationFile } from "../src/runtime/coordinator-registration.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import { runScope } from "../src/runtime/launcher.ts";
@@ -77,6 +88,7 @@ import { askedJudgments, GATE_ID } from "../src/spec/acceptance.ts";
 import { BOARD, treeBoard } from "../src/spec/board.ts";
 import { ticketTitle } from "../src/spec/tickets.ts";
 import { hasCode } from "../src/system-error.ts";
+import { checkedJson, stringsByName } from "./checked-json.ts";
 import { withEnvironment } from "./environment.ts";
 import { readOutcome } from "./final-line.ts";
 
@@ -112,13 +124,17 @@ export type JobWait = { readonly settled: string } | { readonly poll: boolean };
  * a filing's runners write the record, their files, a worktree and a commit on the plant's `main` after the end, and
  * the criteria runner writes its outcome under the job's lock and releases the lock after it (N6 of R-083, R-246). A
  * live process or a pending run or filing asks for a `poll`; a state that is starting or running, or a lock that
- * stands, changes with a file event in the folder. A missing record, or a state that is neither starting, running nor
- * terminal, throws. It is the child's code too (`WAITER`), so it names nothing but Node's globals, `processExited`
- * and the child's imports.
+ * stands, changes with a file event in the folder. The record is read by the record module's validator
+ * (`readRecordSync`, T-27 (2)), so a record that does not read throws its BAD_DATA; a missing record, or a state that
+ * is neither starting, running nor terminal, throws too. It is the child's code too (`WAITER`), so it names nothing
+ * but Node's globals, `processExited` and the child's imports.
  */
 export function jobWait(dir: string, terminal: readonly string[], lock: string): JobWait {
-	const record: Partial<JobRecord> = JSON.parse(readFileSync(join(dir, "record.json"), "utf8"));
-	const state = record.state ?? "";
+	const record = readRecordSync(dir);
+	if (record === undefined) {
+		throw new Error(`${dir} holds no job record to wait on`);
+	}
+	const state = record.state;
 	if (state === "starting" || state === "running") {
 		return { poll: false };
 	}
@@ -139,11 +155,11 @@ export function jobWait(dir: string, terminal: readonly string[], lock: string):
  * record's state once `jobWait` with the terminal states (argument 2, JSON) and the folder's lock (argument 3) settles
  * it, read again on each file event, every second, and every `PROCESS_POLL_MS` once it asks for a poll. The one-second
  * re-check closes the gap of a watch that starts late, as in `until`; a check that throws ends the child with its
- * error, which `waitJob` reports.
+ * error, which `waitJob` reports. It imports the record module by its URL, since its code runs from no file.
  */
 const WAITER = `
 import { existsSync, readFileSync, watch } from "node:fs";
-import { join } from "node:path";
+import { readRecordSync } from ${JSON.stringify(new URL("../src/job/record.ts", import.meta.url).href)};
 ${processExited.toString()}
 ${jobWait.toString()}
 const [dir, terminal, lock] = [process.argv[1], JSON.parse(process.argv[2]), process.argv[3]];
@@ -952,8 +968,8 @@ async function installedPackage(folder: string, manifest: Readonly<Record<string
 /** Rewrites the package.json of the installed package `folder` to name `version`, as an install of another would. */
 export async function installedAs(folder: string, version: string): Promise<void> {
 	const file = join(folder, "package.json");
-	const manifest: Record<string, unknown> = JSON.parse(await readFile(file, "utf8"));
-	await writeFile(file, `${JSON.stringify({ ...manifest, version })}\n`);
+	const manifest = checkedJson(file, await readFile(file, "utf8"), object());
+	await writeFile(file, `${JSON.stringify({ ...Object.fromEntries(manifest), version })}\n`);
 }
 
 /**
@@ -1528,6 +1544,15 @@ export function jobFile(plant: Plant, id: string, name: string): string {
 	return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
 }
 
+/**
+ * The words the fake engine of the job `id` was started with, as it records them in the job's fake-argv.json, read as
+ * a list of strings (T-27 (2)); a missing file throws.
+ */
+export function engineArgs(plant: Plant, id: string): string[] {
+	const path = join(jobDir(plant, id), "fake-argv.json");
+	return checkedJson(path, readFileSync(path, "utf8"), arrayOf(string));
+}
+
 /** The time of the first Limen line of job `id`'s log whose message starts with `text`; NaN without one. */
 export function loggedAt(plant: Plant, id: string, text: string): number {
 	for (const entry of jobFile(plant, id, "log").split("\n")) {
@@ -2040,14 +2065,59 @@ export async function release(dir: string, signal: AbortSignal, n = 1): Promise<
 	}
 }
 
+/** One event of the fake engine: its name, and the text, the exit code or the pid its kind carries. */
+type EngineEvent = {
+	readonly event: string;
+	readonly text?: string;
+	readonly code?: number;
+	readonly pid?: number;
+};
+
+/** An event as the fake engine writes it to fake-events.jsonl, with no field but those of `EngineEvent`. */
+function engineEvent(value: unknown, field: string): EngineEvent {
+	const fields = object(["event", "text", "code", "pid"])(value, field);
+	const carried = optionalFields(fields, field, {
+		text: string,
+		code: numberIn({ integer: true }),
+		pid: numberIn({ integer: true, min: 1 }),
+	});
+	return { event: string(fields.get("event"), at(field, "event")), ...carried };
+}
+
 /**
  * What the fake engine received through the extension API: steers, follow-ups, messages, notices, its exit; and the pid
  * of each engine process at its start (event `pid`).
  */
-export function engineEvents(
-	dir: string,
-): Array<{ readonly event: string; readonly text?: string; readonly code?: number; readonly pid?: number }> {
-	return engineLines(dir, "fake-events.jsonl");
+export function engineEvents(dir: string): EngineEvent[] {
+	return engineLines(dir, "fake-events.jsonl", engineEvent);
+}
+
+/** The mark of the bridge's notice in a record of a view. */
+const NOTICE = oneOf([HISTORY_REPLACED]);
+
+/** A record of a view as the fake engine writes it (`ViewRecord`), with no field but those the view declares. */
+function viewRecord(value: unknown, field: string): ViewRecord {
+	const fields = object(["role", "text", "tools", "notice"])(value, field);
+	const marks = optionalFields(fields, field, { tools: arrayOf(string), notice: NOTICE });
+	const role = oneOf(["user", "assistant", "tool"])(fields.get("role"), at(field, "role"));
+	return { role, text: arrayOf(string)(fields.get("text"), at(field, "text")), ...marks };
+}
+
+/** A view as the fake engine writes it to fake-view.jsonl (`BridgeView`), with no field but those the view declares. */
+function engineView(value: unknown, field: string): BridgeView {
+	const fields = object(["system", "path", "messages", "tools"])(value, field);
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	const system = read("system", object(["preset", "append"]));
+	const place = at(field, "system");
+	return {
+		system: {
+			preset: oneOf([PRESET])(system.get("preset"), at(place, "preset")),
+			append: arrayOf(string)(system.get("append"), at(place, "append")),
+		},
+		path: read("path", oneOf(["fresh", "reuse", "rebuild"])),
+		messages: read("messages", arrayOf(viewRecord)),
+		tools: read("tools", arrayOf(string)),
+	};
 }
 
 /**
@@ -2055,7 +2125,7 @@ export function engineEvents(
  * src/runtime/bridge-view.ts declares (T-31 (1)).
  */
 export function engineViews(dir: string): BridgeView[] {
-	return engineLines(dir, "fake-view.jsonl");
+	return engineLines(dir, "fake-view.jsonl", engineView);
 }
 
 /**
@@ -2084,10 +2154,51 @@ export function occurrences(text: string, part: string): number {
 /**
  * The JSON lines of the file `name` in `dir` that a fake appends to, the fake engine, a test's extension in it or the
  * fetch sink; none when it wrote no such file. They are read through `endedLines`, so a line the fake is still writing
- * waits for the next read (R-242, R-246).
+ * waits for the next read (R-242, R-246). Each line is read by `validator` (T-27 (2)), or with none as a JSON value of
+ * no claimed type, which a test compares whole; a line that does not read fails the test with its typed error, which
+ * names the file and the line.
  */
-export function engineLines<T>(dir: string, name: string): T[] {
-	return endedLines(join(dir, name)).map((line): T => JSON.parse(line));
+export function engineLines(dir: string, name: string): unknown[];
+export function engineLines<T>(dir: string, name: string, validator: Validator<T>): T[];
+export function engineLines<T>(dir: string, name: string, validator?: Validator<T>): unknown[] {
+	const path = join(dir, name);
+	const read: Validator<unknown> = validator ?? ((value) => value);
+	return endedLines(path).map((line, index) => checkedJson(`${path}:${index + 1}`, line, read));
+}
+
+/**
+ * An entry of a fake session's transcript (test/fake-session.mjs) as tests read it: its type, its custom type, a custom
+ * message's content and display, and a message entry's role, content and error mark. A content is kept as the file
+ * holds it, since a test compares it whole; the entry's other fields are not read.
+ */
+export type TranscriptEntry = {
+	readonly type: string;
+	readonly customType?: string;
+	readonly content?: unknown;
+	readonly display?: boolean;
+	readonly message?: { readonly role: string; readonly content?: unknown; readonly isError?: boolean };
+};
+
+/** A field a test compares whole, kept as the file holds it. */
+const KEPT: Validator<unknown> = (value) => value;
+
+/** The message of a transcript's message entry, with the fields `TranscriptEntry` reads. */
+function transcriptMessage(value: unknown, field: string): NonNullable<TranscriptEntry["message"]> {
+	const fields = object()(value, field);
+	const rest = optionalFields(fields, field, { content: KEPT, isError: boolean });
+	return { role: string(fields.get("role"), at(field, "role")), ...rest };
+}
+
+/** An entry of a fake session's transcript, as `TranscriptEntry` reads it; for `engineLines` of its `fake.jsonl`. */
+export function transcriptEntry(value: unknown, field: string): TranscriptEntry {
+	const fields = object()(value, field);
+	const rest = optionalFields(fields, field, {
+		customType: string,
+		content: KEPT,
+		display: boolean,
+		message: transcriptMessage,
+	});
+	return { type: string(fields.get("type"), at(field, "type")), ...rest };
 }
 
 /** How `nestedJob` makes its job and the nested repository in the job's worktree. */
@@ -2264,12 +2375,24 @@ type Fetched = {
 	readonly body: string;
 };
 
+/** A fetch as the sink records it, with no field but those of `Fetched`, each header a string. */
+function fetched(value: unknown, field: string): Fetched {
+	const fields = object(["url", "method", "headers", "body"])(value, field);
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	return {
+		url: read("url", string),
+		method: read("method", string),
+		headers: read("headers", stringsByName),
+		body: read("body", string),
+	};
+}
+
 /**
  * Every fetch any Limen process in this plant made, read through `engineLines`, since the sink appends while a test
  * reads; `respond` rows answer the first request whose URL contains `match`.
  */
 export function requests(plant: Plant): Fetched[] {
-	return engineLines<Fetched>(plant.parent, "fetch.jsonl");
+	return engineLines(plant.parent, "fetch.jsonl", fetched);
 }
 /**
  * A row answers at once, with its `headers` beside the JSON content type, and only the first `upTo` requests to its

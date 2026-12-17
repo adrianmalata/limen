@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { runResearch } from "../../seat/research-account.ts";
+import { arrayOf, string } from "../../src/boundary.ts";
 import { readRecord } from "../../src/job/record.ts";
 import { limitValue } from "../../src/limit-registry.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
@@ -23,6 +24,7 @@ import {
 import { synthesisRule, withoutComments } from "../../src/runtime/context-message.ts";
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
+import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 import { engineInstallRoot, release, until, viewedAlone } from "../plant.ts";
 import { overBudget } from "../references.ts";
@@ -99,7 +101,7 @@ async function endOf(): Promise<RunEnd> {
 
 /** The words the fake engine recorded in the JSON file `path` of its job folder. */
 async function recorded(path: string): Promise<string[]> {
-	return JSON.parse(await readFile(path, "utf8"));
+	return checkedJson(path, await readFile(path, "utf8"), arrayOf(string));
 }
 
 /**

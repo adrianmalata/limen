@@ -4839,7 +4839,7 @@ Columns:
 | R-253 | `github doctor` runs on a seat a test can build, and has its success test | 9 | T-28, D-076, D-277 | R-247, R-250 | M | delegated | night | — | — | — | done |
 | R-254 | The lint configuration names no deleted file or person, and Picture's front-matter parser is split into named steps | 9 | T-27, D-269, D-278 | R-240 | M | delegated | night | — | — | — | done |
 | R-255 | The handler exceptions are final: each entry holds its count, R-251's catch-alls are narrowed or keep a reason, and `branchTip` tells a missing branch from a failed read | 9 | T-01, T-25, T-27, D-269, D-278 | R-251 | M | delegated | night | — | — | — | done |
-| R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | ready |
+| R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | done |
 | R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | done |
 | R-258 | Limen's own time limits run on a clock a test can drive, the spawn's handshake included | 9 | T-31, D-270, D-276, D-278 | R-257 | L | delegated | night | — | — | — | planned |
 | R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | ready |
@@ -7182,10 +7182,12 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-17/18, D-279's restart, until 08:00, started 19:40 by `night.mjs`): `log-previous` moved
-`limen-rebuild-127`'s entry. R-255 `done` (implementer `DONE` with five deviations, `branchTipOrFailure` among them;
-gate exit 0, 4599/4599, tools 872/872; `fails-before.mjs` exit 0, 4 of 202 fail at `4262a308`; review PASS in round 1
-with five notes, note 2 fixed in `outcome.md`; the four other git reads of `src/project/git.ts` in its Open point 1).
+Night run (2026-12-17/18, run 2 of D-279's restart, from 22:41 after run 1 ended on the five-hour limit at 22:30, until
+08:00): `log-previous` moved run 1's entry. Run 1 left R-256 at its review: implementer `DONE`, gate exit 0
+(4600/4600, tools 872/872), `fails-before.mjs` exit 1 as a change of tests only expects (D-276 (4)), recorded in
+`outcome.md`; the reviewer of round 1 was cut by the limit. R-256 `done`: round 1 ran again from protocol step 5 (the
+cut reviewer had changed nothing), PASS with two notes; note 1 fixed in `outcome.md`, note 2 kept in its Open point 3
+for R-082. Next: R-259.
 
 Next (for `limen-rebuild-127` and the night of D-279, 2026-12-17, about 19:45; stage 9 goes on, the prompt's stage 5;
 tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left: R-255, R-256, R-258, R-259, R-260

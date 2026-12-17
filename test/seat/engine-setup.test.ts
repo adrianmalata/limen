@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { runEngine } from "../../seat/engine-setup.ts";
 import type { SeatOutcome } from "../../seat/tool-outcome.ts";
 import { atomicRename } from "../../src/atomic-write.ts";
+import { at, object } from "../../src/boundary.ts";
 import { withLock } from "../../src/lock.ts";
 import {
 	BRIDGE,
@@ -30,6 +31,7 @@ import {
 	PI,
 } from "../../src/platform/engine-install.ts";
 import { AUTH_STORE, checkJobAgentFolder } from "../../src/platform/job-agent-folder.ts";
+import { checkedJson, stringsByName } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 import { readOutcome } from "../final-line.ts";
 import { writeRecord } from "../plant.ts";
@@ -90,10 +92,11 @@ function treeOf(folder: string): string[] {
 
 /** The version that the package.json of `name` below the tree `root` names. */
 function versionIn(root: string, name: string): string {
-	const manifest: { version: string } = JSON.parse(
-		readFileSync(join(root, "node_modules", name, "package.json"), "utf8"),
-	);
-	return manifest.version;
+	const version = installedVersion(join(root, "node_modules", name));
+	if (typeof version !== "string") {
+		assert.fail(`${name} below ${root}: ${version?.message ?? "no package.json"}`);
+	}
+	return version;
 }
 
 /** The words npm ran with, without its program, for each run but the probe of `--version`. */
@@ -1187,10 +1190,10 @@ function locks(folder: string): string[] {
 
 /** The versions that Pi's package.json pins its dependencies to, by name. */
 function piPins(): Readonly<Record<string, string | undefined>> {
-	const manifest: { dependencies: Record<string, string | undefined> } = JSON.parse(
-		readFileSync(join(VENDOR_PI, "package.json"), "utf8"),
-	);
-	return manifest.dependencies;
+	const file = join(VENDOR_PI, "package.json");
+	const pins = (value: unknown, field: string) =>
+		stringsByName(object()(value, field).get("dependencies"), at(field, "dependencies"));
+	return checkedJson(file, readFileSync(file, "utf8"), pins);
 }
 
 // A copy of another version may lock otherwise than the seat's Pi, so a copy that is there but wrong fails, not skips.

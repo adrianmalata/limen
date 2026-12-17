@@ -6,11 +6,12 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative } from "node:path";
 import test, { type TestContext } from "node:test";
 import ts from "typescript";
-import { object, parseJson } from "../src/boundary.ts";
+import { object, parseJson, string } from "../src/boundary.ts";
 import { SHARED_CODES, throughRunner } from "../src/operation.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import { hookSet } from "../src/runtime/hook-set.ts";
+import { checkedJson } from "./checked-json.ts";
 import { testCases, thrownCodes } from "./coverage.ts";
 import { type Indexes, identifierPattern, type KindName, readIndexes, resolves } from "./identifiers.ts";
 import { importsOf } from "./imports.ts";
@@ -39,8 +40,12 @@ test("runtime remains dependency-free and TypeScript basenames stay unambiguous"
 // A-098: with --test-force-exit, Node ends a file's process once its last test has finished, while its reports can
 // still wait in that process's stdout queue, so a run can pass with part of its tests unreported (R-158's outcome.md).
 test("A-098: no node --test command among package.json's scripts carries --test-force-exit", async () => {
-	const pkg: { scripts: Record<string, string> } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-	const commands = Object.values(pkg.scripts).flatMap((script) => script.split("&&").map((part) => part.trim()));
+	const text = await readFile(join(root, "package.json"), "utf8");
+	const scripts = checkedJson("package.json", text, (value, field) => {
+		const named = object()(object()(value, field).get("scripts"), "scripts");
+		return [...named].map(([name, script]) => string(script, `scripts.${name}`));
+	});
+	const commands = scripts.flatMap((script) => script.split("&&").map((part) => part.trim()));
 	const forced = commands.filter(
 		(command) => command.startsWith("node --test") && command.includes("--test-force-exit"),
 	);
@@ -309,7 +314,10 @@ test("T-11: no module of src/, hook/, bin/ or seat/ but the migrate report names
 	assert.deepEqual(readers, [VISION_NUMBER_READER]);
 });
 
-/** A type assertion in a file: where it is, its text, and whether it is `as unknown as`. */
+/**
+ * A cast in a file, a type assertion or a declared type that takes what `JSON.parse` gives (`typedParse`): where it is,
+ * its text, and whether it is `as unknown as`.
+ */
 type Cast = { readonly path: string; readonly line: number; readonly text: string; readonly unknownAs: boolean };
 
 /** The expression `node` stands for inside any parentheses. */
@@ -327,14 +335,65 @@ function isUnknownAs(cast: ts.AsExpression | ts.TypeAssertion): boolean {
 	return ts.isAsExpression(cast) && ts.isAsExpression(operand) && operand.type.kind === ts.SyntaxKind.UnknownKeyword;
 }
 
-/** Every cast of the TypeScript `text` at `path`: each `as` whose type is not `const`, and each `<T>value`. */
+/** Whether `node`, inside any parentheses, is a call of `JSON.parse`. */
+function isJsonParse(node: ts.Expression | undefined): boolean {
+	const call = node === undefined ? undefined : unwrapped(node);
+	return (
+		call !== undefined &&
+		ts.isCallExpression(call) &&
+		ts.isPropertyAccessExpression(call.expression) &&
+		call.expression.getText() === "JSON.parse"
+	);
+}
+
+/**
+ * Whether the declared type `type` claims a type for what `JSON.parse` gives: any type but `unknown`, and for what a
+ * function gives, also any but `Promise<unknown>`, an async function's `unknown`.
+ */
+function claimsType(type: ts.TypeNode | undefined, returned: boolean): boolean {
+	if (type === undefined || type.kind === ts.SyntaxKind.UnknownKeyword) {
+		return false;
+	}
+	const promised = returned && ts.isTypeReferenceNode(type) && type.typeName.getText() === "Promise";
+	return !(promised && type.typeArguments?.[0]?.kind === ts.SyntaxKind.UnknownKeyword);
+}
+
+/**
+ * The node by which a declared type takes the `any` of `JSON.parse` unchecked (R-256 Decision 1): a declaration of a
+ * variable, a property or a parameter annotated so whose value is the call, a return of the call from the nearest
+ * function declared so, or an arrow declared so whose body is the call; undefined for any other node.
+ */
+function typedParse(node: ts.Node): ts.Node | undefined {
+	const declared = ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node);
+	if (declared && claimsType(node.type, false) && isJsonParse(node.initializer)) {
+		return node;
+	}
+	if (ts.isReturnStatement(node) && isJsonParse(node.expression)) {
+		const giver = ts.findAncestor(node.parent, ts.isFunctionLike);
+		return giver !== undefined && claimsType(giver.type, true) ? node : undefined;
+	}
+	const body = ts.isArrowFunction(node) && !ts.isBlock(node.body) && isJsonParse(node.body);
+	return body && claimsType(node.type, true) ? node : undefined;
+}
+
+/**
+ * Every cast of the TypeScript `text` at `path`: each `as` whose type is not `const`, each `<T>value`, and each
+ * `JSON.parse` whose `any` a declared type takes (`typedParse`).
+ */
 function castsIn(path: string, text: string): Cast[] {
 	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 	const casts: Cast[] = [];
+	const add = (node: ts.Node, unknownAs: boolean): void => {
+		const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+		casts.push({ path, line, text: node.getText(source), unknownAs });
+	};
 	const visit = (node: ts.Node): void => {
 		if ((ts.isAsExpression(node) && !ts.isConstTypeReference(node.type)) || ts.isTypeAssertionExpression(node)) {
-			const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-			casts.push({ path, line, text: node.getText(source), unknownAs: isUnknownAs(node) });
+			add(node, isUnknownAs(node));
+		}
+		const typed = typedParse(node);
+		if (typed !== undefined) {
+			add(typed, false);
 		}
 		ts.forEachChild(node, visit);
 	};
@@ -382,10 +441,56 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 	);
 });
 
-// T-27 (2): only `as const` is free. The baselines are the counts of the casts this scan finds outside
-// `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lowered them by
-// the casts they removed: R-239 left test/ none, R-251 left the runtime one, in src/picture/frontmatter.ts, and R-254
-// removed that last one. Test fixtures use `satisfies`; R-082 turns both counts into zero assertions.
+// R-256 Decision 1: a declared type that takes what JSON.parse gives claims it unchecked, as `as` does, whether a
+// declaration or a function's return declares it; a member read and an unannotated read claim no type.
+test("the cast scan counts JSON.parse taken by a declared type, as a value or a return, and skips unknown, a member read and an unannotated read", () => {
+	const fixture = [
+		"const said = '[1]';",
+		"const typed: number[] = JSON.parse(said);",
+		"const wrapped: number[] = (JSON.parse(said));",
+		"class Held { kept: number[] = JSON.parse(said); }",
+		"function listed(): number[] {",
+		"\treturn JSON.parse(said);",
+		"}",
+		"const arrow = (): number[] => JSON.parse(said);",
+		"async function later(): Promise<number[]> {",
+		"\treturn JSON.parse(said);",
+		"}",
+		"const open: unknown = JSON.parse(said);",
+		"const member: number = JSON.parse(said).length;",
+		"const bare = JSON.parse(said);",
+		"function opened(): unknown {",
+		"\treturn JSON.parse(said);",
+		"}",
+		"async function openLater(): Promise<unknown> {",
+		"\treturn JSON.parse(said);",
+		"}",
+		"const inferred = () => JSON.parse(said);",
+		"function outer(): number[][] {",
+		"\treturn [said].map((text) => JSON.parse(text));",
+		"}",
+		"export { typed, wrapped, Held, listed, arrow, later, open, member, bare, opened, openLater, inferred, outer };",
+	].join("\n");
+	assert.deepEqual(
+		castsIn("fixture.ts", fixture).map(({ line, text, unknownAs }) => [line, text, unknownAs]),
+		[
+			[2, "typed: number[] = JSON.parse(said)", false],
+			[3, "wrapped: number[] = (JSON.parse(said))", false],
+			[4, "kept: number[] = JSON.parse(said);", false],
+			[6, "return JSON.parse(said);", false],
+			[8, "(): number[] => JSON.parse(said)", false],
+			[10, "return JSON.parse(said);", false],
+		],
+	);
+});
+
+// T-27 (2): only `as const` is free, and a cast is an `as` or `<T>value`, or a type annotation that takes what
+// `JSON.parse` gives, `const x: T = JSON.parse(…)` or a return of it from a function declared to give a `T`, since
+// both claim the same unchecked `any` (R-256 Decision 1). The baselines are the counts of the casts this scan finds
+// outside `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lowered
+// them by the casts they removed: R-239 left test/ no `as`, R-251 left the runtime one, in
+// src/picture/frontmatter.ts, R-254 removed that last one, and R-256 read the 36 annotated reads of test/ through
+// validators. Test fixtures use `satisfies`; R-082 turns both counts into zero assertions.
 const CASTS = { runtime: 0, test: 0 } as const;
 test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
 	const casts = counted(await castsBelow(RUNTIME)).length;

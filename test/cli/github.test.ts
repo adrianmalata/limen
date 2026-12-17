@@ -6,12 +6,14 @@ import { existsSync, readdirSync } from "node:fs";
 import { chmod, link, mkdir, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { type GithubClaim, githubClaimOf } from "../../src/integrations/github-review.ts";
 import { worktreeLock } from "../../src/job/creation.ts";
 import { withLock } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { NODE_MAJOR } from "../../src/platform/requirements.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
+import { checkedJson } from "../checked-json.ts";
 import { doctorSeat } from "../doctor-seat.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
@@ -73,9 +75,13 @@ async function pin(p: Plant, repo: string): Promise<void> {
 	await writeFile(join(projectFolder(p), "repo"), `${repo}\n`, { mode: 0o640 });
 }
 
-/** The poller's own claim `id` of the plant's project, in its `claims/`, where an older poller kept it too. */
-async function heldClaim(p: Plant, id: number | string): Promise<{ readonly receipt?: string }> {
-	return JSON.parse(await readFile(join(projectFolder(p), "claims", `${id}.json`), "utf8"));
+/**
+ * The poller's own claim `id` of the plant's project, in its `claims/`, where an older poller kept it too, read by the
+ * claim's validator (T-27 (2)).
+ */
+async function heldClaim(p: Plant, id: number | string): Promise<GithubClaim> {
+	const file = join(projectFolder(p), "claims", `${id}.json`);
+	return checkedJson(file, await readFile(file, "utf8"), githubClaimOf);
 }
 
 /** Writes `claim` as the poller's readable copy of claim `id` of the plant's project (D-164). */

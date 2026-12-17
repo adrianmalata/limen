@@ -7,13 +7,14 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { readRecordSync } from "../../src/job/record.ts";
+import { type Question, questionOf, readRecordSync } from "../../src/job/record.ts";
 import { roundLimit } from "../../src/job/rounds.ts";
 import { runOperation } from "../../src/operation.ts";
 import { projectWakes, projectWakesFolder } from "../../src/project/project-wake.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { escalationStep } from "../../src/runtime/escalation-step.ts";
 import { dropOperation } from "../../src/spec/ticket-moves.ts";
+import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 import { commitWithBoard, git, own, repository, republish, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
@@ -76,9 +77,10 @@ async function question(p: Project, id: string, fields: Record<string, unknown> 
 	await writeFile(join(p.root, ".limen", "questions", `${id}.json`), `${JSON.stringify(asked, null, 2)}\n`);
 }
 
-/** The question file `id` of the project, as JSON. */
-async function questionFile(p: Project, id: string): Promise<Record<string, unknown>> {
-	return JSON.parse(await readFile(join(p.root, ".limen", "questions", `${id}.json`), "utf8"));
+/** The question file `id` of the project, read by the question's validator (T-27 (2)). */
+async function questionFile(p: Project, id: string): Promise<Question> {
+	const file = join(p.root, ".limen", "questions", `${id}.json`);
+	return checkedJson(file, await readFile(file, "utf8"), questionOf);
 }
 
 /** The owner channel's escalation record of `id` with `action`, beside the project's copy, as its action writes it. */

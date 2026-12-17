@@ -10,7 +10,9 @@ import type { TestContext } from "node:test";
 import type { EngineInput } from "../../seat/engine-setup.ts";
 import type { Ran, Runner } from "../../seat/program.ts";
 import { atomicRename } from "../../src/atomic-write.ts";
+import { at, object, optional, string } from "../../src/boundary.ts";
 import { BRIDGE, CLAUDE_CODE, PI } from "../../src/platform/engine-install.ts";
+import { checkedJson, stringsByName } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 
 /** The user and group ids the tests run with; the fixtures count them as root's, so the files they make are root's. */
@@ -180,16 +182,26 @@ function lockfile(npm: Npm, versions: Readonly<Record<string, string>>): string 
 	return `${JSON.stringify({ name: "limen-engine", lockfileVersion: 3, requires: true, packages })}\n`;
 }
 
+/**
+ * A lockfile's version of each package below node_modules/, by its name, read by the validators of src/boundary.ts
+ * (T-27 (2)); the entry of the tree itself, which names no version, is not read.
+ */
+function packageVersions(value: unknown, field: string): Record<string, string> {
+	const place = at(field, "packages");
+	const packages = [...object()(object()(value, field).get("packages"), place)];
+	const version = (entry: unknown, key: string) =>
+		string(object()(entry, at(place, key)).get("version"), at(at(place, key), "version"));
+	return Object.fromEntries(
+		packages
+			.filter(([key]) => key.startsWith("node_modules/"))
+			.map(([key, entry]) => [key.slice("node_modules/".length), version(entry, key)]),
+	);
+}
+
 /** The versions in the lockfile of the tree `prefix`. */
 function lockedVersions(prefix: string): Record<string, string> {
-	const lock: { packages: Record<string, { version: string }> } = JSON.parse(
-		readFileSync(join(prefix, "package-lock.json"), "utf8"),
-	);
-	return Object.fromEntries(
-		Object.entries(lock.packages)
-			.filter(([key]) => key.startsWith("node_modules/"))
-			.map(([key, entry]) => [key.slice("node_modules/".length), entry.version]),
-	);
+	const file = join(prefix, "package-lock.json");
+	return checkedJson(file, readFileSync(file, "utf8"), packageVersions);
 }
 
 /**
@@ -241,9 +253,10 @@ export function fakeNpm(npm: Npm): Runner {
 			const given = named(npm, rest);
 			versions = { ...(existsSync(lockFile) ? lockedVersions(prefix) : {}), ...given };
 			if (rest.includes("--save-exact")) {
-				const manifest: { dependencies?: Record<string, string> } = JSON.parse(readFileSync(manifestFile, "utf8"));
-				const dependencies = { ...manifest.dependencies, ...given };
-				writeFileSync(manifestFile, `${JSON.stringify({ ...manifest, dependencies }, null, 2)}\n`);
+				const manifest = checkedJson(manifestFile, readFileSync(manifestFile, "utf8"), object());
+				const pinned = optional(stringsByName)(manifest.get("dependencies"), "dependencies");
+				const dependencies = { ...pinned, ...given };
+				writeFileSync(manifestFile, `${JSON.stringify({ ...Object.fromEntries(manifest), dependencies }, null, 2)}\n`);
 			}
 		}
 		for (const [name, version] of Object.entries(versions)) {

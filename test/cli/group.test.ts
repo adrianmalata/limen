@@ -7,6 +7,7 @@ import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs
 import { dirname, join } from "node:path";
 import { after, before, describe, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { arrayOf, string } from "../../src/boundary.ts";
 import { type GroupRun, readRun } from "../../src/job/group-cabinet.ts";
 import { acceptBatch, observeBatch } from "../../src/job/group-events.ts";
 import type { CriteriaRun, JobRecord } from "../../src/job/record.ts";
@@ -15,11 +16,13 @@ import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { synthesisRule } from "../../src/runtime/context-message.ts";
 import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
+import { checkedJson } from "../checked-json.ts";
 import { outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
 	commitFeature,
 	commitGroupPacket,
 	editRecord,
+	engineArgs,
 	engineEvents,
 	engineInstallRoot,
 	FINAL,
@@ -2132,7 +2135,7 @@ test("a second group runs two routes through draft, critique and final, and the 
 	// Every team continues in its own session into the critique; the final round is the first team's alone.
 	const chain = jobs.map((job) => `${job.team} ${job.round} ${jobs.findIndex((other) => other.id === job.parent)}`);
 	assert.deepEqual(chain, ["team-1 0 -1", "team-2 0 -1", "team-1 1 0", "team-2 1 1", "team-1 2 2"]);
-	const argv: string[] = JSON.parse(jobFile(p, jobs[3]?.id ?? "", "fake-argv.json"));
+	const argv = engineArgs(p, jobs[3]?.id ?? "");
 	assert.deepEqual([argv[argv.indexOf("--model") + 1], argv[argv.indexOf("--thinking") + 1]], ["fake-2", "low"]);
 	const finalTask = readFileSync(join(jobDir(p, jobs[4]?.id ?? ""), "task.md"), "utf8");
 	assert.match(finalTask, /rounds\/1-draft\/team-2\.md[\s\S]*rounds\/2-critique\/team-2\.md/);
@@ -2319,7 +2322,8 @@ async function fixture() {
 	const checkJob = async (id: string, selected: string[]) => {
 		assert.equal(waitJob(p, id), "done");
 		assert.deepEqual(jobRecord(p, id)?.extensions, selected);
-		const argv: string[] = JSON.parse(await readFile(join(jobDir(p, id), "fake-argv.json"), "utf8"));
+		const recorded = join(jobDir(p, id), "fake-argv.json");
+		const argv = checkedJson(recorded, await readFile(recorded, "utf8"), arrayOf(string));
 		assert.ok(argv.includes("--no-extensions"));
 		const loaded = argv.flatMap((arg, index) => (arg === "--extension" ? [argv[index + 1]] : []));
 		for (const hook of ["finish", "steering", "communication", "group-peer"]) {

@@ -76,7 +76,7 @@ function readFailure(path: string): string {
 
 /** `FULL` with `change` applied to a copy of it, as the text of a routes file. */
 function fullWith(change: (routes: Record<string, Record<string, unknown>>) => void = () => {}): string {
-	const routes: Record<string, Record<string, unknown>> = JSON.parse(JSON.stringify(FULL));
+	const routes: Record<string, Record<string, unknown>> = structuredClone(FULL);
 	change(routes);
 	return `${JSON.stringify(routes)}\n`;
 }

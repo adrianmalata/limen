@@ -34,6 +34,7 @@ import {
 	damagedRecord,
 	damageMessage,
 	editRecord,
+	engineArgs,
 	engineInstallRoot,
 	engineViews,
 	FINAL,
@@ -146,7 +147,7 @@ test("a spawn from an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job 
 
 /** The provider, the model and the reasoning level that the engine of the job `id` was started with. */
 function engineRoute(p: Plant, id: string): readonly (string | undefined)[] {
-	const argv: string[] = JSON.parse(jobFile(p, id, "fake-argv.json"));
+	const argv = engineArgs(p, id);
 	return ["--provider", "--model", "--thinking"].map((flag) =>
 		argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined,
 	);

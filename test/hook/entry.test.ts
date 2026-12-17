@@ -11,7 +11,7 @@ import { engineInstall } from "../../src/platform/engine-install.ts";
 import { coordinatorArgv } from "../../src/runtime/coordinator-session.ts";
 import { type HookSession, hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { importsOf } from "../imports.ts";
-import { jobFile, plant, spawnJob, waitJob } from "../plant.ts";
+import { engineArgs, plant, spawnJob, waitJob } from "../plant.ts";
 
 const HOOKS = fileURLToPath(new URL("../../hook", import.meta.url));
 const ENTRIES = join(HOOKS, "entry");
@@ -90,7 +90,7 @@ test("a job's engine argv names every hook of its set by its entry, and no hook 
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say done");
 	assert.equal(waitJob(p, id), "done");
-	const argv: string[] = JSON.parse(jobFile(p, id, "fake-argv.json"));
+	const argv = engineArgs(p, id);
 	assert.deepEqual(
 		extensions(argv),
 		hookSet({ session: "job", member: false }).map((hook) => hookEntry(hook)),

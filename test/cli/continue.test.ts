@@ -5,6 +5,7 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { after, before, describe, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { arrayOf, string } from "../../src/boundary.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { withLock } from "../../src/lock.ts";
 import { limenCommand } from "../../src/parser.ts";
@@ -15,6 +16,7 @@ import type { BridgeView } from "../../src/runtime/bridge-view.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import type { Criterion } from "../../src/spec/acceptance.ts";
+import { checkedJson } from "../checked-json.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	BRIDGED,
@@ -24,6 +26,7 @@ import {
 	damagedLiveJob,
 	damageMessage,
 	editRecord,
+	engineArgs,
 	engineInstallRoot,
 	engineLines,
 	engineViews,
@@ -51,6 +54,7 @@ import {
 	startedJob,
 	switchModules,
 	TICKET,
+	transcriptEntry,
 	until,
 	waitJob,
 	workAt,
@@ -150,7 +154,7 @@ test("a continuation of a ticket's worker after a filed PASS of its branch has t
 
 /** The provider, the model and the reasoning level that the engine of the job `id` was started with. */
 function engineRoute(p: Plant, id: string): readonly (string | undefined)[] {
-	const argv: string[] = JSON.parse(readFileSync(join(jobDir(p, id), "fake-argv.json"), "utf8"));
+	const argv = engineArgs(p, id);
 	return ["--provider", "--model", "--thinking"].map((flag) =>
 		argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined,
 	);
@@ -239,7 +243,7 @@ test("limen continue copies the parent's session transcript with the transcript'
 
 /** The entries of type `limen-context` in the job `id`'s session transcript: the context messages its session holds. */
 function contextEntries(p: Plant, id: string): number {
-	const entries = engineLines<{ customType?: string }>(join(jobDir(p, id), "session"), "fake.jsonl");
+	const entries = engineLines(join(jobDir(p, id), "session"), "fake.jsonl", transcriptEntry);
 	return entries.filter((entry) => entry.customType === "limen-context").length;
 }
 
@@ -490,7 +494,7 @@ test("a reviewer's continuation runs with the reviewer's tool list and its paren
 	const child = startedJob(limen(p, ["continue", parent, "say looked again"]));
 	assert.equal(waitJob(p, child), "failed");
 	const saved = (id: string, name: string) => readFileSync(join(jobDir(p, id), name), "utf8");
-	const argv: string[] = JSON.parse(saved(child, "fake-argv.json"));
+	const argv = engineArgs(p, child);
 	assert.deepEqual(
 		{
 			tools: argv[argv.indexOf("--tools") + 1],
@@ -530,7 +534,8 @@ test("a job continued with limen continue starts an engine whose environment hol
 	const id = startedJob(limen(p, ["continue", parent, "say continued"]));
 	await jobEnded(p, id, t.signal);
 	// The fake engine records the names of its LIMEN_, HERDR_ and PI_ variables.
-	const names: string[] = JSON.parse(readFileSync(join(jobDir(p, id), "fake-env.json"), "utf8"));
+	const env = join(jobDir(p, id), "fake-env.json");
+	const names = checkedJson(env, readFileSync(env, "utf8"), arrayOf(string));
 	assert.deepEqual(
 		[jobState(p, id), names.includes("LIMEN_JOB_ID"), names.includes("LIMEN_CONTINUE")],
 		["done", true, false],
@@ -821,9 +826,8 @@ test("continue resumes the parent's session, linked, with its extensions or a re
 		await writeFile(path, "export default () => {};\n", { mode: 0o644 });
 	}
 	const parent = await spawned(["--detached", "--extension", first, "--priority", "3"])(p);
-	const argv = (id: string): string[] => JSON.parse(jobFile(p, id, "fake-argv.json"));
 	const extensions = (id: string) =>
-		argv(id).flatMap((value, index, all) => (value === "--extension" ? [all[index + 1] ?? ""] : []));
+		engineArgs(p, id).flatMap((value, index, all) => (value === "--extension" ? [all[index + 1] ?? ""] : []));
 	const parentRecord = jobRecord(p, parent)?.extensions;
 	const transcript = readFileSync(join(jobDir(p, parent), "session/fake.jsonl"), "utf8");
 	const continued = (flags: readonly string[]) => {

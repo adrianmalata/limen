@@ -7,8 +7,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { boolean, object, optionalFields, string } from "../src/boundary.ts";
 import { readSessionFile } from "../src/job/usage.ts";
-import { engineEvents, engineLines, engineViews, plant, registerThisProcess, until, writeRecord } from "./plant.ts";
+import {
+	engineEvents,
+	engineLines,
+	engineViews,
+	plant,
+	registerThisProcess,
+	transcriptEntry,
+	until,
+	writeRecord,
+} from "./plant.ts";
 
 const FAKE_ENGINE = fileURLToPath(new URL("./fake-engine.mjs", import.meta.url));
 /** Pi's agent directory of the fake engine in these tests, below each test's own folder. */
@@ -388,8 +398,7 @@ test("E-23: Pi's empty system entry enters the transcript once, after a custom m
 		`pi.on("session_start", () => pi.sendMessage({ customType: "context", content: "context", display: false }, { triggerTurn: false }));\n${afterFirstSettle(WAKE)}`,
 	);
 	again(dir, "--continue", "say again");
-	type Entry = { type: string; customType?: string; message?: { role: string; content: unknown } };
-	const entries: Entry[] = engineLines<Entry>(join(dir, "session"), "fake.jsonl").filter(
+	const entries = engineLines(join(dir, "session"), "fake.jsonl", transcriptEntry).filter(
 		(entry) => entry.type !== "session",
 	);
 	assert.deepEqual(
@@ -520,12 +529,17 @@ pi.on("agent_end", (_event, context) => { ended = true; note({ end: true, idle: 
 pi.on("agent_settled", (event, context) => { note({ settled: event.aborted, idle: context.isIdle() }); if (ended) race?.(); });
 pi.registerCommand("race", { handler: () => { pi.sendUserMessage("first"); pi.sendUserMessage("second", { deliverAs: "followUp" }); return new Promise((resolve) => (race = resolve)); } });`;
 
+/** A note of `RACE` in seen.jsonl, with no field but those it writes. */
+function raceNote(value: unknown, field: string) {
+	const fields = object(["start", "enter", "end", "settled", "idle"])(value, field);
+	return optionalFields(fields, field, { start: string, enter: string, end: boolean, settled: boolean, idle: boolean });
+}
+
 // The fake reserved the session at the send, so there two sends of one stretch joined one run, which they never do in
 // Pi (A-090).
 test("E-21: two sends made in one stretch while the session is idle start two runs; the second fails with Pi's text and settles inside the first", async (t) => {
 	const dir = await fake(t, "/race\nsay done", RACE);
-	type Seen = { start?: string; enter?: string; end?: true; settled?: boolean; idle?: boolean };
-	const seen = engineLines<Seen>(dir, "seen.jsonl");
+	const seen = engineLines(dir, "seen.jsonl", raceNote);
 	const [first, end] = [seen.findIndex((one) => one.start === "first"), seen.findIndex((one) => one.end)];
 	const busy =
 		"Agent is already processing a prompt. Use steer() or followUp() to queue messages, or wait for completion.";
