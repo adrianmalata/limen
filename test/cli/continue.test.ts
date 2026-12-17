@@ -865,6 +865,32 @@ test("GROUP_EXTENSIONS_PARENT: the continuation of a group worker whose extensio
 	);
 });
 
+// The parent's recorded extensions are its team's, and the lead names another: an argument the command cannot take
+// (T-02), refused before the continuation writes (T-38 (1)).
+test("GROUP_EXTENSIONS: the lead's continuation of a group worker with an --extension that differs from its team's exits 2 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const [team, other] = [join(p.parent, "team.ts"), join(p.parent, "other.ts")];
+	// Each mode is given, so no umask makes an extension group-writable, which the check refuses first (R-128).
+	for (const path of [team, other]) {
+		await writeFile(path, "export default () => {};\n", { mode: 0o644 });
+	}
+	git(p.root, "branch", "limen/gone");
+	const env = await finishedWorker(p, { extensions: [team] }, { teamExtensions: { "team-1": [team] } });
+	const before = snapshot(p.root);
+	const continued = limen(p, ["continue", WORKER, "go on", "--extension", other], { env });
+	assert.deepEqual(
+		[
+			continued.status,
+			readOutcome(continued).code,
+			outputText(continued).includes("recorded team extensions"),
+			snapshot(p.root),
+		],
+		[2, "GROUP_EXTENSIONS", true, before],
+		continued.stderr,
+	);
+});
+
 // A-025 (R-128): a record that names an extension in a folder others can write keeps it, and the continuation that
 // would load it refuses, as a refusal of a record (exit 1, T-02), before it writes (T-38 (1)), naming the folder.
 test("BAD_EXTENSION: a continuation whose parent's record names an extension in a folder others can write exits 1 naming the folder and leaves the snapshot identical", async (t) => {

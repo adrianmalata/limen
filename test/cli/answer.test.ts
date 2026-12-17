@@ -1,8 +1,4 @@
-// `limen answer` (src/owner/question-changes.ts): the registered coordinator closes a question with a quote that stands
-// verbatim at `path:line` of the published copy; it starts nothing and opens no ticket (D-239), and a refused answer
-// writes nothing (T-05 (2),
-// R-068), a source that a symbolic link of the copy leads to among them (R-169), an escalation, which only the owner
-// channel closes (R-178), and a question the owner's decision answered (R-180).
+// `limen answer` (src/owner/question-changes.ts): a question closed by a quote on the copy, and its refusals.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, symlink, writeFile } from "node:fs/promises";

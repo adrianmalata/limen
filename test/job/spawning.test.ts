@@ -619,9 +619,10 @@ test("A-034: a re-review's task holds ## Owner decisions with its ticket's activ
 	);
 });
 
-// T-38 (2), R-179: the ticket's active decisions are a fact the spawn's validate holds, so a `limen decide` between its
-// checks and its writes ends it before its first write, rather than give the job a task without the new entry.
-test("A-034: a worker spawn whose ticket's owner decisions change between its checks and its writes ends in STATE_CHANGED and writes nothing", async (t) => {
+// A-034, T-38 (2), R-179: the ticket's active decisions are a fact the spawn's validate holds, so a `limen decide`
+// between its checks and its writes ends it before its first write, rather than give the job a task without the new
+// entry.
+test("STATE_CHANGED: a worker spawn whose ticket's owner decisions change between its checks and its writes ends in a transient failure and writes nothing", async (t) => {
 	const p = await plainPlant(t);
 	await sectionedTicket(p);
 	const quiet = { line: () => undefined, diagnostic: () => undefined };

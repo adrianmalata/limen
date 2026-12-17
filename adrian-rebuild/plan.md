@@ -4761,7 +4761,7 @@ Columns:
 | R-245 | The housekeeping tests move to the seat sweep's and the registry's files, and every other test file is placed | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | done |
 | R-247 | Every registry command has its success test | 9 | T-28, D-076, D-270 | R-230, R-231, R-239, R-241, R-243, R-244 | M | delegated | night | — | — | — | done |
-| R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | ready |
+| R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | done |
 | R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | ready |
 | R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | ready |
 | R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | ready |
@@ -7109,13 +7109,18 @@ note). R-247 `done` (the first implementer's `BLOCKED`: `github doctor` cannot p
 change of `src/`, settled under D-183 and D-186 as **D-277**: R-247 lands twelve success tests, the list keeps `github
 doctor` alone, new ticket **R-253** (M, `delegated`, `night`, after R-247 and R-250, `planned`, no `ticket.md`), stage
 9 at 42; a fresh implementer `DONE`; gate exit 0, 4511/4511; review round 1 PASS, notes 1 and 2 fixed in round 2 by
-Decision 4, gate again 4511/4511, round 2 PASS). No question. Next: R-248.
+Decision 4, gate again 4511/4511, round 2 PASS). R-248 `done` (`fails-before.mjs` not run by Decision 3, as it copies
+every changed file of `test/`; round 1 PASS, two notes fixed in round 2 by Decision 4; round 2 **FAIL**: the removed
+`GROUP_ALLOWANCE` check was the only test of the review's and the continuation's slots, a blocking finding after the
+two fix rounds, settled under D-183 and **D-227 (3)** as Decision 5 with a round 3 that restored the check and made
+both `GROUP_EXTENSIONS` tests check their words, after one more `BLOCKED` settled as Decision 5 (3); gate 4527/4527
+after each round; round 3 PASS). No question. Next: R-249.
 
 Next (for the night runs of D-274 and for `limen-rebuild-125`, which restarts them, 2026-12-16, about 23:10; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
-`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 8 tickets left, 6 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267–D-272, D-274 and D-275; the night of D-274 runs until
    08:00.
-1. The night (D-274): R-238, R-246 and R-247 are `done`; R-248, R-249, R-250 and R-251 are `ready` (`ticket.md` at
+1. The night (D-274): R-238, R-246, R-247 and R-248 are `done`; R-249, R-250 and R-251 are `ready` (`ticket.md` at
    `92767a73`), taken in that order by protocol step 1; R-252 (D-276) and R-253 (D-277) need their `ticket.md` by day; R-251 depends on R-238, R-249 and R-250, so its facts and counts are checked again
    at the HEAD it starts from. R-082 comes last: its `ticket.md` is a day session's (D-161 (b)), from
    `evidence/inventories/R-082.md` §7 and its notes in `## Tickets` (R-239's among them), once R-251 is `done`. R-240's

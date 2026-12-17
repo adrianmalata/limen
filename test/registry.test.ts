@@ -122,7 +122,8 @@ test("T-19: every exported command handler under src/commands/ is the handler of
 	assert.deepEqual(loose, []);
 });
 
-test("T-19: every registry entry has every field of R-014 with an allowed value", () => {
+// R-014 gave an entry its fields.
+test("T-19: every registry entry has every field of an entry with an allowed value", () => {
 	assert.equal(new Set(REGISTRY.map((entry) => entry.name)).size, REGISTRY.length, "entry names are unique");
 	for (const entry of REGISTRY) {
 		const problems = [
@@ -144,7 +145,8 @@ test("T-19: every registry entry has every field of R-014 with an allowed value"
 	}
 });
 
-test("D-022: an entry declares the ids keys of R-014 and no others", () => {
+// R-014 Change 1: the ids keys of each command are those `IDS` and `TICKET_IDS` above list for it.
+test("D-022: an entry declares the ids keys listed for its command and no others", () => {
 	const declared = Object.fromEntries(
 		REGISTRY.filter((entry) => entry.ids.length).map((entry) => [entry.name, entry.ids]),
 	);
@@ -385,16 +387,16 @@ test("D-045: status and show, which no longer reap, are read commands; seat swee
 	});
 });
 
-// D-039, R-032: the ticket that moves a command leaves no entry of the name it moved.
-test("D-039: the registry holds no sweep, which R-032 made the seat's seat sweep", () => {
+// D-039, R-032: the ticket that moves a command leaves no entry of the name it moved; R-032 moved sweep.
+test("D-039: the registry holds no sweep, which became the seat's seat sweep", () => {
 	assert.deepEqual(
 		REGISTRY.filter((entry) => entry.name === "sweep").map((entry) => entry.name),
 		[],
 	);
 });
 
-// D-097 (4) (b), (k): prune, retire and the close of leftover Herdr tabs became daily steps of the seat sweep.
-test("D-039: the registry holds no prune and no close, which R-101 made daily steps of the seat sweep", () => {
+// D-097 (4) (b), (k), R-101: prune, retire and the close of leftover Herdr tabs became daily steps of the seat sweep.
+test("D-039: the registry holds no prune and no close, which became daily steps of the seat sweep", () => {
 	assert.deepEqual(
 		REGISTRY.filter((entry) => ["prune", "close"].includes(entry.name)).map((entry) => entry.name),
 		[],

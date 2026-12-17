@@ -1,8 +1,4 @@
-// seat/research-account.ts: root's install of the spool and the scan's and runner's units through a recording runner,
-// the scan of each file of a temporary spool into a temporary state folder, against a project's published copy, its
-// advance of each queued question's runs, two researchers and then the judge (R-201, R-210, R-214), the results
-// folder it makes at queue time, the queue file it removes and its daily prune (R-202), and the re-queue of a run the
-// 5-hour limit stopped (R-216).
+// seat/research-account.ts: root's install and units, the spool's scan, its runs, results, prune and re-queue.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -1280,10 +1276,14 @@ test("a second scan the same day prunes nothing, however old an entry", async (t
 	);
 });
 
-test("run with no hand-off exits 0 and says nothing, and run with words exits 2", async (t) => {
+test("run with no hand-off exits 0 and says nothing", async (t) => {
 	const f = await fixture(t);
 	const ran = await runResearch(input(f, ["run"]));
 	assert.deepEqual([ran.code, ran.stdout, ran.stderr], [0, "", ""]);
+});
+
+test("run with a word after it exits 2 with BAD_ARGUMENT", async (t) => {
+	const f = await fixture(t);
 	const wrong = await runResearch(input(f, ["run", "now"]));
 	assert.deepEqual([wrong.code, ended(wrong).code], [2, "BAD_ARGUMENT"], wrong.stderr);
 });

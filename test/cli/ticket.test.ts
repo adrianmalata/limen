@@ -1,4 +1,4 @@
-// `limen ticket`: what check, new, start, drop, commit and done write or refuse, and how they keep the board and the map.
+// `limen ticket`: what check, new, start, drop, commit and done write or refuse, and how they keep the board and map.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";

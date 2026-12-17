@@ -1,5 +1,4 @@
-// seat/deploy.ts on fixtures: a bare origin, a clone of it as the checkout, and a password file whose home has a
-// registry; and its check of the seat sweep's units (seat/sweep-units.ts) against a fake systemd-analyze.
+// seat/deploy.ts on a bare origin and its clone as the checkout, and its check of the seat sweep's units.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -740,7 +739,8 @@ test("R-055: a failed owner channel units step returns the checkout and runs the
 	assert.ok(run.stderr.includes(`the alerts' units of the previous commit ${f.older} are in place again`), run.stderr);
 });
 
-test("D-085, R-055: the seat services are the alerts, the owner channel, the GitHub module and the research scan, each with its units step in the new checkout", () => {
+// R-055: the owner channel's service joined the alerts' among the services whose units a tag renders again.
+test("D-085: the seat services are the alerts, the owner channel, the GitHub module and the research scan, each with its units step in the new checkout", () => {
 	const services = seatServices("/opt/limen", "/etc/systemd/system");
 	assert.deepEqual(
 		services.map(({ name, service, step }) => [name, service, step("an-account").argv.slice(1)]),

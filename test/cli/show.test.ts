@@ -5,7 +5,6 @@ import { basename, join } from "node:path";
 import { test } from "node:test";
 import { renderJobDirectory } from "../../src/job/listing.ts";
 import type { JobRecord, Scope } from "../../src/job/record.ts";
-import { completionWake } from "../../src/job/wake-text.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
@@ -872,8 +871,9 @@ test("show --result of a result of invalid UTF-8 bytes counts the bytes left fro
 	);
 });
 
-// R-051 Decision 8 (F8): the wake named a result with a second name, with its size and the command, which refused it.
-test("BAD_DATA: a result with a second name is refused by show --result and named not readable, with no size, in the wake", async (t) => {
+// R-051 Decision 8 (F8): `--result` reads a result only as a regular file with one name; the wake's Result: line of such
+// a result is a test of test/job/wake-text.test.ts.
+test("BAD_DATA: a result with a second name is refused by show --result with exit 4", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, READ);
@@ -882,16 +882,7 @@ test("BAD_DATA: a result with a second name is refused by show --result and name
 	await writeFile(other, "a file with two names\n");
 	await link(other, join(dir, "result"));
 	const run = limen(p, ["show", READ, "--result"]);
-	const header = completionWake(dir).split("\n");
-	assert.deepEqual(
-		[run.status, readOutcome(run).code, header.filter((line) => line.startsWith("Result:"))],
-		[
-			4,
-			"BAD_DATA",
-			[`Result: not readable: ${join(dir, "result")}: expected a regular file with one name, got "2 names"`],
-		],
-		`${run.stdout}${run.stderr}`,
-	);
+	assert.deepEqual([run.status, readOutcome(run).code], [4, "BAD_DATA"], `${run.stdout}${run.stderr}`);
 });
 
 // R-051 Decision 8 (F6): the advisory wake names the note's source and time, and `limen show` prints its text.

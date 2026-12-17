@@ -1984,3 +1984,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10)
 - Commit: R-247
 - Rollback: git revert $(git log --format=%H --grep='^R-247:' adrian-rebuild --)
+
+## 2026-12-17 R-248 Each named test checks one mechanism, and the named test files open with one line
+- What: splits in `test/project/published-copy.test.ts`, `test/research/engine-run.test.ts`, `test/research/runs.test.ts`, `test/seat/research-account.test.ts`, `test/job/forecasting.test.ts`, `test/hook/fixed-text.test.ts`; spawn's refusal table into four `CODE:` tests (`test/cli/spawn.test.ts`); the group's whole run (`test/cli/group.test.ts`) keeps only the checks no `CODE:` test makes, and `GROUP_EXTENSIONS`'s spawn and continuation tests check its words (`test/cli/continue.test.ts`); the wake's A-008 check (`test/job/wake-text.test.ts`) and the `Result:` line's own test; names with one identifier and `MANY_IDENTIFIERS` gone (`test/structure.test.ts`); "team job" in `test/job/finalize.test.ts`; one opening line in each test file it writes (`decide`, `deploy`, `answer`, `limen-group-fixture`, `github-doctor` and others)
+- Why: T-29 (2), (3), (5), T-18, D-092, D-270 (1)–(3); row R-248 of the R-083 inventory; notes N5–N9 and of R-146, R-220, R-228, R-239
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-248.gate` → exit 0 (4527/4527, tools 872/872), after each of three rounds; `fails-before.mjs` not run (Decision 3; the implementer's in-tree bite runs are the evidence); review PASS in round 3 (round 2's blocking finding settled under D-183 and D-227 (3), Decision 5)
+- Measurement: unmeasured (plan.md → Measurement: M-10)
+- Commit: R-248
+- Rollback: git revert $(git log --format=%H --grep='^R-248:' adrian-rebuild --)

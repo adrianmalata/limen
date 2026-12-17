@@ -1,11 +1,6 @@
-// src/job/wake-text.ts: the text of a job's wake, a header computed from the job's record and Limen's own counts (A-008),
-// here its goldens for a worker done, declared done by the coordinator (R-186) or waiting for its question (R-068), a
-// review with each of its three verdict lines (R-064) and its filing (R-070), a review's round of its ticket's round
-// limit (R-069), a worker's criteria run with each of its three outcomes (R-162), the land of a done job's branch, met
-// or blocked by a code (R-185), a failure and the subscription limit, none with text the job or its run wrote, nor a
-// run's, a filing's or a refusal's reason, on job folders in the OS temporary folder.
+// src/job/wake-text.ts: a job's wake, a header from its record and Limen's own counts with no text the job wrote.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -62,6 +57,22 @@ test("A-008: the wake of a done worker is its header: label, state, branch, role
 			].join("\n"),
 			false,
 		],
+	);
+});
+
+// R-051 Decision 8 (F8): the wake named a result with a second name, with its size and the command, which refused it.
+test("the wake of a job whose result has a second name names it not readable, with no size and no command", (t) => {
+	const jobs = jobsFolder(t);
+	const job = jobOf(jobs, "2026-12-02-linked-2b3c4d5e", { state: "done", label: "linked" });
+	const other = join(jobs, "other-name.txt");
+	writeFileSync(other, "a file with two names\n");
+	rmSync(join(job, "result"));
+	linkSync(other, join(job, "result"));
+	assert.deepEqual(
+		completionWake(job)
+			.split("\n")
+			.filter((line) => line.startsWith("Result:")),
+		[`Result: not readable: ${join(job, "result")}: expected a regular file with one name, got "2 names"`],
 	);
 });
 
@@ -619,21 +630,6 @@ test("the advisory wake of a queue diagnosis names the note's source and time, a
 	);
 });
 
-// A-008: a done wake ended with "Then land the work at the verified commit." after the job's whole final message and
-// the task's first sentence (moved from test/u3-turn-signal.test.ts, T-29 (6)).
-test("no completion wake sends a job to landing or carries its final message or its task, whatever its state", (t) => {
-	const jobs = jobsFolder(t);
-	const wakes = (["done", "stopped", "failed"] as const).map((state) => {
-		const job = jobOf(jobs, `2026-12-02-${state}-6a7b8c9d`, { state, label: "F001" });
-		writeFileSync(join(job, "task.md"), "Implement F001.\n");
-		return completionWake(job);
-	});
-	assert.deepEqual(
-		wakes.map((wake) => [/\bland/i.test(wake), wake.includes(JOB_TEXT), wake.includes("Implement F001")]),
-		Array(3).fill([false, false, false]),
-	);
-});
-
 // R-051 Decision 7 (F4): the wake carried the first line of the job folder's start-notice, a file the job can write.
 test("the wake of a job whose start notice no session got says how long it waited in the start queue, from its record and not from the notice's text", (t) => {
 	const job = jobOf(jobsFolder(t), "2026-12-02-waited-7b8c9d0e", {
@@ -769,6 +765,28 @@ test("A-008: the wake of a done worker whose land is blocked names the code and 
 test("the wake of a job that is not done states no land", async (t) => {
 	const { jobs, tip } = await landProject(t, "passed");
 	assert.deepEqual(landLines(reviewerOf(jobs, tip, "failed")), []);
+});
+
+/** The sentence a done wake ended with, after the job's whole final message and its task's first sentence (A-008). */
+const LAND_IT = "Then land the work at the verified commit.";
+
+// A-008 (moved from test/u3-turn-signal.test.ts, T-29 (6)): the done job is a writer whose land's conditions hold, so
+// its wake states them (R-185); the test refuses the sentence that sent the coordinator to land, not every word land.
+test("no completion wake sends a job to landing or carries its final message or its task, whatever its state", async (t) => {
+	const { jobs, worker, tip } = await landProject(t, "passed");
+	reviewerOf(jobs, tip);
+	const others = jobsFolder(t);
+	const ended = (["stopped", "failed"] as const).map((state) =>
+		jobOf(others, `2026-12-02-${state}-6a7b8c9d`, { state, label: "F001" }),
+	);
+	const wakes = [worker, ...ended].map((job) => {
+		writeFileSync(join(job, "task.md"), "Implement F001.\n");
+		return completionWake(job);
+	});
+	assert.deepEqual(
+		wakes.map((wake) => [wake.includes(LAND_IT), wake.includes(JOB_TEXT), wake.includes("Implement F001")]),
+		Array(3).fill([false, false, false]),
+	);
 });
 
 // The note of R-071: a record that does not read throws BAD_DATA, which the hook would turn into no wake at all.

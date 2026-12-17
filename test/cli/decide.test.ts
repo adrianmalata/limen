@@ -1,8 +1,4 @@
-// `limen decide` (src/owner/decision-changes.ts): the registered coordinator records an owner decision whose quote
-// stands in an owner message of its current Pi session, with a scope and a lifetime; an entry is never rewritten, a
-// later one supersedes or revokes it, `--answers` closes the question the decision answers (T-05 (3), R-180) and opens
-// the ticket that records it in docs/ (T-05 (4), R-074), and a refused decision writes nothing (A-034, T-16, T-42,
-// R-072).
+// `limen decide` (src/owner/decision-changes.ts): what an owner decision records, closes and opens, and its refusals.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -182,7 +178,7 @@ test("limen decide: --scope ticket:F001 --until ticket-done records a decision f
 });
 
 // A-034: "Entries are immutable, ADR-style … a change is a new entry"; the next id follows the highest one.
-test("limen decide: --supersedes D-001 writes D-002, leaves D-001 as it was, and limen status lists only D-002 as active", async (t) => {
+test("limen decide: --supersedes the first entry writes the second, leaves the first as it was, and limen status lists only the second as active", async (t) => {
 	const c = await coordinated(t);
 	assert.equal(decide(c, [...FIRST, "--until", "revoked"]).status, 0);
 	const first = readFileSync(join(c.p.root, ".limen", "decisions", "D-001.json"), "utf8");
@@ -221,7 +217,7 @@ test("limen decide: --supersedes D-001 writes D-002, leaves D-001 as it was, and
 });
 
 // A-034: a revoke ends an entry with the owner's words and takes no decision of its own.
-test("limen decide: --revokes D-002 with a quote and no decision writes D-003, and limen status lists no active decision", async (t) => {
+test("limen decide: --revokes the second entry with a quote and no decision writes a third, and limen status lists the second as no longer active", async (t) => {
 	const c = await coordinated(t);
 	assert.equal(decide(c, [...FIRST, "--until", "revoked"]).status, 0);
 	assert.equal(decide(c, [...FIRST, "--until", "2099-12-31"]).status, 0);
@@ -405,7 +401,7 @@ test("DECISION_FORM: a decision with no --until, one of spaces only, a revoke wi
 	);
 });
 
-test("BAD_DECISION_ID: --supersedes or --revokes with a word that is no entry id such as D-001 exits 2 and writes nothing", async (t) => {
+test("BAD_DECISION_ID: --supersedes or --revokes with a word not of an entry id's form, D- and three digits, exits 2 and writes nothing", async (t) => {
 	const c = await coordinated(t);
 	const before = snapshot(c.p.root);
 	const runs = [

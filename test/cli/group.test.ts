@@ -2337,6 +2337,10 @@ async function onlyGroup(root: string): Promise<GroupRun> {
 	return readRun(root, ids[0] ?? "");
 }
 
+// The refusals of a team's spawns and continuations have tests of their own that compare the snapshot:
+// GROUP_EXTENSIONS in test/cli/spawn.test.ts and test/cli/continue.test.ts, GROUP_REVIEW_BRANCH in
+// test/cli/spawn.test.ts, and GROUP_EXTENSIONS_PARENT, GROUP_ALLOWANCE and GROUP_TEAM_JOB in
+// test/cli/continue.test.ts. The run keeps two checks that those tests do not make, each with its reason above it.
 test("Pi teams keep common and private selections through workers, reviews and continuation", async (context) => {
 	const f = await fixture();
 	context.after(f.cleanup);
@@ -2356,8 +2360,6 @@ test("Pi teams keep common and private selections through workers, reviews and c
 	for (const coordinator of run.members) {
 		const expected = run.teamExtensions?.[coordinator.team] ?? [];
 		await f.checkJob(coordinator.id, expected);
-		const refused = f.launch(run, coordinator.team, "--extension", f.privatePath);
-		assert.match(`${refused.status} ${refused.stderr}`, /^2 .*recorded team extensions/s);
 		const child = f.launch(
 			run,
 			coordinator.team,
@@ -2366,8 +2368,8 @@ test("Pi teams keep common and private selections through workers, reviews and c
 		assert.equal(child.status, 0, child.stderr);
 		const id = startedJob(child);
 		await f.checkJob(id, expected);
-		const bad = f.resume(id, "--extension", f.privatePath);
-		assert.match(`${bad.status} ${bad.stderr}`, /^2 .*recorded team extensions/s);
+		// GROUP_EXTENSIONS_PARENT's test in test/cli/continue.test.ts checks the refusal's exit code, code and snapshot,
+		// not these words, so the run keeps them.
 		await editRecord(jobDir(f, id), () => ({ extensions: [] }));
 		assert.match(f.resume(id).stderr, /parent does not match/);
 		await editRecord(jobDir(f, id), () => ({ extensions: expected }));
@@ -2379,15 +2381,12 @@ test("Pi teams keep common and private selections through workers, reviews and c
 		assert.deepEqual([entry?.parent, entry?.team], [id, coordinator.team]);
 		assert.ok(entry && entry.deadline <= run.deadline - run.reserveMs);
 		const branch = jobRecord(f, id)?.branch ?? "";
-		// Jobs of the group and its round driver write in .limen/ here, so this status is the check; GROUP_REVIEW_BRANCH
-		// of test/cli/spawn.test.ts compares the snapshot on a written run.
-		assert.equal(f.launch(run, coordinator.team, "--review", "--branch", "main").status, 1);
 		const review = f.launch(run, coordinator.team, "--review", "--branch", branch);
 		assert.equal(review.status, 0, review.stderr);
 		await f.checkJob(startedJob(review), expected);
-		// As above: GROUP_ALLOWANCE of test/cli/continue.test.ts compares the snapshot on a written run.
+		// GROUP_ALLOWANCE's test in test/cli/continue.test.ts fills the one slot with the worker alone, so only this run
+		// shows that a team job's review and a worker's continuation each take a slot of the team's allowance.
 		assert.equal(f.resume(continuedId).status, 1, "continuation uses the total launch allowance");
-		assert.match(f.resume(coordinator.id).stderr, /next group round/);
 	}
 });
 

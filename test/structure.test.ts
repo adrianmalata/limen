@@ -3348,24 +3348,8 @@ test("the identifier scan counts each resolving ID and declared code once, and s
 	assert.deepEqual(found, [["T-29", "A-034", "D-270", "R-083"], ["UNTYPED"], ["BAD_ARGUMENT"]]);
 });
 
-/**
- * T-29 (2): the tests of test/ whose names hold more than one identifier, as `<file>: <name>`. The list may only
- * shrink, and R-248 ends it.
- */
-const MANY_IDENTIFIERS: readonly string[] = [
-	"test/cli/decide.test.ts: BAD_DECISION_ID: --supersedes or --revokes with a word that is no entry id such as D-001 exits 2 and writes nothing",
-	"test/cli/decide.test.ts: limen decide: --revokes D-002 with a quote and no decision writes D-003, and limen status lists no active decision",
-	"test/cli/decide.test.ts: limen decide: --supersedes D-001 writes D-002, leaves D-001 as it was, and limen status lists only D-002 as active",
-	"test/cli/spawn.test.ts: TICKET_ROLE_TASK: the spawn of a task alone, the form before R-181, exits 2 and names the worker's spawn by the task's ticket number in next",
-	"test/job/spawning.test.ts: A-034: a worker spawn whose ticket's owner decisions change between its checks and its writes ends in STATE_CHANGED and writes nothing",
-	"test/registry.test.ts: D-022: an entry declares the ids keys of R-014 and no others",
-	"test/registry.test.ts: D-039: the registry holds no prune and no close, which R-101 made daily steps of the seat sweep",
-	"test/registry.test.ts: D-039: the registry holds no sweep, which R-032 made the seat's seat sweep",
-	"test/registry.test.ts: T-19: every registry entry has every field of R-014 with an allowed value",
-	"test/seat/deploy.test.ts: D-085, R-055: the seat services are the alerts, the owner channel, the GitHub module and the research scan, each with its units step in the new checkout",
-];
-
-test("T-29: a test name holds at most one identifier, except the listed ones", async () => {
+// T-29 (2): a source moves into a comment above the test, and a literal id becomes words.
+test("T-29: no test name holds more than one identifier", async () => {
 	const [code, tests] = await Promise.all([knownSources(["src", "hook"]), knownSources(["test"])]);
 	const { thrown, unknownClass } = thrownCodes(code.filter(({ path }) => path.endsWith(".ts")));
 	const codes = new Set([...SHARED_CODES, ...[...thrown, ...unknownClass].map((site) => site.code)]);
@@ -3373,7 +3357,7 @@ test("T-29: a test name holds at most one identifier, except the listed ones", a
 	const many = testCases(tests.filter(({ path }) => path.endsWith(".test.ts")))
 		.filter((one) => identifiersOf(one.name, indexes, codes).length > 1)
 		.map((one) => `${one.file}: ${one.name}`);
-	assert.deepEqual([...new Set(many)].sort(), [...new Set(MANY_IDENTIFIERS)].sort());
+	assert.deepEqual([...new Set(many)].sort(), []);
 });
 
 /** The names of people the product never holds, each as a word in any case (T-21, R-084 Decision 1). */

@@ -255,13 +255,19 @@ test("a run whose engine exits 0 with no assistant text fails, kind exit, the en
 	assert.deepEqual([end.failure, end.report], [{ kind: "exit", detail: "the engine ended with no report" }, null]);
 });
 
-// A-059, D-251 (13): one Limen notice at 80 % of the route's timeout, then the engine's end at the timeout.
-test("a run whose engine runs past its route's timeout fails, kind timeout, after the 80 % steer with the researcher's text", async (t) => {
+// A-059, D-251 (13): the engine's end at the route's timeout.
+test("a run whose engine runs past its route's timeout fails, kind timeout", async (t) => {
 	await fixture(t);
 	await handOff("idle", { ...ROUTE, timeout: 3_000 });
 	await runResearchRun();
-	const end = await endOf();
-	assert.deepEqual(end.failure, { kind: "timeout", detail: "timeout after 3000ms" });
+	assert.deepEqual((await endOf()).failure, { kind: "timeout", detail: "timeout after 3000ms" });
+});
+
+// A-059, D-251 (13): one Limen notice at 80 % of the route's timeout, before the engine's end at the timeout.
+test("a run whose engine runs past 80 % of its route's timeout gets one steer with the researcher's text", async (t) => {
+	await fixture(t);
+	await handOff("idle", { ...ROUTE, timeout: 3_000 });
+	await runResearchRun();
 	const { jobDir } = await folders();
 	const steers = [];
 	for (const part of ["inbox", "delivered"]) {

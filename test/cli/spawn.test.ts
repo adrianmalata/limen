@@ -946,7 +946,11 @@ describe("a team job's worker spawn", () => {
 		}
 		const env = await teamRun(team, "team", { workersPerTeam: 1, teamExtensions: { "team-1": [recorded] } });
 		const { run, before, after } = refusedLaunch(env, ["--extension", other]);
-		assert.deepEqual([run.status, readOutcome(run).code, after], [2, "GROUP_EXTENSIONS", before], run.stderr);
+		assert.deepEqual(
+			[run.status, readOutcome(run).code, outputText(run).includes("recorded team extensions"), after],
+			[2, "GROUP_EXTENSIONS", true, before],
+			run.stderr,
+		);
 	});
 
 	// The path comes from the run's record, not from the command line, so the launch is refused, not misused (T-02).
@@ -1356,7 +1360,7 @@ test("TICKET_ROLE_TASK: a worker spawn with task words in place of its ticket's 
 });
 
 // R-181 Migration, T-18: the form before R-181, `limen spawn "<task>"`, was a worker's, so it refuses as a worker's task.
-test("TICKET_ROLE_TASK: the spawn of a task alone, the form before R-181, exits 2 and names the worker's spawn by the task's ticket number in next", async (t) => {
+test("TICKET_ROLE_TASK: the spawn of a task alone, the old form with no role, exits 2 and names the worker's spawn by the task's ticket number in next", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const { run, before, after } = refusedSpawn(p, [], [`Implement F001. Ticket: ${TICKET}`]);
@@ -3044,43 +3048,42 @@ test("TICKET_NOT_AT_BASE: a worker spawn on a branch whose commit lacks the tick
 	assert.ok(run.stderr.includes(TICKET), run.stderr);
 });
 
-// R-127: a job runs Pi and the bridge only from root's install, so a working pi on PATH and a bridge in the account's
-// home meet neither check.
-test("each spawn refusal exits with its class's code, names its cause and its own code, and leaves the snapshot identical", async (context) => {
-	const [noCli, noBridge] = [
-		await engineInstallRoot(p.parent, "engine-without-cli", ["cli"]),
-		await engineInstallRoot(p.parent, "engine-without-bridge", ["bridge"]),
-	];
-	const withPi = `${await folderWithPi(p.parent, "own-pi")}:${p.env.PATH}`;
-	// A-025: an extension in a folder that others can write is code the agents' account could swap (R-128).
+// R-127: a job runs Pi only from root's install, so a working pi on PATH meets no check.
+test("ENGINE_MISSING: a worker spawn whose root's install lacks Pi's CLI, though a pi is on PATH, exits 4, names the file and leaves the snapshot identical", async () => {
+	const noCli = await engineInstallRoot(p.parent, "engine-without-cli", ["cli"]);
+	const PATH = `${await folderWithPi(p.parent, "own-pi")}:${p.env.PATH}`;
+	const { run, before, after } = refusedSpawn(p, [], ["worker", "F001"], { LIMEN_ENGINE_DIR: noCli, PATH });
+	assert.deepEqual([run.status, readOutcome(run).code, after], [4, "ENGINE_MISSING", before], run.stderr);
+	assert.ok(run.stderr.includes(engineInstallAt(noCli).piCli), run.stderr);
+});
+
+test("BAD_EXTENSION: a worker spawn whose --extension names no file exits 2, names it and leaves the snapshot identical", () => {
+	const { run, before, after } = refusedSpawn(p, ["--extension", "missing.ts"]);
+	assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_EXTENSION", before], run.stderr);
+	assert.ok(run.stderr.includes("missing.ts"), run.stderr);
+});
+
+// A-025: an extension in a folder that others can write is code the agents' account could swap (R-128).
+test("BAD_EXTENSION: a worker spawn whose --extension lies in a folder others can write exits 2, names the folder and leaves the snapshot identical", async (context) => {
 	const shared = join(p.parent, "shared-extensions");
 	await mkdir(shared);
 	await chmod(shared, 0o777);
+	context.after(() => rm(shared, { recursive: true, force: true }));
 	const unsafe = join(shared, "entry.ts");
 	await writeFile(unsafe, "export default () => {};\n", { mode: 0o644 });
-	context.after(() => rm(shared, { recursive: true, force: true }));
-	const clean = snapshot(p.root);
-	const refusals: ReadonlyArray<readonly [readonly string[], string, number, string, Record<string, string>?]> = [
-		[["coordinator", "work"], "coordinator", 1, "SPAWN_LEAD_ROLE"],
-		[["worker", "F001"], engineInstallAt(noCli).piCli, 4, "ENGINE_MISSING", { LIMEN_ENGINE_DIR: noCli, PATH: withPi }],
-		[["worker", "F001", "--extension", "missing.ts"], "missing.ts", 2, "BAD_EXTENSION"],
-		[
-			["worker", "F001", "--extension", unsafe],
-			`${shared} is writable by its group or by others (mode 777)`,
-			2,
-			"BAD_EXTENSION",
-		],
-	];
-	for (const [args, cause, status, code, env] of refusals) {
-		const run = limen(p, ["spawn", ...args], env ? { env } : {});
-		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [status, code, clean], args.join(" "));
-		assert.ok(run.stderr.includes(cause), `${args.join(" ")}: ${run.stderr}`);
-	}
+	const { run, before, after } = refusedSpawn(p, ["--extension", unsafe]);
+	assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_EXTENSION", before], run.stderr);
+	assert.ok(run.stderr.includes(`${shared} is writable by its group or by others (mode 777)`), run.stderr);
+});
+
+// R-127: a job runs the bridge only from root's install, so a bridge in the account's home meets no check.
+test("BRIDGE_MISSING: a worker spawn on a bridged route whose root's install lacks the bridge, though the account's home holds one, exits 4, names the folder and leaves the snapshot identical", async () => {
+	const noBridge = await engineInstallRoot(p.parent, "engine-without-bridge", ["bridge"]);
+	const PATH = `${await folderWithPi(p.parent, "own-pi-bridged")}:${p.env.PATH}`;
 	await onBridge(async () => {
-		const bridged = snapshot(p.root);
-		const env = { LIMEN_ENGINE_DIR: noBridge, PATH: withPi, HOME: await homeWithBridge() };
-		const run = limen(p, ["spawn", "worker", "F001"], { env });
-		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "BRIDGE_MISSING", bridged]);
+		const env = { LIMEN_ENGINE_DIR: noBridge, PATH, HOME: await homeWithBridge() };
+		const { run, before, after } = refusedSpawn(p, [], ["worker", "F001"], env);
+		assert.deepEqual([run.status, readOutcome(run).code, after], [4, "BRIDGE_MISSING", before], run.stderr);
 		assert.ok(run.stderr.includes(engineInstallAt(noBridge).bridge), run.stderr);
 	});
 });

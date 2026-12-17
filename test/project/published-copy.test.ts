@@ -1,8 +1,4 @@
-// src/project/published-copy.ts: the layout of a project's copy and its knob, the reader of the copy's link, the state
-// file's writer, its listing and its parse at the boundary (R-055, Change 4), the prompt readers' path to a project's
-// copy, which refuses while there is none (R-133), the repository file, its address and its parse (R-122 Change 1), the
-// escalation record's exclusive write (R-178), and the read of a file of a copy's tree, which refuses a path that
-// leaves the tree or that a symbolic link leads through (R-169).
+// src/project/published-copy.ts: a copy's layout, link, state file, repository file, escalation record and tree reads.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
@@ -444,15 +440,19 @@ test("BAD_DATA: copiedText refuses a path with a .. part and an absolute path, n
 	]);
 });
 
-test("BAD_DATA: copiedText refuses a folder or a FIFO at the path, which is no regular file", async (t) => {
+test("BAD_DATA: copiedText refuses a folder at the path, which is no regular file", async (t) => {
+	const { tree } = await copiedFixture(t);
+	assert.deepEqual(refusals(tree, ["docs"]), [`BAD_DATA ${tree.folder}/docs: expected a regular file, got "a folder"`]);
+});
+
+test("BAD_DATA: copiedText refuses a FIFO at the path, which is no regular file", async (t) => {
 	const { tree } = await copiedFixture(t);
 	const fifo = join(tree.folder, "docs", "pipe");
 	execFileSync("mkfifo", [fifo]);
 	// A read that opens the FIFO waits for a writer; this one lets such a read end, so the test fails instead of hanging.
 	const writer = spawn("sh", ["-c", 'printf x > "$0"', fifo], { stdio: "ignore" });
 	t.after(() => writer.kill("SIGKILL"));
-	assert.deepEqual(refusals(tree, ["docs", "docs/pipe"]), [
-		`BAD_DATA ${tree.folder}/docs: expected a regular file, got "a folder"`,
+	assert.deepEqual(refusals(tree, ["docs/pipe"]), [
 		`BAD_DATA ${tree.folder}/docs/pipe: expected a regular file, got "another kind of file"`,
 	]);
 });

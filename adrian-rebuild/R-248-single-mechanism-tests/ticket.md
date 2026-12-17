@@ -2,7 +2,8 @@
 plik testów, który ticket zmienia, otwiera się jedną linią o tym, co testuje. Dzieli testy, które łączą kilka mechanizmów
 (published-copy, engine-run, runs, research-account, forecasting, fixed-text), zawęża test słowa „land” w budziku do tego,
 co nazywa A-008, przenosi sprawdzenie linii `Result:` do testów jej modułu, poprawia nazwy z dwoma identyfikatorami
-i usuwa listę `MANY_IDENTIFIERS`. Zmienia tylko `test/`. Stan: napisany 16.12 przy `92767a73`, `ready`. -->
+i usuwa listę `MANY_IDENTIFIERS`. Zmienia tylko `test/`. Stan: napisany 16.12 przy `92767a73`; 17.12 w nocy Decyzje
+3–5 (bez `fails-before`, poprawki rund 2 i 3 po recenzji), zamknięty. -->
 
 # R-248 Each named test checks one mechanism, and the named test files open with one line
 Vision: V-9
@@ -149,3 +150,31 @@ None: only tests change.
    `src/`, `hook/`, `seat/` or `bin/`: the split and renamed tests pass at HEAD by design. Protocol step 4's
    `fails-before.mjs` still runs; `outcome.md` → `## Fails before` records which new tests fail at HEAD (the identifier
    test, and the wake test of Change 3 under the old check) and names the rest as coverage.
+3. (2026-12-17, settled by the night run of D-274 under D-183; corrects Decision 2's premise) `fails-before.mjs` copies
+   every new and changed file of `test/` over HEAD (R-246's `## Fails before`; D-276 (4)), so in its copy the identifier
+   test reads the renamed tests and the wake test its new check, and no test of this change of tests only fails there.
+   The main session does not run it; the evidence that the new tests bite is the implementer's in-tree runs, which
+   `outcome.md` records (the identifier test against the ten old names, the wake test under the old `/\bland/i` check,
+   and each split's half failing alone).
+4. (2026-12-17, the main session, review round 1, `review.md`) The findings to fix in round 2: (1) the race test of
+   `test/job/spawning.test.ts` that this change renamed starts with `STATE_CHANGED: ` (T-29 (2); note 1); (2) the four
+   refusals that "Pi teams keep common and private selections …" (`test/cli/group.test.ts`) still checks inside its
+   whole run (the continuation whose parent's record differs, a review of `main`, the allowance and a team job's own
+   continuation) leave it, as `GROUP_EXTENSIONS` did, since each has its own `CODE:` test that compares the snapshot
+   (`GROUP_EXTENSIONS_PARENT`, `GROUP_REVIEW_BRANCH`, `GROUP_ALLOWANCE`, `GROUP_TEAM_JOB`); before it removes one, the
+   round checks that its `CODE:` test asserts what the inline check asserted, and keeps the inline check otherwise
+   (note 4).
+5. (2026-12-17, settled by the night run of D-274 under D-183 and D-227 (3), Adrian's to overturn; review round 2,
+   `review.md`) Round 2 removed the `GROUP_ALLOWANCE` check from the group's whole run, though its `CODE:` test fills
+   the one slot with the worker alone, so the run's check after the worker, its continuation and a review (`f.resume(
+   continuedId).status === 1`, "continuation uses the total launch allowance") was the only test that a team job's
+   review and a worker's continuation each take a slot (a blocking finding after the two fix rounds). Round 3, by a
+   fresh implementer, with the gate and a review: (1) that inline check returns to the run where it stood, with a
+   comment that says why it stays; (2) `GROUP_EXTENSIONS`'s `CODE:` test (`test/cli/spawn.test.ts`) also checks the
+   words "recorded team extensions", which round 1's removal of the inline check left unchecked (round 2 note 2).
+   Why: Decision 4 (2) already said to keep a check whose `CODE:` test does not assert what it asserted, so the answer
+   is predictable (D-186). (3) (round 3's implementer's `BLOCKED`, settled the same way) HEAD's run checked those words
+   twice, for a worker's spawn (`test/cli/group.test.ts:2360`) and for a continuation (`:2370`, from
+   `src/job/continuation.ts`), and round 1 removed both; so the continuation's `GROUP_EXTENSIONS` `CODE:` test
+   (`test/cli/continue.test.ts`, about `:870`) checks the words too, with its own bite run. Rejected: the words of
+   the spawn alone, which leaves the continuation's lost (AC-8); the inline check back in the run, against Change 1.

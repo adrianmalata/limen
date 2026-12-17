@@ -341,7 +341,7 @@ test("finalizeJob of a launch refused before its worktree was made records that 
 	);
 });
 
-/** The run of a group whose one member, a team's coordinator in its first round, is the job `id` of `root`. */
+/** The run of a group whose one member, a team job in its first round, is the job `id` of `root`. */
 function groupOf(root: string, id: string, group: string): void {
 	const deadline = Date.now() + 3_600_000;
 	const run = {
@@ -366,7 +366,7 @@ function groupOf(root: string, id: string, group: string): void {
 }
 
 // T-01: the next round is a side channel of the end of a team's job, so its failure is written where the job is read.
-test("finalizeJob of a team's coordinator writes a line in the job's log when the group's next round cannot start", async (t) => {
+test("finalizeJob of a team job writes a line in the job's log when the group's next round cannot start", async (t) => {
 	const { folder } = await jobFolder(t);
 	process.env.PATH = `${await failingSystemdRun(folder)}:${process.env.PATH ?? ""}`;
 	const root = join(folder, "project");

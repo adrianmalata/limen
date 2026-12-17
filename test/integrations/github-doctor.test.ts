@@ -1,6 +1,4 @@
-// The checks of `limen github doctor` (src/integrations/github-doctor.ts) on root's Node, the release, the poller's
-// state, root's pin, root's settings file and the poller's unit, the project's .limen/github and its registered
-// coordinator, each called on folders in the OS temporary folder with the test's account as the poller and as root.
+// The checks of `limen github doctor` (src/integrations/github-doctor.ts), each on a seat in a temporary folder.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chmod, lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -447,7 +445,7 @@ async function releaseRow(fixture: Awaited<ReturnType<typeof releaseSeat>>): Pro
 
 // R-228 Change 3: the release is judged by the module's tree walk, which judges a link below the folder at its target,
 // as root's seat tools judge theirs, where the doctor refused every link.
-test("the release line passes a link below the release to a file of root's and asks to repair one to a file others may write", async (t) => {
+test("the release line passes a link below the release to a file of root's and asks to repair one to a file in a folder others may write", async (t) => {
 	const fixture = await releaseSeat(t);
 	const open = join(fixture.parent, "open");
 	await mkdir(open);

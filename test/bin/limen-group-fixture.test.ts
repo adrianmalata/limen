@@ -1,6 +1,4 @@
-// The manual group fixture, bin/limen-group-fixture.mjs: the ticket, the board and the owner files it commits, and the
-// seat steps, the start tool's command and the group start it prints for the lead, the project's coordinator on the
-// seat (R-208 Decision 4, R-222).
+// bin/limen-group-fixture.mjs: the files it commits, and the seat steps and the group start it prints.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

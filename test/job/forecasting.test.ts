@@ -1,6 +1,4 @@
-// src/job/forecasting.ts: the forecast of `limen forecast`, called directly (T-26 (5)): its percentiles, the history's
-// days, the simulation of them, the owner's share and the estimates' error over the closed tickets' work times, each
-// on fixed inputs.
+// src/job/forecasting.ts on fixed inputs: its percentiles, history, simulated days, owner share and estimates' error.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -86,18 +84,26 @@ test("the simulation of days of 2, 0, 1, 3, 0 and 1 tickets gives four tickets 4
 	assert.deepEqual(percentiles(simulatedDays([2, 0, 1, 3, 0, 1], 4)), [4, 6, 7]);
 });
 
-test("the seeded generator gives the same values for one seed, each from 0 to below 1, and others for another seed", () => {
-	const draw = (seed: number) => {
-		const random = seeded(seed);
-		return Array.from({ length: 1_000 }, () => random());
-	};
-	const values = draw(7);
+/** The first 1,000 values of the generator seeded with `seed`. */
+function draw(seed: number): number[] {
+	const random = seeded(seed);
+	return Array.from({ length: 1_000 }, () => random());
+}
+
+test("the seeded generator gives the same values for one seed", () => {
+	assert.deepEqual(draw(7), draw(7));
+});
+
+test("the seeded generator gives each value from 0 to below 1", () => {
 	assert.deepEqual(
-		[draw(7), values.every((value) => value >= 0 && value < 1), isEqual(draw(8), values)],
-		[values, true, false],
+		draw(7).filter((value) => value < 0 || value >= 1),
+		[],
 	);
 });
-const isEqual = (a: readonly number[], b: readonly number[]) => a.every((value, index) => value === b[index]);
+
+test("the seeded generator gives other values for another seed", () => {
+	assert.notDeepEqual(draw(8), draw(7));
+});
 
 test("a history whose days landed no ticket ends the simulation with an error instead of drawing forever", () => {
 	assert.throws(() => simulatedDays([0, 0], 1, sequence([])), RangeError);

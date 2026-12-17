@@ -278,31 +278,10 @@ async function compactionGroup(p: Plant): Promise<Compacted> {
 const jobText = (p: Plant, id: string, name: string) => readFileSync(join(jobDir(p, id), name), "utf8");
 
 // R-220, D-267 (3), A-086: a compaction summarises the task away, and with it the packet, which only the task holds, so
-// the job's session gets it again from the fixed.md its spawn wrote with the task.
-test("R-220: after a compaction a team's job gets its packet again, the group contract, its place and its round, as its fixed.md holds it", async (t) => {
-	const p = await plant({ modules: ["group"] });
-	t.after(() => p.cleanup());
-	await registerThisProcess(p.root);
-	const compacted = await compactionGroup(p);
-	assert.deepEqual(
-		[waitJob(p, compacted.team), waitJob(p, compacted.worker), waitJob(p, compacted.final)],
-		["done", "done", "done"],
-	);
-	const fixed = jobText(p, compacted.team, "fixed.md");
-	assert.deepEqual(
-		[
-			jobText(p, compacted.team, "task.md").startsWith(`${fixed}\n\nWork the ticket as team-1 of the group. `),
-			fixed.startsWith("# Group contract\n"),
-			fixed.endsWith("\n\nYour final message is your round 1 result; Limen saves it for the next round."),
-			viewedAlone(jobDir(p, compacted.team), fixed),
-		],
-		[true, true, true, true],
-		fixed,
-	);
-});
-
-// D-270 (3), §4 item 7: the two tests below only read one run of a compaction group, which their `before` makes.
-describe("the fixed text of a compaction group's worker and final round", () => {
+// a job's session gets it again from the fixed.md its spawn wrote with the task. D-270 (3), §4 item 7, Decision 1 of
+// R-248: the tests below only read one run of a compaction group, which their `before` makes, and each checks either
+// the fixed text a spawn writes or its delivery after a compaction.
+describe("the fixed text of a compaction group's team job, worker and final round", () => {
 	let p: Plant;
 	let compacted: Compacted;
 	before(async () => {
@@ -315,23 +294,46 @@ describe("the fixed text of a compaction group's worker and final round", () => 
 	});
 	after(() => p.cleanup());
 
+	test("R-220: a team job's fixed.md is its packet, the group contract, its place and its round, and its task starts with it", () => {
+		const fixed = jobText(p, compacted.team, "fixed.md");
+		assert.deepEqual(
+			[
+				jobText(p, compacted.team, "task.md").startsWith(`${fixed}\n\nWork the ticket as team-1 of the group. `),
+				fixed.startsWith("# Group contract\n"),
+				fixed.endsWith("\n\nYour final message is your round 1 result; Limen saves it for the next round."),
+			],
+			[true, true, true],
+			fixed,
+		);
+	});
+
+	test("R-220: after a compaction a team job's session gets the text of its fixed.md again", () => {
+		const fixed = jobText(p, compacted.team, "fixed.md");
+		assert.equal(viewedAlone(jobDir(p, compacted.team), fixed), true, fixed);
+	});
+
 	// R-220 Change 2: a worker works in no round of its own, so its fixed text is its packet, the contract and its place.
-	test("R-220: after a compaction a group's worker gets its contract and place again, and no round", () => {
+	test("R-220: a group's worker's fixed.md holds its contract and place and no round, and its task is that text and its words", () => {
 		const fixed = jobText(p, compacted.worker, "fixed.md");
 		assert.deepEqual(
 			[
 				jobText(p, compacted.worker, "task.md"),
 				fixed.split("\n").filter((line) => /^Round \d+ of \d+: /.test(line) || line.startsWith("Your final message")),
-				viewedAlone(jobDir(p, compacted.worker), fixed),
 			],
-			[`${fixed}\n\nsay worker done\n`, [], true],
+			[`${fixed}\n\nsay worker done\n`, []],
 			fixed,
 		);
 	});
 
+	test("R-220: after a compaction a group's worker's session gets the text of its fixed.md again", () => {
+		const fixed = jobText(p, compacted.worker, "fixed.md");
+		assert.equal(viewedAlone(jobDir(p, compacted.worker), fixed), true, fixed);
+	});
+
 	// R-220 Change 2, Decision 1: a round's continuation is a job of its own, whose session holds its parent's packet in
 	// the transcript it copies and its round in its task, so its fixed text is its member's place and its whole task,
-	// the synthesis rule included in the final round (D-262 (3)).
+	// the synthesis rule included in the final round (D-262 (3)). Its task holds no approach note, so its run makes no
+	// compaction, and the delivery of a fixed text is the tests of the team job and the worker above.
 	test("R-220: the final round's continuation keeps its member's place and its whole task, the synthesis rule included, as its fixed text", () => {
 		const draft = jobText(p, compacted.team, "fixed.md");
 		const place = draft.slice(0, draft.indexOf("\n\nRound 1 of 2: draft. "));

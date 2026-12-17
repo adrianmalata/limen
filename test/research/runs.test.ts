@@ -1,5 +1,4 @@
-// src/research/runs.ts: a research run's hand-off, work folder, end file and collected run, each written and read back
-// in temporary state folders, and the readers' refusals of a file another account or an engine wrote (R-210).
+// src/research/runs.ts: a research run's hand-off, work folder, end file and collected run, written and read back.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
@@ -174,32 +173,41 @@ test("an end file whose field is refused is no end, and the reason names the fie
 	assert.ok(extra !== undefined && "why" in extra && !extra.why.includes("secretField"), JSON.stringify(extra));
 });
 
-test("an end file of another run, one whose state and failure do not agree, and one with a reset time and no quota is no end", async (t) => {
+/** A failure of another kind than quota, which an end file of a failed run may hold. */
+const TIMEOUT = { kind: "timeout", detail: "timeout after 10ms" };
+/** The reset time of an end file's quota failure. */
+const RESET_AT = "2026-12-11T15:00:00.000Z";
+
+/** Why the reader refuses `end` written as run 1's end file, or the whole read when it does not refuse it. */
+async function refusal(end: object): Promise<string> {
+	const read = await readEnd(await endFile(fileText(end)), RUN);
+	return read !== undefined && "why" in read ? read.why : JSON.stringify(read);
+}
+
+test("an end file of another run is no end", async (t) => {
 	await fixture(t);
-	const failure = { kind: "timeout", detail: "timeout after 10ms" };
-	const cases = [
-		{ ...END, n: 2 },
-		{ ...END, failure },
-		{ ...END, state: "failed" },
-		{ ...END, state: "failed", failure, resetAt: "2026-12-11T15:00:00.000Z" },
-	];
-	const reasons = [];
-	for (const end of cases) {
-		const read = await readEnd(await endFile(fileText(end)), RUN);
-		reasons.push(read !== undefined && "why" in read ? read.why : JSON.stringify(read));
-	}
-	assert.deepEqual(reasons, [
-		"an end file whose project, folder or n is not its run's",
-		"an end file whose state and failure do not agree",
-		"an end file whose state and failure do not agree",
-		"an end file with a resetAt and no quota failure",
-	]);
-	const quota = {
-		...END,
-		state: "failed",
-		failure: { kind: "quota", detail: "error" },
-		resetAt: "2026-12-11T15:00:00.000Z",
-	};
+	assert.equal(await refusal({ ...END, n: 2 }), "an end file whose project, folder or n is not its run's");
+});
+
+test("an end file whose state is done and that holds a failure is no end", async (t) => {
+	await fixture(t);
+	assert.equal(await refusal({ ...END, failure: TIMEOUT }), "an end file whose state and failure do not agree");
+});
+
+test("an end file whose state is failed and that holds no failure is no end", async (t) => {
+	await fixture(t);
+	assert.equal(await refusal({ ...END, state: "failed" }), "an end file whose state and failure do not agree");
+});
+
+test("an end file with a reset time and a failure of another kind than quota is no end", async (t) => {
+	await fixture(t);
+	const end = { ...END, state: "failed", failure: TIMEOUT, resetAt: RESET_AT };
+	assert.equal(await refusal(end), "an end file with a resetAt and no quota failure");
+});
+
+test("an end file of a quota failure with its reset time reads whole", async (t) => {
+	await fixture(t);
+	const quota = { ...END, state: "failed", failure: { kind: "quota", detail: "error" }, resetAt: RESET_AT };
 	assert.deepEqual(await readEnd(await endFile(fileText(quota)), RUN), quota);
 });
 
