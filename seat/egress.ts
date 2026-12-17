@@ -25,7 +25,7 @@ import { renderUnit, type UnitDefinition, unitNames } from "../src/platform/syst
 import { hasCode } from "../src/system-error.ts";
 import { accountEntry } from "./accounts.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
-import { failureOutcome, internalFailure, printable, reason, requiredText, type SeatOutcome } from "./tool-outcome.ts";
+import { internalFailure, printable, reason, requiredText, type SeatOutcome, toolOutcome } from "./tool-outcome.ts";
 import { accountName, placeSystemUnits } from "./units.ts";
 
 const SCRIPT = "/opt/limen/seat/egress.ts";
@@ -312,12 +312,13 @@ export type EgressInput = {
 export async function runEgress(input: EgressInput): Promise<SeatOutcome> {
 	const said: string[] = [];
 	const stdout = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
-	try {
-		await egressCommand(input, said);
-		return { code: 0, stdout: stdout(), stderr: "" };
-	} catch (error) {
-		return { ...failureOutcome(error), stdout: stdout() };
-	}
+	return toolOutcome(
+		async () => {
+			await egressCommand(input, said);
+			return { code: 0, stdout: stdout(), stderr: "" };
+		},
+		(failure) => ({ ...failure, stdout: stdout() }),
+	);
 }
 
 async function egressCommand(input: EgressInput, said: string[]): Promise<void> {
@@ -686,16 +687,19 @@ async function withTemporaryFile(
 	text: string,
 	use: (path: string) => Ran,
 ): Promise<Ran> {
-	const unwritten = (path: string) => (error: unknown) => {
-		throw environmentError(
+	const unwritten = (path: string, error: unknown) =>
+		environmentError(
 			"STEP_FAILED",
 			`cannot write the temporary file ${path}: ${reason(error)}; make ${temporary} writable for root, then run the same command again`,
 		);
-	};
-	const folder = await mkdtemp(join(temporary, "limen-egress-")).catch(unwritten(temporary));
+	const folder = await mkdtemp(join(temporary, "limen-egress-")).catch((error: unknown) => {
+		throw unwritten(temporary, error);
+	});
 	try {
 		const path = join(folder, name);
-		await atomicWrite(path, text, { mode: 0o600 }).catch(unwritten(path));
+		await atomicWrite(path, text, { mode: 0o600 }).catch((error: unknown) => {
+			throw unwritten(path, error);
+		});
 		return use(path);
 	} finally {
 		await rm(folder, { recursive: true, force: true });

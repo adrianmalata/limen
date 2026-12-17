@@ -48,14 +48,13 @@ import {
 	missingOf,
 	type OwnerRecord,
 	ownerRecord,
-	type RepositoryFile,
 	readCopy,
 	readCopyState,
 	readEscalationRecords,
 	readHoldRecord,
 	readOwnerRecords,
-	readRepositoryFile,
 	repositoryFile,
+	repositoryFileOrDamage,
 	repositoryFilePath,
 	treeName,
 	writeCopyState,
@@ -65,19 +64,21 @@ import {
 	writeRepositoryFile,
 } from "../src/project/published-copy.ts";
 import { heldBranch } from "../src/project/replaying.ts";
+import { bestEffort, bestEffortSync, type SyncSideFailureSink } from "../src/side.ts";
 import { hasCode, missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
 import { readRegistry, registryPaths } from "./registries.ts";
 import {
 	counted,
-	failureOutcome,
 	modeOf,
 	printable,
+	problemSink,
 	reason,
 	requiredText,
 	type SeatOutcome,
 	shapeOf,
+	toolOutcome,
 	unreadablePath,
 } from "./tool-outcome.ts";
 import {
@@ -199,12 +200,13 @@ type Entry = { readonly project: string; readonly checkout: string; readonly rem
 export async function runOwnerChannel(input: OwnerChannelInput): Promise<SeatOutcome> {
 	const said: string[] = [];
 	const stdout = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
-	try {
-		await perform(input, said);
-		return { code: 0, stdout: stdout(), stderr: "" };
-	} catch (error) {
-		return { ...failureOutcome(error), stdout: stdout() };
-	}
+	return toolOutcome(
+		async () => {
+			await perform(input, said);
+			return { code: 0, stdout: stdout(), stderr: "" };
+		},
+		(failure) => ({ ...failure, stdout: stdout() }),
+	);
 }
 
 async function perform(input: OwnerChannelInput, said: string[]): Promise<void> {
@@ -344,13 +346,19 @@ async function projectState(
 	usage: string,
 ): Promise<{ readonly state: CopyState; readonly path: string }> {
 	const found: { readonly state: CopyState; readonly path: string }[] = [];
-	// A state file that does not read names no project; the refusal of a project no file names lists it with its reason.
+	// A state file that does not read names no project; the refusal of a project no file names lists it with its reason,
+	// so its read is a side channel of the search, whose sink keeps that reason (T-01).
 	const unread: string[] = [];
+	const sink: SyncSideFailureSink = {
+		add: ({ channel, error }) => {
+			unread.push(`${channel} (${reason(error)})`);
+		},
+	};
 	for (const path of await copyStateFiles(folder)) {
-		const state = await readCopyState(path).catch((error: unknown) => `${path} (${reason(error)})`);
-		if (typeof state === "string" || state === undefined) {
-			unread.push(state ?? `${path} (gone)`);
-		} else {
+		const state = await bestEffort(sink, path, async () => (await readCopyState(path)) ?? null);
+		if (state === null) {
+			unread.push(`${path} (gone)`);
+		} else if (state !== undefined) {
 			found.push({ state, path });
 		}
 	}
@@ -684,14 +692,21 @@ function escalationAction(action: Resolution): Action {
 			return;
 		}
 		const record = escalationRecord(project, asked, action, input.now().toISOString());
+		const unwritten = (error: unknown) => {
+			const what = `the escalation record of ${asked} beside ${path}`;
+			const again = `fix it, then ${action} ${project} ${asked} again`;
+			return environmentError("STEP_FAILED", `cannot write ${what}: ${reason(error)}; ${again}`);
+		};
 		try {
 			await writeEscalationRecord(path, record);
 		} catch (error) {
-			const won = hasCode(error, "EEXIST") ? recorded() : undefined;
+			// EEXIST: another action wrote the record first, which answers this one; anything else is the write's failure.
+			if (!hasCode(error, "EEXIST")) {
+				throw unwritten(error);
+			}
+			const won = recorded();
 			if (won === undefined) {
-				const what = `the escalation record of ${asked} beside ${path}`;
-				const again = `fix it, then ${action} ${project} ${asked} again`;
-				throw environmentError("STEP_FAILED", `cannot write ${what}: ${reason(error)}; ${again}`);
+				throw unwritten(error);
 			}
 			recordedAlready(won, action, project, said);
 			return;
@@ -837,7 +852,13 @@ function serviceFolder(env: NodeJS.ProcessEnv, variable: "CREDENTIALS_DIRECTORY"
 	return folder;
 }
 
-/** A failure of one project's run: a git call, or a file of its clone or its copy; it counts one failed run. */
+/**
+ * A failure of one project's run: a git call, or a file of its clone or its copy; it counts one failed run. It marks
+ * which failures are the project's publication's, which `publicationFailure` gives back as a value and `publishProject`
+ * counts in the project's state file and names among the run's problems, from any other error, which ends the run as
+ * itself (T-02). It never leaves the module: the run ends with RUN_INCOMPLETE, which names it by its message, so no
+ * final line carries a class or a code of it (R-249).
+ */
 class ChannelFailure extends Error {}
 
 /** `work`, whose failure is the project's, with what it was doing. */
@@ -873,9 +894,8 @@ async function channelRun(input: OwnerChannelInput, said: string[]): Promise<voi
 	const problems = [...found.problems];
 	const run: RunContext = { input, credentials, state, said };
 	for (const entry of found.entries) {
-		const kept = await keepRepositoryFile(entry, run);
-		const failure = await publishProject(entry, run);
-		problems.push(...[kept, failure].filter((problem) => problem !== undefined));
+		await keepRepositoryFile(entry, run, problems);
+		await publishProject(entry, run, problems);
 	}
 	if (problems.length > 0) {
 		throw environmentError(
@@ -914,12 +934,12 @@ async function runEntries(credentials: string): Promise<{ readonly entries: Entr
 		(name) => `cannot publish: ${join(credentials, `${PREFIX}${name}`)} is no <project>.checkout or .remote`,
 	);
 	for (const project of files.projects) {
+		const wrong: string[] = [];
 		const [checkout, remote] = [
-			await runEntryLine(credentials, project, "checkout"),
-			await runEntryLine(credentials, project, "remote"),
+			await runEntryLine(credentials, project, "checkout", wrong),
+			await runEntryLine(credentials, project, "remote", wrong),
 		];
-		const wrong = [checkout, remote].flatMap((read) => (typeof read === "string" ? [] : [read.wrong]));
-		if (typeof checkout === "string" && typeof remote === "string") {
+		if (checkout !== undefined && remote !== undefined) {
 			entries.push({ project, checkout, remote });
 		} else {
 			problems.push(`cannot publish main of ${project}: ${wrong.join("; ")}`);
@@ -928,20 +948,37 @@ async function runEntries(credentials: string): Promise<{ readonly entries: Entr
 	return { entries, problems };
 }
 
-/** The line of the entry file of `kind` of `project` among the run's credentials, or what is wrong with it. */
+/**
+ * The line of the entry file of `kind` of `project` among the run's credentials, or undefined once what is wrong with
+ * it is a line of `wrong`, which names the project's problem of the run, so the other entries are still published
+ * (T-01, z. 10): a missing file, one it cannot read, or one that holds no line of its kind.
+ */
 async function runEntryLine(
 	credentials: string,
 	project: string,
 	kind: "checkout" | "remote",
-): Promise<string | { readonly wrong: string }> {
+	wrong: string[],
+): Promise<string | undefined> {
 	const path = join(credentials, `${PREFIX}${project}.${kind}`);
-	let text: string;
-	try {
-		text = await readFile(path, "utf8");
-	} catch (error) {
-		return { wrong: missingPath(error) ? `${path} is missing` : `cannot read ${path}: ${reason(error)}` };
+	const text = await bestEffort(problemSink(wrong), `cannot read ${path}`, () =>
+		readFile(path, "utf8").catch((error: unknown) => {
+			if (missingPath(error)) {
+				return null;
+			}
+			throw error;
+		}),
+	);
+	if (text === null) {
+		wrong.push(`${path} is missing`);
 	}
-	return entryLine(kind, text) ?? { wrong: `${path} holds no ${kind === "checkout" ? "absolute path" : "address"}` };
+	if (typeof text !== "string") {
+		return undefined;
+	}
+	const line = entryLine(kind, text);
+	if (line === undefined) {
+		wrong.push(`${path} holds no ${kind === "checkout" ? "absolute path" : "address"}`);
+	}
+	return line;
 }
 
 /** The projects that the file names `names` of an entry folder name, sorted, and the names that name none. */
@@ -972,14 +1009,29 @@ function entryLine(kind: "checkout" | "remote", text: string): string | undefine
 	return kind === "remote" || isAbsolute(line) ? line : undefined;
 }
 
-/** The line of each registered project that no entry names (D-117 (3)): named, never published. */
+/**
+ * The line of each registered project that no entry names (D-117 (3)): named, never published. A registry the run
+ * cannot read, and a registered root with no entry whose `.limen` it cannot read, are a line each too, with the read's
+ * words, since either may hide such a project (T-01); a registry in a home closed to the account is not its own to read
+ * (seat/registries.ts), and a root an entry names is published, whose publication reads it itself.
+ */
 async function unentered(passwd: string, entries: readonly Entry[]): Promise<string[]> {
 	const entered = new Set(entries.map((entry) => entry.checkout));
 	const lines = new Set<string>();
 	for (const path of registryPaths(await requiredText(passwd, `systemctl start ${OWNER_SERVICE}`))) {
 		const read = await readRegistry(path);
+		if (read.kind === "unreadable") {
+			lines.add(`cannot read the registry ${path}: ${reason(read.error)}; a project of it with no entry is not named`);
+		}
 		for (const line of read.kind === "read" ? read.lines : []) {
-			if (line.kind === "project" && !entered.has(line.root)) {
+			if (entered.has(line.root)) {
+				continue;
+			}
+			if (line.kind === "unreadable") {
+				lines.add(
+					`main of ${line.root}: registered with no entry, but cannot read ${line.path}, so whether it is a project is unknown: ${reason(line.error)}`,
+				);
+			} else if (line.kind === "project") {
 				lines.add(`main of ${line.root}: registered, but no entry (${PREFIX}<project>.checkout and .remote)`);
 			}
 		}
@@ -992,52 +1044,84 @@ async function unentered(passwd: string, entries: readonly Entry[]): Promise<str
  * its remote names, whose check runs the seat sweep's checks step reads; written when it is missing, names another
  * repository or project, or is damaged, so root's entry alone decides it, before the publication and whatever becomes
  * of it, since it needs no network. A remote that is no GitHub address, which root's install refuses, gets no file, and
- * the run says so; a file that cannot be read or written is returned as the run's problem.
+ * the run says so; a file that cannot be read or written is a line of `problems`, the run's problems, so the project is
+ * still published (T-01, z. 10).
  */
-async function keepRepositoryFile(entry: Entry, run: RunContext): Promise<string | undefined> {
+async function keepRepositoryFile(entry: Entry, run: RunContext, problems: string[]): Promise<void> {
 	const repository = githubRepository(entry.remote);
 	if (repository === undefined) {
 		run.said.push(
 			`main of ${entry.project}: no repository file, since its remote is no ${GITHUB_ADDRESS}<owner>/<name> address; the seat sweep reads no check runs of it`,
 		);
-		return undefined;
+		return;
 	}
 	const path = repositoryFilePath(copyLayout(entry.checkout, run.input.copyFolder).state);
-	let present: RepositoryFile | undefined;
-	try {
-		present = readRepositoryFile(path);
-	} catch (error) {
-		// A damaged file is written anew below, which mends it; any other failed read is the run's problem.
-		if (!(error instanceof LimenError && error.code === "BAD_DATA")) {
-			return `cannot read the repository file ${path} of ${entry.project}: ${reason(error)}`;
-		}
+	const sink = problemSink(problems);
+	// A damaged file is a value, written anew below, which mends it; any other failed read is the run's problem.
+	const read = bestEffortSync(sink, `cannot read the repository file ${path} of ${entry.project}`, () => ({
+		present: repositoryFileOrDamage(path),
+	}));
+	if (read === undefined) {
+		return;
 	}
-	if (present?.project === entry.project && present.repository === repository) {
-		return undefined;
+	const { present } = read;
+	if (!(present instanceof LimenError) && present?.project === entry.project && present.repository === repository) {
+		return;
 	}
-	try {
+	const written = await bestEffort(sink, `cannot write the repository file ${path} of ${entry.project}`, async () => {
 		await writeRepositoryFile(path, repositoryFile(entry.project, repository));
-	} catch (error) {
-		return `cannot write the repository file ${path} of ${entry.project}: ${reason(error)}`;
+		return true;
+	});
+	if (written) {
+		run.said.push(`main of ${entry.project}: wrote ${path}, naming ${repository}`);
 	}
-	run.said.push(`main of ${entry.project}: wrote ${path}, naming ${repository}`);
-	return undefined;
 }
 
 /**
- * One project's run: its state file read, then one publication; a failure counts one more failed run in the state
- * file, since when the run of failures lasts, and what the last one said (Decision 12 (7)), and is returned as the
- * run's problem. A state file it cannot read stops the project before anything else.
+ * One project's run: its state file read, then one publication. A failure of the publication, a `ChannelFailure`,
+ * counts one more failed run in the state file, since when the run of failures lasts, and what the last one said
+ * (Decision 12 (7)), and is a line of `problems`, the run's problems, so the next project is still published (T-01,
+ * z. 10); any other error ends the run as itself (`publicationFailure`, T-02). A state file it cannot read stops the
+ * project before anything else.
  */
-async function publishProject(entry: Entry, run: RunContext): Promise<string | undefined> {
+async function publishProject(entry: Entry, run: RunContext, problems: string[]): Promise<void> {
 	const layout = copyLayout(entry.checkout, run.input.copyFolder);
 	const now = run.input.now().toISOString();
-	let before: CopyState;
-	try {
-		before = (await readCopyState(layout.state)) ?? firstCopyState(entry.project);
-	} catch (error) {
-		return `cannot publish main of ${entry.project}: ${reason(error)}; remove ${layout.state}, and its state starts again`;
+	const unread: SyncSideFailureSink = {
+		add: ({ error }) => {
+			problems.push(
+				`cannot publish main of ${entry.project}: ${reason(error)}; remove ${layout.state}, and its state starts again`,
+			);
+		},
+	};
+	const before = await bestEffort(
+		unread,
+		`the state ${layout.state}`,
+		async () => (await readCopyState(layout.state)) ?? firstCopyState(entry.project),
+	);
+	if (before === undefined) {
+		return;
 	}
+	const failure = await publicationFailure(entry, layout, before, run, now);
+	if (failure !== undefined) {
+		problems.push(await countedFailure(entry.project, layout.state, before, failure, now));
+	}
+}
+
+/**
+ * One publication of `entry`'s project and the write of the state it leaves, after the state `before`; undefined once
+ * done, or the `ChannelFailure` it ended with, given back as a value for `publishProject` to count: the publication
+ * marks a failure of the project's run only by throwing that class from any depth of its steps (`fileStep`,
+ * `checked`), so only a handler reads it, listed with this reason among the handler scan's exceptions
+ * (test/structure.test.ts, R-240 Decision 1). Any other error is thrown on and ends the run as itself (T-02, R-249).
+ */
+async function publicationFailure(
+	entry: Entry,
+	layout: CopyLayout,
+	before: CopyState,
+	run: RunContext,
+	now: string,
+): Promise<ChannelFailure | undefined> {
 	try {
 		const after = await publishOnce(entry, layout, before, run, now);
 		if (JSON.stringify(after) !== JSON.stringify(before)) {
@@ -1045,21 +1129,37 @@ async function publishProject(entry: Entry, run: RunContext): Promise<string | u
 		}
 		return undefined;
 	} catch (error) {
-		if (!(error instanceof ChannelFailure)) {
-			throw error;
+		if (error instanceof ChannelFailure) {
+			return error;
 		}
-		const failures = {
-			runs: (before.failures?.runs ?? 0) + 1,
-			since: before.failures?.since ?? now,
-			last: error.message,
-		};
-		const streak = `${counted(failures.runs, "failed run")} in a row since ${failures.since}`;
-		const written = await writeCopyState(layout.state, { ...before, failures }).then(
-			() => "",
-			(cause: unknown) => `; the count could not be written to ${layout.state}: ${reason(cause)}`,
-		);
-		return `cannot publish main of ${entry.project}, ${streak}: ${error.message}${written}`;
+		throw error;
 	}
+}
+
+/**
+ * The run's problem of the project `project` whose publication failed with `failure`: one more failed run counted in
+ * its state file at `path`, which held `before`. The count's write is a side channel of that problem, which the run
+ * names whatever it gives (T-01): a write that fails is named at the problem's end.
+ */
+async function countedFailure(
+	project: string,
+	path: string,
+	before: CopyState,
+	failure: ChannelFailure,
+	now: string,
+): Promise<string> {
+	const failures = {
+		runs: (before.failures?.runs ?? 0) + 1,
+		since: before.failures?.since ?? now,
+		last: failure.message,
+	};
+	const streak = `${counted(failures.runs, "failed run")} in a row since ${failures.since}`;
+	const unwritten: string[] = [];
+	await bestEffort(problemSink(unwritten), `the count could not be written to ${path}`, () =>
+		writeCopyState(path, { ...before, failures }),
+	);
+	const written = unwritten.map((line) => `; ${line}`).join("");
+	return `cannot publish main of ${project}, ${streak}: ${failure.message}${written}`;
 }
 
 /**
@@ -1205,7 +1305,12 @@ function must(clone: Clone, args: readonly string[], options: CallOptions = {}):
 /** The clone as a bare repository with no templates, so no hook lands in it, made on the first run. */
 async function makeClone(clone: Clone): Promise<void> {
 	const info = await fileStep(`read ${clone.bare}`, () =>
-		lstat(clone.bare).catch((error: unknown) => (missingPath(error) ? undefined : Promise.reject(error))),
+		lstat(clone.bare).catch((error: unknown) => {
+			if (missingPath(error)) {
+				return undefined;
+			}
+			throw error;
+		}),
 	);
 	if (info?.isDirectory()) {
 		return;
@@ -1524,7 +1629,8 @@ type Grants = {
  * The read rights a run needs, by the narrowest access, along real paths only, so no link an agent planted moves a
  * right onto another file: `--x` on every folder above each checkout and each registry, on the checkout and on its
  * `.limen`; read, with default ACLs so new files stay readable, on its `.git`, `.limen/jobs` and `.limen/archive`; and
- * read on each registry (Decision 12 (5)). A folder a project does not have yet gets nothing, and the install says so.
+ * read on each registry (Decision 12 (5), `registryGrants`). A folder a project does not have yet gets nothing, and the
+ * install says so.
  */
 async function grantsOf(passwd: string, entries: readonly Entry[], said: string[]): Promise<Grants> {
 	const [traverse, trees, files] = [new Set<string>(), new Set<string>(), new Set<string>()];
@@ -1550,17 +1656,41 @@ async function grantsOf(passwd: string, entries: readonly Entry[], said: string[
 			}
 		}
 	}
+	await registryGrants(passwd, said, traverse, files);
+	return { traverse: [...traverse].sort(), trees: [...trees].sort(), files: [...files].sort() };
+}
+
+/**
+ * Read on each registry of `passwd` the install can read, added to `files`, and `--x` on every folder above it, added
+ * to `traverse`. A registry it cannot read gets no right, and it and a line of one whose root's `.limen` it cannot read
+ * are a line of `said` each, with the read's words (T-01); root enters every home, so a registry closed to it is one it
+ * cannot read too.
+ */
+async function registryGrants(
+	passwd: string,
+	said: string[],
+	traverse: Set<string>,
+	files: Set<string>,
+): Promise<void> {
 	for (const path of registryPaths(passwd)) {
 		const read = await readRegistry(path);
-		if (read.kind === "read") {
-			await requireRealPath(path, `the registry ${path}`);
-			files.add(path);
-			for (const folder of parents(path)) {
-				traverse.add(folder);
+		if (read.kind === "closed" || read.kind === "unreadable") {
+			said.push(`cannot read the registry ${path}: ${reason(read.error)}; the account gets no read right on it`);
+		}
+		if (read.kind !== "read") {
+			continue;
+		}
+		await requireRealPath(path, `the registry ${path}`);
+		files.add(path);
+		for (const folder of parents(path)) {
+			traverse.add(folder);
+		}
+		for (const line of read.lines) {
+			if (line.kind === "unreadable") {
+				said.push(`cannot read ${line.path} of ${line.root}, which the registry ${path} names: ${reason(line.error)}`);
 			}
 		}
 	}
-	return { traverse: [...traverse].sort(), trees: [...trees].sort(), files: [...files].sort() };
 }
 
 /** Grants the account the rights of `grants` by ACL, each without following a link (`-P`). */

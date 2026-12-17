@@ -20,10 +20,11 @@ import { limitValue } from "../src/limit-registry.ts";
 import { environmentError, LimenError, refused, usageError } from "../src/outcome.ts";
 import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
 import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
+import { bestEffortSync } from "../src/side.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type Runner, runProgram } from "./program.ts";
 import { refuseWhileJobsRun, refuseWhileResearchRuns, unreadable } from "./running-jobs.ts";
-import { failureOutcome, internalFailure, printable, type SeatOutcome } from "./tool-outcome.ts";
+import { internalFailure, printable, problemSink, type SeatOutcome, toolOutcome } from "./tool-outcome.ts";
 import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, RESEARCH_SERVICE, unitUser } from "./units.ts";
 
 const BRANCH = "adrian-rebuild";
@@ -117,14 +118,15 @@ export async function runDeploy(input: DeployInput): Promise<DeployOutcome> {
 async function outcomeOf(input: DeployInput): Promise<DeployOutcome> {
 	const checked: string[] = [];
 	const text = (lines: readonly string[]) => lines.map((line) => `${line}\n`).join("");
-	try {
-		const { sha, previous, tag, services } = await deploy(input, checked);
-		const done = `deployed ${sha} in ${input.repo} (previous ${previous}), tag ${tag}`;
-		const next = `next: end each coordinator's Pi session and run ${COORDINATOR_START} <project root> in its pane again, since /reload keeps the code its process loaded (adrian-rebuild/plan.md, ## Deployment, step 0.3)`;
-		return { code: 0, stdout: text([...checked, done, ...services, next]), stderr: "" };
-	} catch (error) {
-		return { ...failureOutcome(error), stdout: text(checked) };
-	}
+	return toolOutcome(
+		async () => {
+			const { sha, previous, tag, services } = await deploy(input, checked);
+			const done = `deployed ${sha} in ${input.repo} (previous ${previous}), tag ${tag}`;
+			const next = `next: end each coordinator's Pi session and run ${COORDINATOR_START} <project root> in its pane again, since /reload keeps the code its process loaded (adrian-rebuild/plan.md, ## Deployment, step 0.3)`;
+			return { code: 0, stdout: text([...checked, done, ...services, next]), stderr: "" };
+		},
+		(failure) => ({ ...failure, stdout: text(checked) }),
+	);
 }
 
 /**
@@ -426,7 +428,8 @@ function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: 
 /**
  * The previous checkout's own run of the units step of `placed`, once the checkout is back at `previous`, as the line
  * that says what became of that service's units. A checkout that did not come back runs nothing, since its code is
- * unknown.
+ * unknown. The step is a side channel of the deployment's failure, which is thrown whatever it gives (T-01): its own
+ * failure is the failure's second error, a line of its message (`bestEffortSync`).
  */
 function unitsBack(
 	checkout: Checkout,
@@ -436,15 +439,13 @@ function unitsBack(
 	if (!restored) {
 		return `${service.units} of ${sha} stay loaded, since the checkout did not return`;
 	}
-	try {
+	const second: string[] = [];
+	const failed = `second error: the ${step.name} step of the previous commit failed, so the units it loaded are unknown`;
+	const placed = bestEffortSync(problemSink(second), failed, () => {
 		verify(checkout, step);
-		return `${service.units} of the previous commit ${previous} are in place again`;
-	} catch (failure) {
-		if (!(failure instanceof LimenError)) {
-			throw failure;
-		}
-		return `second error: the ${step.name} step of the previous commit failed, so the units it loaded are unknown: ${failure.message}`;
-	}
+		return true;
+	});
+	return placed ? `${service.units} of the previous commit ${previous} are in place again` : second.join("\n");
 }
 
 /**

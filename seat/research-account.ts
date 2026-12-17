@@ -94,6 +94,7 @@ import {
 	writeHandOff,
 } from "../src/research/runs.ts";
 import { scanQuestion } from "../src/research/scanner.ts";
+import { bestEffort, type SideError, type SyncSideFailureSink } from "../src/side.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
@@ -101,11 +102,11 @@ import { readRegistry, registryOf, registryPaths } from "./registries.ts";
 import { unreadable } from "./running-jobs.ts";
 import {
 	counted,
-	failureOutcome,
 	printable,
 	reason,
 	requiredText,
 	type SeatOutcome,
+	toolOutcome,
 	unreadablePath,
 } from "./tool-outcome.ts";
 import { accountName, placeSystemUnits, RESEARCH_RUN_TIMER, RESEARCH_TIMER, researchUnitFiles } from "./units.ts";
@@ -168,12 +169,13 @@ type Accounts = { readonly account: string; readonly agents: string };
 export async function runResearch(input: ResearchInput): Promise<SeatOutcome> {
 	const said: string[] = [];
 	const stdout = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
-	try {
-		await perform(input, said);
-		return { code: 0, stdout: stdout(), stderr: "" };
-	} catch (error) {
-		return { ...failureOutcome(error), stdout: stdout() };
-	}
+	return toolOutcome(
+		async () => {
+			await perform(input, said);
+			return { code: 0, stdout: stdout(), stderr: "" };
+		},
+		(failure) => ({ ...failure, stdout: stdout() }),
+	);
 }
 
 async function perform(input: ResearchInput, said: string[]): Promise<void> {
@@ -453,32 +455,28 @@ type FetchSlot = { free: boolean };
 async function scan(said: string[]): Promise<void> {
 	const spool = spoolFolder();
 	const problems: string[] = [];
-	const thrown: unknown[] = [];
-	for (const name of (await spoolNames(spool)).filter((each) => !each.endsWith(TEMPORARY))) {
-		try {
-			const line = await takeEntry(join(spool, name), name);
-			said.push(...(line === undefined ? [] : [line]));
-		} catch (error) {
-			problems.push(printable(`${name}: ${reason(error)}`, "escape"));
-			thrown.push(error);
-		}
-	}
 	const stalled: string[] = [];
+	const thrown: unknown[] = [];
+	// What the scan cannot take or advance stays for the next run, named once every other one is done (z. 10): each
+	// failure is a line of its list and a value of `thrown`, whose worst the scan ends with (T-01).
+	const kept = (lines: string[], line: (failure: SideError) => string): SyncSideFailureSink => ({
+		add: (failure) => {
+			lines.push(printable(line(failure), "escape"));
+			thrown.push(failure.error);
+		},
+	});
+	const named = ({ channel, error }: SideError) => `${channel}: ${reason(error)}`;
+	for (const name of (await spoolNames(spool)).filter((each) => !each.endsWith(TEMPORARY))) {
+		const line = await bestEffort(kept(problems, named), name, () => takeEntry(join(spool, name), name));
+		said.push(...(line === undefined ? [] : [line]));
+	}
 	const slot: FetchSlot = { free: true };
+	// A question's failure names the question itself, so its line is the failure's words alone.
+	const own = kept(stalled, ({ error }) => reason(error));
 	for (const name of await queuedNames()) {
-		try {
-			await advance(name, said, slot);
-		} catch (error) {
-			stalled.push(printable(reason(error), "escape"));
-			thrown.push(error);
-		}
+		await bestEffort(own, `the queued question ${name}`, () => advance(name, said, slot));
 	}
-	try {
-		await pruneOnceADay(said);
-	} catch (error) {
-		stalled.push(printable(`the prune of old results: ${reason(error)}`, "escape"));
-		thrown.push(error);
-	}
+	await bestEffort(kept(stalled, named), "the prune of old results", () => pruneOnceADay(said));
 	const failures = [
 		...(problems.length > 0
 			? [`the scan could not take ${counted(problems.length, "file")} of ${spool}, left there:`, ...problems]
@@ -868,17 +866,29 @@ function checkedRequest(
 		const message = `the research module is off in the published copy of the project ${project}; it is switched on in ${switchPlace("research")}`;
 		return { refusal: { code: "MODULE_OFF", message } };
 	}
-	let routes: ResearchRoutes;
+	const routes = researchRoutes(copy);
+	if ("refusal" in routes) {
+		return routes;
+	}
+	const refusal = scanQuestion(request.question);
+	return refusal === undefined ? routes : { refusal: { code: refusal.code, message: refusal.message } };
+}
+
+/**
+ * The routes of a question's runs from the routes file of the published copy at `copy`, or the request's refusal
+ * ROUTE_MISSING: the routes reader reports a route the copy lacks only by throwing that code from any depth of its
+ * validators, so this handler gives it back as a value, listed with its reason among the handler scan's exceptions
+ * (test/structure.test.ts, R-240 Decision 1); any other failure goes on, and the request waits for the next run.
+ */
+function researchRoutes(copy: string): { readonly routes: ResearchRoutes } | { readonly refusal: RequestRefusal } {
 	try {
-		routes = copyResearchRoutes(copy);
+		return { routes: copyResearchRoutes(copy) };
 	} catch (error) {
 		if (error instanceof LimenError && error.code === "ROUTE_MISSING") {
 			return { refusal: { code: error.code, message: error.message } };
 		}
 		throw error;
 	}
-	const refusal = scanQuestion(request.question);
-	return refusal === undefined ? { routes } : { refusal: { code: refusal.code, message: refusal.message } };
 }
 
 // As in seat/deploy.ts: the entry point compares the real path of the script Node started, so a start through a

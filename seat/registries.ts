@@ -2,7 +2,11 @@
  * The project registries of the seat (T-25): `<home>/.limen/projects` of each home directory in the password file,
  * since `limen init` registers a project in the registry of the account that runs it and root has none of its own,
  * and the kind of each registry line. `seat/deploy.ts` reads them as root and refuses what it cannot read;
- * `seat/alerts.ts` reads them on the alerts account, skips the homes that account cannot enter and names the rest.
+ * `seat/alerts.ts` reads them on the alerts account, skips the homes that account cannot enter and names the rest;
+ * `seat/owner-channel.ts` names what its run and its install cannot read on a line of their output. A read reports what
+ * it cannot read only by throwing, so `readRegistry`, `closedTo` and `rootLine` give each failure back as a kind of
+ * value with its error, which only their handlers read, listed with that reason among the handler scan's exceptions
+ * (test/structure.test.ts, R-240 Decision 1, R-249).
  */
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";

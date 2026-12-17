@@ -828,14 +828,16 @@ const CHECK_PROXY = [["HTTPS_PROXY", "http://127.0.0.1:3128"]] as const;
 
 /**
  * A folder of the test for the sweep units' check: a fake `systemd-analyze` on PATH that exits `status` with `said`
- * and copies each file it is given into `seen`, a home and a temporary folder of its own, both empty. The check's
- * environment holds `CHECK_PROXY` and no other proxy name.
+ * and copies each file it is given into `seen`, a home and a temporary folder of its own, both empty, at `tmp`, or a
+ * temporary folder that is not there, at `gone`, when `temporary` names it. The check's environment holds
+ * `CHECK_PROXY` and no other proxy name.
  */
-async function sweepUnitsCheck(t: TestContext, status: number, said = "") {
+async function sweepUnitsCheck(t: TestContext, status: number, said = "", temporaryName: "tmp" | "gone" = "tmp") {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-sweep-units-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	const [bin, seen, home, temporary] = [join(dir, "bin"), join(dir, "seen"), join(dir, "home"), join(dir, "tmp")];
-	await Promise.all([bin, seen, home, temporary].map((folder) => mkdir(folder)));
+	const [bin, seen, home] = [join(dir, "bin"), join(dir, "seen"), join(dir, "home")];
+	await Promise.all([bin, seen, home, join(dir, "tmp")].map((folder) => mkdir(folder)));
+	const temporary = join(dir, temporaryName);
 	const fake = [
 		"#!/bin/sh",
 		`printf '%s\\n' "$*" > ${join(seen, "args")}`,
@@ -888,14 +890,45 @@ test("R-032: the sweep units' check verifies the sweep's and the usage poll's un
 	);
 });
 
-test("R-032: a sweep units' check that systemd-analyze fails exits 4 with what it said, and leaves no folder behind", async (t) => {
-	const { run, temporary } = await sweepUnitsCheck(t, 1, "limen-sweep.service: Unknown key name 'Foo'");
-	assert.deepEqual([run.status, await readdir(temporary)], [4, []], run.stdout);
+// R-249, D-269 (4) (a): the check is a seat tool, so its failure is Limen's error type, its step at its message's end,
+// with T-02's final line.
+test("UNITS_INVALID: a sweep units' check that systemd-analyze fails exits 4 with what it said, its step and its final line", async (t) => {
+	const { run } = await sweepUnitsCheck(t, 1, "limen-sweep.service: Unknown key name 'Foo'");
+	assert.deepEqual(
+		[run.status, readOutcome(run)],
+		[4, { class: "environment", code: "UNITS_INVALID", next: null }],
+		run.stderr,
+	);
 	assert.ok(
 		run.stderr.startsWith(
 			"systemd-analyze verify failed for limen-sweep.service, limen-sweep.timer, limen-usage.service and limen-usage.timer (exit 1):\n",
 		),
 		run.stderr,
 	);
-	assert.match(run.stderr, /Unknown key name 'Foo'$/m);
+	assert.match(
+		run.stderr,
+		/Unknown key name 'Foo'; fix the units of src\/platform\/systemd-units\.ts in a new commit, then deploy that commit$/m,
+	);
+});
+
+// R-249 review round 1, note 9 (T-29 (3)): the folder's removal is a mechanism of its own, apart from the failure's class.
+test("R-032: a sweep units' check that systemd-analyze fails removes the folder it verified the units in", async (t) => {
+	const { run, temporary } = await sweepUnitsCheck(t, 1, "limen-sweep.service: Unknown key name 'Foo'");
+	// The check failed, whatever its class, so the removal is that of a failed check.
+	assert.deepEqual([run.status === 0, await readdir(temporary)], [false, []], run.stderr);
+});
+
+// R-249, D-269 (4) (a): a check that cannot make its temporary folder ended as an unhandled rejection, exit 1, with no
+// class of T-02.
+test("STEP_FAILED: a sweep units' check whose temporary folder is not there exits 4 naming it, with its final line", async (t) => {
+	const { run, temporary } = await sweepUnitsCheck(t, 0, "", "gone");
+	assert.deepEqual(
+		[
+			run.status,
+			run.stderr.startsWith(`cannot verify the sweep units: ENOENT: no such file or directory, mkdtemp '${temporary}/`),
+			readOutcome(run),
+		],
+		[4, true, { class: "environment", code: "STEP_FAILED", next: null }],
+		run.stderr,
+	);
 });

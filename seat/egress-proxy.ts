@@ -5,7 +5,8 @@
  * network (R-056 Decision 4), and passes the bytes both ways without reading them; it inspects no TLS. Each connection
  * writes one line on stdout, which the journal keeps: `allowed <host>`, or `refused <host>:<port>: <reason>`, which
  * step 5.16 reads to add the names Claude Code under the bridge needs. The resolver, the address policy, the clock and
- * the connection to the host are inputs, so a test runs the proxy against a fake host.
+ * the connection to the host are inputs, so a test runs the proxy against a fake host. Its start ends as every seat
+ * tool's does, a failure with T-02's final line (`startProxy`).
  *
  *   node /opt/limen/seat/egress-proxy.ts run      limen-egress.service, on the proxy's own system account
  */
@@ -14,8 +15,11 @@ import { existsSync, realpathSync } from "node:fs";
 import { BlockList, connect, createServer, isIPv4, isIPv6, type Server, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 import { limitValue } from "../src/limit-registry.ts";
+import { LimenError, usageError } from "../src/outcome.ts";
+import { bestEffort, type SideFailureSink } from "../src/side.ts";
+import { hasCode } from "../src/system-error.ts";
 import { EGRESS_HOST_PATTERNS, EGRESS_HOSTS, EGRESS_PORT, listedHost } from "./egress.ts";
-import { printable, reason } from "./tool-outcome.ts";
+import { printable, reason, type SeatOutcome, toolOutcome } from "./tool-outcome.ts";
 
 const SCRIPT = "/opt/limen/seat/egress-proxy.ts";
 /** The one port the proxy tunnels to: HTTPS. */
@@ -51,16 +55,23 @@ export type EgressProxyInput = {
 	readonly log: (line: string) => void;
 };
 
-/** The proxy as a server that listens nowhere yet; `run` listens on 127.0.0.1:`EGRESS_PORT`. */
+/**
+ * The proxy as a server that listens nowhere yet; `run` listens on 127.0.0.1:`EGRESS_PORT`. A connection that fails in
+ * an unexpected way is a side channel of the proxy, which serves every other connection on (T-01): its failure is its
+ * one log line, and it is closed.
+ */
 export function egressProxy(input: EgressProxyInput): Server {
 	return createServer((client) => {
 		const once = oneLine(input.log);
 		// A socket error ends its connection; the connection's one line says how it ended.
 		client.on("error", () => client.destroy());
-		serveConnection(client, input, once).catch((error: unknown) => {
-			once(`refused -: the proxy failed: ${reason(error)}`);
-			client.destroy();
-		});
+		const failed: SideFailureSink = {
+			add: ({ error }) => {
+				once(`refused -: the proxy failed: ${reason(error)}`);
+				client.destroy();
+			},
+		};
+		void bestEffort(failed, "the connection", () => serveConnection(client, input, once));
 	});
 }
 
@@ -87,12 +98,11 @@ async function serveConnection(client: Socket, input: EgressProxyInput, once: (l
 		return refused(target);
 	}
 	const shown = `${target.host}:${TUNNEL_PORT}`;
-	let address: string;
-	try {
-		address = await input.resolve(target.host);
-	} catch (error) {
-		return refused({ status: 403, target: shown, why: `it does not resolve: ${reason(error)}` });
+	const resolved = await resolution(input, target.host);
+	if ("why" in resolved) {
+		return refused({ status: 403, target: shown, why: resolved.why });
 	}
+	const { address } = resolved;
 	const refusal = input.refusal(address);
 	if (refusal !== undefined) {
 		return refused({ status: 403, target: shown, why: `it resolves to ${address}, ${refusal}` });
@@ -111,6 +121,22 @@ async function serveConnection(client: Socket, input: EgressProxyInput, once: (l
 	}
 	once(`allowed ${target.host}`);
 	tunnel(client, upstream, head.rest, input.clock);
+}
+
+/**
+ * The address the seat's resolver gives for `host`, or why it gives none, the connection's refusal: the resolver reports
+ * a name it cannot resolve only by rejecting, so this handler gives that back as a value, listed with its reason among
+ * the handler scan's exceptions (test/structure.test.ts, R-240 Decision 1).
+ */
+async function resolution(
+	input: EgressProxyInput,
+	host: string,
+): Promise<{ readonly address: string } | { readonly why: string }> {
+	try {
+		return { address: await input.resolve(host) };
+	} catch (error) {
+		return { why: `it does not resolve: ${reason(error)}` };
+	}
 }
 
 /** A request head and the bytes the client sent after it, or why the proxy read none. */
@@ -392,16 +418,55 @@ const SYSTEM_CLOCK: ProxyClock = {
 	},
 };
 
+/**
+ * The proxy's start, which ends as every seat tool does (seat/tool-outcome.ts, D-269 (4) (a)): `run` alone, else a
+ * usage error, BAD_ARGUMENT (exit 2); then `listen` on 127.0.0.1:`port`, and the line of what it tunnels. A port it
+ * cannot take is the environment's failure, naming the port, and systemd starts it again: PORT_IN_USE for a port another
+ * process holds, as `picture serve` names one, else STEP_FAILED (exit 4 each).
+ */
+export async function startProxy(
+	args: readonly string[],
+	port: number,
+	listen: () => Promise<void>,
+): Promise<SeatOutcome> {
+	return toolOutcome(
+		async () => {
+			if (args.length !== 1 || args[0] !== "run") {
+				const given = printable(args.join(" ") || "nothing", "escape");
+				throw usageError("BAD_ARGUMENT", `usage: node ${SCRIPT} run (given: ${given})`);
+			}
+			await listen().catch((error: unknown) => {
+				throw unlistened(port, error);
+			});
+			const listed = `the listed hosts (names: ${EGRESS_HOSTS.length}, patterns: ${EGRESS_HOST_PATTERNS.length})`;
+			return {
+				code: 0,
+				stdout: `listening on 127.0.0.1:${port}; tunnels CONNECT to port 443 of ${listed}\n`,
+				stderr: "",
+			};
+		},
+		(failure) => ({ ...failure, stdout: "" }),
+	);
+}
+
+/** The failure of a listen on 127.0.0.1:`port` that failed with `error`: PORT_IN_USE or STEP_FAILED (`startProxy`). */
+function unlistened(port: number, error: unknown): LimenError {
+	const inUse = hasCode(error, "EADDRINUSE");
+	return new LimenError({
+		class: "environment",
+		code: inUse ? "PORT_IN_USE" : "STEP_FAILED",
+		message: `cannot listen on 127.0.0.1:${port}: ${reason(error)}; ${inUse ? "stop what holds the port (ss -ltnp shows it)" : "fix the cause"}, and systemd starts the proxy again`,
+		next: null,
+		cause: error,
+	});
+}
+
 // As in seat/deploy.ts: the entry point compares the real path of the script Node started, so an import by a test runs
 // nothing. Only `run` exists; the service listens until systemd stops it, and a port it cannot take ends it with 4,
 // while a later error of the server is one line on stderr (`listenProxy`).
 const started = process.argv[1];
 if (started !== undefined && existsSync(started) && realpathSync(started) === fileURLToPath(import.meta.url)) {
-	const args = process.argv.slice(2);
-	if (args.length !== 1 || args[0] !== "run") {
-		process.stderr.write(`usage: node ${SCRIPT} run (given: ${printable(args.join(" ") || "nothing", "escape")})\n`);
-		process.exitCode = 2;
-	} else {
+	const listen = () => {
 		const server = egressProxy({
 			resolve: firstAddress,
 			refusal: nonPublicAddress,
@@ -409,15 +474,10 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 			connect: (address, port) => connect({ host: address, port }),
 			log: (line) => process.stdout.write(`${line}\n`),
 		});
-		listenProxy(server, EGRESS_PORT, (line) => process.stderr.write(`${line}\n`)).then(
-			() => {
-				const listed = `the listed hosts (names: ${EGRESS_HOSTS.length}, patterns: ${EGRESS_HOST_PATTERNS.length})`;
-				process.stdout.write(`listening on 127.0.0.1:${EGRESS_PORT}; tunnels CONNECT to port 443 of ${listed}\n`);
-			},
-			(error: unknown) => {
-				process.stderr.write(`cannot listen on 127.0.0.1:${EGRESS_PORT}: ${printable(reason(error), "escape")}\n`);
-				process.exitCode = 4;
-			},
-		);
-	}
+		return listenProxy(server, EGRESS_PORT, (line) => process.stderr.write(`${line}\n`));
+	};
+	const outcome = await startProxy(process.argv.slice(2), EGRESS_PORT, listen);
+	process.stdout.write(outcome.stdout);
+	process.stderr.write(outcome.stderr);
+	process.exitCode = outcome.code;
 }

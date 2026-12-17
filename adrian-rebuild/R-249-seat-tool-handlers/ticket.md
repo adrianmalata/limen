@@ -2,7 +2,7 @@
 handler w `seat/`, który może skończyć się bez rzutu (51 w 14 plikach przy `88d88f0d`), dostaje formę z R-236: rzut
 dalej, jawny warunek albo kanał poboczny `bestEffort`; baza `THROWLESS_HANDLERS` traci wpisy `seat/`. Bierze też
 uwagę R-226: odczyt `namedRoot` w narzędziu startowym typowany przez `unreadablePath` i los klasy `ChannelFailure`.
-Stan: napisany 16.12 przy `92767a73`, `ready`. -->
+Stan: napisany 16.12 przy `92767a73`; 17.12 w nocy Decyzja 1 (poprawki rundy 2 po recenzji), zamknięty. -->
 
 # R-249 The seat tools name their failures: no handler of `seat/` ends without a throw
 Vision: V-3
@@ -78,3 +78,16 @@ None: no on-disk format changes.
 `git revert $(git log --format=%H --grep='^R-249:' adrian-rebuild --)`.
 
 ## Decisions
+
+1. (2026-12-17, the main session, review round 1, `review.md`) The findings to fix in round 2: (1) `asProblem`
+   (`seat/main-watch.ts`) and `publishProject` (`seat/owner-channel.ts`) give no sorting sink to `bestEffort` (R-234
+   Decision 5: "never a sorter of a main path's errors"): a project's `WatchFailure` or `ChannelFailure` becomes a
+   value by the form `researchRoutes` has (one marker as a value, every other error thrown on, listed in
+   `HANDLER_EXCEPTIONS` with its reason by R-240 Decision 1), or the work returns the marker as a value with no
+   handler; (2) the owner channel's `unentered` and its install's `grantsOf` name an unreadable registry and an
+   unreadable registry line on a line of their output, so the reason of `readRegistry`'s and `rootLine`'s exception is
+   true, and `outcome.md`'s claim and Open point 1 follow; (3) `orFailure` (`seat/usage-poll.ts`) is no generic
+   catch-to-value helper exempted whole: its exemption covers only the request and the login read its reason names;
+   (4) the egress proxy's `STEP_FAILED` branch (a listen failure other than `EADDRINUSE`) gets its test of exit 4 and
+   the code (T-02); (5) the `UNITS_INVALID` test of `test/seat/deploy.test.ts` checks one mechanism under a name that
+   says one (T-29 (3)). Each fix of a mechanism has a test that fails before it, in the working tree.

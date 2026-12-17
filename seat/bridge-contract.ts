@@ -18,7 +18,7 @@ import { firstCallOf } from "../src/job/usage.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { LimenError, refused, usageError } from "../src/outcome.ts";
 import { bridgeView } from "../src/runtime/bridge-view.ts";
-import { counted, failureOutcome, printable, requiredText, type SeatOutcome } from "./tool-outcome.ts";
+import { counted, printable, requiredText, type SeatOutcome, toolOutcome } from "./tool-outcome.ts";
 
 const USAGE = "node seat/bridge-contract.ts <pi session file> <claude code session file>";
 /** The record types whose `message.content` the contract reads: the two that the bridge's `cc-session-io` writes. */
@@ -49,11 +49,10 @@ function fileFailure(failure: LimenError, step: string): LimenError {
  * final line, and a value that is no Limen error is an internal error, exit 5 (seat/tool-outcome.ts).
  */
 export async function runBridgeContract(input: ContractInput): Promise<SeatOutcome> {
-	try {
-		return { code: 0, stdout: `${printable(await compare(input), "escape")}\n`, stderr: "" };
-	} catch (error) {
-		return { ...failureOutcome(error), stdout: "" };
-	}
+	return toolOutcome(
+		async () => ({ code: 0, stdout: `${printable(await compare(input), "escape")}\n`, stderr: "" }),
+		(failure) => ({ ...failure, stdout: "" }),
+	);
 }
 
 async function compare(input: ContractInput): Promise<string> {

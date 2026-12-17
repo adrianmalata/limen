@@ -23,7 +23,7 @@
  *
  *   /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>   the agents' account, in the coordinator's pane
  */
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, type Stats, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { constants } from "node:os";
 import { join, resolve } from "node:path";
@@ -51,7 +51,7 @@ import { engineWriter, nodeWriter } from "../src/runtime/engine.ts";
 import { codeOf, missingPath } from "../src/system-error.ts";
 import { EGRESS_RULES_FILE } from "./egress.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
-import { counted, failureOutcome, printable, type SeatOutcome, unreadablePath } from "./tool-outcome.ts";
+import { counted, printable, type SeatOutcome, toolOutcome, unreadablePath } from "./tool-outcome.ts";
 
 const USAGE = `${COORDINATOR_START} <project folder>`;
 /**
@@ -95,13 +95,10 @@ export type CoordinatorInput = {
 export async function runCoordinator(input: CoordinatorInput): Promise<SeatOutcome> {
 	const said: string[] = [];
 	const lines = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
-	try {
-		const code = await start(input, said);
-		return { code, stdout: "", stderr: lines() };
-	} catch (error) {
-		const failure = failureOutcome(error);
-		return { code: failure.code, stdout: "", stderr: `${lines()}${failure.stderr}` };
-	}
+	return toolOutcome(
+		async () => ({ code: await start(input, said), stdout: "", stderr: lines() }),
+		(failure) => ({ code: failure.code, stdout: "", stderr: `${lines()}${failure.stderr}` }),
+	);
 }
 
 /** The start, step by step; returns the exit code of Pi's end. */
@@ -261,8 +258,8 @@ function badRoot(message: string, step: string): Refusal {
 /**
  * The real path of the folder `folder`, which must be a folder and hold `.agents/limen`, else BAD_PROJECT_ROOT (exit
  * code 2) naming it; a real path that fails for another reason than a missing path ends with PATH_UNREADABLE (exit 4)
- * naming the folder (R-226). It runs no git, so the account check reads the folder before any git does
- * (`checkAccount`).
+ * naming the folder (R-226), and so does the read of its kind after the real path passed, which only a race fails
+ * (R-249). It runs no git, so the account check reads the folder before any git does (`checkAccount`).
  */
 function namedRoot(folder: string, retry: string): string {
 	const named = resolve(folder);
@@ -275,7 +272,13 @@ function namedRoot(folder: string, retry: string): string {
 		}
 		throw unreadableRoot(named, error, retry);
 	}
-	if (!statSync(real).isDirectory()) {
+	let kind: Stats;
+	try {
+		kind = statSync(real);
+	} catch (error) {
+		throw unreadableRoot(real, error, retry);
+	}
+	if (!kind.isDirectory()) {
 		throw badRoot(`${real} is no folder`, `name the project's folder: ${USAGE}`);
 	}
 	if (!existsSync(join(real, ".agents", "limen"))) {

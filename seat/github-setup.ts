@@ -42,11 +42,11 @@ import { failed, type Runner, runProgram, why } from "./program.ts";
 import { type ReadLine, readRegistry, registryOf } from "./registries.ts";
 import {
 	counted,
-	failureOutcome,
 	printable,
 	reason,
 	requiredText,
 	type SeatOutcome,
+	toolOutcome,
 	unreadablePath,
 } from "./tool-outcome.ts";
 import { accountName, GITHUB_SERVICE, GITHUB_TIMER, githubUnitFiles, placeSystemUnits } from "./units.ts";
@@ -119,23 +119,24 @@ type Poller = { readonly uid: number; readonly gid: number };
 export async function runGithubSetup(input: GithubSetupInput): Promise<SeatOutcome> {
 	const said: string[] = [];
 	const stdout = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
-	try {
-		const [command, ...rest] = input.args;
-		if (command === "units") {
-			await refreshUnits(input, rest, said);
+	return toolOutcome(
+		async () => {
+			const [command, ...rest] = input.args;
+			if (command === "units") {
+				await refreshUnits(input, rest, said);
+				return { code: 0, stdout: stdout(), stderr: "" };
+			}
+			if (command !== "install") {
+				throw command === undefined
+					? usage("BAD_ARGUMENT", "no subcommand")
+					: usage("UNKNOWN_COMMAND", `unknown subcommand ${JSON.stringify(command)}`);
+			}
+			const plan = await validate(input, rest);
+			await apply(input, plan, said);
 			return { code: 0, stdout: stdout(), stderr: "" };
-		}
-		if (command !== "install") {
-			throw command === undefined
-				? usage("BAD_ARGUMENT", "no subcommand")
-				: usage("UNKNOWN_COMMAND", `unknown subcommand ${JSON.stringify(command)}`);
-		}
-		const plan = await validate(input, rest);
-		await apply(input, plan, said);
-		return { code: 0, stdout: stdout(), stderr: "" };
-	} catch (error) {
-		return { ...failureOutcome(error), stdout: stdout() };
-	}
+		},
+		(failure) => ({ ...failure, stdout: stdout() }),
+	);
 }
 
 /**

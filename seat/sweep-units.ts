@@ -5,7 +5,7 @@
  * writes too (R-128) and with its own proxy names in place of the installing shell's (R-056), into a new folder of the
  * OS temporary folder, and runs `systemd-analyze verify` on the four. It writes nothing in any home: the agents'
  * account installs the units itself (`limen seat sweep --install`, plan step 3.1), so a unit change of a later tag is
- * that tag's seat step (R-032 Decision 5).
+ * that tag's seat step (R-032 Decision 5). A failure ends it as every seat tool's does, with T-02's final line.
  *
  *   node seat/sweep-units.ts      from the checkout, as root, at each deployment
  */
@@ -17,8 +17,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { type ProxyValues, proxyValues } from "../src/config.ts";
+import { environmentError, LimenError } from "../src/outcome.ts";
 import { renderUnit, sweepUnits, unitNames, usageUnits } from "../src/platform/systemd-units.ts";
-import { printable, reason, type SeatOutcome } from "./tool-outcome.ts";
+import { reason, type SeatOutcome, toolOutcome } from "./tool-outcome.ts";
 
 /** How long `systemd-analyze verify` may take: it loads the four units and every unit they name. */
 const VERIFY_TIMEOUT_MS = 30_000;
@@ -30,8 +31,26 @@ export type SweepUnitsInput = {
 	readonly temporary: string;
 };
 
-/** The check's exit code and its text; only the entry point sets the code. */
+/**
+ * The check's exit code and its text; only the entry point sets the code. A failure is Limen's error type with T-02's
+ * final line (seat/tool-outcome.ts, D-269 (4) (a)): units systemd-analyze refuses are UNITS_INVALID, as a placement
+ * of units names them (src/platform/systemd-units.ts); a Limen error of the units' renderer keeps its class and code;
+ * and any other failure, such as a temporary folder it cannot write, is STEP_FAILED (exit 4 each but an internal one).
+ */
 export async function verifySweepUnits(input: SweepUnitsInput): Promise<SeatOutcome> {
+	return toolOutcome(
+		async () => {
+			const line = await verified(input).catch((error: unknown) => {
+				throw error instanceof LimenError ? error : unverified(error);
+			});
+			return { code: 0, stdout: line, stderr: "" };
+		},
+		(failure) => ({ ...failure, stdout: "" }),
+	);
+}
+
+/** The line of the four units verified in a new folder of the temporary folder, which it removes whatever happened. */
+async function verified(input: SweepUnitsInput): Promise<string> {
 	const folder = await mkdtemp(join(input.temporary, "limen-sweep-units-"));
 	try {
 		const { checkout, proxy } = input;
@@ -48,17 +67,31 @@ export async function verifySweepUnits(input: SweepUnitsInput): Promise<SeatOutc
 		});
 		const names = unitNames(units.map((unit) => unit.path.slice(folder.length + 1)));
 		if (result.error === undefined && result.status === 0) {
-			return { code: 0, stdout: `verified ${names} of ${input.checkout}\n`, stderr: "" };
+			return `verified ${names} of ${input.checkout}\n`;
 		}
 		const said = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
 		const cause = result.error?.message ?? (result.signal ? `ended by ${result.signal}` : `exit ${result.status}`);
-		const stderr = `systemd-analyze verify failed for ${names} (${cause})${said ? `:\n${said}` : ""}\n`;
-		return { code: 4, stdout: "", stderr: printable(stderr, "keep") };
-	} catch (error) {
-		return { code: 4, stdout: "", stderr: printable(`cannot verify the sweep units: ${reason(error)}\n`, "keep") };
+		throw environmentError(
+			"UNITS_INVALID",
+			`systemd-analyze verify failed for ${names} (${cause})${said ? `:\n${said}` : ""}; ${FIX_UNITS}`,
+		);
 	} finally {
 		await rm(folder, { recursive: true, force: true });
 	}
+}
+
+/** The step of units systemd-analyze refuses: their renderer's fix in a new commit, as egress names its rules'. */
+const FIX_UNITS = "fix the units of src/platform/systemd-units.ts in a new commit, then deploy that commit";
+
+/** STEP_FAILED (exit 4): a failure of the check that is no Limen error, such as a temporary folder it cannot write. */
+function unverified(error: unknown): LimenError {
+	return new LimenError({
+		class: "environment",
+		code: "STEP_FAILED",
+		message: `cannot verify the sweep units: ${reason(error)}; fix it, then deploy the commit again`,
+		next: null,
+		cause: error,
+	});
 }
 
 // As in seat/deploy.ts: the entry point compares the real path of the script Node started, so a start through a

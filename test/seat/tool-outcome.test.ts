@@ -1,8 +1,10 @@
-// seat/tool-outcome.ts: the one renderer of a seat tool's failure, for a Limen error of class internal.
+// seat/tool-outcome.ts: a seat tool's one ending and the one renderer of its failure.
 import assert from "node:assert/strict";
 import test from "node:test";
+// The namespace import names `toolOutcome` (R-249) only where a test calls it, so the file loads at a commit before it.
+import * as tools from "../../seat/tool-outcome.ts";
 import { failureOutcome } from "../../seat/tool-outcome.ts";
-import { LimenError } from "../../src/outcome.ts";
+import { LimenError, refused } from "../../src/outcome.ts";
 import { readOutcome } from "../final-line.ts";
 
 /** An internal Limen error with `message`, and `cause` when one is given, as a broken invariant of a tool throws it. */
@@ -37,6 +39,31 @@ test("INTERNAL: an internal Limen error ends with exit 5, its message, its own s
 			final: { class: "internal", code: "INTERNAL", next: null },
 		},
 		stderr,
+	);
+});
+
+// R-249, T-02: every seat tool ends through one function, which gives the value its run threw back as the outcome the
+// renderer makes of it, after what the tool said, so no tool keeps a handler of its own.
+test("a seat tool's run that throws ends with the outcome its failure gives, and a run that returns ends with its own", async () => {
+	const failed = ({ code, stderr }: { readonly code: number; readonly stderr: string }) => ({
+		code,
+		stdout: "said before\n",
+		stderr,
+	});
+	const refusal = await tools.toolOutcome(async () => {
+		throw refused("NOT_ROOT", "refused: the install runs only as root; as root: run it again");
+	}, failed);
+	const done = await tools.toolOutcome(async () => ({ code: 0, stdout: "done\n", stderr: "" }), failed);
+	const final = readOutcome({ status: refusal.code, stdout: refusal.stdout, stderr: refusal.stderr });
+	assert.deepEqual(
+		[refusal.code, refusal.stdout, refusal.stderr.split("\n")[0], final, done],
+		[
+			1,
+			"said before\n",
+			"refused: the install runs only as root; as root: run it again",
+			{ class: "refused", code: "NOT_ROOT", next: null },
+			{ code: 0, stdout: "done\n", stderr: "" },
+		],
 	);
 });
 

@@ -31,8 +31,9 @@ import {
 	writeUsage,
 } from "../src/project/provider-usage.ts";
 import { seatDir } from "../src/project/seat.ts";
+import { bestEffort } from "../src/side.ts";
 import { hasCode } from "../src/system-error.ts";
-import { counted, failureOutcome, printable, reason, type SeatOutcome } from "./tool-outcome.ts";
+import { counted, printable, problemSink, reason, type SeatOutcome, toolOutcome } from "./tool-outcome.ts";
 
 const SCRIPT = "/opt/limen/seat/usage-poll.ts";
 const USAGE = `usage: node ${SCRIPT} run`;
@@ -89,7 +90,9 @@ type PollFailure = {
 	readonly expiredAt?: string;
 };
 /** What one request gave: the windows, or why none. */
-type Polled = { readonly windows: UsageWindows } | { readonly failure: PollFailure };
+type Polled = { readonly windows: UsageWindows } | Failed;
+/** A failure of the poll as `pollOnce` gives it, which `pollRun` records in `usage.json` and ends the run with. */
+type Failed = { readonly failure: PollFailure };
 /** The token once the poll has read it, so that no text of the run can hold it. */
 type Secret = { token?: string };
 
@@ -102,19 +105,19 @@ export async function runUsagePoll(input: UsagePollInput): Promise<SeatOutcome> 
 	const hidden = (text: string) => (secret.token ? text.split(secret.token).join("<token>") : text);
 	const said: string[] = [];
 	const stdout = () => hidden(said.map((line) => `${printable(line, "escape")}\n`).join(""));
-	try {
-		const [command, ...rest] = input.args;
-		if (command !== "run" || rest.length > 0) {
-			const given = command === undefined ? "no subcommand" : `unknown words: ${input.args.join(" ")}`;
-			// The usage line is the step, so no other step follows it.
-			throw usageError("BAD_ARGUMENT", `${given}\n${USAGE}`);
-		}
-		await pollRun(input, secret, hidden, said);
-		return { code: 0, stdout: stdout(), stderr: "" };
-	} catch (error) {
-		const failure = failureOutcome(error);
-		return { code: failure.code, stdout: stdout(), stderr: hidden(failure.stderr) };
-	}
+	return toolOutcome(
+		async () => {
+			const [command, ...rest] = input.args;
+			if (command !== "run" || rest.length > 0) {
+				const given = command === undefined ? "no subcommand" : `unknown words: ${input.args.join(" ")}`;
+				// The usage line is the step, so no other step follows it.
+				throw usageError("BAD_ARGUMENT", `${given}\n${USAGE}`);
+			}
+			await pollRun(input, secret, hidden, said);
+			return { code: 0, stdout: stdout(), stderr: "" };
+		},
+		(failure) => ({ code: failure.code, stdout: stdout(), stderr: hidden(failure.stderr) }),
+	);
 }
 
 /**
@@ -179,17 +182,17 @@ function keptFailure(failure: PollFailure, hidden: (text: string) => string): Us
  * The next step of a failure of the account's login (A-108, R-192): renew it with Claude Code's executable of root's
  * install, the file that `bin.claude` of the package.json in its package folder `folder` names
  * (src/platform/engine-install.ts), as this account in a login shell, whose profile sets the proxy names that the
- * login's requests need (docs/seat/README.md, Egress). A package.json that does not read is named in the step.
+ * login's requests need (docs/seat/README.md, Egress). The read of the package.json is a side channel of the login's
+ * failure, which the run throws whatever it gives (T-01): one that does not read is named in the step.
  */
 async function renewal(folder: string): Promise<string> {
 	const renew = (executable: string) =>
 		`log in to Claude Code on this account: as this account, in a login shell (bash -l, so its profile sets the proxy names), run ${executable} auth login and open the link it prints`;
 	const file = join(folder, "package.json");
-	let text: string;
-	try {
-		text = await readFile(file, "utf8");
-	} catch (error) {
-		return `${renew("Claude Code's executable")}; its path is unknown: ${reason(error)}`;
+	const unknown: string[] = [];
+	const text = await bestEffort(problemSink(unknown), "its path is unknown", () => readFile(file, "utf8"));
+	if (text === undefined) {
+		return `${renew("Claude Code's executable")}; ${unknown.join("; ")}`;
 	}
 	const entry = parseJson(file, text, claudeEntry);
 	return entry instanceof LimenError
@@ -222,17 +225,11 @@ async function pollOnce(input: UsagePollInput, secret: Secret): Promise<Polled> 
 		return login;
 	}
 	secret.token = login.token;
-	let response: Response;
-	let text: string;
-	try {
-		response = await input.fetch(USAGE_URL, {
-			headers: { Authorization: `Bearer ${login.token}`, "anthropic-beta": BETA },
-			signal: AbortSignal.timeout(REQUEST_MS),
-		});
-		text = await response.text();
-	} catch (error) {
-		return transient("ENDPOINT_UNREACHABLE", unreachable(error));
+	const answer = await usageAnswer(input, login.token);
+	if ("failure" in answer) {
+		return answer;
 	}
+	const { response, text } = answer;
 	if (response.status === 401 || response.status === 403) {
 		const detail = `the usage endpoint answered ${response.status}: it refused this account's Claude Code login`;
 		return loginFailure("TOKEN_REFUSED", detail);
@@ -244,6 +241,28 @@ async function pollOnce(input: UsagePollInput, secret: Secret): Promise<Polled> 
 	return windows instanceof LimenError ? transient("ANSWER_INVALID", windows.message) : { windows };
 }
 
+/**
+ * The answer of one request to the usage endpoint with the account's `token`, its response and its text, or
+ * ENDPOINT_UNREACHABLE when it got none (T-01): fetch reports a request with no answer only by rejecting, and the poll
+ * records that failure in `usage.json`, which the alerts ring from, before the run ends with it (exit 3). Its one
+ * handler holds this request alone, listed with this reason among the handler scan's exceptions
+ * (test/structure.test.ts, R-240 Decision 1, R-249).
+ */
+async function usageAnswer(
+	input: UsagePollInput,
+	token: string,
+): Promise<{ readonly response: Response; readonly text: string } | Failed> {
+	try {
+		const response = await input.fetch(USAGE_URL, {
+			headers: { Authorization: `Bearer ${token}`, "anthropic-beta": BETA },
+			signal: AbortSignal.timeout(REQUEST_MS),
+		});
+		return { response, text: await response.text() };
+	} catch (error) {
+		return transient("ENDPOINT_UNREACHABLE", unreachable(error));
+	}
+}
+
 /** What a request that got no answer says: no answer within the time limit, or the network's error. */
 function unreachable(error: unknown): string {
 	if (error instanceof Error && error.name === "TimeoutError") {
@@ -253,12 +272,12 @@ function unreachable(error: unknown): string {
 	return `the request to ${USAGE_URL} failed: ${cause}`;
 }
 
-function transient(code: string, detail: string): { readonly failure: PollFailure } {
+function transient(code: string, detail: string): Failed {
 	return { failure: { code, detail, exitCode: 3 } };
 }
 
 /** A failure of the account's login: one of `LOGIN_CODES`, exit 4, with an expired token's expiry, an ISO time. */
-function loginFailure(code: LoginCode, detail: string, expiredAt?: string): { readonly failure: PollFailure } {
+function loginFailure(code: LoginCode, detail: string, expiredAt?: string): Failed {
 	return { failure: { code, detail, exitCode: 4, ...(expiredAt === undefined ? {} : { expiredAt }) } };
 }
 
@@ -270,17 +289,10 @@ type Login = { readonly token: string | undefined; readonly expiresAt: number | 
  * is missing or does not read, holds no token, or holds one past its `expiresAt`. A file that does not read is named
  * by its field and the expectation alone, never by its text, which holds the token.
  */
-async function loginToken(
-	path: string,
-	now: number,
-): Promise<{ readonly token: string } | { readonly failure: PollFailure }> {
-	let text: string;
-	try {
-		text = await readFile(path, "utf8");
-	} catch (error) {
-		return hasCode(error, "ENOENT")
-			? loginFailure("NO_CREDENTIALS", `${path} does not exist: this account has no Claude Code login`)
-			: loginFailure("CREDENTIALS_UNREADABLE", `cannot read ${path}: ${reason(error)}`);
+async function loginToken(path: string, now: number): Promise<{ readonly token: string } | Failed> {
+	const text = await loginText(path);
+	if (typeof text !== "string") {
+		return text;
 	}
 	const login = parseJson(path, text, loginOf);
 	if (login instanceof LimenError) {
@@ -299,6 +311,23 @@ async function loginToken(
 		);
 	}
 	return { token: login.token };
+}
+
+/**
+ * The text of the login file at `path`, or the login's failure when it does not read (T-01): readFile reports a file it
+ * cannot read only by rejecting, and the poll records NO_CREDENTIALS for `ENOENT` and CREDENTIALS_UNREADABLE for any
+ * other failure in `usage.json`, which the alerts ring `seat login <code>` from (R-192), before the run ends with it
+ * (exit 4). Its one handler holds this read alone, listed with this reason among the handler scan's exceptions
+ * (test/structure.test.ts, R-240 Decision 1, R-249).
+ */
+async function loginText(path: string): Promise<string | Failed> {
+	try {
+		return await readFile(path, "utf8");
+	} catch (error) {
+		return hasCode(error, "ENOENT")
+			? loginFailure("NO_CREDENTIALS", `${path} does not exist: this account has no Claude Code login`)
+			: loginFailure("CREDENTIALS_UNREADABLE", `cannot read ${path}: ${reason(error)}`);
+	}
 }
 
 // The validators of what the poll reads from outside (src/boundary.ts): the login file and the endpoint's answer, each

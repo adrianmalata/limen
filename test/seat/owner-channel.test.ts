@@ -1,7 +1,19 @@
 // seat/owner-channel.ts on fixtures: its run, credential helper, forced command and its actions, install and units.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	lstat,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	readlink,
+	realpath,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -557,6 +569,73 @@ test("a registered project with no entry is named in the run's output and never 
 	);
 });
 
+/** The lines of the output `text` that start with `start`. */
+const linesFrom = (text: string, start: string) => text.split("\n").filter((line) => line.startsWith(start));
+
+/**
+ * A registered root of the fixture whose `.limen` is a link to itself, whose every stat fails with ELOOP, for every
+ * account, root's included; its path.
+ */
+async function loopRoot(f: Fixture): Promise<string> {
+	const loop = join(f.dir, "agents", "loop");
+	await mkdir(loop);
+	await symlink(".limen", join(loop, ".limen"));
+	await writeFile(f.registry, `${only(f).checkout}\n${loop}\n`);
+	return loop;
+}
+
+// R-249 review round 1, finding 2 (T-01): the run dropped a registry it could not read with no word.
+test("a registry the owner channel's run cannot read is named in its output with the read's reason", async (t) => {
+	const f = await fixture(t);
+	await rm(f.registry);
+	await mkdir(f.registry);
+	const ran = await run(f);
+	assert.deepEqual(
+		[ran.code, linesFrom(ran.stdout, `cannot read the registry ${f.registry}: `)],
+		[
+			0,
+			[
+				`cannot read the registry ${f.registry}: EISDIR: illegal operation on a directory, read '${f.registry}'; a project of it with no entry is not named`,
+			],
+		],
+		ran.stderr,
+	);
+});
+
+// R-249 review round 1, finding 2 (T-01): the run dropped a registered root it could not read with no word.
+test("a registered root whose .limen the owner channel's run cannot read is named in its output with the read's reason", async (t) => {
+	const f = await fixture(t);
+	const loop = await loopRoot(f);
+	const ran = await run(f);
+	const [line, ...more] = linesFrom(ran.stdout, `main of ${loop}: `);
+	assert.deepEqual(
+		[ran.code, line?.split(": ELOOP")[0], more],
+		[
+			0,
+			`main of ${loop}: registered with no entry, but cannot read ${join(loop, ".limen")}, so whether it is a project is unknown`,
+			[],
+		],
+		ran.stdout,
+	);
+});
+
+// R-249, T-02: a failure of the publication that is no ChannelFailure is a bug of the tool, never one project's problem.
+test("INTERNAL: an error of a project's publication that is no failure of its run, a bug, ends the run as an internal error, exit 5", async (t) => {
+	const f = await fixture(t);
+	const runner = recording([], (argv) => {
+		if (argv.includes("fetch")) {
+			throw new TypeError("a bug of the publication");
+		}
+		return undefined;
+	});
+	const ran = await run(f, { run: runner });
+	assert.deepEqual(
+		[ran.code, ended(ran), ran.stderr.startsWith("internal error: TypeError: a bug of the publication\n")],
+		[5, { class: "internal", code: "INTERNAL", next: null }, true],
+		ran.stderr,
+	);
+});
+
 // R-156: the block names the published commit, which the agents' main left and its repair returns to.
 test("a diverged agents' main holds publication with the reason diverged at the published commit and is no failure", async (t) => {
 	const f = await fixture(t);
@@ -957,6 +1036,39 @@ test("install grants the account its read rights by ACL, makes the folder of the
 	for (const unit of ownerChannelUnitFiles(ACCOUNT)) {
 		assert.equal(await readFile(join(f.units, unit.file), "utf8"), unit.text);
 	}
+});
+
+// R-249 review round 1, finding 2 (T-01): the install dropped a registry it could not read with no word.
+test("install names a registry it cannot read in its output with the read's reason", async (t) => {
+	const f = await fixture(t);
+	await rootFiles(f);
+	await rm(f.registry);
+	await mkdir(f.registry);
+	const ran = await install(f, fakeRunner().runner);
+	assert.deepEqual(
+		[ran.code, linesFrom(ran.stdout, `cannot read the registry ${f.registry}: `)],
+		[
+			0,
+			[
+				`cannot read the registry ${f.registry}: EISDIR: illegal operation on a directory, read '${f.registry}'; the account gets no read right on it`,
+			],
+		],
+		ran.stderr,
+	);
+});
+
+// R-249 review round 1, finding 2 (T-01): the install read the registry's lines and dropped one it could not read.
+test("install names a registered root whose .limen it cannot read in its output with the read's reason", async (t) => {
+	const f = await fixture(t);
+	await rootFiles(f);
+	const loop = await loopRoot(f);
+	const ran = await install(f, fakeRunner().runner);
+	const [line, ...more] = linesFrom(ran.stdout, `cannot read ${join(loop, ".limen")}`);
+	assert.deepEqual(
+		[ran.code, line?.split(": ELOOP")[0], more],
+		[0, `cannot read ${join(loop, ".limen")} of ${loop}, which the registry ${f.registry} names`, []],
+		ran.stdout,
+	);
 });
 
 test("install run again writes and verifies no unit, and grants, reloads, enables and runs as before", async (t) => {

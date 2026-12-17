@@ -692,6 +692,28 @@ test("PATH_UNREADABLE: a project folder whose real path fails with EACCES exits 
 	);
 });
 
+// R-249 Change 2: the folder check reads the kind of the real path after the real path passed, which only a race
+// fails, and that failure is the environment's too, named by its path, never an internal error.
+test("PATH_UNREADABLE: a project folder whose kind the folder check cannot read after its real path passed exits 4 naming the folder, with the start again as its step, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	deniedSync(t, "statSync", f.project);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			ended(run),
+			run.stderr.startsWith(`cannot read ${f.project}: EACCES: permission denied, stat '${f.project}'; `),
+			lastLine(run)?.endsWith(
+				`; make ${f.project} readable for this account, then run ${COORDINATOR_START} ${f.project}`,
+			),
+			runner.calls,
+		],
+		[4, { class: "environment", code: "PATH_UNREADABLE", next: null }, true, true, []],
+		run.stderr,
+	);
+});
+
 // R-226: the account check reads the folder again, after the folder check's read of it passed.
 test("PATH_UNREADABLE: a project folder whose owner the account check cannot read exits 4 naming the folder, with the start again as its step, and runs nothing", async (t) => {
 	const f = await fixture(t);

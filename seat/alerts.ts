@@ -53,6 +53,7 @@ import { type CopyState, copyFolder, copyStateFiles, readCopyState } from "../sr
 import { type QuestionRecord, questionRecords } from "../src/research/requests.ts";
 import { lastRegistration } from "../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, readForeignWork } from "../src/runtime/foreign-work.ts";
+import { bestEffort, bestEffortSync, type SideFailureSink } from "../src/side.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import {
@@ -68,14 +69,15 @@ import { failed, type Runner, runProgram, why } from "./program.ts";
 import { readRegistry, registryOf, registryPaths } from "./registries.ts";
 import {
 	counted,
-	failureOutcome,
 	internalFailure,
 	modeOf,
 	printable,
+	problemSink,
 	reason,
 	requiredText,
 	type SeatOutcome,
 	shapeOf,
+	toolOutcome,
 	unreadablePath,
 } from "./tool-outcome.ts";
 import {
@@ -386,13 +388,13 @@ export async function runAlerts(input: AlertsInput): Promise<SeatOutcome> {
 	const secret: Secret = {};
 	const hidden = (text: string) => (secret.topic === undefined ? text : text.split(secret.topic).join("<topic>"));
 	const stdout = () => hidden(said.map((line) => `${printable(line, "escape")}\n`).join(""));
-	try {
-		await perform(input, said, secret);
-		return { code: 0, stdout: stdout(), stderr: "" };
-	} catch (error) {
-		const failure = failureOutcome(error);
-		return { code: failure.code, stdout: stdout(), stderr: hidden(failure.stderr) };
-	}
+	return toolOutcome(
+		async () => {
+			await perform(input, said, secret);
+			return { code: 0, stdout: stdout(), stderr: "" };
+		},
+		(failure) => ({ code: failure.code, stdout: stdout(), stderr: hidden(failure.stderr) }),
+	);
 }
 
 async function perform(input: AlertsInput, said: string[], secret: Secret): Promise<void> {
@@ -598,13 +600,10 @@ async function workAfter(expiredAt: string, { scan, now, problems }: LoginRun): 
 		return true;
 	}
 	for (const root of scan.roots) {
-		try {
-			const last = await lastRegistration(root);
-			if (last !== undefined && between(last.registration.startedAt)) {
-				return true;
-			}
-		} catch (error) {
-			problems.push(`cannot read the coordinator registration of ${root}: ${reason(error)}`);
+		const channel = `cannot read the coordinator registration of ${root}`;
+		const last = await bestEffort(problemSink(problems), channel, () => lastRegistration(root));
+		if (last !== undefined && between(last.registration.startedAt)) {
+			return true;
 		}
 	}
 	return false;
@@ -619,20 +618,10 @@ async function workAfter(expiredAt: string, { scan, now, problems }: LoginRun): 
 async function copyAlerts(folder: string): Promise<{ readonly alerts: Alert[]; readonly problems: string[] }> {
 	const alerts: Alert[] = [];
 	const problems: string[] = [];
-	let files: readonly string[];
-	try {
-		files = await copyStateFiles(folder);
-	} catch (error) {
-		return { alerts, problems: [`cannot read the folder of the copies ${folder}: ${reason(error)}`] };
-	}
-	for (const file of files) {
-		let copy: CopyState | undefined;
-		try {
-			copy = await readCopyState(file);
-		} catch (error) {
-			problems.push(`cannot read the owner channel's state ${file}: ${reason(error)}`);
-			continue;
-		}
+	const sink = problemSink(problems);
+	const files = await bestEffort(sink, `cannot read the folder of the copies ${folder}`, () => copyStateFiles(folder));
+	for (const file of files ?? []) {
+		const copy = await bestEffort(sink, `cannot read the owner channel's state ${file}`, () => readCopyState(file));
 		for (const { kind, event, of } of COPY_EVENTS) {
 			const found = copy === undefined ? undefined : of(copy);
 			if (copy !== undefined && found !== undefined) {
@@ -644,19 +633,28 @@ async function copyAlerts(folder: string): Promise<{ readonly alerts: Alert[]; r
 	return { alerts, problems };
 }
 
-/** Sends each of `alerts` the record of what was sent lacks, and records each once ntfy took it. */
+/**
+ * Sends each of `alerts` the record of what was sent lacks, and records each once ntfy took it. A send is the alert's
+ * delivery, a side channel of the run (T-01): one ntfy did not take, by its answer or by a post that failed, is a line
+ * of `unsent`, which ends the run as ALERT_UNSENT (`endRun`), and the next run sends it again.
+ */
 async function sendNew(sender: Sender, alerts: readonly Alert[]): Promise<void> {
+	const unsent: SideFailureSink = {
+		add: ({ channel, error }) => {
+			sender.unsent.push(`not sent: ${channel} (${reason(error)})`);
+		},
+	};
 	for (const alert of alerts) {
 		if (sender.known.has(alert.key)) {
 			continue;
 		}
-		const failure = await send(sender.topic, alert.line);
-		if (failure === undefined) {
+		const answer = await bestEffort(unsent, alert.line, () => post(sender.topic, alert.line));
+		if (answer?.ok) {
 			sender.known.add(alert.key);
 			await saveLines(sender.folder, REPORTED, sender.known);
 			sender.said.push(`sent: ${alert.line}`);
-		} else {
-			sender.unsent.push(`not sent: ${alert.line} (${failure})`);
+		} else if (answer !== undefined) {
+			sender.unsent.push(`not sent: ${alert.line} (ntfy answered ${answer.status})`);
 		}
 	}
 }
@@ -905,11 +903,11 @@ async function scanProjects(passwd: string, now: Date): Promise<Scan> {
 /** The events of the project at `root`, from its records, read-only (T-04); a root whose jobs it lists is `listed`. */
 async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void> {
 	const jobs = join(root, ".limen", "jobs");
-	let names: readonly string[];
-	try {
-		names = await jobFolderNames(jobs);
-	} catch (error) {
-		scan.problems.push(`cannot read the project ${root}: ${reason(error)}`);
+	// What the run cannot read of a project is named once every other project is done (z. 10), so each read goes
+	// through the run's list of problems, which it ends with (`endRun`, T-01).
+	const sink = problemSink(scan.problems);
+	const names = await bestEffort(sink, `cannot read the project ${root}`, () => jobFolderNames(jobs));
+	if (names === undefined) {
 		return;
 	}
 	scan.listed.push(root);
@@ -920,13 +918,9 @@ async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void>
 		if (unmigratedFolder(dir)) {
 			continue;
 		}
-		try {
-			const record = await readRecord(dir);
-			if (record !== undefined) {
-				records.set(name, record);
-			}
-		} catch (error) {
-			scan.problems.push(`cannot read the record of ${dir}: ${reason(error)}`);
+		const record = await bestEffort(sink, `cannot read the record of ${dir}`, () => readRecord(dir));
+		if (record !== undefined) {
+			records.set(name, record);
 		}
 	}
 	// The newest record on each worktree, from the records that read, tells a job that a continuation took over (D-100).
@@ -949,22 +943,14 @@ async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void>
 			}
 		}
 	}
-	try {
-		const waiting = await noCoordinatorAlert(root, records, now);
-		scan.alerts.push(...(waiting === undefined ? [] : [waiting]));
-	} catch (error) {
-		scan.problems.push(`cannot tell whether the wakes of ${root} wait for a coordinator: ${reason(error)}`);
-	}
-	try {
-		scan.alerts.push(...(await escalationAlerts(root, reader, now)));
-	} catch (error) {
-		scan.problems.push(`cannot read the questions to the owner of ${root}: ${reason(error)}`);
-	}
-	try {
-		scan.alerts.push(...researchAlerts(root));
-	} catch (error) {
-		scan.problems.push(`cannot read the research questions of ${root}: ${reason(error)}`);
-	}
+	const waiting = await bestEffort(sink, `cannot tell whether the wakes of ${root} wait for a coordinator`, () =>
+		noCoordinatorAlert(root, records, now),
+	);
+	scan.alerts.push(...(waiting === undefined ? [] : [waiting]));
+	const questions = `cannot read the questions to the owner of ${root}`;
+	scan.alerts.push(...((await bestEffort(sink, questions, () => escalationAlerts(root, reader, now))) ?? []));
+	const research = `cannot read the research questions of ${root}`;
+	scan.alerts.push(...(bestEffortSync(sink, research, () => researchAlerts(root)) ?? []));
 	checkAlerts(root, scan);
 }
 
@@ -1030,20 +1016,16 @@ async function escalationAlerts(root: string, reader: JobReader, now: Date): Pro
  */
 function checkAlerts(root: string, scan: Scan): void {
 	const records: CheckRecord[] = [];
-	let state: ChecksState | undefined;
-	try {
+	const sink = problemSink(scan.problems);
+	const state = bestEffortSync(sink, `cannot read the checks of ${root}`, () => {
 		for (const sha of checkRecordShas(root)) {
-			try {
-				const record = readCheckRecord(root, sha);
-				records.push(...(record === undefined ? [] : [record]));
-			} catch (error) {
-				scan.problems.push(`cannot read the check record ${sha} of ${root}: ${reason(error)}`);
-			}
+			const record = bestEffortSync(sink, `cannot read the check record ${sha} of ${root}`, () =>
+				readCheckRecord(root, sha),
+			);
+			records.push(...(record === undefined ? [] : [record]));
 		}
-		state = readChecksState(root);
-	} catch (error) {
-		scan.problems.push(`cannot read the checks of ${root}: ${reason(error)}`);
-	}
+		return readChecksState(root);
+	});
 	for (const { kind, event, of } of CHECK_EVENTS) {
 		for (const { subject, at } of of({ records, state })) {
 			scan.alerts.push({ root, kind, key: `${root}/checks/${at}/${event}`, line: alertLine(root, event, subject) });
@@ -1107,19 +1089,15 @@ export function alertLine(root: string, event: string, subject?: string): string
 	return `${head}${[...shown].slice(-(LINE_LIMIT - [...head].length)).join("")}`;
 }
 
-/** Posts `line` as the body of one ntfy message with no title; the reason it was not taken, or undefined. */
-async function send(topic: string, line: string): Promise<string | undefined> {
-	try {
-		const response = await fetch(`${testKnob("LIMEN_ALERTS_URL") ?? NTFY}/${topic}`, {
-			method: "POST",
-			body: line,
-			signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-		});
-		await response.body?.cancel();
-		return response.ok ? undefined : `ntfy answered ${response.status}`;
-	} catch (error) {
-		return reason(error);
-	}
+/** Posts `line` as the body of one ntfy message with no title; whether ntfy took it, and its status. */
+async function post(topic: string, line: string): Promise<{ readonly ok: boolean; readonly status: number }> {
+	const response = await fetch(`${testKnob("LIMEN_ALERTS_URL") ?? NTFY}/${topic}`, {
+		method: "POST",
+		body: line,
+		signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+	});
+	await response.body?.cancel();
+	return { ok: response.ok, status: response.status };
 }
 
 /**

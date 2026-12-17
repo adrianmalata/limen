@@ -4762,7 +4762,7 @@ Columns:
 | R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | done |
 | R-247 | Every registry command has its success test | 9 | T-28, D-076, D-270 | R-230, R-231, R-239, R-241, R-243, R-244 | M | delegated | night | — | — | — | done |
 | R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | done |
-| R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | ready |
+| R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | done |
 | R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | ready |
 | R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | ready |
 | R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | planned |
@@ -7114,15 +7114,25 @@ every changed file of `test/`; round 1 PASS, two notes fixed in round 2 by Decis
 `GROUP_ALLOWANCE` check was the only test of the review's and the continuation's slots, a blocking finding after the
 two fix rounds, settled under D-183 and **D-227 (3)** as Decision 5 with a round 3 that restored the check and made
 both `GROUP_EXTENSIONS` tests check their words, after one more `BLOCKED` settled as Decision 5 (3); gate 4527/4527
-after each round; round 3 PASS). No question. Next: R-249.
+after each round; round 3 PASS). R-249 `done`, begun at 07:38, before the night's 08:00 (gate 4532/4532,
+`fails-before.mjs` 8 of 234; round 1 **FAIL**, two blocking findings: two `bestEffort` sinks that sorted a main path's
+errors by class, against R-234 Decision 5, and a listed exception whose reason two silent callers of the owner channel
+contradicted; round 2 by Decision 1 fixed both and three notes, gate 4540/4540, `fails-before.mjs` 13 of 346, round 2
+PASS). The end at 09:35, reason `end-time` in `.night/status.json`: no new ticket after 08:00. No question in
+`.night/questions.md`; settled by the night under D-183 and D-186, each Adrian's to overturn: D-276 (A-118, R-252),
+D-277 (R-253), R-246 Decision 4, R-247 Decisions 3 and 4, R-248 Decisions 3–5 (Decision 5 a third round under D-227
+(3)), R-249 Decision 1.
 
-Next (for the night runs of D-274 and for `limen-rebuild-125`, which restarts them, 2026-12-16, about 23:10; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
-`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 8 tickets left, 6 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):
-0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267–D-272, D-274 and D-275; the night of D-274 runs until
-   08:00.
-1. The night (D-274): R-238, R-246, R-247 and R-248 are `done`; R-249, R-250 and R-251 are `ready` (`ticket.md` at
-   `92767a73`), taken in that order by protocol step 1; R-252 (D-276) and R-253 (D-277) need their `ticket.md` by day; R-251 depends on R-238, R-249 and R-250, so its facts and counts are checked again
-   at the HEAD it starts from. R-082 comes last: its `ticket.md` is a day session's (D-161 (b)), from
+Next (for the day session after the night of D-274, 2026-12-17, from about 09:40; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 7 tickets left, 5 delegated, R-252 of D-276 and R-253 of D-277 among them, and 2 pair):
+0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267–D-272 and D-274–D-277. List for Adrian, one line each,
+   what the night settled (the entry above), his to overturn.
+1. The night (D-274) ended with `end-time`: R-238, R-246, R-247, R-248 and R-249 are `done`; R-250 and R-251 are
+   `ready` (`ticket.md` at `92767a73`), taken in that order by protocol step 1; R-252 (D-276; after R-246) and R-253
+   (D-277; after R-247 and R-250, a change of what the doctor's security checks read, so its `ticket.md` shows no knob
+   reaches the seat's run) need their `ticket.md` by day; R-251 depends on R-238, R-249 and R-250, so its facts and
+   counts are checked again at the HEAD it starts from; R-250 and R-251 take R-249's form for a per-item failure
+   (a marker as a value through a listed function, never a sorting sink, R-234 Decision 5). R-082 comes last: its `ticket.md` is a day session's (D-161 (b)), from
    `evidence/inventories/R-082.md` §7 and its notes in `## Tickets` (R-239's among them), once R-251 is `done`. R-240's
    ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part that meets a
    handler form the scan misreads changes the scan with its fixture (the scan reads `EEXIST` alone and the pair
@@ -7140,7 +7150,9 @@ Next (for the night runs of D-274 and for `limen-rebuild-125`, which restarts th
    the group proof repository `limen-group-proof` and the research account stay installed.
 3. `/tmp/r214-round2-fails-before.txt` and R-222's implementer's probe folder `/tmp/limen-board-probe-T9rRJX` are
    stray, for Adrian to remove (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); the
-   implementers' scratch files `node_modules/.rebuild-review/R-237.handlers.mjs` and `R-239.*` are ignored and harmless.
+   implementers' scratch files `node_modules/.rebuild-review/R-237.handlers.mjs` and `R-239.*` are ignored and harmless,
+   as are the night's `r247-probe.ts`, `r247-ac1.txt`, `R-248.r2.scope.txt`, `R-248.r3.scope.txt`,
+   `R-249-implementer.fails` and `R-249-r2-scope.spec` there.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
@@ -7160,4 +7172,6 @@ Next (for the night runs of D-274 and for `limen-rebuild-125`, which restarts th
    character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
    `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
    remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
-   Measurement names an M-NN (`check.mjs`).
+   Measurement names an M-NN (`check.mjs`). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   so for a change of tests only no test fails in its copy: the implementer's in-tree runs are the proof (D-276 (4),
+   R-248 Decision 3), and an implementer's prompt says that `fails-before.mjs` is the main session's.

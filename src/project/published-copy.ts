@@ -852,6 +852,18 @@ export function githubRepository(address: string): string | undefined {
  * coordinator's hook computes a wake's header (src/project/project-wake.ts).
  */
 export function readRepositoryFile(path: string): RepositoryFile | undefined {
+	const file = repositoryFileOrDamage(path);
+	if (file instanceof LimenError) {
+		throw file;
+	}
+	return file;
+}
+
+/**
+ * `readRepositoryFile` with its BAD_DATA given as a value, for the owner channel's run, which writes a damaged file
+ * anew (seat/owner-channel.ts, R-249); any other failed read throws.
+ */
+export function repositoryFileOrDamage(path: string): RepositoryFile | BadData | undefined {
 	let text: string;
 	try {
 		text = readFileSync(path, "utf8");
@@ -862,13 +874,9 @@ export function readRepositoryFile(path: string): RepositoryFile | undefined {
 		throw error;
 	}
 	if (text.length > REPOSITORY_BYTES) {
-		throw refusedValue(path, { field: "", expected: `a file of at most ${REPOSITORY_BYTES} bytes`, got: text });
+		return refusedValue(path, { field: "", expected: `a file of at most ${REPOSITORY_BYTES} bytes`, got: text });
 	}
-	const file = parseJson(path, text, repositoryFileOf);
-	if (file instanceof LimenError) {
-		throw file;
-	}
-	return file;
+	return parseJson(path, text, repositoryFileOf);
 }
 
 /** Writes `file` as the repository file at `path`, as the hold record is written (`writeBesideCopy`). */

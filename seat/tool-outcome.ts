@@ -1,18 +1,53 @@
 /**
- * How a seat tool ends (T-02): the one renderer of its failure, the read of a file it cannot do without, and its text:
- * counts in words, what a file that must be root's is, and every line made safe for root's terminal and the journal.
- * Every seat tool's entry point shares it, so their failures and their text follow one rule (T-25). Every seat tool
- * fails with Limen's error type (T-01, D-269 (4) (a)): its class, its code, its message, which ends with the step that
- * sets it right when that step is no Limen command, and `next`, a Limen command or null; a broken invariant of a tool's
- * own code is one too, of class internal, whose stack the renderer prints (R-226 Decision 1).
+ * How a seat tool ends (T-02): its one ending and the one renderer of its failure, the sink of the failures a run names
+ * once every other item is done, the read of a file it cannot do without, and its text: counts in words, what a file
+ * that must be root's is, and every line made safe for root's terminal and the journal. Every seat tool's entry point
+ * shares it, so their failures and their text follow one rule (T-25). Every seat tool fails with Limen's error type
+ * (T-01, D-269 (4) (a)): its class, its code, its message, which ends with the step that sets it right when that step
+ * is no Limen command, and `next`, a Limen command or null; a broken invariant of a tool's own code is one too, of class
+ * internal, whose stack the renderer prints (R-226 Decision 1).
  */
 import type { Stats } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { inspect } from "node:util";
 import { EXIT_CODES, environmentError, finalLine, LimenError } from "../src/outcome.ts";
+import type { SyncSideFailureSink } from "../src/side.ts";
 
 /** A seat tool's exit code and its text; only the tool's entry point sets the code and prints the text. */
 export type SeatOutcome = { readonly code: number; readonly stdout: string; readonly stderr: string };
+
+/** The exit code and the stderr text of a seat tool's failure, as the renderer gives them (`failureOutcome`). */
+export type FailureOutcome = { readonly code: number; readonly stderr: string };
+
+/**
+ * The one ending of every seat tool (T-02, D-269 (4) (a)): the outcome its run `work` gives, or, when the run throws,
+ * the outcome `failed` makes of the renderer's exit code and stderr text for the thrown value (`failureOutcome`), which
+ * keeps what the tool said before it. Only a handler reads a thrown value, so this is a seat tool's one handler of its
+ * own failure, listed with its reason among the handler scan's exceptions (test/structure.test.ts, R-240 Decision 1).
+ */
+export async function toolOutcome(
+	work: () => Promise<SeatOutcome>,
+	failed: (failure: FailureOutcome) => SeatOutcome,
+): Promise<SeatOutcome> {
+	try {
+		return await work();
+	} catch (error) {
+		return failed(failureOutcome(error));
+	}
+}
+
+/**
+ * The sink of a run that names what it could not do once every other item is done, so one item never stops the rest
+ * (T-01, z. 10): each failure is the line `<channel>: <reason>` added to `lines`, which the run's failure lists
+ * (RUN_INCOMPLETE), so a failure leaves the run's path only until the run ends with it.
+ */
+export function problemSink(lines: string[]): SyncSideFailureSink {
+	return {
+		add: ({ channel, error }) => {
+			lines.push(`${channel}: ${reason(error)}`);
+		},
+	};
+}
 
 /**
  * The exit code and the stderr text of a seat tool's thrown value `error` (T-02, D-269 (4) (a)), which its entry point
@@ -21,7 +56,7 @@ export type SeatOutcome = { readonly code: number; readonly stdout: string; read
  * line of its class, code and next, with its class's exit code; any other value an internal error, `internal error: `
  * and the value as `inspect` shows it, with its stack, then the final line of class internal, exit 5.
  */
-export function failureOutcome(error: unknown): { readonly code: number; readonly stderr: string } {
+export function failureOutcome(error: unknown): FailureOutcome {
 	if (error instanceof LimenError) {
 		const line = finalLine({ class: error.class, code: error.code, next: error.next });
 		const stack = error.class === "internal" ? `${printable(stackOf(error), "keep")}\n` : "";

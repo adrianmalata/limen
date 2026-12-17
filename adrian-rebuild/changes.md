@@ -1992,3 +1992,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10)
 - Commit: R-248
 - Rollback: git revert $(git log --format=%H --grep='^R-248:' adrian-rebuild --)
+
+## 2026-12-17 R-249 The seat tools name their failures: no handler of `seat/` ends without a throw
+- What: `seat/` (`alerts`, `bridge-contract`, `coordinator` with `PATH_UNREADABLE` for `namedRoot`'s read, `deploy`, `egress-proxy` with `startProxy` and its final line, `egress`, `engine-setup`, `github-setup`, `main-watch`, `owner-channel`, `registries`, `research-account`, `sweep-units` with its final line, `usage-poll`, and `tool-outcome`, the tools' one ending); the owner channel and its install name an unreadable registry and registry line; `src/project/published-copy.ts` (`repositoryFileOrDamage`); `docs/seat/README.md`, `docs/setup.md`; tests of `test/seat/` (coordinator, deploy, egress-proxy, tool-outcome, main-watch, owner-channel); `test/structure.test.ts` (`THROWLESS_HANDLERS` without `seat/`, `HANDLER_EXCEPTIONS` at 13 entries, each with its reason)
+- Why: T-01, T-02, T-25, D-269 (3), (4) (a), (5) (open points 7, 10 and 11), D-275; R-226 `outcome.md` → Open points 1 and 2; R-234 Decision 5
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-249.gate` → exit 0 (4540/4540, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-249.fails` → exit 0 (13 of 346 fail at HEAD); review PASS in round 2
+- Measurement: measured
+- Commit: R-249
+- Rollback: git revert $(git log --format=%H --grep='^R-249:' adrian-rebuild --)

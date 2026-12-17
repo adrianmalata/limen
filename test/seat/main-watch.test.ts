@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { type AlertsInput, runAlerts } from "../../seat/alerts.ts";
 import type { Ran, Runner } from "../../seat/program.ts";
+import { readOutcome } from "../final-line.ts";
 import { git } from "../plant.ts";
 import { type Ntfy, ntfy } from "./ntfy.ts";
 import {
@@ -817,6 +818,30 @@ test("a credential file of the watch that is no entry file exits 4 naming it, an
 	assert.equal(ran.code, 4, ran.stderr);
 	assert.ok(ran.stderr.includes(typo), ran.stderr);
 	assert.deepEqual(bodies(server), [`${PROJECT} main:forced ${short(old)}`]);
+});
+
+// R-249, T-02: a failure of a project's watch that is no WatchFailure is a bug of the tool, never one entry's problem.
+test("INTERNAL: an error of a project's watch that is no watch failure, a bug, ends the alerts' run as an internal error, exit 5", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	firstMain(f);
+	const recorded = recordingRunner(f.calls);
+	const runner: Runner = (argv, options) => {
+		if (argv.includes("ls-remote")) {
+			throw new TypeError("a bug of the watch");
+		}
+		return recorded(argv, options);
+	};
+	const ran = await run(f, runner);
+	assert.deepEqual(
+		[
+			ran.code,
+			readOutcome({ status: ran.code, stdout: ran.stdout, stderr: ran.stderr }),
+			ran.stderr.startsWith("internal error: TypeError: a bug of the watch\n"),
+			bodies(server),
+		],
+		[5, { class: "internal", code: "INTERNAL", next: null }, true, []],
+		ran.stderr,
+	);
 });
 
 // T-12, T-02: a missing system tool is the environment's failure, named, before the watcher reaches any remote.

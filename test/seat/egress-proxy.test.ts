@@ -1,9 +1,12 @@
 // seat/egress-proxy.ts: the agents' account's tunnelling proxy against a fake upstream, with a fake resolver and clock,
-// and its address policy.
+// its address policy and its start.
 import assert from "node:assert/strict";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import test, { type TestContext } from "node:test";
+// The namespace import names `startProxy` (R-249) only where a test calls it, so the file loads at a commit before it.
+import * as proxyTool from "../../seat/egress-proxy.ts";
 import { egressProxy, listenProxy, nonPublicAddress, type ProxyClock } from "../../seat/egress-proxy.ts";
+import { readOutcome } from "../final-line.ts";
 
 const MINUTE = 60_000;
 
@@ -400,6 +403,76 @@ test("an error of the proxy's server before it listens, a port another server ho
 		/EADDRINUSE/,
 	);
 	assert.deepEqual({ listening: server.listening, failures }, { listening: false, failures: [] });
+});
+
+// R-249, D-269 (4) (a): the proxy is a seat tool, so a port it cannot take ends it as the environment's failure, with
+// its class, its code and T-02's final line, and systemd starts it again.
+test("PORT_IN_USE: a proxy whose port another server holds exits 4 naming the port, with the final line", async (t) => {
+	const port = await listening(t, createServer());
+	const server = unlistened([]);
+	const run = await proxyTool.startProxy(["run"], port, () => listenProxy(server, port, () => undefined));
+	assert.deepEqual(
+		{
+			code: run.code,
+			stdout: run.stdout,
+			first: run.stderr.startsWith(`cannot listen on 127.0.0.1:${port}: listen EADDRINUSE`),
+			final: readOutcome({ status: run.code, stdout: run.stdout, stderr: run.stderr }),
+			listening: server.listening,
+		},
+		{
+			code: 4,
+			stdout: "",
+			first: true,
+			final: { class: "environment", code: "PORT_IN_USE", next: null },
+			listening: false,
+		},
+		run.stderr,
+	);
+});
+
+// R-249 review round 1, note 7 (T-02): a listen that fails for another reason than a held port ends the proxy as the
+// environment's failure too, under the code of a failed step.
+test("STEP_FAILED: a proxy whose listen fails for another reason than a port another process holds exits 4 naming the port, with the final line", async () => {
+	const denied = Object.assign(new Error("listen EACCES: permission denied 127.0.0.1:3128"), { code: "EACCES" });
+	const run = await proxyTool.startProxy(["run"], 3128, () => Promise.reject(denied));
+	assert.deepEqual(
+		{
+			code: run.code,
+			stdout: run.stdout,
+			first: run.stderr.split("\n")[0],
+			final: readOutcome({ status: run.code, stdout: run.stdout, stderr: run.stderr }),
+		},
+		{
+			code: 4,
+			stdout: "",
+			first:
+				"cannot listen on 127.0.0.1:3128: listen EACCES: permission denied 127.0.0.1:3128; fix the cause, and systemd starts the proxy again",
+			final: { class: "environment", code: "STEP_FAILED", next: null },
+		},
+		run.stderr,
+	);
+});
+
+test("the proxy's start with other words than run exits 2 with its usage and the final line, and listens nowhere", async () => {
+	let listened = false;
+	const run = await proxyTool.startProxy(["serve", "\u001b[2J"], 0, async () => {
+		listened = true;
+	});
+	assert.deepEqual(
+		{
+			code: run.code,
+			first: run.stderr.split("\n")[0],
+			final: readOutcome({ status: run.code, stdout: run.stdout, stderr: run.stderr }),
+			listened,
+		},
+		{
+			code: 2,
+			first: "usage: node /opt/limen/seat/egress-proxy.ts run (given: serve \\x1b[2J)",
+			final: { class: "usage", code: "BAD_ARGUMENT", next: null },
+			listened: false,
+		},
+		run.stderr,
+	);
 });
 
 // Review round 1, note 5: an accept error at run time (EMFILE) closed the server, and a second one went unhandled.

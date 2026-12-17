@@ -657,6 +657,66 @@ const HANDLER_EXCEPTIONS: readonly HandlerException[] = [
 		reason:
 			"kill(2) says that a process exists and another account owns it only by EPERM, which the adapter gives as denied, as ESRCH gives missing; any other failure is thrown on",
 	},
+	{
+		path: "seat/tool-outcome.ts",
+		function: "toolOutcome",
+		reason:
+			"the one ending of every seat tool (T-02, D-269 (4) (a)): only a handler reads the value a tool's run threw, and this one gives it back as the tool's outcome, its message, its class's exit code and the final line (failureOutcome), which the entry point prints",
+	},
+	{
+		path: "seat/registries.ts",
+		function: "readRegistry",
+		reason:
+			"a registry read reports a home closed to the reading account and a registry it cannot read only by throwing, and the one registry module gives each back as a kind of its read with the error, which every caller names, refuses or skips as not its own; a missing registry is the absence check",
+	},
+	{
+		path: "seat/registries.ts",
+		function: "closedTo",
+		reason:
+			"stat(2) says that a folder on a registry's path is closed to the reading account only by EACCES, which the module gives as closed; any other failure leaves the registry unreadable, named with the read's own error",
+	},
+	{
+		path: "seat/registries.ts",
+		function: "rootLine",
+		reason:
+			"a stat of a registered root's .limen reports a root the reading account cannot read only by throwing, and the module gives it back as an unreadable line with the error, which every caller names or refuses, but for a root the owner channel's entries name, whose publication reads that root itself; a missing .limen is the absence check",
+	},
+	{
+		path: "seat/usage-poll.ts",
+		function: "usageAnswer",
+		reason:
+			"fetch reports a request to the usage endpoint that got no answer only by rejecting; the poll gives it back as ENDPOINT_UNREACHABLE, which usage.json keeps for the alerts before the run ends with it (exit 3)",
+	},
+	{
+		path: "seat/usage-poll.ts",
+		function: "loginText",
+		reason:
+			"readFile reports a login file it cannot read only by rejecting; the poll gives it back as NO_CREDENTIALS for ENOENT and CREDENTIALS_UNREADABLE for any other failure, which usage.json keeps for the alerts' seat login line (R-192) before the run ends with it (exit 4)",
+	},
+	{
+		path: "seat/main-watch.ts",
+		function: "orWatchFailure",
+		reason:
+			"the watch marks one watched project's local failure only by throwing its WatchFailure from any depth of its steps; the watch gives that class back as a value, which names the project's problem of the alerts' run (RUN_INCOMPLETE) while the other entries are still watched, and throws any other error on, so a bug ends the run as itself",
+	},
+	{
+		path: "seat/owner-channel.ts",
+		function: "publicationFailure",
+		reason:
+			"the owner channel marks a failure of one project's publication only by throwing its ChannelFailure from any depth of its steps; the run gives that class back as a value, which it counts in the project's state file and names among the run's problems (RUN_INCOMPLETE) while the next project still publishes, and throws any other error on, so a bug ends the run as itself",
+	},
+	{
+		path: "seat/egress-proxy.ts",
+		function: "resolution",
+		reason:
+			"the seat's resolver reports a name it cannot resolve only by rejecting; the proxy gives that back as the connection's refusal (403), whose log line names the reason, and serves on",
+	},
+	{
+		path: "seat/research-account.ts",
+		function: "researchRoutes",
+		reason:
+			"the routes reader reports a route the published copy lacks only by throwing ROUTE_MISSING from any depth of its validators; the scan gives that code back as the request's refusal, which it writes for the agents' side, and throws any other failure on, so the request waits",
+	},
 ];
 
 /** A handler the scan counts: its line, and the function it stands in (`enclosingFunction`). */
@@ -825,20 +885,6 @@ test("R-240 Decision 1: each listed handler exception names a function of its fi
 const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {
 	"hook/communication.ts": 2,
 	"hook/statusline.ts": 1,
-	"seat/alerts.ts": 12,
-	"seat/bridge-contract.ts": 1,
-	"seat/coordinator.ts": 1,
-	"seat/deploy.ts": 2,
-	"seat/egress-proxy.ts": 3,
-	"seat/egress.ts": 3,
-	"seat/engine-setup.ts": 2,
-	"seat/github-setup.ts": 1,
-	"seat/main-watch.ts": 3,
-	"seat/owner-channel.ts": 10,
-	"seat/registries.ts": 3,
-	"seat/research-account.ts": 5,
-	"seat/sweep-units.ts": 1,
-	"seat/usage-poll.ts": 4,
 	"src/integrations/coordinator-refusals.ts": 2,
 	"src/integrations/github-doctor.ts": 5,
 	"src/integrations/github-outbound.ts": 1,

@@ -67,7 +67,7 @@ import { hasCode, missingPath } from "../src/system-error.ts";
 import { accountEntry } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
 import { refuseWhileJobsRun, refuseWhileResearchRuns } from "./running-jobs.ts";
-import { failureOutcome, printable, reason, requiredText, type SeatOutcome, shapeOf } from "./tool-outcome.ts";
+import { printable, reason, requiredText, type SeatOutcome, shapeOf, toolOutcome } from "./tool-outcome.ts";
 import { accountName } from "./units.ts";
 
 /** npm's lockfile, which the tree keeps from its first install (D-178 (3)). */
@@ -169,12 +169,13 @@ type Stores = { readonly folder: string; readonly files: readonly string[]; read
 export async function runEngine(input: EngineInput): Promise<SeatOutcome> {
 	const said: string[] = [];
 	const stdout = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
-	try {
-		await perform(input, said);
-		return { code: 0, stdout: stdout(), stderr: "" };
-	} catch (error) {
-		return { ...failureOutcome(error), stdout: stdout() };
-	}
+	return toolOutcome(
+		async () => {
+			await perform(input, said);
+			return { code: 0, stdout: stdout(), stderr: "" };
+		},
+		(failure) => ({ ...failure, stdout: stdout() }),
+	);
 }
 
 async function perform(input: EngineInput, said: string[]): Promise<void> {
@@ -788,7 +789,7 @@ async function swap(trees: Trees, move: EngineInput["move"]): Promise<boolean> {
 /**
  * The failure of a swap whose rename of the staging tree into the install root failed with `error`, after the tree
  * before, if `had`, went back to the install root's name: SWAP_FAILED (exit 4), naming both trees and what each holds
- * now.
+ * now. A failed return of the tree before is thrown as that SWAP_FAILED, the root missing.
  */
 async function swapFailure(trees: Trees, had: boolean, move: EngineInput["move"], error: unknown): Promise<LimenError> {
 	const { root, staging, previous } = trees;
@@ -802,7 +803,7 @@ async function swapFailure(trees: Trees, had: boolean, move: EngineInput["move"]
 	try {
 		await move(previous, root);
 	} catch (back) {
-		return environmentError(
+		throw environmentError(
 			"SWAP_FAILED",
 			`${cause}, and the installed tree could not go back from ${previous}: ${reason(back)}; ${root} is missing; as root, mv ${previous} ${root}, then run ${ENGINE_SETUP} again`,
 		);

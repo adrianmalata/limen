@@ -24,9 +24,10 @@ import { isIsoTime } from "../src/boundary.ts";
 import { MAIN_REF, OBJECT_ID, PROJECT_NAME } from "../src/git-names.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { environmentError, type LimenError, refused } from "../src/outcome.ts";
+import { bestEffort } from "../src/side.ts";
 import { hasCode, missingPath } from "../src/system-error.ts";
 import { failed, type Ran, type Runner, why } from "./program.ts";
-import { counted, modeOf, reason, shapeOf, unreadablePath } from "./tool-outcome.ts";
+import { counted, modeOf, problemSink, reason, shapeOf, unreadablePath } from "./tool-outcome.ts";
 import { WATCH_CREDENTIAL } from "./units.ts";
 
 /** The kinds of the watcher's events, which the alerts' one list of events names (seat/alerts.ts). */
@@ -91,7 +92,12 @@ const CONNECT_TIMEOUT_S = 10;
 /** The PATH of a run whose environment names none. */
 const FALLBACK_PATH = "/usr/bin:/bin";
 
-/** A local failure of the watch, a file or a git call on the copy, which ends the run with exit 4 (T-01, T-02). */
+/**
+ * A local failure of the watch, a file or a git call on the copy, which ends the run with exit 4 (T-01, T-02): it marks
+ * which failures are one watched project's, which `orWatchFailure` gives back as a value and `asProblem` names among
+ * the run's problems, from any other error, which ends the run as itself. It never leaves the module, as the alerts'
+ * run ends with RUN_INCOMPLETE (R-249).
+ */
 class WatchFailure extends Error {}
 
 type EntryKind = "address" | "key" | "known_hosts";
@@ -113,11 +119,9 @@ type Entry = { readonly project: string; readonly address: string; readonly key:
  */
 export async function watchMain(input: WatchInput): Promise<Watch> {
 	const watch: Watch = { events: [], said: [], problems: [] };
-	let found: EntryFolder;
-	try {
-		found = await entryFolder(input.credentials, PREFIX);
-	} catch (error) {
-		watch.problems.push(`cannot watch main: cannot list ${input.credentials}: ${reason(error)}`);
+	const listing = `cannot watch main: cannot list ${input.credentials}`;
+	const found = await bestEffort(problemSink(watch.problems), listing, () => entryFolder(input.credentials, PREFIX));
+	if (found === undefined) {
 		return watch;
 	}
 	for (const project of new Set(input.registered.filter((name) => !found.projects.has(name)))) {
@@ -147,16 +151,34 @@ export async function watchMain(input: WatchInput): Promise<Watch> {
 	return watch;
 }
 
-/** `work`'s value, or undefined once its watch failure is a problem after `context`; any other error goes on. */
+/**
+ * `work`'s value, or undefined once its watch failure is a problem after `context`, which ends the alerts' run once
+ * every other entry is watched (T-01, z. 10); any other error goes on (`orWatchFailure`), so a bug of the watch ends
+ * the run as an internal error (T-02).
+ */
 async function asProblem<T>(problems: string[], context: string, work: () => Promise<T>): Promise<T | undefined> {
+	const value = await orWatchFailure(work);
+	if (value instanceof WatchFailure) {
+		problems.push(`${context}: ${value.message}`);
+		return undefined;
+	}
+	return value;
+}
+
+/**
+ * `work`'s value, or the `WatchFailure` it threw, given back as a value: the watch marks one project's local failure
+ * only by throwing that class from any depth of its steps, so only a handler reads it, listed with this reason among
+ * the handler scan's exceptions (test/structure.test.ts, R-240 Decision 1). Any other error is thrown on, so no caller
+ * gets more than that class as a value, which its type makes it read (R-249).
+ */
+async function orWatchFailure<T>(work: () => Promise<T>): Promise<T | WatchFailure> {
 	try {
 		return await work();
 	} catch (error) {
-		if (!(error instanceof WatchFailure)) {
-			throw error;
+		if (error instanceof WatchFailure) {
+			return error;
 		}
-		problems.push(`${context}: ${error.message}`);
-		return undefined;
+		throw error;
 	}
 }
 
@@ -295,13 +317,10 @@ function toolsRun(input: WatchInput, problems: string[]): boolean {
 /** The folder of the copies and the counts, made when absent; undefined once a failure to make it is a problem. */
 async function copiesFolder(input: WatchInput, watch: Watch): Promise<string | undefined> {
 	const folder = join(input.state, "main");
-	try {
+	return bestEffort(problemSink(watch.problems), `cannot watch main: cannot make ${folder}`, async () => {
 		await mkdir(folder, { recursive: true, mode: 0o700 });
 		return folder;
-	} catch (error) {
-		watch.problems.push(`cannot watch main: cannot make ${folder}: ${reason(error)}`);
-		return undefined;
-	}
+	});
 }
 
 /**
