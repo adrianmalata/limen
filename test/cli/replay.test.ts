@@ -1,13 +1,9 @@
-// `limen replay` (src/project/replaying.ts) in a plant whose hand commit the owner held: T-22's recovery end to end
-// with the owner channel's run, its forced command `hold`, a local bare repository in GitHub's place and the seat
-// sweep's hold step; the commits it recreates and leaves, its run again, and each of its refusals, which leave main,
-// the checkout and the project's state as they were (T-22, T-38, R-134); and the repair of a diverged main that the
-// seat's manual gives a person, which ends in a replay (R-156).
+// `limen replay` (src/project/replaying.ts): the recovery of a held hand commit end to end, its run again and refusals.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, readlink, rename, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { runOwnerChannel } from "../../seat/owner-channel.ts";
 import { runProgram } from "../../seat/program.ts";
 import { landedMarkers } from "../../src/job/record.ts";
@@ -15,17 +11,10 @@ import { judgeTips } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
 import { copyLayout, readCopyState, treeName } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, landable, limen, type Plant, plant, registerThisProcess, writeRecord } from "../plant.ts";
+import { fresh, git, landable, limen, type Plant, registerThisProcess, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const AT = "2026-12-02T10:00:00.000Z";
-
-/** A fresh plant, removed after the test. */
-async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	return p;
-}
 
 /** A commit on the checked-out branch of the plant of `files`, a path with null removed; its id. */
 async function commitFiles(p: Plant, files: Readonly<Record<string, string | null>>, message: string): Promise<string> {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { worktreeGuard } from "../../src/job/creation.ts";
 import { type CriteriaRun, emptyRecord, type JobRecord, type Landed } from "../../src/job/record.ts";
@@ -16,6 +16,7 @@ import { outputText, readOutcome } from "../final-line.ts";
 import {
 	commitWithBoard,
 	editRecord,
+	fresh,
 	git,
 	herdrFake,
 	installHook,
@@ -23,7 +24,6 @@ import {
 	jobRecord,
 	landable,
 	limen,
-	lockReleased,
 	nestedJob,
 	type Plant,
 	plant,
@@ -756,7 +756,6 @@ test("TICKETS_UNCOMMITTED: land of a job whose ticket folder has uncommitted cha
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
-	await lockReleased(p, id, t.signal);
 	await landable(p, id);
 	await writeFile(join(p.root, dirname(TICKET), "notes.md"), "a note in progress\n");
 	const before = snapshot(p.root);
@@ -778,7 +777,6 @@ test("TICKETS_UNCOMMITTED: land of a job whose ticket's destination folder holds
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
-	await lockReleased(p, id, t.signal);
 	await landable(p, id);
 	// R-037, review round 2, G5: the folder comes from the close's own day and destination, for the day now and an
 	// hour later, so the land meets a file there even when a month ends between the two.
@@ -1191,21 +1189,13 @@ test("land closes the job's recorded log and diff tabs in its cleaned step and n
 // (R-187); and the lands that pass by fast-forward, by merge beside another session's uncommitted file, and of a branch
 // that changes files that are no owner files.
 
-/** A fresh plant, removed after the test. */
-async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	return p;
-}
-
 /**
  * A done job of the plant that ran `task`, a worker of the plant's ticket (R-181), once the runner of its criteria
- * released the job's lock, bounded by the test's `signal`, so a snapshot taken after it holds still (`lockReleased`).
+ * released the job's lock, which `waitJob` waits for, so a snapshot taken after it holds still.
  */
-async function done(p: Plant, signal: AbortSignal, task = "commit", flags: readonly string[] = []): Promise<string> {
+function done(p: Plant, task = "commit", flags: readonly string[] = []): string {
 	const id = spawnJob(p, task, flags);
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, signal);
 	return id;
 }
 
@@ -1482,7 +1472,7 @@ test("JOB_NO_BASE: land of a done job whose record names no base exits 1 and lea
 
 test("TARGET_NOT_CHECKED_OUT: land with --onto a branch that is not checked out exits 1, names the land again and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal);
+	const id = done(p);
 	git(p.root, "branch", "other");
 	const { run, before, after } = refusedLand(p, [id, "--onto", "other"]);
 	assert.deepEqual(
@@ -1505,7 +1495,7 @@ test("ON_JOB_BRANCH: land of a job whose branch is the checked-out one exits 1 a
 
 test("TARGET_STAGED: land into a checkout with a staged file exits 1, names the file and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal);
+	const id = done(p);
 	await writeFile(join(p.root, "staged.txt"), "staged\n");
 	git(p.root, "add", "staged.txt");
 	const { run, before, after } = refusedLand(p, [id]);
@@ -1518,7 +1508,7 @@ test("TARGET_STAGED: land into a checkout with a staged file exits 1, names the 
 
 test("NOTHING_TO_LAND: land of a done job with no commit exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal, "say nothing to commit");
+	const id = done(p, "say nothing to commit");
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), after],
@@ -1530,7 +1520,7 @@ test("NOTHING_TO_LAND: land of a done job with no commit exits 1 and leaves the 
 // Another session may edit the checkout: land merges beside its files and never over them.
 test("UNCOMMITTED_OVERLAP: land whose merge would change a file with uncommitted edits exits 1, keeps the edit and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal);
+	const id = done(p);
 	const [file = ""] = git(p.root, "diff", "--name-only", `main...${jobRecord(p, id)?.branch ?? ""}`).split("\n");
 	await writeFile(join(p.root, file), "another session\n");
 	const { run, before, after } = refusedLand(p, [id]);
@@ -1545,7 +1535,7 @@ test("UNCOMMITTED_OVERLAP: land whose merge would change a file with uncommitted
 // the fix such a land passed its checks and every run of it ended in STATE_CHANGED, though nothing had changed.
 test("UNCOMMITTED_OVERLAP: land of a branch that commits a path the checkout holds as an ignored file exits 1, names the file, keeps it, and leaves HEAD, the index and the checkout as they were", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal, "say nothing to commit");
+	const id = done(p, "say nothing to commit");
 	await amend(p, id, { "build/out.txt": "the job's build output\n" });
 	// The job's worktree shares the repository's info/exclude, so the file is ignored only after the job committed it.
 	await writeFile(join(p.root, ".git", "info", "exclude"), "build/\n");
@@ -1606,7 +1596,7 @@ test("OUTCOME_EXISTS: land of a job whose active ticket's folder holds an outcom
 	git(p.root, "commit", "-qm", "F001: an outcome by hand");
 	// A spawn of the ticket reads it from the published copy, which then holds the outcome's commit (R-065 Decision 7).
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const id = await done(p, t.signal, `commit\nTicket: ${TICKET}`);
+	const id = done(p, `commit\nTicket: ${TICKET}`);
 	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
@@ -1619,7 +1609,7 @@ test("OUTCOME_EXISTS: land of a job whose active ticket's folder holds an outcom
 // T-07's limit of a coordinator's note, which the outcome.md of the closing commit holds (D-214 (2)).
 test("BAD_NOTE: land --note of more than 120 words exits 1 before its merge, counts them, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal, "F001 demo work\ncommit");
+	const id = done(p, "F001 demo work\ncommit");
 	const { run, before, after } = refusedLand(p, [id, "--note", Array.from({ length: 121 }, () => "word").join(" ")]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes("121 words"), after],
@@ -1631,7 +1621,7 @@ test("BAD_NOTE: land --note of more than 120 words exits 1 before its merge, cou
 // The note goes into the outcome.md of the tickets the land closes, so a land that closes none would lose it (T-01).
 test("NOTE_WITHOUT_CLOSE: land --note with --keep-open exits 1 before its merge, names the land without the note in next, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal, "F001 demo work\ncommit");
+	const id = done(p, "F001 demo work\ncommit");
 	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id, "--keep-open", "--note", "More slices remain."]);
 	assert.deepEqual(
@@ -1646,7 +1636,7 @@ test("NOTE_WITHOUT_CLOSE: land --note with --keep-open exits 1 before its merge,
 test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check exits 1 with the job's continuation and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["picture"] });
 	t.after(() => p.cleanup());
-	const id = await done(p, t.signal);
+	const id = done(p);
 	// The job files a ticket that touches no known place.
 	const ticket = TICKET.replace("F001-demo", "F002-bad");
 	const text = (await readFile(join(p.root, TICKET), "utf8")).replace("demo.place", "nope").replaceAll("F001", "F002");
@@ -1671,7 +1661,7 @@ test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check 
 test("MAP_SOURCE_MOVED: land while a map source names a ticket's old folder exits 1 before its merge, names the source's file and line, has limen spec fix in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["picture"] });
 	t.after(() => p.cleanup());
-	const id = await done(p, t.signal);
+	const id = done(p);
 	await landable(p, id);
 	await writeSeam(p.root, ["spec/features/planned/F001-demo/"]);
 	const { run, before, after } = refusedLand(p, [id]);
@@ -1686,7 +1676,7 @@ test("MAP_SOURCE_MOVED: land while a map source names a ticket's old folder exit
 test("MAP_SOURCE_GONE: land while a map source names a ticket folder no lane holds exits 1 before its merge, names the source's file and line with the fix to edit it, has no next, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["picture"] });
 	t.after(() => p.cleanup());
-	const id = await done(p, t.signal);
+	const id = done(p);
 	await landable(p, id);
 	await writeSeam(p.root, ["spec/features/done/2026-11/F009-gone/ticket.md"]);
 	const { run, before, after } = refusedLand(p, [id]);
@@ -1721,7 +1711,7 @@ test("TEST_LINE_CAP: land of a branch that adds lines below testLineCap's path p
 	await writeLimits(p.root, checksCap(5));
 	await overTheCap(p);
 	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const id = await done(p, t.signal);
+	const id = done(p);
 	await amend(p, id, { "checks/new.test.ts": "x\n", "test/new.test.ts": "x\n".repeat(3) });
 	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
@@ -1763,7 +1753,7 @@ test("TEST_LINE_CAP: the cap is the published copy's, so a commit on main that r
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	await writeLimits(p.root, checksCap(500));
 	git(p.root, "commit", "-qam", "raise the test cap by hand");
-	const id = await done(p, t.signal);
+	const id = done(p);
 	await amend(p, id, { "checks/new.test.ts": "x\n" });
 	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
@@ -1778,7 +1768,7 @@ test("TEST_LINE_CAP: the cap is the published copy's, so a commit on main that r
 // the copy, and never reads the cap from the checkout or merges without it.
 test("NO_PUBLISHED_COPY: land of a done job with no published copy exits 4 naming the copy and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal);
+	const id = done(p);
 	await landable(p, id);
 	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
 	await rm(link);
@@ -2128,7 +2118,7 @@ test("RUN_NOT_PASSED: land of a job whose run recorded AC-gate not run for a gat
 	await writeLimits(p.root, { gateCommand: "PATH=/usr/bin:/bin true" });
 	git(p.root, "commit", "-qam", "a gate command that sets PATH");
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const id = await done(p, t.signal);
+	const id = done(p);
 	const tip = git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "");
 	const { run, before, after } = refusedLand(p, [id]);
 	const short = tip.slice(0, 12);
@@ -2226,7 +2216,7 @@ const boardDiffers = (head: string) =>
 // main's ticket folders generate refuses before the merge and writes nothing (T-38), with limen spec fix in next.
 test("BOARD_DIFFERS: land while main holds a board changed by hand exits 1 before its merge, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal);
+	const id = done(p);
 	await landable(p, id);
 	await writeFile(
 		join(p.root, "spec/build.md"),
@@ -2248,7 +2238,7 @@ test("BOARD_DIFFERS: land while main holds a board changed by hand exits 1 befor
 
 test("BOARD_DIFFERS: land while main's board misses a ticket committed without it exits 1 before its merge, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = await done(p, t.signal);
+	const id = done(p);
 	await landable(p, id);
 	await writeFiles(p.root, {
 		"spec/features/planned/F003-later/ticket.md": "---\nopened: 2026-12-06\n---\n\n# F003 · Later\n",
@@ -2272,8 +2262,8 @@ test("BOARD_DIFFERS: land while main's board misses a ticket committed without i
  * A done job, landable, whose branch and main each change `README.md` and add `notes.txt` with other words, so that
  * their merge conflicts in both.
  */
-async function conflictingJob(p: Plant, signal: AbortSignal): Promise<string> {
-	const id = await done(p, signal, "say nothing to commit");
+async function conflictingJob(p: Plant): Promise<string> {
+	const id = done(p, "say nothing to commit");
 	await amend(p, id, { "README.md": "the job's readme\n", "notes.txt": "the job's notes\n" });
 	await writeFiles(p.root, { "README.md": "main's readme\n", "notes.txt": "main's notes\n" });
 	git(p.root, "add", "README.md", "notes.txt");
@@ -2315,7 +2305,7 @@ function conflictedLand(p: Plant, id: string): { readonly found: unknown; readon
 // it is the environment's; before R-187 git merge stopped in the checkout and left it there half merged.
 test("MERGE_FAILED: a land that conflicts exits 4 with the land in next, names each conflicted path, and leaves HEAD, the index and the checkout as they were, with no MERGE_HEAD", async (t) => {
 	const p = await fresh(t);
-	const id = await conflictingJob(p, t.signal);
+	const id = await conflictingJob(p);
 	const { found, expected } = conflictedLand(p, id);
 	assert.deepEqual(found, expected);
 });
@@ -2323,7 +2313,7 @@ test("MERGE_FAILED: a land that conflicts exits 4 with the land in next, names e
 // Before R-187 land aborted git merge's stop only beside another session's files, whose next commit would take it.
 test("MERGE_FAILED: a land that conflicts beside an uncommitted file exits 4, names each conflicted path, keeps the file, and leaves HEAD, the index and the checkout as they were", async (t) => {
 	const p = await fresh(t);
-	const id = await conflictingJob(p, t.signal);
+	const id = await conflictingJob(p);
 	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
 	const { found, expected } = conflictedLand(p, id);
 	assert.deepEqual([found, await readFile(join(p.root, "draft.txt"), "utf8")], [expected, "another session drafts\n"]);

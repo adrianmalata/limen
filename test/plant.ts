@@ -17,8 +17,7 @@
 // group of it run to its finish, and a feature of a group test beside the plant's own (`commitGroupPacket`,
 // `ranGroup`, `commitFeature`, R-244), and the files an old hosted job had beside a job's own (`HOSTED_FILES`,
 // `addHostedFiles`, R-245). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
-// process's exit, which raises no file event, is read again on a short interval (`waitJob`, and cleanup's listing of
-// the plant's processes).
+// process's exit, which raises no file event, is read again on a short interval (`waitJob` and `exitedWithin`, R-246).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -28,6 +27,7 @@ import {
 	cp,
 	mkdir,
 	mkdtemp,
+	open,
 	readdir,
 	readFile,
 	realpath,
@@ -39,7 +39,6 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { atomicWrite, atomicWriteSync } from "../src/atomic-write.ts";
 import { type RecordedCriteria, reviewCriteria } from "../src/job/criteria.ts";
@@ -82,65 +81,91 @@ import { readOutcome } from "./final-line.ts";
 
 export const LIMEN = fileURLToPath(new URL("../bin/limen", import.meta.url));
 const FAKE_ENGINE = fileURLToPath(new URL("./fake-engine.mjs", import.meta.url));
+/** How often a wait for a process reads it again: an exit raises no file event (`WAITER`, `exitedWithin`). */
+const PROCESS_POLL_MS = 50;
+
 /**
- * The child `waitJob` runs, so its caller stays synchronous. It watches the job folder (argument 1) and prints the
- * state of the job's record once it is one of the terminal states (argument 2, JSON) and the process the record names
- * has exited: the wrapper writes the terminal record first and then finishes, and while that process lives a reader of
- * the job's liveness still counts it alive (A-088). A done job's criteria run (R-159) is waited for too, until no run of
- * its record is `pending`: the runner writes the record, its output files and a worktree of its own after the job's
- * end, and a test reads them as they stay; so is a review's filing (R-070), whose runner commits on the plant's `main`
- * and writes the record after the end. A process's exit raises no file event, so the waiter reads the process
- * again every 50 ms once the record is terminal; a zombie counts as exited. A missing record, or a state that is
- * neither starting, running nor terminal, fails it. The one-second re-check closes the gap of a watch that starts
- * late, as in `until`.
+ * Whether the process `pid` has exited: gone, or a zombie that its parent has not reaped yet, as a blocked parent
+ * leaves one (A-088).
  */
-const WAITER = `
-import { readFileSync, watch } from "node:fs";
-import { join } from "node:path";
-const [dir, terminal] = [process.argv[1], JSON.parse(process.argv[2])];
-let done = false;
-let poll;
-const watcher = watch(dir, () => settle());
-const recheck = setInterval(() => settle(), 1000);
-function exited(pid) {
+export function processExited(pid: number): boolean {
 	try {
-		const stat = readFileSync("/proc/" + pid + "/stat", "utf8");
+		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
 		return stat[stat.lastIndexOf(") ") + 2] === "Z";
 	} catch {
 		return true;
 	}
 }
+
+/**
+ * Where the wait of `waitJob` stands on a job folder: settled at the record's terminal state, or not yet, with `poll`
+ * when only a read can see the change it waits for, since the change is a process's exit.
+ */
+export type JobWait = { readonly settled: string } | { readonly poll: boolean };
+
+/**
+ * The check of `WAITER` on the job folder `dir`, whose lock is the file `lock` (`lockPath`, src/lock.ts): settled once
+ * the record's state is one of `terminal`, the process the record names has exited, no criteria run (R-159) and no
+ * filing (R-070) of the record is `pending`, and the lock is gone. The wrapper writes the terminal record first and
+ * then finishes, and while its process lives a reader of the job's liveness still counts it alive (A-088); a run's and
+ * a filing's runners write the record, their files, a worktree and a commit on the plant's `main` after the end, and
+ * the criteria runner writes its outcome under the job's lock and releases the lock after it (N6 of R-083, R-246). A
+ * live process or a pending run or filing asks for a `poll`; a state that is starting or running, or a lock that
+ * stands, changes with a file event in the folder. A missing record, or a state that is neither starting, running nor
+ * terminal, throws. It is the child's code too (`WAITER`), so it names nothing but Node's globals, `processExited`
+ * and the child's imports.
+ */
+export function jobWait(dir: string, terminal: readonly string[], lock: string): JobWait {
+	const record: Partial<JobRecord> = JSON.parse(readFileSync(join(dir, "record.json"), "utf8"));
+	const state = record.state ?? "";
+	if (state === "starting" || state === "running") {
+		return { poll: false };
+	}
+	if (!terminal.includes(state)) {
+		throw new Error(`job state ${JSON.stringify(record.state)} is neither running nor terminal`);
+	}
+	const pid = record.identity?.pid;
+	const runs = record.criteriaRuns ?? [];
+	const pending = runs.some((run) => run.outcome === "pending") || record.filing?.outcome === "pending";
+	if ((pid && !processExited(pid)) || pending) {
+		return { poll: true };
+	}
+	return existsSync(lock) ? { poll: false } : { settled: state };
+}
+
+/**
+ * The child `waitJob` runs, so its caller stays synchronous: it watches the job folder (argument 1) and prints the
+ * record's state once `jobWait` with the terminal states (argument 2, JSON) and the folder's lock (argument 3) settles
+ * it, read again on each file event, every second, and every `PROCESS_POLL_MS` once it asks for a poll. The one-second
+ * re-check closes the gap of a watch that starts late, as in `until`; a check that throws ends the child with its
+ * error, which `waitJob` reports.
+ */
+const WAITER = `
+import { existsSync, readFileSync, watch } from "node:fs";
+import { join } from "node:path";
+${processExited.toString()}
+${jobWait.toString()}
+const [dir, terminal, lock] = [process.argv[1], JSON.parse(process.argv[2]), process.argv[3]];
+let done = false;
+let poll;
+const watcher = watch(dir, () => settle());
+const recheck = setInterval(() => settle(), 1000);
 function settle() {
 	if (done) {
 		return;
 	}
-	const record = JSON.parse(readFileSync(join(dir, "record.json"), "utf8"));
-	const ended = terminal.includes(record.state);
-	if (record.state === "starting" || record.state === "running") {
+	const wait = jobWait(dir, terminal, lock);
+	if ("settled" in wait) {
+		done = true;
+		watcher.close();
+		clearInterval(recheck);
+		clearInterval(poll);
+		process.stdout.write(wait.settled);
 		return;
 	}
-	if (ended && record.identity?.pid && !exited(record.identity.pid)) {
-		poll ??= setInterval(() => settle(), 50);
-		return;
+	if (wait.poll) {
+		poll ??= setInterval(() => settle(), ${PROCESS_POLL_MS});
 	}
-	if (ended && (record.criteriaRuns ?? []).some((run) => run.outcome === "pending")) {
-		poll ??= setInterval(() => settle(), 50);
-		return;
-	}
-	if (ended && record.filing?.outcome === "pending") {
-		poll ??= setInterval(() => settle(), 50);
-		return;
-	}
-	done = true;
-	watcher.close();
-	clearInterval(recheck);
-	clearInterval(poll);
-	if (ended) {
-		process.stdout.write(record.state);
-		return;
-	}
-	console.error("job state", JSON.stringify(record.state), "is neither running nor terminal");
-	process.exitCode = 1;
 }
 settle();
 `;
@@ -148,8 +173,6 @@ settle();
 const WAIT_MS = 120_000;
 /** How long cleanup goes on stopping the plant's processes; SIGKILL ends a process within milliseconds. */
 const STOP_MS = 10_000;
-/** How long cleanup waits after a round of signals before it lists the plant's processes again, as `WAITER` does. */
-const STOP_CHECK_MS = 20;
 
 export type Plant = {
 	readonly parent: string;
@@ -475,18 +498,15 @@ export async function pathWithFailingScopeEnd(plant: Plant): Promise<string> {
 	return `${await failingSystemctl(plant.parent)}:${plant.env.PATH}`;
 }
 
-/** How long a test waits for a process of a tests' scope to end once it was ended: a signal takes milliseconds. */
-const SCOPE_EXIT_BOUND_MS = 5_000;
-
-/** A process of a tests' scope: its pid, and how it ended, or "still running" once `SCOPE_EXIT_BOUND_MS` passed. */
+/** A process of a tests' scope: its pid, and how it ended, or "still running" once its test ended first. */
 export type ScopeProcess = { readonly pid: number; readonly end: () => Promise<string> };
 
 /**
  * A process of the tests' scope whose cgroup is `cgroup`, as the tests' systemd marks one (its LIMEN_CGROUP), for a
  * test that runs Limen in its own process with `fakeSystemd`. It is detached into a process group of its own, as a
  * process the engine detached is, runs the CommonJS `setup` with `args` as its words (a signal handler, say), and then
- * waits; it resolves once that setup ran. Its end is `exit <code>` or the signal that ended it. The test kills it after
- * the test.
+ * waits; it resolves once that setup ran. Its end is `exit <code>` or the signal that ended it; the wait for it ends
+ * with the test `t` (R-246), and the test kills the process after the test.
  */
 export async function scopeProcess(
 	t: TestContext,
@@ -502,23 +522,15 @@ export async function scopeProcess(
 		env,
 	});
 	t.after(() => child.kill("SIGKILL"));
-	const exited: Promise<string> = once(child, "exit").then(([exitCode, signal]) =>
-		signal === null ? `exit ${exitCode}` : String(signal),
+	const exited: Promise<string> = once(child, "exit", { signal: t.signal }).then(
+		([exitCode, signal]) => (signal === null ? `exit ${exitCode}` : String(signal)),
+		() => "still running",
 	);
 	const setUp = await Promise.race([once(child.stdout, "data").then(() => "ready"), exited]);
 	if (setUp !== "ready") {
 		throw new Error(`the scope's process ended before its setup ran: ${setUp}`);
 	}
-	const end = async () => {
-		let timer: NodeJS.Timeout | undefined;
-		const bound = new Promise<string>((resolve) => {
-			timer = setTimeout(() => resolve("still running"), SCOPE_EXIT_BOUND_MS);
-		});
-		const how = await Promise.race([exited, bound]);
-		clearTimeout(timer);
-		return how;
-	};
-	return { pid: child.pid ?? 0, end };
+	return { pid: child.pid ?? 0, end: () => exited };
 }
 
 /** The plant's PATH with a systemd-run first that runs the command in place in no scope at all. */
@@ -1161,6 +1173,13 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	return made;
 }
 
+/** A fresh plant with every module off, which cleanup removes after the test `t`. */
+export async function fresh(t: TestContext): Promise<Plant> {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	return p;
+}
+
 /**
  * Commits every change of the checkout at `root` with `message` and the board, `spec/build.md`, that the commit's
  * ticket folders generate (src/spec/board.ts), as every Limen commit that changes ticket folders carries it, so that
@@ -1255,25 +1274,22 @@ export function runCoordinator(p: Plant, extensions: readonly string[] = []): st
  * process can start another one between the listing and its signal, and that one inherits the plant's environment
  * too. The signal is SIGKILL: a stopped process (a test's SIGSTOP) holds a SIGTERM until it continues, and a wrapper
  * that ends normally writes into the folder that cleanup removes next. The platform adapter sends it (src/platform/):
- * a process that exited after the listing is `missing` and needs none. A process the system does not let the test
- * signal, or one of the plant still running after `STOP_MS`, fails the cleanup, and the folder stays.
+ * a process that exited after the listing is `missing` and needs none. The rounds go through `exitedWithin`, since an
+ * exit raises no file event. A process the system does not let the test signal, or one of the plant still running
+ * after `STOP_MS`, fails the cleanup, and the folder stays.
  */
 async function stopProcesses(parent: string): Promise<void> {
-	const deadline = Date.now() + STOP_MS;
-	for (let left = await plantProcesses(parent); left.length > 0; left = await plantProcesses(parent)) {
-		if (Date.now() >= deadline) {
-			throw new Error(`cleanup: processes ${left.join(", ")} of the plant ${parent} still run after SIGKILL`);
-		}
-		const denied: number[] = [];
-		for (const pid of left) {
-			if (platform.signalProcess(pid, "SIGKILL") === "denied") {
-				denied.push(pid);
-			}
-		}
+	let left: number[] = [];
+	const round = async (): Promise<boolean> => {
+		left = await plantProcesses(parent);
+		const denied = left.filter((pid) => platform.signalProcess(pid, "SIGKILL") === "denied");
 		if (denied.length > 0) {
 			throw new Error(`cleanup: the test may not signal processes ${denied.join(", ")} of the plant ${parent}`);
 		}
-		await delay(STOP_CHECK_MS);
+		return left.length === 0;
+	};
+	if (!(await exitedWithin(round, STOP_MS))) {
+		throw new Error(`cleanup: processes ${left.join(", ")} of the plant ${parent} still run after SIGKILL`);
 	}
 }
 /**
@@ -1451,42 +1467,32 @@ export function startedJob(run: Run): string {
 }
 
 /**
- * Blocks until the job's record is terminal and the wrapper it names has exited, then returns the state, so the caller
- * acts on a job no process owns any more (see `WAITER`), but for the release of the job's lock by the runner of its
- * criteria, which a snapshot waits for with `lockReleased`. The job folder is under
- * `options.cwd` when given, as for a job of a workspace or of another checkout, otherwise under the plant root;
- * `options.env` plays no part. A child node process watches the folder, so the caller needs no `await` and nothing
- * sleeps; the wait ends with an error after `WAIT_MS`.
+ * Blocks until the job's record is terminal, the wrapper it names has exited, its runs and its filing ended, and its
+ * folder's lock is gone (`jobWait`), then returns the state, so the caller acts on a job no process owns any more and a
+ * snapshot of the plant after it holds still (T-38 (4), test/snapshot.ts). The job folder is under `options.cwd` when
+ * given, as for a job of a workspace or of another checkout, otherwise under the plant root; `options.env` plays no
+ * part. A child node process watches the folder (`WAITER`), so the caller needs no `await` and nothing sleeps; the wait
+ * ends with an error that names the job after `WAIT_MS`, as a test that held the job's lock meanwhile would meet it.
  */
 export function waitJob(plant: Plant, id: string, options: RunOptions = {}): string {
 	const dir = join(options.cwd ?? plant.root, ".limen", "jobs", id);
 	const terminal = JSON.stringify(TERMINAL_STATES);
-	const run = spawnSync(process.execPath, ["--input-type=module", "--eval", WAITER, dir, terminal], {
+	const lock = lockPath({ folder: dir });
+	const run = spawnSync(process.execPath, ["--input-type=module", "--eval", WAITER, dir, terminal, lock], {
 		encoding: "utf8",
 		env: {},
 		timeout: WAIT_MS,
 	});
 	if (run.error) {
-		throw new Error(`waiting for job ${id} failed within ${WAIT_MS} ms: ${run.error.message}`, { cause: run.error });
+		const ends = "its terminal record, its process's exit, its runs and the release of its lock";
+		throw new Error(`waiting for job ${id} (${ends}) failed within ${WAIT_MS} ms: ${run.error.message}`, {
+			cause: run.error,
+		});
 	}
 	if (run.status !== 0) {
 		throw new Error(`waiting for job ${id} failed: ${run.stderr}`);
 	}
 	return run.stdout;
-}
-
-/**
- * Resolves once no process holds the lock of job `id`'s folder, bounded by the test whose `signal` it is given, as
- * `until` is. Limen's runner of a done job's criteria (R-159) writes the run's outcome under that lock and releases it
- * after, so `waitJob`, which returns once it reads the outcome, can return while the lock is still in place; a test that
- * compares snapshots of the plant after a done job of a ticket, every plant worker since R-181, waits here first (T-38
- * (4), test/snapshot.ts). `landable` is no such wait: it writes nothing to the job's folder once that run passed. The
- * job folder is under `options.cwd` when given, as for `waitJob`.
- */
-export function lockReleased(plant: Plant, id: string, signal: AbortSignal, options: RunOptions = {}): Promise<void> {
-	const dir = join(options.cwd ?? plant.root, ".limen", "jobs", id);
-	const lock = lockPath({ folder: dir });
-	return until(dir, () => !existsSync(lock), signal);
 }
 
 export function jobDir(plant: Plant, id: string): string {
@@ -1823,6 +1829,11 @@ export function writeStartReading(p: Plant, reading: Partial<Reading>): void {
 	atomicWriteSync(join(p.parent, "start-reading.json"), JSON.stringify(reading));
 }
 
+/** A start reading below the default gate's 25 % CPU idle, so the gate holds a job in the start queue. */
+export const HELD: Partial<Reading> = { cpuIdle: 10, memoryFree: 80 };
+/** A start reading above the default gate, so a job's turn comes once it is first and no start is settling. */
+export const OPEN: Partial<Reading> = { cpuIdle: 90, memoryFree: 80 };
+
 /**
  * A seat in the OS temporary folder for one test of the start queue, made this process's seat (`LIMEN_HOME`), its gate
  * file holding `gate` (none when undefined), with one registered project, `<seat>/repo`, whose jobs the tests queue;
@@ -1962,12 +1973,35 @@ export async function within(dir: string, check: () => boolean, boundMs: number)
 }
 
 /**
+ * Whether `check`, a reading of processes, holds within `boundMs`: read at once and again every `PROCESS_POLL_MS`, as
+ * `WAITER` reads a job's process, since a process's exit raises no file event that `until` or `within` could wait on
+ * (R-246 Decision 1). It is the one poll of processes in test/, which cleanup and the tests of a wrapper's end use.
+ */
+export async function exitedWithin(check: () => boolean | Promise<boolean>, boundMs: number): Promise<boolean> {
+	const deadline = Date.now() + boundMs;
+	while (!(await check())) {
+		if (Date.now() >= deadline) {
+			return false;
+		}
+		await new Promise((resolve) => setTimeout(resolve, PROCESS_POLL_MS));
+	}
+	return true;
+}
+
+/**
  * Waits until the fake engine reaches its `n`th `block` in `dir`, then releases it; the wait ends with the test whose
- * `signal` it is given, as `until` does.
+ * `signal` it is given, as `until` does. The FIFO `fake-gate` is opened to read and write, so the open returns at once,
+ * where a write-only open waits for a reader with no bound and an engine that died would hold the test (N4 of R-083,
+ * R-242); the engine keeps its own end open until it read the line, so the line waits for it in the FIFO.
  */
 export async function release(dir: string, signal: AbortSignal, n = 1): Promise<void> {
 	await until(dir, () => existsSync(join(dir, `fake-blocked-${n}`)), signal);
-	await writeFile(join(dir, "fake-gate"), "go\n");
+	const gate = await open(join(dir, "fake-gate"), "r+");
+	try {
+		await gate.write("go\n");
+	} finally {
+		await gate.close();
+	}
 }
 
 /**
@@ -2012,12 +2046,12 @@ export function occurrences(text: string, part: string): number {
 }
 
 /**
- * The JSON lines of the file `name` in `dir` that the fake engine, or a test's extension in it, writes; none when it
- * wrote no such file.
+ * The JSON lines of the file `name` in `dir` that a fake appends to, the fake engine, a test's extension in it or the
+ * fetch sink; none when it wrote no such file. They are read through `endedLines`, so a line the fake is still writing
+ * waits for the next read (R-242, R-246).
  */
 export function engineLines<T>(dir: string, name: string): T[] {
-	const path = join(dir, name);
-	return existsSync(path) ? JSON.parse(`[${readFileSync(path, "utf8").trim().split("\n").join(",")}]`) : [];
+	return endedLines(join(dir, name)).map((line): T => JSON.parse(line));
 }
 
 /** How `nestedJob` makes its job and the nested repository in the job's worktree. */
@@ -2083,8 +2117,10 @@ export async function installHook(p: Plant, name: string, body: string): Promise
  * closes it, or refuses with `busy` while the state's `refuse` holds it; `status --json`
  * names the socket `h.sock` beside it, which a test may serve; with `hang` set every call waits until it is killed,
  * and with `hang` set to "ignoring SIGTERM" no SIGTERM ends it, only SIGKILL does, and it adds its pid as a line of
- * `pids` beside it. Every call is a line of `calls.jsonl` beside it. A call writes the state file whole, by a rename,
- * since a job's start and the closer of another job's tab may call it at once.
+ * `pids` beside it. Every call is a line of `calls.jsonl` beside it. A call that changes the state file writes it
+ * whole, by a rename, so a call that reads it meanwhile, as a job's start and the closer of another job's tab may at
+ * once, reads the old state or the new one, never a part; it does not serialize two calls that change the file, so of
+ * two such calls at once only the change of the later rename stays (R-246).
  */
 const HERDR_FAKE = `#!/usr/bin/env node
 const fs = require("node:fs"), path = require("node:path");
@@ -2165,7 +2201,8 @@ export async function herdrFake(folder: string, state: HerdrState): Promise<Herd
 /**
  * The lines of the file at `path` that a fake has ended, none when it made no such file. The fake appends while a test
  * reads, and a wait reads again on each file event, also on the one the file's creation raises before its first write,
- * so the text after the last line break is a line still being written and is left for the next read (R-242).
+ * so the text after the last line break is a line still being written and is left for the next read (R-242). Every
+ * reader of a file a fake appends to reads through it (`engineLines`, R-246).
  */
 function endedLines(path: string): string[] {
 	return existsSync(path) ? readFileSync(path, "utf8").split("\n").slice(0, -1) : [];
@@ -2183,19 +2220,24 @@ export async function recordTab(jobDir: string, place: "log" | "diff", tab: stri
 	}
 }
 
-/** Every fetch any Limen process in this plant made; `respond` rows answer the first request whose URL contains `match`. */
-export function requests(plant: Plant): Array<{
+/** One fetch a Limen process of a plant made, as the fetch sink records it in `fetch.jsonl` beside the plant. */
+type Fetched = {
 	readonly url: string;
 	readonly method: string;
 	readonly headers: Record<string, string>;
 	readonly body: string;
-}> {
-	const path = join(plant.parent, "fetch.jsonl");
-	return existsSync(path) ? JSON.parse(`[${readFileSync(path, "utf8").trim().split("\n").join(",")}]`) : [];
+};
+
+/**
+ * Every fetch any Limen process in this plant made, read through `engineLines`, since the sink appends while a test
+ * reads; `respond` rows answer the first request whose URL contains `match`.
+ */
+export function requests(plant: Plant): Fetched[] {
+	return engineLines<Fetched>(plant.parent, "fetch.jsonl");
 }
 /**
- * A row answers after `delayMs`, with its `headers` beside the JSON content type, and only the first `upTo` requests
- * to its URL; later ones fall to the next row or 200.
+ * A row answers at once, with its `headers` beside the JSON content type, and only the first `upTo` requests to its
+ * URL; later ones fall to the next row or 200.
  */
 export async function respond(
 	plant: Plant,
@@ -2204,7 +2246,6 @@ export async function respond(
 		status?: number;
 		body: unknown;
 		headers?: Readonly<Record<string, string>>;
-		delayMs?: number;
 		upTo?: number;
 	}>,
 ): Promise<void> {
@@ -2316,7 +2357,6 @@ globalThis.fetch = async (input, init = {}) => {
 	const file = ${JSON.stringify(join(parent, "fetch-responses.json"))};
 	const count = readFileSync(log, "utf8").split("\\n").filter((line) => line.includes(JSON.stringify(url))).length;
 	const row = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).find((candidate) => url.includes(candidate.match) && count <= (candidate.upTo ?? count)) : undefined;
-	await new Promise((resolve) => setTimeout(resolve, row?.delayMs ?? 0));
 	return new Response(JSON.stringify(row?.body ?? {}), { status: row?.status ?? 200, headers: { ...row?.headers, "content-type": "application/json" } });
 };
 `;

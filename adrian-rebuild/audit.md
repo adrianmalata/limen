@@ -31,8 +31,9 @@ jako 0 otwartych rozbieżności, critical, fix w R-217) i A-114 (przebieg badawc
 runner nie czyta, więc raport tam podany ginie, high, fix w R-218), oba po D-262; 14.12 z wdrożenia a0.8.0 A-115
 (fikstura dowodu grupy pisze ticket bez `## Acceptance`, bez `gateCommand` i z trasą bez loginu na seacie, low, R-222),
 A-116 (trasa do dostawcy bez loginu kończy się gołym kodem wyjścia, medium, R-223) i A-117 (`limen show` wylądowanego
-joba pokazuje `fatal` gita po usunięciu gałęzi, low, R-224), wszystkie po D-268; razem fix 106, accepted-risk 1,
-rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+joba pokazuje `fatal` gita po usunięciu gałęzi, low, R-224), wszystkie po D-268; 17.12 w nocy A-118 (test wake raz
+padł przy sprzątaniu, bo hook po zamknięciu zapisał plik odmowy w usuwanym folderze; fix w R-252 po D-276); razem fix
+107, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -2460,6 +2461,36 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: R-031 (landed jobs archived), R-037 (the land's closing steps).
 - Note: Added by `limen-rebuild-115` under D-183 and D-186 (`plan.md` D-268).
 - Decision: fix — R-224 (D-268).
+
+### A-118 A wake test's folder removal met a refusal file written by the hook after its shutdown, and failed once
+- Area: cross-cutting
+- Severity: medium
+- Location: `package.json:27`
+- Evidence: on 2026-12-17 R-246's `fails-before.mjs` run (`node_modules/.rebuild-review/R-246.fails`, 26 test files at
+  once against `de1a5365`'s code, 1192 of 1193) failed "the status line names three of five running jobs and counts the
+  other two" (`test/hook/wake.test.ts` line 727 in R-246's tree) in its cleanup with `ENOTEMPTY: directory not empty,
+  rmdir '…/limen-wake-five-…/.limen/refusals'`. R-246 changes nothing that test executes (`hookProject`,
+  `newCoordinator`, `waitFor` and `runningJob` of that file, `hook/`, `src/`), and R-246's gate on the same code passed
+  it (4500 of 4500); 10 runs of the file alone on R-246's tree passed 10 of 10 (72 of 72 each, about 70 s). The
+  test's `t.after` awaits `coordinator.shutdown()` and then removes the folder; a file appeared in `.limen/refusals`
+  while `rm` emptied it. The session's reading, from the code at `de1a5365`: the hook's sweep starts from
+  `setInterval` without an await (`hook/wake.ts`, `hook.sweepTimer`), the `session_shutdown` handler stops the timers
+  but waits for no sweep already running, and a side failure of a sweep goes through `keepFailure`, which writes the
+  process's refusal file (`writeCoordinatorRefusal`, R-234 Decision 1); R-238's change (`de1a5365`) made more reads
+  fail named rather than silent, so a read that meets the removal may now reach that writer. R-252's reproduction
+  decides it.
+- Rule: z. 17, z. 31
+- Verdict: non-compliant
+- Direction: a reproduction that has the hook's sweep fail a read while the test removes the folder after the
+  shutdown, and fails before the change; then the fix at the cause it shows (the shutdown waits for a sweep that runs,
+  or no sweep writes after the shutdown) (R-252, D-276).
+- Scenario: A ticket's gate or `fails-before.mjs` run fails now and then on a cleanup race of a test it does not
+  touch, and each failure stops the ticket for a measurement (D-029).
+- Candidates: none (found in rebuild stage 9, R-246's `fails-before.mjs` run, 2026-12-17)
+- Status: new
+- History: Related: A-092 (the same class, a hook that wrote after the test removed its folder, fixed by R-112).
+- Note: Added by the night run of D-274 under D-183 and D-186 by D-133's method, as D-256 was (`plan.md` D-276).
+- Decision: fix — R-252 (D-276).
 
 ## Pass 2: hypotheses from the owner's analysis
 

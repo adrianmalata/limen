@@ -1,7 +1,4 @@
-// src/job/filing.ts: Limen files a done review's verdict on main (A-035, R-070): the filing its end writes, the commit
-// of `limen file-review` with the file it adds, a second review of one round, a run again, a try that committed and
-// recorded nothing, a checkout that is not on main, a try of a filing that ended not filed, and the ends that get no
-// filing; and a research question's reports and judgment, their headers and citation checks, and a cut try (R-202).
+// src/job/filing.ts: Limen files a done review's verdict and a research question's reports and judgment on main.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
@@ -19,13 +16,13 @@ import { outputText, readOutcome } from "../final-line.ts";
 import {
 	commitWithBoard,
 	editRecord,
+	fresh,
 	git,
 	jobDir,
 	jobRecord,
 	LOST_FILER,
 	limen,
 	type Plant,
-	plant,
 	repository,
 	reviewReply,
 	reviewToFile,
@@ -38,13 +35,6 @@ import {
 const FOLDER = "spec/features/active/F001-demo";
 const FIRST = "2026-12-07-review-1a2b3c4d";
 const SECOND = "2026-12-07-review-5e6f7a8b";
-
-/** A fresh plant, removed after the test. */
-async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	return p;
-}
 
 /** The text a filing of the review `id` of F001 at round `round` holds: the header from its record, then its reply. */
 function filedText(id: string, candidate: string, verdict: "PASS" | "FAIL", round = 1): string {

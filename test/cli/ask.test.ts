@@ -1,6 +1,4 @@
-// `limen ask` (src/owner/question-changes.ts): a typed question to the owner, a worker's decision in its job's record,
-// whose wrapper then ends the job, and the registered coordinator's decision or request in a file of its own, each part
-// checked (T-05, T-15, R-068), with the open ticket it is about when `--ticket` names one (R-145).
+// `limen ask` (src/owner/question-changes.ts): a worker's and the coordinator's typed question to the owner.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -12,13 +10,13 @@ import { outputText, readOutcome } from "../final-line.ts";
 import {
 	engineEvents,
 	fakeCgroup,
+	fresh,
 	git,
 	jobDir,
 	jobFile,
 	jobRecord,
 	limen,
 	type Plant,
-	plant,
 	registerThisProcess,
 	republish,
 	spawnJob,
@@ -26,13 +24,6 @@ import {
 	writeRecord,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
-
-/** A fresh plant, removed after the test. */
-async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	return p;
-}
 
 /** A fresh plant whose registered coordinator is this process, so every `limen` the test runs is the coordinator's. */
 async function coordinated(t: TestContext): Promise<Plant> {

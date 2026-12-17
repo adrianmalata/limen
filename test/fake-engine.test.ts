@@ -1,10 +1,8 @@
-// test/fake-engine.mjs: each Pi 1.5.1 behaviour it reproduces, seen in the model's view it records under the bridge,
-// in what its hooks see or in what it writes on Pi's error channel, its Pi-shaped transcript, and the name of every
-// variable of its environment.
+// test/fake-engine.mjs: each Pi 1.5.1 behaviour it reproduces, its model's view, transcript and engine environment.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -641,14 +639,22 @@ test("a wake sent while a coordinator's turn runs enters the same run before the
 	await until(dir, () => existsSync(join(dir, "held")), t.signal);
 	await finished(jobs, late);
 	await until(dir, () => wakes(late).length > 0, t.signal);
-	await writeFile(join(dir, "hold-gate"), "go\n");
 	// A delivered slot, or a claim blocked after two attempts, means every wake of the late job is recorded.
 	const notify = (path: string) => join(jobs, late, "notify", path);
-	await until(
-		jobs,
-		() => existsSync(notify(`delivered/${SESSION}`)) || existsSync(notify(`claims/${SESSION}/blocked`)),
-		t.signal,
-	);
+	// R-242, R-246: opened to read and write, the FIFO opens at once, where a write-only open waits for a reader with no
+	// bound, so a dead engine fails the wait below instead of holding the test; kept open until the late job's wakes are
+	// recorded, it holds the line for a reader that opens it late.
+	const gate = await open(join(dir, "hold-gate"), "r+");
+	try {
+		await gate.write("go\n");
+		await until(
+			jobs,
+			() => existsSync(notify(`delivered/${SESSION}`)) || existsSync(notify(`claims/${SESSION}/blocked`)),
+			t.signal,
+		);
+	} finally {
+		await gate.close();
+	}
 	assert.deepEqual(
 		{
 			wakes: [early, late].map((id) => wakes(id).map((wake) => wake.event)),

@@ -1,19 +1,25 @@
-// src/job/finalize.ts: the end of a job through its terminal transition: the log line and the failure it writes, no
-// open checks read from a done job's result while an older record's still read, no prompt of a Herdr pane, the readings
-// of the job's systemd user scope it writes with them, a worker's question read under the job's lock that makes a done
-// end needs-decision, the start of its group's next round, a writing role's pending criteria run with its runner's start
-// (R-159), a reviewer's carried judgments among its review's answers (R-177), the end of that scope after them, the
-// commit count of a job whose worktree was never made, and the end of a stop request, read from the record's `doneBy`
-// and never from its reason's text (R-186).
+// src/job/finalize.ts: a job's end through its terminal transition, what it writes and reads, and its scope's end.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { open } from "node:fs/promises";
+import {
+	closeSync,
+	constants,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	openSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+	writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { finalizeJob, type JobEnd, requestedEnd } from "../../src/job/finalize.ts";
 import { type JobRecord, type Question, readRecord, type Scope, transition } from "../../src/job/record.ts";
+import { hasCode } from "../../src/system-error.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	editRecord,
@@ -25,6 +31,7 @@ import {
 	SCOPE_READINGS,
 	scopeProcess,
 	systemdCalls,
+	until,
 	writeRecord,
 } from "../plant.ts";
 
@@ -227,6 +234,28 @@ test("finalizeJob writes null readings when the job's scope is already gone, and
 	assert.deepEqual([scoped?.scope, unscoped && "scope" in unscoped], [RECORDED, false]);
 });
 
+/**
+ * A descriptor of the FIFO at `path` open to write, once a reader has opened its other end. An open that does not block
+ * fails with ENXIO until then, so it is tried again under `until`, bounded by the test whose `signal` it is given,
+ * where an open that blocked waited for the reader with no bound (T-31 (4), R-246).
+ */
+async function fifoWriter(path: string, signal: AbortSignal): Promise<number> {
+	const opened: { fd?: number } = {};
+	const open = (): boolean => {
+		try {
+			opened.fd = openSync(path, constants.O_WRONLY | constants.O_NONBLOCK);
+			return true;
+		} catch (error) {
+			if (hasCode(error, "ENXIO")) {
+				return false;
+			}
+			throw error;
+		}
+	};
+	await until(dirname(path), open, signal);
+	return opened.fd ?? assert.fail(`${path} did not open`);
+}
+
 // T-05 (1), R-068 Decisions (8) 2: a worker's `limen ask` can record its question after the finisher, as a declared
 // done stop, read the record and before its terminal transition; the question still makes the end `needs-decision`.
 test("T-05: a done end of a worker whose question is recorded after the finisher's first read of the record ends needs-decision", async (t) => {
@@ -238,8 +267,8 @@ test("T-05: a done end of a worker whose question is recorded after the finisher
 	execFileSync("mkfifo", [peak]);
 	await writeRecord(job, { state: "running", role: "worker", identity: IDENTITY, scope: RECORDED });
 	const ending = finalizeJob(job, requestedEnd("the worker reported its work", "coordinator"));
-	// Opening a FIFO to write returns once a reader opened it: the finisher has read the record by then.
-	const writer = await open(peak, "w");
+	// The FIFO opens to write once a reader opened it: the finisher has read the record by then.
+	const writer = await fifoWriter(peak, t.signal);
 	const question = {
 		id: "Q-001",
 		kind: "decision",
@@ -247,8 +276,8 @@ test("T-05: a done end of a worker whose question is recorded after the finisher
 		question: "UTC or local time?",
 	} as const satisfies Question;
 	await transition(job, { from: ["running"], set: { question } });
-	await writer.writeFile(`${SCOPE_READINGS.memoryPeakBytes}\n`);
-	await writer.close();
+	writeSync(writer, `${SCOPE_READINGS.memoryPeakBytes}\n`);
+	closeSync(writer);
 	const ended = await ending;
 	const record = await readRecord(job);
 	assert.deepEqual(

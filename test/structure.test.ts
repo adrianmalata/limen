@@ -176,7 +176,7 @@ function isCode(path: string): boolean {
 }
 
 /** How often `literal` occurs in the text of every file below `folders`. */
-async function occurrences(folders: readonly string[], literal: string): Promise<number> {
+async function literalCount(folders: readonly string[], literal: string): Promise<number> {
 	let all = 0;
 	for (const { text } of await knownSources(folders)) {
 		all += text.split(literal).length - 1;
@@ -225,7 +225,7 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 // R-240's commit; the parts of R-082 lower it by the refusals they type, and R-082 brings it to zero.
 const UNTYPED_THROWS = 1;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
-	const count = await occurrences(["src", "hook"], "throw new Error(");
+	const count = await literalCount(["src", "hook"], "throw new Error(");
 	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
 });
 
@@ -1951,10 +1951,13 @@ const STATE_TRANSITIONS: ReadonlySet<string> = new Set([
 /** The functions of the lock module that wait for a lock another process holds, up to the module's 60 s bound. */
 const LOCK_WAITS: ReadonlySet<string> = new Set(["withLock", "moveLockedFolder"]);
 /**
- * Node's module of timers that return a promise, with and without its `node:` prefix: each of its timers (`setTimeout`,
- * `setInterval`, `scheduler.wait`) is a wait when awaited, so any import of it counts, whatever it names.
+ * Node's module of timers that return a promise: each of its timers (`setTimeout`, `setInterval`, `scheduler.wait`) is
+ * a wait when awaited, so any import of it counts, whatever it names. Its name is joined from its parts, so that no text
+ * of test/ but an import names it, as the scan of real waiting in tests reads them (T-31 (4), R-246).
  */
-const TIMER_PROMISES: ReadonlySet<string> = new Set(["node:timers/promises", "timers/promises"]);
+const TIMERS_MODULE = ["timers", "promises"].join("/");
+/** `TIMERS_MODULE` with and without its `node:` prefix. */
+const TIMER_PROMISES: ReadonlySet<string> = new Set([`node:${TIMERS_MODULE}`, TIMERS_MODULE]);
 
 /** A read command of the registry and the file of its handler. */
 type ReadCommand = { readonly command: string; readonly file: string };
@@ -2254,15 +2257,17 @@ test("the read walk finds an import of a file git does not know", () => {
 	]);
 });
 
-test("the read walk finds a wait in an import of setTimeout from node:timers/promises", () => {
+// The fixtures of the read walk name Node's promise timers and its own timers through `TIMERS_MODULE` and `WAIT_WORDS`,
+// as the scan of real waiting in tests reads them (R-246).
+test("the read walk finds a wait in an import of setTimeout from Node's promise timers by its node: name", () => {
 	const files = {
 		"src/commands/read.ts": 'import { a } from "../job/a.ts";\n',
-		"src/job/a.ts": 'import { setTimeout as delay } from "node:timers/promises";\n',
+		"src/job/a.ts": `import { setTimeout as delay } from "node:${TIMERS_MODULE}";\n`,
 	};
-	assert.deepEqual(walked(files), ["src/job/a.ts: wait: imports setTimeout from node:timers/promises"]);
+	assert.deepEqual(walked(files), [`src/job/a.ts: wait: imports setTimeout from node:${TIMERS_MODULE}`]);
 });
 
-test("the read walk finds a wait in every import from node:timers/promises or timers/promises, whatever its form or name", () => {
+test("the read walk finds a wait in every import from Node's promise timers, by either name, whatever its form or name", () => {
 	const files = {
 		"src/commands/read.ts": [
 			'import { a } from "../job/a.ts";',
@@ -2270,24 +2275,24 @@ test("the read walk finds a wait in every import from node:timers/promises or ti
 			'import { c } from "../job/c.ts";',
 			'import { d } from "../job/d.ts";',
 		].join("\n"),
-		"src/job/a.ts": 'import { scheduler, setInterval } from "timers/promises";\n',
-		"src/job/b.ts": 'import timers from "node:timers/promises";\n',
-		"src/job/c.ts": 'import * as timers from "timers/promises";\n',
-		"src/job/d.ts": 'export * from "node:timers/promises";\n',
+		"src/job/a.ts": `import { scheduler, setInterval } from "${TIMERS_MODULE}";\n`,
+		"src/job/b.ts": `import timers from "node:${TIMERS_MODULE}";\n`,
+		"src/job/c.ts": `import * as timers from "${TIMERS_MODULE}";\n`,
+		"src/job/d.ts": `export * from "node:${TIMERS_MODULE}";\n`,
 	};
 	assert.deepEqual(walked(files), [
-		"src/job/a.ts: wait: imports scheduler from timers/promises",
-		"src/job/a.ts: wait: imports setInterval from timers/promises",
-		"src/job/b.ts: wait: imports default from node:timers/promises",
-		"src/job/c.ts: wait: imports every name of timers/promises",
-		"src/job/d.ts: wait: imports every name of node:timers/promises",
+		`src/job/a.ts: wait: imports scheduler from ${TIMERS_MODULE}`,
+		`src/job/a.ts: wait: imports setInterval from ${TIMERS_MODULE}`,
+		`src/job/b.ts: wait: imports default from node:${TIMERS_MODULE}`,
+		`src/job/c.ts: wait: imports every name of ${TIMERS_MODULE}`,
+		`src/job/d.ts: wait: imports every name of node:${TIMERS_MODULE}`,
 	]);
 });
 
 test("the read walk finds a wait in a setTimeout called inside a promise, and none in a timer outside one", () => {
 	const files = {
 		"src/commands/read.ts": 'import { a } from "../job/a.ts";\nimport { b } from "../job/b.ts";\n',
-		"src/job/a.ts": "export const a = () => new Promise((resolve) => setTimeout(resolve, 10));\n",
+		"src/job/a.ts": `export const a = () => new Promise((resolve) => ${WAIT_WORDS.timeout}(resolve, 10));\n`,
 		"src/job/b.ts": "export const b = () => setInterval(() => {}, 10);\n",
 	};
 	assert.deepEqual(walked(files), ["src/job/a.ts: wait: calls setTimeout in a promise"]);
@@ -3639,4 +3644,357 @@ test("T-21: no person's name in src/, hook/, seat/, bin/ and templates/, except 
 		({ token }) => token,
 	);
 	assert.deepEqual({ found, unused }, { found: [], unused: [] });
+});
+
+// T-31 (4), N2 and N4 of R-083, R-246: real waiting in tests, as the inventory of R-083 defines it (§1.3, §4 item 4).
+// Time that passes by design, a poll on an interval, a busy spin and any import of Node's promise timers count; a bound
+// counts unless it goes through `within`, a test's signal or the timeout of a synchronous child, which no test waits
+// out; a FIFO gate counts when the test's own open of it waits for its other end. An idle child that stands in for a
+// live process, a FIFO with no writer, a turn of the event loop and mocked timers are no waiting.
+
+/** The code files of test/ the scan of real waiting reads: a shell fixture there is data no test runs. */
+const WAIT_SCANNED = /\.(?:[cm]?ts|[cm]?js)$/;
+
+/**
+ * The kept helpers of test/plant.ts, the only places of test/ that wait in real time, each with its reason: the waits
+ * on real processes of the author's suite, which T-31 keeps (N2 of R-083, R-246 Decision 1).
+ */
+const KEPT_WAITS: ReadonlyArray<{ readonly path: string; readonly holder: string; readonly reason: string }> = [
+	{
+		path: "test/plant.ts",
+		holder: "WAITER",
+		reason:
+			"waitJob's child watches a job folder and reads the job's process every 50 ms, since an exit raises no file event",
+	},
+	{
+		path: "test/plant.ts",
+		holder: "until",
+		reason:
+			"the wait on file events, bounded by the test's signal; its one-second re-check covers a watch that starts late",
+	},
+	{
+		path: "test/plant.ts",
+		holder: "within",
+		reason: "the one bound of a wait on file events, with the same re-check, for a test that names its bound",
+	},
+	{
+		path: "test/plant.ts",
+		holder: "exitedWithin",
+		reason:
+			"the one poll of processes, every 50 ms and bounded, since an exit raises no file event: cleanup and a wrapper's end",
+	},
+];
+
+/**
+ * The words of the forms the scan counts, which its fixture puts together as it runs: the scan reads the strings of this
+ * file as it reads a child's code, so a form spelled whole in a fixture here would count here.
+ */
+const WAIT_WORDS = {
+	timeout: "setTimeout",
+	interval: "setInterval",
+	atomics: "Atomics",
+	loop: "while",
+	sleep: "sleep",
+	fifo: "mkfifo",
+} as const;
+
+/** A site of real waiting: its line, what it does, and the top-level declaration or test call it stands in. */
+type RealWait = { readonly line: number; readonly form: string; readonly holder: string };
+
+/** The opens of a file by Node's `fs`, which on a FIFO wait for its other end unless they read and write or do not block. */
+const FIFO_OPENS: ReadonlySet<string> = new Set([
+	"open",
+	"openSync",
+	"writeFile",
+	"writeFileSync",
+	"appendFile",
+	"appendFileSync",
+	"createWriteStream",
+	"readFile",
+	"readFileSync",
+	"createReadStream",
+]);
+/** The flags of an open that does not wait on a FIFO: to read and write, or not to block. */
+const OPEN_AT_ONCE = /r\+|O_RDWR|O_NONBLOCK/;
+/** The starts of a child that block until it ends. */
+const SYNC_STARTS: ReadonlySet<string> = new Set(["execFileSync", "execSync", "spawnSync"]);
+/** A string worth reading as code: it calls something and names a form the scan counts. */
+const WAIT_TRIGGER = /\b(?:setTimeout|setInterval|timers|Atomics|while|do|mkfifo|sleep)\b/;
+
+/** The syntax tree of the code `text` at `path`: TypeScript for `.ts`, `.mts` and `.cts`, else JavaScript. */
+function codeTree(path: string, text: string): ts.SourceFile {
+	const kind = /\.[cm]?ts$/.test(path) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+	return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
+}
+
+/** The text of a string or a template as the code of a child, each substitution as `_`; undefined for other nodes. */
+function childCode(node: ts.Node): string | undefined {
+	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+		return node.text;
+	}
+	return ts.isTemplateExpression(node)
+		? node.head.text + node.templateSpans.map((span) => `_${span.literal.text}`).join("")
+		: undefined;
+}
+
+/**
+ * The file name a path expression of `scope` ends in, as far as the code holds it: a string's or a template's last
+ * part, the last argument of a call such as `join`, or what a name declared in `scope` holds, also through an array
+ * pattern; undefined for any other.
+ */
+function pathName(node: ts.Node | undefined, scope: ts.Node): string | undefined {
+	if (node === undefined) {
+		return undefined;
+	}
+	if (ts.isStringLiteralLike(node)) {
+		return posix.basename(node.text) || undefined;
+	}
+	if (ts.isTemplateExpression(node)) {
+		return posix.basename(node.templateSpans.at(-1)?.literal.text ?? "") || undefined;
+	}
+	if (ts.isCallExpression(node)) {
+		return pathName(node.arguments.at(-1), scope);
+	}
+	return ts.isIdentifier(node) ? pathName(declaredValue(node.text, scope), scope) : undefined;
+}
+
+/** The value `scope` gives the name `name` where it declares it: a declaration's, or an array pattern's element's. */
+function declaredValue(name: string, scope: ts.Node): ts.Node | undefined {
+	let value: ts.Node | undefined;
+	const visit = (node: ts.Node): void => {
+		if (value === undefined && ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+			if (ts.isIdentifier(node.name) && node.name.text === name) {
+				value = node.initializer;
+			} else if (ts.isArrayBindingPattern(node.name) && ts.isArrayLiteralExpression(node.initializer)) {
+				const index = node.name.elements.findIndex(
+					(element) => ts.isBindingElement(element) && ts.isIdentifier(element.name) && element.name.text === name,
+				);
+				value = index < 0 ? undefined : node.initializer.elements[index];
+			}
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(scope);
+	return value;
+}
+
+/** The file names of the FIFOs that `scope` makes with mkfifo, as `pathName` reads their paths. */
+function fifoNames(scope: ts.Node): Set<string> {
+	const names = new Set<string>();
+	const visit = (node: ts.Node): void => {
+		const made =
+			ts.isCallExpression(node) &&
+			node.arguments.some((arg) => ts.isStringLiteralLike(arg) && arg.text === WAIT_WORDS.fifo);
+		const list = made ? node.arguments.find(ts.isArrayLiteralExpression) : undefined;
+		const name = pathName(list?.elements[0], scope);
+		if (name !== undefined) {
+			names.add(name);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(scope);
+	return names;
+}
+
+/** Whether `node` holds an `await` outside the functions it declares. */
+function awaits(node: ts.Node): boolean {
+	if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier !== undefined)) {
+		return true;
+	}
+	return !ts.isFunctionLike(node) && (ts.forEachChild(node, awaits) ?? false);
+}
+
+/**
+ * Whether the loop `loop` spins: it awaits nothing, and its body is empty or only assigns the result of a call to names
+ * its condition reads, so it reads the outside again at once until something else changes it; a body that computes the
+ * next value itself, as an unwrapping loop does, moves on by its own steps. A body cut off before its closing brace, as
+ * in a child's code split over strings, is no body.
+ */
+function spins(loop: ts.WhileStatement | ts.DoStatement): boolean {
+	const body = loop.statement;
+	if (awaits(loop) || !(ts.isBlock(body) ? body.getText().endsWith("}") : ts.isEmptyStatement(body))) {
+		return false;
+	}
+	const read = new Set<string>();
+	const name = (node: ts.Node): void => {
+		if (ts.isIdentifier(node)) {
+			read.add(node.text);
+		}
+		ts.forEachChild(node, name);
+	};
+	name(loop.expression);
+	const statements = ts.isBlock(body) ? body.statements : [];
+	return statements.every(
+		(statement) =>
+			ts.isExpressionStatement(statement) &&
+			ts.isBinaryExpression(statement.expression) &&
+			statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+			ts.isIdentifier(statement.expression.left) &&
+			read.has(statement.expression.left.text) &&
+			ts.isCallExpression(statement.expression.right),
+	);
+}
+
+/** Whether `node` is a function that does nothing, which a timer runs only to keep an idle process alive. */
+function idleFunction(node: ts.Node | undefined): boolean {
+	return (
+		node !== undefined &&
+		(ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+		ts.isBlock(node.body) &&
+		node.body.statements.length === 0
+	);
+}
+
+/** What the call `call` of `scope` waits for in real time, of the forms the scan counts, or undefined for none. */
+function callWait(call: ts.CallExpression, scope: ts.Node, fifos: ReadonlySet<string>): string | undefined {
+	const name = calleeName(call) ?? "";
+	const [first, second] = call.arguments;
+	if (name === WAIT_WORDS.timeout || name === WAIT_WORDS.interval) {
+		const turn = second === undefined || (ts.isNumericLiteral(second) && Number(second.text) === 0);
+		return idleFunction(first) || turn ? undefined : `calls ${name}`;
+	}
+	const atomics =
+		ts.isPropertyAccessExpression(call.expression) && call.expression.expression.getText() === WAIT_WORDS.atomics;
+	if (atomics && name === "wait" && call.arguments.length >= 4) {
+		return "sleeps in Atomics.wait";
+	}
+	if (SYNC_STARTS.has(name) && first !== undefined && ts.isStringLiteralLike(first) && /^sleep\b/.test(first.text)) {
+		return `waits for a sleep in ${name}`;
+	}
+	const fifo = FIFO_OPENS.has(name) ? pathName(first, scope) : undefined;
+	const atOnce = call.arguments.slice(1).some((arg) => OPEN_AT_ONCE.test(arg.getText()));
+	return fifo !== undefined && fifos.has(fifo) && !atOnce ? `opens the FIFO ${fifo} in ${name} and waits` : undefined;
+}
+
+/** What `node` of `scope` waits for in real time, of the forms the scan counts, or undefined for none. */
+function waitOf(node: ts.Node, scope: ts.Node, fifos: ReadonlySet<string>): string | undefined {
+	if (ts.isStringLiteralLike(node) && TIMER_PROMISES.has(node.text)) {
+		return `names ${node.text}`;
+	}
+	if (ts.isWhileStatement(node) || ts.isDoStatement(node)) {
+		return spins(node) ? "spins on its condition" : undefined;
+	}
+	return ts.isCallExpression(node) ? callWait(node, scope, fifos) : undefined;
+}
+
+/** The name of the top-level statement `statement`: what it declares, or the call and title of a test or a suite. */
+function holderOf(statement: ts.Statement, source: ts.SourceFile): string {
+	if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name !== undefined) {
+		return statement.name.text;
+	}
+	const [declared] = ts.isVariableStatement(statement) ? statement.declarationList.declarations : [];
+	if (declared !== undefined && ts.isIdentifier(declared.name)) {
+		return declared.name.text;
+	}
+	const call = ts.isExpressionStatement(statement) ? statement.expression : undefined;
+	const [title] = call !== undefined && ts.isCallExpression(call) ? call.arguments : [];
+	if (call !== undefined && ts.isCallExpression(call) && title !== undefined && ts.isStringLiteralLike(title)) {
+		return `${calleeName(call)} "${title.text}"`;
+	}
+	return `line ${source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1}`;
+}
+
+/**
+ * Each site of real waiting in the code `text` at `path`, in its order. The scan reads the code and, as code, every
+ * string and template of it that calls something and names a form (`WAIT_TRIGGER`), since a test runs such text as a
+ * child's code (`WAITER`, a fake's script, a child's `-e`); a substitution reads as `_`. A FIFO counts when the
+ * top-level statement of its open makes it, or a helper of test/ does (`shared`), as the fake engine makes its gate.
+ */
+function realWaits(path: string, text: string, shared: ReadonlySet<string> = new Set()): RealWait[] {
+	const source = codeTree(path, text);
+	const found: RealWait[] = [];
+	for (const statement of source.statements) {
+		const holder = holderOf(statement, source);
+		const fifos = new Set([...shared, ...fifoNames(statement)]);
+		const visit = (node: ts.Node, scope: ts.Node, line: number | undefined): void => {
+			const at = line ?? source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+			const form = waitOf(node, scope, fifos);
+			if (form !== undefined) {
+				found.push({ line: at, form, holder });
+			}
+			const code = line === undefined ? childCode(node) : undefined;
+			if (code?.includes("(") && WAIT_TRIGGER.test(code)) {
+				const child = codeTree("child.mjs", code);
+				for (const name of fifoNames(child)) {
+					fifos.add(name);
+				}
+				ts.forEachChild(child, (part) => visit(part, child, at));
+			}
+			ts.forEachChild(node, (part) => visit(part, scope, line));
+		};
+		visit(statement, statement, undefined);
+	}
+	return found;
+}
+
+test("the scan of real waiting counts a sleep, a poll, a bound, a spin, a timed Atomics.wait, a sleep child waited for, a promise timers import, a FIFO open that waits and each in a child's code, and skips the allowed forms", () => {
+	const { timeout, interval, atomics, loop, sleep, fifo } = WAIT_WORDS;
+	// The fake engine's gate, a FIFO a helper of test/ makes, which any test's open of it waits on.
+	const gate = "fake-gate";
+	const code = [
+		`import { ${timeout} as delay } from "node:${TIMERS_MODULE}";`,
+		`export const sleeps = () => new Promise((resolve) => ${timeout}(resolve, 20));`,
+		`export const polls = (check) => ${interval}(() => check(), 50);`,
+		`export const bounds = (done) => Promise.race([done, new Promise((resolve) => ${timeout}(() => resolve(0), 3000))]);`,
+		`export function spins(read) { let seen = 0; ${loop} (seen === 0) { seen = read(); } }`,
+		`export function idles(end) { ${loop} (Date.now() < end) {} }`,
+		`export const stalls = (cell) => ${atomics}.wait(cell, 0, 0, 100);`,
+		`export const naps = () => execFileSync("${sleep}", ["1"]);`,
+		`export function gated(dir) { const gate = join(dir, "hold-gate"); execFileSync("${fifo}", [gate]); writeFileSync(gate, "go\\n"); }`,
+		`export const released = (dir) => writeFile(join(dir, "${gate}"), "go\\n");`,
+		`export const child = () => spawn(process.execPath, ["-e", "${interval}(() => poll(), 50)"]);`,
+		`export const idle = () => spawn(process.execPath, ["-e", "${interval}(() => {}, 1 << 30)"]);`,
+		`export const tail = () => spawn(process.execPath, ["-e", "${timeout}(() => {}, 1000)"]);`,
+		`export const blocked = (cell) => ${atomics}.wait(cell, 0, 0);`,
+		`export const stands = () => spawn("${sleep}", ["600"]);`,
+		`export const bounded = (cli) => spawnSync(process.execPath, [cli], { timeout: 5000 });`,
+		`export const turn = () => new Promise((resolve) => ${timeout}(resolve, 0));`,
+		"export const step = () => new Promise((resolve) => setImmediate(resolve));",
+		`export async function opened(dir) { const gate = join(dir, "open-gate"); execFileSync("${fifo}", [gate]); await (await open(gate, "r+")).close(); }`,
+		`export function fixture(dir, cli) { execFileSync("${fifo}", [join(dir, "run.json")]); spawnSync(process.execPath, [cli], { timeout: 5000 }); }`,
+		`export const plain = (dir) => writeFileSync(join(dir, "hold-gate"), "x");`,
+		`export async function reads(read) { let writing = true; ${loop} (writing) { writing = await read(); } }`,
+		`export function unwraps(node) { let inner = node; ${loop} (inner.inner) { inner = inner.inner; } return inner; }`,
+		`export const mocked = (t) => t.mock.timers.enable({ apis: ["${timeout}"] });`,
+		"export const watched = (dir, t) => until(dir, () => existsSync(dir), t.signal);",
+		"export const named = (dir) => within(dir, () => existsSync(dir), 5000);",
+	].join("\n");
+	const sites = realWaits("test/a.test.ts", code, new Set([gate]));
+	assert.deepEqual(
+		sites.map(({ line, form, holder }) => `${line}: ${form} (${holder})`),
+		[
+			`1: names node:${TIMERS_MODULE} (line 1)`,
+			"2: calls setTimeout (sleeps)",
+			"3: calls setInterval (polls)",
+			"4: calls setTimeout (bounds)",
+			"5: spins on its condition (spins)",
+			"6: spins on its condition (idles)",
+			"7: sleeps in Atomics.wait (stalls)",
+			"8: waits for a sleep in execFileSync (naps)",
+			"9: opens the FIFO hold-gate in writeFileSync and waits (gated)",
+			"10: opens the FIFO fake-gate in writeFile and waits (released)",
+			"11: calls setInterval (child)",
+		],
+	);
+});
+
+// T-31 (4): the author's suite stays, with a deterministic fake and no waiting (z. 41); only the helpers that wait on
+// real processes by design wait in real time, and an exception that no longer waits leaves the list.
+test("T-31: no file of test/ waits in real time but the kept helpers of test/plant.ts, and each of them still does", async () => {
+	const sources = (await knownSources(["test"])).filter(({ path }) => WAIT_SCANNED.test(path));
+	const helpers = sources.filter(({ path }) => !path.endsWith(".test.ts"));
+	const shared = new Set(helpers.flatMap(({ path, text }) => [...fifoNames(codeTree(path, text))]));
+	const sites = sources.flatMap(({ path, text }) => realWaits(path, text, shared).map((site) => ({ path, ...site })));
+	const kept = (path: string, holder: string) => KEPT_WAITS.some((one) => one.path === path && one.holder === holder);
+	assert.deepEqual(
+		{
+			waits: sites
+				.filter(({ path, holder }) => !kept(path, holder))
+				.map(({ path, line, form, holder }) => `${path}:${line}: ${form} (${holder})`),
+			unused: KEPT_WAITS.filter(
+				({ path, holder }) => !sites.some((site) => site.path === path && site.holder === holder),
+			).map(({ path, holder }) => `${path}: ${holder}`),
+		},
+		{ waits: [], unused: [] },
+	);
 });

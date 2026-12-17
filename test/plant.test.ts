@@ -2,24 +2,29 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { TERMINAL_STATES } from "../src/job/job.ts";
 import { emptyRecord, type Identity, startOrder } from "../src/job/record.ts";
+import { lockPath } from "../src/lock.ts";
 import { platform } from "../src/platform/platform.ts";
 import { TESTS_JUDGMENT } from "../src/spec/acceptance.ts";
 import { outputText } from "./final-line.ts";
 import {
 	editRecord,
 	git,
+	HELD,
 	herdrFake,
 	jobDir,
 	jobRecord,
+	jobWait,
 	landable,
 	limen,
 	plant as newPlant,
 	type Plant,
+	processExited,
 	spawnJob,
 	TICKET,
 	until,
@@ -34,16 +39,6 @@ const JOB = "2026-11-18-waited-1a2b3c4d";
  * inside it, so the test fails every time without the wait for the process.
  */
 const WRAPPER_TAIL_MS = 1_000;
-
-/** Whether the process `pid` has exited: gone, or a zombie its blocked parent has not reaped yet. */
-function exited(pid: number): boolean {
-	try {
-		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-		return stat[stat.lastIndexOf(") ") + 2] === "Z";
-	} catch {
-		return true;
-	}
-}
 
 test("A-088: waitJob returns only after the job's state is terminal and its pid is gone, whatever born holds", async (t) => {
 	const root = mkdtempSync(join(tmpdir(), "limen-wait-"));
@@ -64,7 +59,22 @@ test("A-088: waitJob returns only after the job's state is terminal and its pid 
 	// `waitJob` reads only the plant's root; the other fields are never used here.
 	const plant = { parent: root, root, bin: root, pi: root, env: {}, cleanup: async () => {} } satisfies Plant;
 	const state = waitJob(plant, JOB);
-	assert.deepEqual([state, exited(pid)], ["done", true]);
+	assert.deepEqual([state, processExited(pid)], ["done", true]);
+});
+
+// N6 of R-083, R-246 Decision 2: Limen's runner of a done job's criteria writes the run's outcome under the job's lock
+// and releases the lock after, so a wait that read the record and the process alone could return while the lock stood,
+// and a snapshot taken then still held the lock.
+test("the check of waitJob leaves a terminal job whose process and runs ended unsettled while its folder's lock stands, and settles it once the lock is gone", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "limen-wait-lock-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const dir = join(root, ".limen", "jobs", JOB);
+	await writeRecord(dir, { state: "done", identity: { pid: null, born: null, bootId: null }, criteriaRuns: [] });
+	const lock = lockPath({ folder: dir });
+	writeFileSync(lock, "");
+	const held = jobWait(dir, TERMINAL_STATES, lock);
+	rmSync(lock);
+	assert.deepEqual([held, jobWait(dir, TERMINAL_STATES, lock)], [{ poll: false }, { settled: "done" }]);
 });
 
 /** How often the record-write test rewrites the record while the reader reads it. */
@@ -202,7 +212,7 @@ test("cleanup stops every wrapper the plant started, a queued one with no engine
 	const running = spawnJob(p, "block");
 	await until(jobDir(p, running), () => existsSync(join(jobDir(p, running), "fake-blocked-1")), t.signal);
 	// Below the start gate's 25% CPU idle, so the next job waits in the queue and starts no engine.
-	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
+	writeStartReading(p, HELD);
 	const queued = spawnJob(p, "say queued", [], { env: { LIMEN_START_POLL_MS: QUEUED_POLL_MS } });
 	await until(jobDir(p, queued), () => Boolean(jobRecord(p, queued)?.queued?.detail), t.signal);
 	for (const id of [running, queued]) {
@@ -211,13 +221,13 @@ test("cleanup stops every wrapper the plant started, a queued one with no engine
 		wrappers.push(identity);
 	}
 	assert.deepEqual(
-		wrappers.map(({ pid }) => exited(pid ?? 0)),
+		wrappers.map(({ pid }) => processExited(pid ?? 0)),
 		[false, false],
 		"both wrappers run before cleanup",
 	);
 	await p.cleanup();
 	assert.deepEqual(
-		wrappers.map(({ pid }) => exited(pid ?? 0)),
+		wrappers.map(({ pid }) => processExited(pid ?? 0)),
 		[true, true],
 		"no wrapper of the plant runs after cleanup",
 	);

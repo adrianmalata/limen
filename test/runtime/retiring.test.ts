@@ -1,14 +1,12 @@
-// src/runtime/retiring.ts on a plant: retire takes a finished job only once its marker is at least 24 hours old, so the
-// owed wakes and alerts of its end go out first, and it moves the job's folder only under the job's own lock, which it
-// does not wait for.
+// src/runtime/retiring.ts on a plant: retire takes a finished job a day after its marker, under the job's own lock.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import { withLock } from "../../src/lock.ts";
 import { retireMarkedJobs } from "../../src/runtime/retiring.ts";
 import type { SideFailureSink } from "../../src/side.ts";
-import { jobDir, type Plant, plant, writeRecord } from "../plant.ts";
+import { fresh, jobDir, type Plant, writeRecord } from "../plant.ts";
 
 const HOUR = 60 * 60_000;
 
@@ -18,13 +16,6 @@ const STRICT_TRASH: SideFailureSink = {
 		throw error;
 	},
 };
-
-/** A fresh plant, removed after the test. */
-async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	return p;
-}
 
 /** A done job of the plant with no branch and no worktree, whose `abandoned` marker is `hoursAgo` hours old. */
 async function abandonedJob(p: Plant, id: string, hoursAgo: number): Promise<string> {

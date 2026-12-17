@@ -30,10 +30,12 @@ import {
 	addHostedFiles,
 	editRecord,
 	engineEvents,
+	engineLines,
 	engineViews,
 	FINAL,
 	fakeSystemd,
 	git,
+	HELD,
 	herdrFake,
 	jobDir,
 	jobEnded,
@@ -41,6 +43,7 @@ import {
 	jobRecord,
 	jobState,
 	limen,
+	OPEN,
 	type Plant,
 	plant,
 	registerThisProcess,
@@ -1615,10 +1618,7 @@ export default function notes(pi) {
  * waits at `block`, names no job and is left out.
  */
 function runSteps(dir: string, names: Readonly<Record<string, string>>): string[] {
-	const path = join(dir, "seen.jsonl");
-	const seen: Array<{ start?: string; enter?: string; settled?: true }> = existsSync(path)
-		? JSON.parse(`[${readFileSync(path, "utf8").trim().split("\n").join(",")}]`)
-		: [];
+	const seen = engineLines<{ start?: string; enter?: string; settled?: true }>(dir, "seen.jsonl");
 	return seen.flatMap((note) => {
 		if (note.settled) {
 			return ["settled"];
@@ -1741,10 +1741,7 @@ function contentText(content: unknown): string {
 
 /** Each entry of the transcript of the fake coordinator in `dir` that holds `text`, as `<type> <custom type or role>`. */
 function entriesHolding(dir: string, text: string): string[] {
-	const lines = readFileSync(join(dir, "session", "fake.jsonl"), "utf8")
-		.trim()
-		.split("\n");
-	const entries: TranscriptEntry[] = lines.map((line) => JSON.parse(line));
+	const entries = engineLines<TranscriptEntry>(join(dir, "session"), "fake.jsonl");
 	return entries.flatMap((entry) => {
 		const said = contentText(entry.type === "custom_message" ? entry.content : entry.message?.content);
 		return said.includes(text) ? [`${entry.type} ${entry.customType ?? entry.message?.role}`] : [];
@@ -1987,10 +1984,6 @@ test("a job spawned from another session's shell or from no session wakes the re
 	wokeOnce(p, ids, [coord]);
 });
 
-/** The seat's start readings of a plant: one holds the gate at 10% CPU idle, the other opens it at 90%. */
-const HELD = { cpuIdle: 10, memoryFree: 80 };
-const OPEN = { cpuIdle: 90, memoryFree: 80 };
-
 test("a queued job tells its session once that it started, and then its finish wakes the session once", async (t) => {
 	const { p, coord } = await coordinatedPlant(t);
 	writeStartReading(p, HELD);
@@ -2111,13 +2104,8 @@ function sleptOnce(p: Plant, name: string, script: string): { readonly sentence:
 	const run = spawnSync(p.pi, args, { cwd: p.root, env, encoding: "utf8", timeout: WAIT_MS });
 	assert.equal(run.status, 0, run.stderr);
 	const record = engineViews(dir)[1]?.messages.at(-1);
-	const entries: Array<{ type?: string; message?: { role?: string; isError?: unknown } }> = readFileSync(
-		join(dir, "session", "fake.jsonl"),
-		"utf8",
-	)
-		.trim()
-		.split("\n")
-		.map((line) => JSON.parse(line));
+	type Entry = { type?: string; message?: { role?: string; isError?: unknown } };
+	const entries = engineLines<Entry>(join(dir, "session"), "fake.jsonl");
 	const result = entries.find((entry) => entry.type === "message" && entry.message?.role === "toolResult");
 	return {
 		sentence: record?.role === "tool" && record.text.join("\n").includes(WAKE_SENTENCE),

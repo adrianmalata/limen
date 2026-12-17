@@ -34,7 +34,6 @@ import {
 	LOST_FILER,
 	landable,
 	limen,
-	lockReleased,
 	memberEnv,
 	moduleRequest,
 	type Plant,
@@ -1049,7 +1048,6 @@ test("NO_REVIEW: land of a group's land job whose criteria run passed exits 1, n
 	const p = await groupPlant(t);
 	const { id, tip } = await landedGroup(p);
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	const before = snapshot(p.root);
 	const refusal = limen(p, ["land", id]);
 	assert.deepEqual(
@@ -1127,12 +1125,11 @@ async function landJobReview(
 }
 
 /**
- * The refusal of `args` in `p` once the land job `id` ended and the runner of its criteria let go of its folder, with
- * the snapshots before and after it.
+ * The refusal of `args` in `p` once the land job `id` ended and the runner of its criteria let go of its folder, which
+ * `waitJob` waits for, with the snapshots before and after it.
  */
-async function settledRefusal(p: Plant, id: string, signal: AbortSignal, args: readonly string[]) {
+function settledRefusal(p: Plant, id: string, args: readonly string[]) {
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, signal);
 	const before = snapshot(p.root);
 	const run = limen(p, args);
 	return { run, before, after: snapshot(p.root) };
@@ -1148,7 +1145,7 @@ function startedBy(p: Plant, line: string | null | undefined): string {
 test("JOB_NO_WORKTREE: continue of a group's land job exits 1, names the worker spawn that takes over its branch in next, and leaves the snapshot identical", async (t) => {
 	const p = await groupPlant(t);
 	const { id } = await landedGroup(p);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["continue", id, "go on"]);
+	const { run, before, after } = settledRefusal(p, id, ["continue", id, "go on"]);
 	const worker = startedBy(p, readOutcome(run).next);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after, jobRecord(p, worker)?.branch],
@@ -1170,7 +1167,7 @@ test("REVIEW_FAILED: land of a group's land job whose filed review failed its ti
 	const p = await groupPlant(t);
 	const { id, tip } = await landedGroup(p);
 	await landJobReview(p, id, tip, "FAIL", true);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const { run, before, after } = settledRefusal(p, id, ["land", id]);
 	const worker = startedBy(p, readOutcome(run).next);
 	const head = `land refused: the newest review of limen/${id}, job ${LAND_REVIEW}, is a FAIL at ${tip.slice(0, 12)}, and no land overrides a FAIL`;
 	assert.deepEqual(
@@ -1193,7 +1190,7 @@ test("the worker spawn that land's refusal of a filed FAIL of a group's land job
 	const p = await groupPlant(t);
 	const { id, tip } = await landedGroup(p);
 	await landJobReview(p, id, tip, "FAIL", true);
-	const { run } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const { run } = settledRefusal(p, id, ["land", id]);
 	const worker = startedBy(p, readOutcome(run).next);
 	const task = await readFile(join(jobDir(p, worker), "task.md"), "utf8");
 	waitJob(p, worker);
@@ -1206,7 +1203,7 @@ test("REVIEW_FAILED: land of a group's land job whose review failed its tip befo
 	const p = await groupPlant(t);
 	const { id, tip } = await landedGroup(p);
 	await landJobReview(p, id, tip, "FAIL", false);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const { run, before, after } = settledRefusal(p, id, ["land", id]);
 	const head = `land refused: the newest review of limen/${id}, job ${LAND_REVIEW}, is a FAIL at ${tip.slice(0, 12)}, and no land overrides a FAIL`;
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after],
@@ -1232,9 +1229,8 @@ function landRun(
 }
 
 /** Puts `run` in the record of the land job `id` of `p`, in place of the run Limen's runner ended at its done end. */
-async function ranLandJob(p: Plant, id: string, run: CriteriaRun, signal: AbortSignal): Promise<void> {
+async function ranLandJob(p: Plant, id: string, run: CriteriaRun): Promise<void> {
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, signal);
 	await editRecord(jobDir(p, id), () => ({ criteriaRuns: [run] }));
 }
 
@@ -1245,8 +1241,8 @@ test("RUN_NOT_PASSED: land of a group's land job whose run at its tip failed exi
 	const { id, tip } = await landedGroup(p);
 	const cut = { lines: 0, bytes: 0 };
 	const gate = { id: "AC-gate", command: "true", exit: 1, signal: null, timedOut: false, ms: 5, tail: "1 failed", cut };
-	await ranLandJob(p, id, landRun(tip, "failed", [gate]), t.signal);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	await ranLandJob(p, id, landRun(tip, "failed", [gate]));
+	const { run, before, after } = settledRefusal(p, id, ["land", id]);
 	const worker = startedBy(p, readOutcome(run).next);
 	const short = tip.slice(0, 12);
 	assert.deepEqual(
@@ -1290,8 +1286,8 @@ test("RUN_NOT_PASSED: land of a group's land job whose run at its tip failed mor
 		tail: "",
 		cut,
 	}));
-	await ranLandJob(p, id, landRun(tip, "failed", failed), t.signal);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	await ranLandJob(p, id, landRun(tip, "failed", failed));
+	const { run, before, after } = settledRefusal(p, id, ["land", id]);
 	const worker = startedBy(p, readOutcome(run).next);
 	const shown = failed.slice(0, 33).map((result) => `${result.id} exit 1`);
 	const note = `The criteria run at ${tip.slice(0, 12)} failed: ${shown.join(", ")}, and 12 more IDs that limen show ${id} lists. Make each pass, then commit.`;
@@ -1315,8 +1311,8 @@ test("RUN_NOT_PASSED: land of a group's land job whose run at its tip is not run
 	const p = await groupPlant(t);
 	const { id, tip } = await landedGroup(p);
 	const reason = "AC-gate not run: the limits file sets no gateCommand";
-	await ranLandJob(p, id, landRun(tip, "not run", [], reason), t.signal);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	await ranLandJob(p, id, landRun(tip, "not run", [], reason));
+	const { run, before, after } = settledRefusal(p, id, ["land", id]);
 	const short = tip.slice(0, 12);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after],
@@ -1346,7 +1342,7 @@ test("REVIEW_GIVEN: continue of the reviewer whose filed FAIL failed a group's l
 	const p = await groupPlant(t);
 	const { id, tip } = await landedGroup(p);
 	await landJobReview(p, id, tip, "FAIL", true);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["continue", LAND_REVIEW, "go on"]);
+	const { run, before, after } = settledRefusal(p, id, ["continue", LAND_REVIEW, "go on"]);
 	const worker = startedBy(p, readOutcome(run).next);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after, jobRecord(p, worker)?.branch],
@@ -1368,7 +1364,7 @@ test("REVIEW_GIVEN: continue of the reviewer whose FAIL of a group's land job's 
 	const p = await groupPlant(t);
 	const { id, tip } = await landedGroup(p);
 	await landJobReview(p, id, tip, "FAIL", false);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["continue", LAND_REVIEW, "go on"]);
+	const { run, before, after } = settledRefusal(p, id, ["continue", LAND_REVIEW, "go on"]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after],
 		[
@@ -1388,7 +1384,7 @@ test("BRANCH_CHANGES_BOARD: land of a group's land job whose branch changes spec
 	const board = `${await readFile(join(p.root, "spec/build.md"), "utf8")}\nA line the final team added.\n`;
 	const { id, tip } = await landedGroup(p, { "spec/build.md": board });
 	await landJobReview(p, id, tip, "PASS", true);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const { run, before, after } = settledRefusal(p, id, ["land", id]);
 	const worker = startedBy(p, readOutcome(run).next);
 	assert.deepEqual(
 		[run.status, readOutcome(run), after, jobRecord(p, worker)?.branch],
@@ -1414,7 +1410,7 @@ test("TICKET_CHECK_FAILED: land of a group's land job whose branch adds a failin
 	const bare = "spec/features/planned/F002-bare/ticket.md";
 	const { id, tip } = await landedGroup(p, { [bare]: "# F002 · A planned ticket with no front matter\n" });
 	await landJobReview(p, id, tip, "PASS", true);
-	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const { run, before, after } = settledRefusal(p, id, ["land", id]);
 	const fix = outputText(run)
 		.split("\n")
 		.find((line) => line.startsWith("fix: "));
@@ -1438,7 +1434,6 @@ test("limen group land run again on a run that records its land job exits 0 with
 	const p = await groupPlant(t);
 	const { run, id, tip } = await landedGroup(p);
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	const before = snapshot(p.root);
 	const again = limen(p, ["group", "land", run.id], { env: COORDINATOR });
 	assert.deepEqual(
@@ -1614,9 +1609,9 @@ test("CRITERIA_FAILED: a reviewer's spawn at a group's land job's tip whose run 
 	const { id, tip } = await landedGroup(p);
 	const cut = { lines: 0, bytes: 0 };
 	const gate = { id: "AC-gate", command: "true", exit: 1, signal: null, timedOut: false, ms: 5, tail: "1 failed", cut };
-	await ranLandJob(p, id, landRun(tip, "failed", [gate]), t.signal);
+	await ranLandJob(p, id, landRun(tip, "failed", [gate]));
 	const review = ["spawn", "reviewer", "F001", "--head", tip];
-	const { run, before, after } = await settledRefusal(p, id, t.signal, review);
+	const { run, before, after } = settledRefusal(p, id, review);
 	const worker = startedBy(p, readOutcome(run).next);
 	const short = tip.slice(0, 12);
 	const note = `The criteria run at ${short} failed: AC-gate exit 1. Make each pass, then commit.`;
@@ -1659,7 +1654,6 @@ test("limen group close: a run whose land job's record is damaged closes, exits 
 	const p = await groupPlant(t);
 	const { run, id } = await landedGroup(p);
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	await writeFile(join(jobDir(p, id), "record.json"), "{ damaged\n");
 	const closed = limen(p, ["group", "close", run.id], { env: COORDINATOR });
 	const line = `land job ${id} of the final result: its record in .limen/jobs/ cannot be read (BAD_DATA)`;
@@ -1685,7 +1679,7 @@ type HeldCoordinator = { readonly dir: string; end(signal: AbortSignal): Promise
 /**
  * Starts a session of the registered coordinator of `p` that runs the real hook/wake.ts, held open on the fake engine's
  * gate, and returns once its run blocks there, bounded by the test whose `signal` it is given; `end` releases the gate,
- * and the session's last turn ends it.
+ * and the session's last turn ends it, a wait that the test whose signal `end` is given bounds (R-246).
  */
 async function heldCoordinator(p: Plant, signal: AbortSignal): Promise<HeldCoordinator> {
 	const dir = join(p.parent, "coordinator");
@@ -1697,9 +1691,10 @@ async function heldCoordinator(p: Plant, signal: AbortSignal): Promise<HeldCoord
 	return {
 		dir,
 		end: async (ends) => {
-			const exited = once(session, "exit");
 			await release(dir, ends);
-			await exited;
+			if (session.exitCode === null && session.signalCode === null) {
+				await once(session, "exit", { signal: ends });
+			}
 		},
 	};
 }

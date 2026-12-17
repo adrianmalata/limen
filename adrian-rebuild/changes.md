@@ -1968,3 +1968,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-238
 - Rollback: git revert $(git log --format=%H --grep='^R-238:' adrian-rebuild --)
+
+## 2026-12-17 R-246 No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero
+- What: `test/plant.ts` (`jobWait`, the waiter's check as a function the child and an in-process test run, which waits for the job folder's lock; `lockReleased` gone; `exitedWithin`, the one poll of processes; `release()` opens `fake-gate` `r+`; one definition of `fresh`, `HELD`/`OPEN`, `jobEnded`, `processExited`; `herdrFake` for `TAB_HERDR` and the doorbell's fake; `engineLines` through `endedLines`; the fetch sink's `delayMs` gone); `test/structure.test.ts` (the T-31 (4) scan with its fixture and `KEPT_WAITS`); `test/fake-engine.mjs` (no pauses); 23 test files of `test/cli/`, `test/job/`, `test/runtime/`, `test/hook/wake.test.ts`, `test/research/engine-run.test.ts`, `test/fake-engine.test.ts`, `test/old-names.test.ts`, `test/registry.test.ts`, `test/plant.test.ts` (each counted wait bounded by a signal or `within`, FIFO opens `r+`, one opening line); `adrian-rebuild/audit.md` (A-118) and `plan.md` (D-276, R-252) from the cleanup race its `fails-before.mjs` run met
+- Why: T-31 (4), T-25, T-29 (5), D-115 (3), D-270 (1)–(3); row R-246 of the R-083 inventory; notes N2, N4, N6 and of R-241–R-245; D-276
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-246.gate` → exit 0 (4500/4500, tools 872/872); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-246.fails` → exit 0 only for A-118's failure (a change of tests only passes in the tool's copy; the implementer's in-tree runs are the proof, AC-8); `node --test test/hook/wake.test.ts` 10 times → 10 of 10 exit 0; review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10)
+- Commit: R-246
+- Rollback: git revert $(git log --format=%H --grep='^R-246:' adrian-rebuild --)

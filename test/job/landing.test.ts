@@ -1,8 +1,4 @@
-// src/job/landing.ts: `limen land` asks nothing, in a terminal or out of it, and prints the lines of its checks before
-// its merge; a commit added to the job's branch after the checks is never merged, and a review that fails the tip after
-// them ends the land before its merge; the target moves only from the HEAD the checks read, so a commit or a hold's move
-// there before the move ends the land with nothing merged; and a close that fails after the merge says the merge is
-// written.
+// src/job/landing.ts: a land's prompts and lines, and what changes between its checks and its merge or after it.
 import assert from "node:assert/strict";
 import { appendFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -16,7 +12,6 @@ import {
 	jobDir,
 	jobRecord,
 	landable,
-	lockReleased,
 	type Plant,
 	plant,
 	spawnJob,
@@ -52,7 +47,6 @@ test("A-012: land in a terminal asks nothing: it prints the uncommitted-files li
 	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	await landable(p, id);
 	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
 	const lines: string[] = [];
@@ -143,13 +137,12 @@ test("a review that fails the tip after land's checks ends the land in STATE_CHA
 
 /**
  * A done job of the plant, landable, whose land runs in this process with the plant's published copy, where its
- * test-line cap is (R-137), once the runner of its criteria released the job's lock (`lockReleased`).
+ * test-line cap is (R-137), once the runner of its criteria released the job's lock, as `waitJob` waits.
  */
 async function landableJob(p: Plant, t: TestContext): Promise<string> {
 	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	await landable(p, id);
 	return id;
 }

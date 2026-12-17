@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import { shownField } from "../../src/boundary.ts";
 import { worktreeGuard } from "../../src/job/creation.ts";
 import type { SideFailure } from "../../src/job/record.ts";
@@ -24,12 +24,12 @@ import {
 import { listSink, type SideFailureSink } from "../../src/side.ts";
 import { withEnvironment } from "../environment.ts";
 import {
+	fresh,
 	git,
 	jobDir,
 	jobRecord,
 	nestedJob,
 	type Plant,
-	plant,
 	repository,
 	spawnJob,
 	waitJob,
@@ -42,13 +42,6 @@ const STRICT_TRASH: SideFailureSink = {
 		throw error;
 	},
 };
-
-/** A fresh plant, removed after the test. */
-async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	return p;
-}
 
 /** Every file below `dir` with its bytes in base64, by its path below `dir`; none when `dir` does not exist. */
 function tree(dir: string): Record<string, string> {

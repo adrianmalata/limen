@@ -35,7 +35,7 @@ import {
 import { withEnvironment } from "./environment.ts";
 import { readOutcome } from "./final-line.ts";
 import { knownFilesBelow } from "./known-files.ts";
-import { jobDir, jobRecord, limen, lockReleased, type Plant, plant, spawnJob, waitJob, writeRecord } from "./plant.ts";
+import { jobDir, jobRecord, limen, type Plant, plant, spawnJob, waitJob, writeRecord } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -881,10 +881,9 @@ async function readProject(t: TestContext): Promise<{ p: Plant; jobs: Jobs }> {
 	for (const [name, text] of Object.entries(UNPRIVILEGED)) {
 		await writeFile(join(p.bin, name), text, { mode: 0o755 });
 	}
+	// The folders become read-only below, so the runner of its criteria releases the job's lock first, as `waitJob` waits.
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
-	// The folders become read-only below, so the runner of its criteria releases the job's lock first.
-	await lockReleased(p, id, t.signal);
 	const record = jobRecord(p, id);
 	assert.ok(record?.branch, `job ${id} has a branch`);
 	const session = readdirSync(join(jobDir(p, id), "session"));

@@ -40,6 +40,7 @@ import {
 	folderWithPi,
 	git,
 	groupMembers,
+	HELD,
 	type HerdrFake,
 	herdrFake,
 	installedAs,
@@ -50,11 +51,11 @@ import {
 	jobState,
 	LOST_FILER,
 	limen,
-	lockReleased,
 	loggedAt,
 	memberEnv,
 	moduleRequest,
 	noWorktreeOf,
+	OPEN,
 	PLANT_TASK,
 	type Plant,
 	pathWithFailingScope,
@@ -87,8 +88,8 @@ import { snapshot } from "../snapshot.ts";
 
 // The tests at the end of this file, from "TICKET_NOT_AT_BASE: a worker spawn on a branch" on, share one plant, `p`,
 // and some compare its snapshots, so a job that ends done before such a test is waited for until the runner of its
-// criteria, every worker's since R-181, released the job's lock (`lockReleased`). The two in Herdr come last, since a
-// job's end there leaves a detached closer that writes the job's log.
+// criteria, every worker's since R-181, released the job's lock, as `waitJob` waits (R-246). The two in Herdr come
+// last, since a job's end there leaves a detached closer that writes the job's log.
 let p: Plant;
 /** The folder of the plant's fake Herdr (`herdrFake`), the one Herdr of the tests in Herdr. */
 let herdr: string;
@@ -604,7 +605,7 @@ test("MAX_JOBS: a spawn while maxJobs jobs run exits 1, names maxJobs, the file 
 test("MAX_JOBS: a review spawn while maxJobs jobs run exits 1, names the job that holds the slot, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	await candidateWorker(p, t.signal);
+	candidateWorker(p);
 	await slotsHeld(p, 1);
 	const { run, before, after } = refusedSpawn(p, [], ["reviewer", "F001"]);
 	assert.deepEqual(
@@ -778,7 +779,7 @@ test("NO_PUBLISHED_COPY: a spawn with no published copy exits 4 naming the copy,
 test("REVIEW_HEAD_MOVED: a review pinned to a head its branch has left exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	await candidateWorker(p, t.signal);
+	candidateWorker(p);
 	const head = git(p.root, "rev-parse", "main");
 	const { run, before, after } = refusedSpawn(p, ["--head", head], ["reviewer", "F001"]);
 	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "REVIEW_HEAD_MOVED", before], run.stderr);
@@ -1148,10 +1149,6 @@ test("a job spawned from another session's shell or from no session records no o
 	);
 });
 
-/** The seat's start readings of a plant: one holds the gate at 10% CPU idle, the other opens it at 90%. */
-const HELD = { cpuIdle: 10, memoryFree: 80 };
-const OPEN = { cpuIdle: 90, memoryFree: 80 };
-
 test("a held gate starts its queued jobs by priority, then by queue time, and a dead wrapper or a stopped job ahead holds none", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -1206,12 +1203,10 @@ function finishedJob(p: Plant, task: string, state: string): string {
 /**
  * A done worker of the plant's ticket, or of the one the script's `Ticket:` line names, that ran `script` and holds its
  * work, waited for with Limen's run of its criteria at its tip (R-159) and with its runner's release of the job's lock,
- * bounded by `signal`, so a snapshot after it reads no lock (T-38 (4), test/snapshot.ts); its id.
+ * as `waitJob` waits, so a snapshot after it reads no lock (T-38 (4), test/snapshot.ts); its id.
  */
-async function candidateWorker(p: Plant, signal: AbortSignal, script = "commit"): Promise<string> {
-	const id = finishedJob(p, script, "done");
-	await lockReleased(p, id, signal);
-	return id;
+function candidateWorker(p: Plant, script = "commit"): string {
+	return finishedJob(p, script, "done");
 }
 
 /** Commits the ticket F002 with one Judgment and publishes it, a ticket beside the plant's own. */
@@ -1244,7 +1239,7 @@ test("UNLANDED_WORK: a worker spawn beside a failed job whose worktree holds an 
 test("UNLANDED_WORK: a worker spawn on another branch beside a done job whose branch holds an unlanded commit exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const done = await candidateWorker(p, t.signal);
+	const done = candidateWorker(p);
 	const { run, before, after } = refusedSpawn(p, ["--branch", "feature"]);
 	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "UNLANDED_WORK", before], run.stderr);
 	assert.ok(outputText(run).includes(`  ${done} (done): 0 changed files, 1 unlanded commit\n`), run.stderr);
@@ -1268,7 +1263,7 @@ test("a repair spawn on a reviewed candidate's own branch starts and takes over 
 test("a worker spawned by its ticket's number while the ticket's finished worker holds unlanded work works on that worker's branch and worktree", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const candidate = await candidateWorker(p, t.signal);
+	const candidate = candidateWorker(p);
 	const [branch, worktree] = [jobRecord(p, candidate)?.branch ?? "", jobRecord(p, candidate)?.worktree ?? ""];
 	const repair = startedJob(limen(p, ["spawn", "worker", "F001", "--note", "say repaired"]));
 	assert.deepEqual(
@@ -1415,7 +1410,7 @@ test("a reviewer spawned by its ticket's number reviews the branch and tip of th
 	t.after(() => p.cleanup());
 	// Both workers end with a commit: the older starts first and ends last, so the newer by its start is the candidate.
 	const older = spawnJob(p, "block\ncommit");
-	const newer = await candidateWorker(p, t.signal);
+	const newer = candidateWorker(p);
 	await release(jobDir(p, older), t.signal);
 	assert.equal(waitJob(p, older), "done");
 	const review = startedJob(limen(p, ["spawn", "reviewer", "F001", "--note", "say reviewed"]));
@@ -1554,7 +1549,7 @@ function repairAndReview(p: Plant) {
 test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest review's filing is pending exits 1, names the review and the sweep in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const worker = await candidateWorker(p, t.signal);
+	const worker = candidateWorker(p);
 	await branchReview(p, worker, { outcome: "pending", reason: null, runner: FILING_RUNNER });
 	const { runs, before, after } = repairAndReview(p);
 	const refusal = { class: "refused", code: "FINDINGS_NOT_FILED", next: "limen seat sweep" };
@@ -1576,7 +1571,7 @@ test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest revie
 test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest review is not filed exits 1 with the reason and limen file-review of the review in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const worker = await candidateWorker(p, t.signal);
+	const worker = candidateWorker(p);
 	const reason = "a pre-commit hook refused the file";
 	const endedAt = "2026-12-08T10:02:00.000Z";
 	await branchReview(p, worker, { outcome: "not filed", reason, runner: FILING_RUNNER, endedAt });
@@ -1600,7 +1595,7 @@ test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest revie
 test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest review holds no filing exits 1 with the reason and a null next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const worker = await candidateWorker(p, t.signal);
+	const worker = candidateWorker(p);
 	await branchReview(p, worker, undefined);
 	const reason = "its record holds no filing";
 	const { runs, before, after } = repairAndReview(p);
@@ -1622,7 +1617,7 @@ test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest revie
 test("FINDINGS_NOT_ON_MAIN: a repair or a re-review of a branch whose filed review main's HEAD does not hold exits 1, names the path, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const worker = await candidateWorker(p, t.signal);
+	const worker = candidateWorker(p);
 	const commit = git(p.root, "rev-parse", "main");
 	const endedAt = "2026-12-08T10:01:00.000Z";
 	await branchReview(p, worker, { outcome: "filed", path: REVIEW_FILE, commit, runner: FILING_RUNNER, endedAt });
@@ -1680,10 +1675,9 @@ test("UNLANDED_WORK: a repair spawn on a candidate's own branch beside another j
 	t.after(() => p.cleanup());
 	// The other job commits only once the candidate has spawned: a finished job with unlanded work refuses a worker spawn.
 	const other = spawnJob(p, "block\ncommit");
-	const candidate = await candidateWorker(p, t.signal);
+	const candidate = candidateWorker(p);
 	await release(jobDir(p, other), t.signal);
 	assert.equal(waitJob(p, other), "done");
-	await lockReleased(p, other, t.signal);
 	const { run, before, after } = refusedSpawn(p, ["--branch", jobRecord(p, candidate)?.branch ?? ""]);
 	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "UNLANDED_WORK", before], run.stderr);
 	const text = outputText(run);
@@ -1722,8 +1716,8 @@ const askedQuestion = (id: string, kind: "decision" | "request") =>
  * A job that asked the owner and ended needs-decision, on the ticket `ticket`, whose branch holds an unlanded commit:
  * a done job's record as a worker's end after `limen ask` writes it (src/job/finalize.ts).
  */
-async function askedJob(p: Plant, ticket: string, signal: AbortSignal): Promise<string> {
-	const id = await candidateWorker(p, signal);
+async function askedJob(p: Plant, ticket: string): Promise<string> {
+	const id = candidateWorker(p);
 	await editRecord(jobDir(p, id), () => ({
 		state: "needs-decision",
 		ticket,
@@ -1736,7 +1730,7 @@ async function askedJob(p: Plant, ticket: string, signal: AbortSignal): Promise<
 test("T-05: a worker spawn for another ticket starts beside a needs-decision job whose branch holds an unlanded commit", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	await askedJob(p, "spec/features/active/F002-other/ticket.md", t.signal);
+	await askedJob(p, "spec/features/active/F002-other/ticket.md");
 	const id = spawnJob(p, `say done\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, id), "done");
 });
@@ -1745,7 +1739,7 @@ test("T-05: a worker spawn for another ticket starts beside a needs-decision job
 test("UNLANDED_WORK: a worker spawn for the ticket of a needs-decision job whose branch holds an unlanded commit exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const asked = await askedJob(p, TICKET, t.signal);
+	const asked = await askedJob(p, TICKET);
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", "worker", "F001", "--note", "say done"]);
 	assert.deepEqual(
@@ -2272,19 +2266,6 @@ test("REMOVED: spawn --label exits 2, names the removal and the label Limen buil
 	);
 });
 
-/** A fake Herdr that opens each tab it is asked for in a new role space and writes each call's words to calls.jsonl. */
-const TAB_HERDR = `#!/usr/bin/env node
-const fs = require("node:fs"), path = require("node:path");
-const args = process.argv.slice(2);
-fs.appendFileSync(path.join(__dirname, "calls.jsonl"), JSON.stringify(args) + "\\n");
-const ok = (result) => { console.log(JSON.stringify({ result })); process.exit(0); };
-const verb = args.slice(0, 2).join(" ");
-if (verb === "workspace list") ok({ workspaces: [] });
-if (verb === "workspace create") ok({ workspace: { workspace_id: "w1" } });
-if (verb === "tab create") ok({ tab: { tab_id: "t1" }, root_pane: { pane_id: "p1" } });
-ok({});
-`;
-
 // T-24, R-069 Decision (2): the label is data, the ticket's title, the role and the round, and Herdr's tab and the id's
 // slug take it, so no coordinator writes it (R-067).
 test("a worker of a ticket records the label built from the ticket's title, its role and round, which names its watch tab and its id", async (t) => {
@@ -2292,17 +2273,11 @@ test("a worker of a ticket records the label built from the ticket's title, its 
 	t.after(() => p.cleanup());
 	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const herdr = join(p.parent, "herdr");
-	await mkdir(herdr);
-	await writeFile(join(herdr, "herdr"), TAB_HERDR, { mode: 0o755 });
-	const env = { HERDR_ENV: "1", LIMEN_HERDR: join(herdr, "herdr") };
+	const herdr = await herdrFake(join(p.parent, "herdr"), { tabs: {} });
+	const env = { HERDR_ENV: "1", LIMEN_HERDR: herdr.binary };
 	const id = spawnJob(p, `say done\nTicket: ${TYPED}`, [], { env });
 	assert.equal(waitJob(p, id), "done");
-	const calls = readFileSync(join(herdr, "calls.jsonl"), "utf8")
-		.trim()
-		.split("\n")
-		.map((line): string[] => JSON.parse(line));
-	const created = calls.find(([noun, verb]) => noun === "tab" && verb === "create") ?? [];
+	const created = herdr.calls().find(([noun, verb]) => noun === "tab" && verb === "create") ?? [];
 	const label = "A ticket of the test · worker r1 · F002";
 	assert.deepEqual(
 		[jobRecord(p, id)?.label, created[created.indexOf("--label") + 1], id.slice(11, -9)],
@@ -2435,12 +2410,11 @@ const ANSWER_LINE = "Answer each criterion on a line of its own: <ID>: met | not
 /**
  * A done worker of the ticket `TYPED`, published with the Check `check`, a Judgment and the criteria `more`, whose
  * task's script is `script`, waited for with Limen's run of its criteria at its tip (R-159), which passes with the
- * default `check`, and with its runner's release of the job's lock, bounded by the test's `signal`; its id and its
- * branch, which a review then names.
+ * default `check`, and with its runner's release of the job's lock, as `waitJob` waits; its id and its branch, which a
+ * review then names.
  */
 async function ticketWorker(
 	p: Plant,
-	signal: AbortSignal,
 	script: string,
 	check = "true",
 	more: readonly string[] = [],
@@ -2449,7 +2423,6 @@ async function ticketWorker(
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, `${script}\nTicket: ${TYPED}`);
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, signal);
 	return { id, branch: jobRecord(p, id)?.branch ?? "" };
 }
 
@@ -2457,7 +2430,7 @@ async function ticketWorker(
 test("a review spawn records the reviewed job's ticket, criteria and their commit, then the fixed judgment AC-tests", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { branch } = await ticketWorker(p, t.signal, "commit");
+	const { branch } = await ticketWorker(p, "commit");
 	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
 	assert.equal(waitJob(p, review), "done");
 	const record = jobRecord(p, review);
@@ -2500,7 +2473,7 @@ test("a review spawn adds the fixed judgment AC-docs, scoped to docs/, when the 
 test("a review's task lists each asked judgment and no Check, under the answer line, after its candidate line", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { branch } = await ticketWorker(p, t.signal, "commit");
+	const { branch } = await ticketWorker(p, "commit");
 	const candidate = git(p.root, "rev-parse", branch);
 	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
 	assert.equal(waitJob(p, review), "done");
@@ -2560,7 +2533,7 @@ test("a team job's review whose task names two tickets, one the published copy l
 test("a review job that finishes PASS at its candidate with every asked judgment met ends done with the verdict PASS", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const candidate = await candidateWorker(p, t.signal);
+	const candidate = candidateWorker(p);
 	const sha = git(p.root, "rev-parse", jobRecord(p, candidate)?.branch ?? "").slice(0, 12);
 	const met = "AC-1: met: the plant holds it\\nAC-tests: met: no test file changed";
 	const review = spawnJob(p, `finish PASS ${sha}\\n${met}`, ["--review"]);
@@ -2589,7 +2562,7 @@ function reviewSpawn(p: Plant) {
 test("CRITERIA_FAILED: a review of a ticket's job whose criteria run at the candidate failed exits 1, names each failed ID with its command, end and tail, continues the job in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit", "echo broken; exit 3");
+	const { id, branch } = await ticketWorker(p, "commit", "echo broken; exit 3");
 	const sha = git(p.root, "rev-parse", branch).slice(0, 12);
 	const { run, before, after } = reviewSpawn(p);
 	const lines = outputText(run).split("\n");
@@ -2615,7 +2588,7 @@ test("CRITERIA_FAILED: a review of a ticket's job whose criteria run at the cand
 test("CRITERIA_PENDING: a review of a ticket's job whose criteria run at the candidate is pending exits 1, names the same spawn in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const { id, branch } = await ticketWorker(p, "commit");
 	const tip = git(p.root, "rev-parse", branch);
 	await writeCriteriaRun(jobDir(p, id), tip, (one) => ({ ...one, endedAt: null, outcome: "pending" }));
 	const { run, before, after } = reviewSpawn(p);
@@ -2636,7 +2609,7 @@ test("CRITERIA_PENDING: a review of a ticket's job whose criteria run at the can
 test("CRITERIA_NOT_RUN: a review of a ticket's job whose branch moved past its criteria run exits 1, names both commits and a continuation, shows the job in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const { id, branch } = await ticketWorker(p, "commit");
 	const ran = git(p.root, "rev-parse", branch).slice(0, 12);
 	git(jobRecord(p, id)?.worktree ?? "", "commit", "-q", "--allow-empty", "-m", "a commit after done");
 	const candidate = git(p.root, "rev-parse", branch).slice(0, 12);
@@ -2659,7 +2632,7 @@ test("CRITERIA_NOT_RUN: a review of a ticket's job whose branch moved past its c
 test("CRITERIA_NOT_RUN: a review of a ticket's job whose criteria run at the candidate is not run exits 1, names the run's reason, shows the job in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const { id, branch } = await ticketWorker(p, "commit");
 	const reason = "AC-gate not run: the limits file sets no valid gateCommand";
 	const tip = git(p.root, "rev-parse", branch);
 	await writeCriteriaRun(jobDir(p, id), tip, (one) => ({ ...one, outcome: "not run", reason }));
@@ -2687,7 +2660,6 @@ test("a review of a ticket's job whose change touches only spec/, pinned to its 
 	git(worktree, "commit", "-qm", "F002: the notes");
 	await release(jobDir(p, id), t.signal);
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	const branch = jobRecord(p, id)?.branch ?? "";
 	const tip = git(p.root, "rev-parse", branch);
 	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch, "--head", tip]);
@@ -2702,7 +2674,7 @@ test("a review of a ticket's job whose change touches only spec/, pinned to its 
 test("ROUNDS_SPENT: a review of a candidate whose ticket used maxReviewRounds rounds exits 1, names the ticket, the count, the limit and limen escalate, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	await ticketWorker(p, t.signal, "commit");
+	await ticketWorker(p, "commit");
 	await spentRounds(p, TYPED, 3);
 	const { run, before, after } = reviewSpawn(p);
 	const text = outputText(run);
@@ -2740,7 +2712,7 @@ test("ROUNDS_SPENT: a worker spawn naming a ticket that used maxReviewRounds rou
 test("a first worker of a ticket records round 1, and a review of its candidate after one counted round records round 2", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const { id, branch } = await ticketWorker(p, "commit");
 	await spentRounds(p, TYPED, 1);
 	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
 	assert.equal(waitJob(p, review), "done");
@@ -2759,7 +2731,7 @@ function typedWorkerSpawn(p: Plant) {
 test("BAD_DATA: a review of a ticket's candidate whose project's job archive holds a record that does not read exits 4, names the record and the one step of a damaged record, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	await ticketWorker(p, t.signal, "commit");
+	await ticketWorker(p, "commit");
 	const dir = await damagedArchive(p);
 	const { run, before, after } = reviewSpawn(p);
 	assert.deepEqual(
@@ -2880,7 +2852,7 @@ function carriedLine(id: string, job: string, sha: string): string {
 test("T-06: a review carries a met of a scoped judgment from the ticket's previous review over a delta outside its scope, names it with the job and sha in its task after the asked ones, and records it", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", [SCOPED]);
+	const { id, branch } = await ticketWorker(p, "commit", "true", [SCOPED]);
 	const base = jobRecord(p, id)?.base ?? "";
 	await pastReview(p, { candidate: base, criteria: reviewedCriteria(p, id), answers: [answered("AC-3")] });
 	const review = spawnedReview(p, branch);
@@ -2910,7 +2882,7 @@ test("T-06: a review carries a met of a scoped judgment from the ticket's previo
 test("T-06: a review asks a scoped judgment whose path the delta since the ticket's previous review touches, though that review answered it met", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "write lib/x\ncommit", "true", [SCOPED]);
+	const { id, branch } = await ticketWorker(p, "write lib/x\ncommit", "true", [SCOPED]);
 	const base = jobRecord(p, id)?.base ?? "";
 	await pastReview(p, { candidate: base, criteria: reviewedCriteria(p, id), answers: [answered("AC-3")] });
 	const review = spawnedReview(p, branch);
@@ -2924,7 +2896,7 @@ test("T-06: a review asks a scoped judgment whose path the delta since the ticke
 test("T-06: a review asks each judgment with no scope, AC-tests among them, though the ticket's previous review answered it met", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const { id, branch } = await ticketWorker(p, "commit");
 	const base = jobRecord(p, id)?.base ?? "";
 	const answers = [answered("AC-2"), answered("AC-tests")];
 	await pastReview(p, { candidate: base, criteria: reviewedCriteria(p, id), answers });
@@ -2940,7 +2912,7 @@ test("a review carries AC-docs from the ticket's previous review when the delta 
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const script = "write docs/guide.md\ncommit\nwrite src/a.ts\ncommit";
-	const { id, branch } = await ticketWorker(p, t.signal, script);
+	const { id, branch } = await ticketWorker(p, script);
 	const earlier = git(p.root, "rev-parse", `${branch}~1`);
 	const criteria = [...reviewedCriteria(p, id), DOCS_CRITERION];
 	await pastReview(p, { candidate: earlier, criteria, answers: [answered("AC-docs")] });
@@ -2958,7 +2930,7 @@ test("a review carries AC-docs from the ticket's previous review when the delta 
 test("a review asks a scoped judgment whose line changed since the ticket's previous review, though that review answered it met", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", [SCOPED]);
+	const { id, branch } = await ticketWorker(p, "commit", "true", [SCOPED]);
 	const base = jobRecord(p, id)?.base ?? "";
 	const criteria = reviewedCriteria(p, id).map((one) =>
 		one.id === "AC-3" ? { ...one, text: "The old library." } : one,
@@ -2988,7 +2960,7 @@ for (const [what, made] of NO_ANCESTORS) {
 	test(`a review carries nothing from the ticket's previous review whose candidate is ${what}`, async (t) => {
 		const p = await plant();
 		t.after(() => p.cleanup());
-		const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", [SCOPED]);
+		const { id, branch } = await ticketWorker(p, "commit", "true", [SCOPED]);
 		await pastReview(p, { candidate: made(p), criteria: reviewedCriteria(p, id), answers: [answered("AC-3")] });
 		const review = spawnedReview(p, branch);
 		assert.deepEqual(
@@ -3003,7 +2975,7 @@ test("a review asks the scoped judgments the ticket's previous review answered n
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const more = [SCOPED, "- AC-4 Judgment [paths: lib/]: The library reads well."];
-	const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", more);
+	const { id, branch } = await ticketWorker(p, "commit", "true", more);
 	const base = jobRecord(p, id)?.base ?? "";
 	const answers = [answered("AC-3", "not met"), answered("AC-4", "unknown")];
 	await pastReview(p, { candidate: base, criteria: reviewedCriteria(p, id), answers });
@@ -3022,7 +2994,7 @@ test("a review asks the scoped judgments the ticket's previous review answered n
 test("a review reads the ticket's newest review with a verdict: an older met does not carry over its not met, and a newer review with no verdict is passed over", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", [SCOPED]);
+	const { id, branch } = await ticketWorker(p, "commit", "true", [SCOPED]);
 	const [candidate, criteria] = [jobRecord(p, id)?.base ?? "", reviewedCriteria(p, id)];
 	const met = [answered("AC-3")];
 	const reviews: PastReview[] = [
@@ -3359,11 +3331,10 @@ const LIMEN_NAMES = [
 
 // A-004 (T1): a coordinator's pane may hold a token for its own use; a job never sees it, nor LIMEN_COORDINATOR
 // (A-061).
-test("A-004: a spawn from an environment with a token and LIMEN_COORDINATOR starts an engine with only the list's names and Limen's, and its log names the dropped ones", async (t) => {
+test("A-004: a spawn from an environment with a token and LIMEN_COORDINATOR starts an engine with only the list's names and Limen's, and its log names the dropped ones", () => {
 	const caller = { DEMO_API_TOKEN: "dummy-not-a-secret", LIMEN_COORDINATOR: "1" };
 	const id = spawnJob(p, "say listed", [], { env: caller });
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	const names: string[] = json(join(jobDir(p, id), "fake-env.json"));
 	const dropped = jobFile(p, id, "log")
 		.split("\n")
@@ -3380,10 +3351,9 @@ test("A-004: a spawn from an environment with a token and LIMEN_COORDINATOR star
 
 // E-4: jiti's transpile cache of the `-e` extensions sits in the temporary folder; a shared one lets a job change the
 // code another process of the account loads.
-test("E-4: a spawned job's own temporary folder, tmp in its job folder, exists with mode 0700, which only the account opens", async (t) => {
+test("E-4: a spawned job's own temporary folder, tmp in its job folder, exists with mode 0700, which only the account opens", () => {
 	const id = spawnJob(p, "say temporary");
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	assert.equal(statSync(join(jobDir(p, id), "tmp")).mode & 0o777, 0o700);
 });
 
@@ -3592,10 +3562,9 @@ test("ENGINE_VERSION: spawn exits 4 when root's install holds another version of
 });
 
 // D-178 (4): a job names the Pi, the bridge and the Claude Code it ran, from their package.json files.
-test("a spawned job's record holds the versions of Pi, the bridge and Claude Code that root's install holds, read from their package.json files", async (t) => {
+test("a spawned job's record holds the versions of Pi, the bridge and Claude Code that root's install holds, read from their package.json files", () => {
 	const id = spawnJob(p, "say versions");
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	assert.equal(
 		jobRecord(p, id)?.versions,
 		`${PI.package} ${PI.version}\n${BRIDGE.package} ${BRIDGE.version}\n${CLAUDE_CODE.package} ${CLAUDE_CODE_VERSION}\n`,

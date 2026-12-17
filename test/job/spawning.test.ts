@@ -1,9 +1,4 @@
-// src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), two
-// spawns of one project whose checks both ran before either wrote (A-014), a review whose branch gained a newer job in
-// between (R-064), a review spawned from a coordinator session past the hook on main (A-101), an in-process review of a
-// branch no record names (R-181), the task Limen builds from a ticket for its worker and its reviewer (T-07, R-182), with
-// the filed findings of a repair and a re-review (A-035, R-183) and the ticket's active owner decisions (A-034, R-179),
-// in a plant in the OS temporary folder, and the cause the wait for a wrapper's handshake names (A-099).
+// src/job/spawning.ts: what a spawn checks, records and builds into a job's task, and its wait for the wrapper.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -32,7 +27,6 @@ import {
 	jobDir,
 	jobFile,
 	jobRecord,
-	lockReleased,
 	type Plant,
 	plant,
 	release,
@@ -283,21 +277,20 @@ async function plainPlant(t: TestContext): Promise<Plant> {
 
 /**
  * Spawns `request` in-process in the plant `p` of `plainPlant` and returns the job's id once the job ended done and the
- * runner of its criteria released its lock, a wait bounded by the test `t`.
+ * runner of its criteria released its lock, as `waitJob` waits.
  */
-async function spawnedJob(t: TestContext, p: Plant, request: SpawnRequest): Promise<string> {
+async function spawnedJob(p: Plant, request: SpawnRequest): Promise<string> {
 	const quiet = { line: () => undefined, diagnostic: () => undefined };
 	const words = request.line === undefined ? [] : [request.line.role, ...request.line.words];
 	const checked = await checkedSpawn(request, p.root, quiet, { again: ["limen spawn", ...words].join(" ") });
 	const id = (await startChecked(checked)).ids?.job ?? "";
 	assert.equal(waitJob(p, id), "done");
-	await lockReleased(p, id, t.signal);
 	return id;
 }
 
 /** The task of the job that `request` spawns in `p` (`spawnedJob`), as its folder holds it, trimmed. */
-async function spawnedTask(t: TestContext, p: Plant, request: SpawnRequest): Promise<string> {
-	return jobFile(p, await spawnedJob(t, p, request), "task.md");
+async function spawnedTask(p: Plant, request: SpawnRequest): Promise<string> {
+	return jobFile(p, await spawnedJob(p, request), "task.md");
 }
 
 /** The heading of the coordinator's lead in a job's task (T-07, R-181 Decision (5)). */
@@ -310,7 +303,7 @@ test("T-07: a worker's task is the template of its ticket: its path, Outcome, Sc
 	const p = await plainPlant(t);
 	await sectionedTicket(p);
 	const line = { role: "worker", words: ["F002"] };
-	const task = await spawnedTask(t, p, { line, task: [], note: "say led", seam: "README.md" });
+	const task = await spawnedTask(p, { line, task: [], note: "say led", seam: "README.md" });
 	assert.equal(
 		task,
 		[
@@ -349,7 +342,7 @@ test("a worker's task leaves out a section its ticket lacks or leaves empty, and
 		["## Outcome", "", "It holds.", "", "## Out of scope", ""],
 		["- AC-1 Judgment: Held."],
 	);
-	const task = await spawnedTask(t, p, { line: { role: "worker", words: ["F003"] }, task: [] });
+	const task = await spawnedTask(p, { line: { role: "worker", words: ["F003"] }, task: [] });
 	assert.equal(
 		task,
 		[
@@ -380,7 +373,7 @@ test("a survey ticket's worker task ends its criteria with the coordinator, who 
 		"- AC-2 Judgment: The notes answer the ticket's questions.",
 	];
 	await publishedTicket(p, path, ["## Outcome", "", "Which module holds the version?"], survey);
-	const task = await spawnedTask(t, p, { line: { role: "worker", words: ["F004"] }, task: [] });
+	const task = await spawnedTask(p, { line: { role: "worker", words: ["F004"] }, task: [] });
 	assert.ok(
 		task.endsWith(
 			["## Criteria", "", ...survey, "", "Limen will run the Checks. The coordinator reads the notes."].join("\n"),
@@ -394,9 +387,9 @@ test("a survey ticket's worker task ends its criteria with the coordinator, who 
 test("a reviewer's task holds its ticket's path, Outcome, Scope and Out of scope, then its candidate and the Judgments it answers, and no Criteria section", async (t) => {
 	const p = await plainPlant(t);
 	await sectionedTicket(p);
-	const worker = await spawnedJob(t, p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
+	const worker = await spawnedJob(p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
 	const candidate = git(p.root, "rev-parse", jobRecord(p, worker)?.branch ?? "");
-	const task = await spawnedTask(t, p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
+	const task = await spawnedTask(p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
 	assert.equal(
 		task,
 		[
@@ -457,7 +450,7 @@ test("A-034: a worker's task holds ## Owner decisions with its ticket's active e
 	await sectionedTicket(p);
 	await ownerDecisions(p);
 	const line = { role: "worker", words: ["F002"] };
-	const task = await spawnedTask(t, p, { line, task: [], note: "say led", seam: "README.md" });
+	const task = await spawnedTask(p, { line, task: [], note: "say led", seam: "README.md" });
 	assert.equal(
 		task,
 		[
@@ -523,9 +516,9 @@ test("A-035: a repair's task holds ## Prior findings with main:<path> of the fil
 	const p = await plainPlant(t);
 	await sectionedTicket(p);
 	const line = { role: "worker", words: ["F002"] };
-	const worker = await spawnedJob(t, p, { line, task: [], note: "commit" });
+	const worker = await spawnedJob(p, { line, task: [], note: "commit" });
 	await filedFail(p, worker);
-	const task = await spawnedTask(t, p, { line, task: [], note: "say repaired" });
+	const task = await spawnedTask(p, { line, task: [], note: "say repaired" });
 	assert.equal(
 		task,
 		[
@@ -558,10 +551,10 @@ test("A-035: a repair's task holds ## Prior findings with main:<path> of the fil
 test("A-035: a re-review's task holds ## Prior findings with main:<path> of the branch's filed review, after its ticket's sections and before its lead and candidate", async (t) => {
 	const p = await plainPlant(t);
 	await sectionedTicket(p);
-	const worker = await spawnedJob(t, p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
+	const worker = await spawnedJob(p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
 	await filedFail(p, worker);
 	const candidate = git(p.root, "rev-parse", jobRecord(p, worker)?.branch ?? "");
-	const task = await spawnedTask(t, p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
+	const task = await spawnedTask(p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
 	assert.equal(
 		task,
 		[
@@ -593,11 +586,11 @@ test("A-035: a re-review's task holds ## Prior findings with main:<path> of the 
 test("A-034: a re-review's task holds ## Owner decisions with its ticket's active entries, after its ticket's sections and before its prior findings", async (t) => {
 	const p = await plainPlant(t);
 	await sectionedTicket(p);
-	const worker = await spawnedJob(t, p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
+	const worker = await spawnedJob(p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
 	await filedFail(p, worker);
 	await ownerDecisions(p);
 	const candidate = git(p.root, "rev-parse", jobRecord(p, worker)?.branch ?? "");
-	const task = await spawnedTask(t, p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
+	const task = await spawnedTask(p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
 	assert.equal(
 		task,
 		[

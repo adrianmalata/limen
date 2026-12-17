@@ -3,7 +3,9 @@ zwolnienie blokady joba, więc `lockReleased` i jego wywołania znikają; skan T
 czekanie według definicji z §4 pkt 4 inwentarza R-083 i trzyma zero poza helperami `test/plant.ts`, które czekają na
 prawdziwe procesy z założenia. Ticket bierze też uwagi z recenzji R-241–R-245: jedna definicja na nazwę (`fresh`,
 `ended`, `HELD`/`OPEN`, `occurrences`, fałszywe Herdry), `release()` bez nieograniczonego otwarcia FIFO i granica
-dla `heldCoordinator`. Zmienia tylko `test/`. Stan: napisany 16.12 przy `92767a73`, `ready`. -->
+dla `heldCoordinator`. Zmienia tylko `test/`. Stan: napisany 16.12 przy `92767a73`; 17.12 w nocy Decyzja 4 (D-276):
+jednorazowy błąd sprzątania testu wake w przebiegu `fails-before` to znalezisko A-118 i ticket R-252, a ticket idzie
+do recenzji. -->
 
 # R-246 No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero
 Vision: V-9
@@ -161,3 +163,11 @@ None: only tests change.
    waiter never reads the lock, and needs no seam in the criteria runner and no wait.
 3. (2026-12-16, settled by `limen-rebuild-125` under D-183; open point 4) No test holds a job folder's lock while it
    calls `waitJob` (the facts above), so `waitJob` takes the lock wait with no exception.
+4. (2026-12-17, settled by the night run of D-274 under D-183 and D-186 by D-133's method, `plan.md` D-276) The main
+   session's `fails-before.mjs` run failed one test this ticket does not change, in code it does not change: "the
+   status line names three of five running jobs and counts the other two" (`test/hook/wake.test.ts`), in its cleanup,
+   `ENOTEMPTY` on `.limen/refusals`. Not rerun for a green result: `node --test test/hook/wake.test.ts` 10 times alone
+   on this ticket's tree → 10 of 10 exit 0, 72 of 72 each (about 70 s per run). The failure is finding A-118, fixed by
+   R-252; this ticket's gate passed on the same code (4500 of 4500), so it goes on to its review. The tool's exit 0
+   came from that failure alone, since it copies every changed file of `test/`; the proof that this ticket's tests
+   fail before it is the implementer's in-tree run (AC-8).

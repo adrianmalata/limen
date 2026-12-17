@@ -5,7 +5,6 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { after, before, describe, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isTerminal } from "../../src/job/job.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { withLock } from "../../src/lock.ts";
 import { limenCommand } from "../../src/parser.ts";
@@ -26,14 +25,15 @@ import {
 	damageMessage,
 	editRecord,
 	engineInstallRoot,
+	engineLines,
 	engineViews,
 	git,
 	jobDir,
+	jobEnded,
 	jobFile,
 	jobRecord,
 	jobState,
 	limen,
-	lockReleased,
 	moduleRequest,
 	noWorktreeOf,
 	type Plant,
@@ -65,20 +65,15 @@ import { snapshot } from "../snapshot.ts";
 /** A job id that names no job: a usage error comes before any record is read. */
 const NO_JOB = "2026-11-18-none-1a2b3c4d";
 
-/** Resolves once the job's record is terminal, the commit point of its end; the wait ends with the test of `signal`. */
-function ended(p: Plant, id: string, signal: AbortSignal): Promise<void> {
-	return until(jobDir(p, id), () => isTerminal(jobState(p, id)), signal);
-}
-
 test("limen continue: a continuation started from a subdirectory of the project continues its parent and ends done", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	const run = limen(p, ["continue", parent, "say continued"], { cwd: join(p.root, "spec") });
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
-	await ended(p, id, t.signal);
+	await jobEnded(p, id, t.signal);
 	assert.deepEqual([jobRecord(p, id)?.parent, jobState(p, id)], [parent, "done"]);
 });
 
@@ -87,11 +82,11 @@ test("a continuation says to end the turn on its last text line and ends with a 
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	const run = limen(p, ["continue", parent, "say continued"]);
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
-	await ended(p, id, t.signal);
+	await jobEnded(p, id, t.signal);
 	assert.deepEqual(
 		[outputText(run).trimEnd().split("\n").at(-1), readOutcome(run)],
 		["End your turn; Limen wakes you when the job ends.", { class: "ok", code: null, next: null, ids: { job: id } }],
@@ -231,23 +226,21 @@ test("limen continue copies the parent's session transcript with the transcript'
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	const [name = "", ...more] = readdirSync(join(jobDir(p, parent), "session")).filter((file) =>
 		file.endsWith(".jsonl"),
 	);
 	assert.deepEqual(more, [], "the parent holds one transcript");
 	chmodSync(join(jobDir(p, parent), "session", name), 0o600);
 	const id = startedJob(limen(p, ["continue", parent, "say continued"]));
-	await ended(p, id, t.signal);
+	await jobEnded(p, id, t.signal);
 	assert.equal(statSync(join(jobDir(p, id), "session", name)).mode & 0o777, 0o600);
 });
 
 /** The entries of type `limen-context` in the job `id`'s session transcript: the context messages its session holds. */
 function contextEntries(p: Plant, id: string): number {
-	const lines = readFileSync(join(jobDir(p, id), "session", "fake.jsonl"), "utf8")
-		.split("\n")
-		.filter(Boolean);
-	return lines.filter((line) => JSON.parse(line).customType === "limen-context").length;
+	const entries = engineLines<{ customType?: string }>(join(jobDir(p, id), "session"), "fake.jsonl");
+	return entries.filter((entry) => entry.customType === "limen-context").length;
 }
 
 // A-079: the child carries the message its parent's session holds, not one built again from files that changed since.
@@ -255,14 +248,14 @@ test("A-079: a continuation is created with its parent's context.md byte for byt
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	// A changed styleguide, which every job's message holds, shows that the child carries its parent's bytes instead of
 	// building its own.
 	await writeFile(join(p.root, ".agents/limen/styleguide.md"), "# Styleguide\n\nchanged-styleguide-marker\n");
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
 	const saved = (id: string) => readFileSync(join(jobDir(p, id), "context.md"));
 	const created = saved(child);
-	await ended(p, child, t.signal);
+	await jobEnded(p, child, t.signal);
 	assert.deepEqual(created, saved(parent));
 });
 
@@ -272,9 +265,9 @@ test("a continued job's session holds the one context message its parent's trans
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
-	await ended(p, child, t.signal);
+	await jobEnded(p, child, t.signal);
 	assert.equal(contextEntries(p, child), 1);
 });
 
@@ -296,7 +289,7 @@ test("a continuation of a parent folder without context.md is created with one b
 		.filter((line) => line && JSON.parse(line).customType !== "limen-context");
 	await writeFile(transcript, `${kept.join("\n")}\n`);
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
-	await ended(p, child, t.signal);
+	await jobEnded(p, child, t.signal);
 	assert.equal(readFileSync(join(jobDir(p, child), "context.md"), "utf8"), readFileSync(WORKER_CONTEXT, "utf8"));
 });
 
@@ -457,7 +450,6 @@ test("JOB_AGENT_FOLDER: continue exits 4 naming a missing job agent folder and l
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
-	await lockReleased(p, parent, t.signal);
 	const root = await engineInstallRoot(p.parent, "engine-without-agent-folder", ["agent"]);
 	const missing = engineInstallAt(root).agentFolder;
 	const before = snapshot(p.root);
@@ -473,7 +465,6 @@ test("NO_PUBLISHED_COPY: continue with no published copy exits 4 naming the copy
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
-	await lockReleased(p, parent, t.signal);
 	const copies = join(p.parent, "no-copies");
 	await mkdir(copies);
 	const before = snapshot(p.root);
@@ -495,7 +486,7 @@ test("a reviewer's continuation runs with the reviewer's tool list and its paren
 	assert.equal(waitJob(p, candidate), "done");
 	const branch = jobRecord(p, candidate)?.branch ?? "";
 	const parent = spawnJob(p, "untracked notes.txt", ["--review", "--branch", branch]);
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	const child = startedJob(limen(p, ["continue", parent, "say looked again"]));
 	assert.equal(waitJob(p, child), "failed");
 	const saved = (id: string, name: string) => readFileSync(join(jobDir(p, id), name), "utf8");
@@ -520,11 +511,11 @@ test("a continuation of a parent folder that holds note.md and note.first.md cre
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	await writeFile(join(jobDir(p, parent), "note.md"), "- Done means: tests pass.\n");
 	await writeFile(join(jobDir(p, parent), "note.first.md"), "- Done means: it builds.\n");
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
-	await ended(p, child, t.signal);
+	await jobEnded(p, child, t.signal);
 	assert.deepEqual(
 		["note.md", "note.first.md"].map((name) => existsSync(join(jobDir(p, child), name))),
 		[false, false],
@@ -535,9 +526,9 @@ test("a job continued with limen continue starts an engine whose environment hol
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	const id = startedJob(limen(p, ["continue", parent, "say continued"]));
-	await ended(p, id, t.signal);
+	await jobEnded(p, id, t.signal);
 	// The fake engine records the names of its LIMEN_, HERDR_ and PI_ variables.
 	const names: string[] = JSON.parse(readFileSync(join(jobDir(p, id), "fake-env.json"), "utf8"));
 	assert.deepEqual(
@@ -599,7 +590,6 @@ test("REMOVED: continue --label exits 2, names the removal, and leaves the snaps
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
-	await lockReleased(p, parent, t.signal);
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "--label", "my label", "say next"]);
 	assert.deepEqual(
@@ -696,13 +686,13 @@ test("a continuation from a shell whose Pi session and Herdr pane are not safe t
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
-	await ended(p, parent, t.signal);
+	await jobEnded(p, parent, t.signal);
 	await editRecord(jobDir(p, parent), () => ({ origin: { tab: "w1:t1", pane: "w1:p1", session: "parent-session" } }));
 	const env = { PI_SESSION_ID: "no good/../id", HERDR_ENV: "1", HERDR_PANE_ID: "pane; rm -rf" };
 	const run = limen(p, ["continue", parent, "say continued"], { env });
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
-	await ended(p, id, t.signal);
+	await jobEnded(p, id, t.signal);
 	assert.deepEqual(jobRecord(p, id)?.origin, { tab: null, pane: null, session: null });
 });
 
@@ -1003,7 +993,6 @@ test("MODULE_OFF: a continuation of a workspace job after the workspace module w
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const parent = spawnJob(p, "commit", ["--repo", "api"], { cwd: workspace });
 	assert.equal(waitJob(p, parent, { cwd: workspace }), "done");
-	await lockReleased(p, parent, t.signal, { cwd: workspace });
 	await switchModules(workspace, []);
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(api, ["../.limen", "../spec"]);
@@ -1022,7 +1011,6 @@ test("LIVE_CONTINUATION: a second continuation of an ordinary job while its firs
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
-	await lockReleased(p, parent, t.signal);
 	// The first continuation runs on the parent's worktree, owned by this test's process, which writes nothing.
 	const first = "2026-11-24-first-1a2b3c4d";
 	await writeRecord(jobDir(p, first), {
@@ -1050,7 +1038,6 @@ test("MAX_JOBS: continue while maxJobs jobs run exits 1, names the job that hold
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
-	await lockReleased(p, parent, t.signal);
 	await writeLimits(p.root, { maxJobs: 1 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	// The job that holds the slot runs on a worktree of its own; no process of it writes.
@@ -1111,7 +1098,6 @@ test("BAD_DATA: a continuation whose project holds a damaged coordinator registr
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
-	await lockReleased(p, parent, t.signal);
 	await damagedRegistration(p);
 	const env = { LIMEN_LOCK_WAIT_MS: "100" };
 	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {

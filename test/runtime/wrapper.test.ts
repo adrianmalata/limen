@@ -1,21 +1,11 @@
-// src/runtime/wrapper.ts: a queued job's wrapper whose job folder is removed ends before its setup and its engine run,
-// a queued job whose wait passes the gate file's failAfter ends failed, a queued job's timeout counts from its engine's
-// start, a wrapper outside its job's systemd user scope ends the job before it runs anything, each end has the kind its
-// detector sets (A-016 (1)), Pi's no-login end among them (A-116), the stall rule over the scope's CPU time and its
-// uncertainty note, the peak CPU share of the scope, an exhaustion whose scope cannot be ended still kills its process
-// group, a TERM or a signal without a stop request ends a job failed, a TERM after the engine ended changes nothing,
-// the tests' end gate holds a wrapper only in test mode, the engine's argv appends nothing to Pi's system prompt, a job
-// folder without its context message starts no engine, a read-only role's start state before its engine, the 80 %
-// steer's text per role and its time, the limits it reads from the project's published copy at each use, or ends its
-// job without one, and a side write that fails, the end's sample or the deadline steer, as a side failure of the record.
+// src/runtime/wrapper.ts: a job's wrapper from its queue and setup to its engine's end, its limits and its scope.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
 import { type Identity, readProgressSync, readRecordSync, transition } from "../../src/job/record.ts";
@@ -28,9 +18,11 @@ import { deadlineSteer, deadlineSteerText, endGate, failInternalJob } from "../.
 import { withEnvironment } from "../environment.ts";
 import {
 	engineEvents,
+	exitedWithin,
 	fakeSystemd,
 	git,
 	jobDir,
+	jobEnded,
 	jobFile,
 	jobRecord,
 	jobState,
@@ -45,7 +37,6 @@ import {
 	SCOPE_READINGS,
 	spawnJob,
 	spawnWords,
-	start,
 	startedJob,
 	until,
 	waitJob,
@@ -70,8 +61,6 @@ async function workerTimeout(p: Plant, timeout: string): Promise<void> {
 const EXIT_BOUND_MS = 10_000;
 /** The package's hook folder, whose entries a job's engine loads with --extension. */
 const HOOKS = fileURLToPath(new URL("../../hook", import.meta.url));
-/** How often the test reads the wrapper's process again: an exit raises no file event. */
-const EXIT_CHECK_MS = 20;
 /** The group's grace here: the test knob LIMEN_STOP_GRACE_MS shortens the 10 s, so no test waits it (T-31 (4)). */
 const GRACE_MS = "200";
 /** How long an exhausted job's wrapper and group may take to end: the group's grace, and far above it for load. */
@@ -107,19 +96,15 @@ function sigtermEvents(p: Plant, id: string): string[] {
 }
 
 /**
- * Whether the wrapper `identity` names and every process of its group ended within `boundMs`. The wrapper leads its
- * own group, which holds the engine and the setup's commands it starts; an exited wrapper stays in the group until it
- * is reaped, so the group is read until it is empty. The identity is the record's, so a reused pid is not the wrapper.
+ * Whether the wrapper `identity` names and every process of its group ended within `boundMs`, read through the
+ * plant's poll of processes (`exitedWithin`), since an exit raises no file event. The wrapper leads its own group,
+ * which holds the engine and the setup's commands it starts; an exited wrapper stays in the group until it is reaped,
+ * so the group is read until it is empty. The identity is the record's, so a reused pid is not the wrapper.
  */
-async function ended(identity: Identity, boundMs: number): Promise<boolean> {
-	const deadline = Date.now() + boundMs;
-	while ((await ownerState(identity)) !== "dead" || (identity.pid && platform.processGroupAlive(identity.pid))) {
-		if (Date.now() >= deadline) {
-			return false;
-		}
-		await delay(EXIT_CHECK_MS);
-	}
-	return true;
+function wrapperEnded(identity: Identity, boundMs: number): Promise<boolean> {
+	const gone = async () =>
+		(await ownerState(identity)) === "dead" && !(identity.pid && platform.processGroupAlive(identity.pid));
+	return exitedWithin(gone, boundMs);
 }
 
 // D-063 (3): a wrapper whose plant was removed polled the start queue until it was killed. Its own "gone" branch keeps
@@ -139,7 +124,7 @@ test("a queued wrapper whose job folder is removed exits without running its set
 	const identity = jobRecord(p, queued)?.identity;
 	assert.ok(identity?.pid && identity.born, "the record names the queued job's wrapper");
 	await rm(dir, { recursive: true });
-	const exited = await ended(identity, EXIT_BOUND_MS);
+	const exited = await wrapperEnded(identity, EXIT_BOUND_MS);
 	assert.deepEqual(
 		{ exited, folder: existsSync(dir), prepared: existsSync(prepared) },
 		{ exited: true, folder: false, prepared: false },
@@ -552,7 +537,8 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 	t.after(() => p.cleanup());
 	const [marker, gate] = [join(p.parent, "prepare-started"), join(p.parent, "prepare-gate")];
 	execFileSync("mkfifo", [gate]);
-	const prepare = `touch ${JSON.stringify(marker)}; cat ${JSON.stringify(gate)} > /dev/null`;
+	// The --prepare reads one line, not up to an end of file, which the test's open of the FIFO below would hold back.
+	const prepare = `touch ${JSON.stringify(marker)}; read -r go < ${JSON.stringify(gate)}`;
 	await workerTimeout(p, "1s");
 	const id = spawnJob(p, "block", ["--prepare", prepare]);
 	await until(p.parent, () => existsSync(marker), t.signal);
@@ -563,8 +549,18 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 		at: new Date().toISOString(),
 	};
 	assert.ok(await transition(jobDir(p, id), { from: ["running"], set: { refusal } }), "the running record takes it");
-	writeFileSync(gate, "go\n");
-	assert.equal(waitJob(p, id), "failed");
+	// R-242, R-246: opened to read and write, the FIFO opens at once, where a write-only open waits for a reader with no
+	// bound, so a dead --prepare fails the job's wait instead of holding the test; kept open until the job ended, it
+	// holds the line for a --prepare that opens it late.
+	const opened = await open(gate, "r+");
+	let state = "";
+	try {
+		await opened.write("go\n");
+		state = waitJob(p, id);
+	} finally {
+		await opened.close();
+	}
+	assert.equal(state, "failed");
 	const record = jobRecord(p, id);
 	assert.deepEqual([record?.failure?.kind, record?.refusal?.event], ["timeout", "message_end"]);
 });
@@ -613,7 +609,7 @@ test("an exhausted job whose scope cannot be ended kills its process group after
 	await until(jobDir(p, id), () => jobRecord(p, id)?.state === "failed", t.signal);
 	const identity = jobRecord(p, id)?.identity;
 	assert.ok(identity?.pid && identity.born, "the record names the job's wrapper");
-	const gone = await ended(identity, GRACE_BOUND_MS);
+	const gone = await wrapperEnded(identity, GRACE_BOUND_MS);
 	assert.deepEqual([gone, / was not ended: Failed to connect to bus/.test(jobFile(p, id, "log"))], [true, true]);
 });
 
@@ -808,10 +804,29 @@ test("a job whose write ends while a bash tool of its message waits on an idle s
 	});
 });
 
+/**
+ * The code of a build that works in a job's scope, run as a child: the scope's `cpu.stat` is a FIFO at its first
+ * argument, and at each of the wrapper's reads it gives a CPU time 100 ms above the one before, from its second
+ * argument on, since its open to write returns once the wrapper opens the FIFO to read. Before it ends that write it
+ * puts a new FIFO at the path for the next read, so the read it serves reaches its end while the next one waits for the
+ * next write. The scope works by the order of the wrapper's reads, with no clock (T-31 (4), R-246); a step that fails,
+ * as when the scope's folder went with its job's end, ends the child with its error.
+ */
+const BUILD = `import { execFileSync } from "node:child_process";
+import { closeSync, openSync, renameSync, writeSync } from "node:fs";
+const [stat, start] = [process.argv[1], Number(process.argv[2])];
+for (let usage = start + 100000, next = 1; ; usage += 100000, next += 1) {
+	const fd = openSync(stat, "w");
+	writeSync(fd, "usage_usec " + usage + "\\nuser_usec 0\\nsystem_usec 0\\n");
+	execFileSync("mkfifo", [stat + "." + next]);
+	renameSync(stat + "." + next, stat);
+	closeSync(fd);
+}
+`;
+
 // A-059: a tool that waits on a build that works in the job's scope, detached from the tool or not, keeps the job. The
 // idle job is the clock: its tool starts after the busy job's, so its stall shows that the window passed for both, by
-// the order of events, not by time (T-31 (4)). The test's own process raises the busy scope's CPU time, so nothing
-// blocks its event loop meanwhile: the idle job is spawned and awaited without a synchronous wait.
+// the order of events, not by time (T-31 (4)). The busy scope's CPU time grows at each read of it (`BUILD`).
 test("a job whose scope's CPU time grows while its tool waits, as a background build's does, is not ended by the stall rule", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -820,30 +835,18 @@ test("a job whose scope's CPU time grows while its tool waits, as a background b
 	const busy = spawnJob(p, "idle");
 	await toolPending(p, busy, t.signal);
 	const stat = cpuStat(p, busy);
-	let usage = SCOPE_READINGS.cpuMicroseconds;
-	// A write that fails stops the build: the scope's folder goes with its job's end.
-	let stopped: unknown;
-	const build = setInterval(() => {
-		usage += 100_000;
-		try {
-			writeUsage(stat, usage);
-		} catch (error) {
-			stopped = error;
-			clearInterval(build);
-		}
-	}, 50);
-	let idle = "";
-	let busyState = "";
-	try {
-		idle = startedJob(await start(p, ["spawn", ...spawnWords(p, "idle", [])]).done);
-		await until(jobDir(p, idle), () => isTerminal(jobState(p, idle)), t.signal);
-		busyState = jobState(p, busy);
-	} finally {
-		clearInterval(build);
-	}
+	execFileSync("mkfifo", [`${stat}.fifo`]);
+	renameSync(`${stat}.fifo`, stat);
+	const usage = String(SCOPE_READINGS.cpuMicroseconds);
+	const build = spawn(process.execPath, ["--input-type=module", "--eval", BUILD, stat, usage], { stdio: "ignore" });
+	t.after(() => build.kill("SIGKILL"));
+	const idle = spawnJob(p, "idle");
+	await jobEnded(p, idle, t.signal);
+	const busyState = jobState(p, busy);
+	// A build that ended, by a write that failed as the scope's folder went with its job's end, has an exit code.
 	assert.deepEqual(
-		[jobRecord(p, idle)?.failure?.kind, busyState, jobFile(p, busy, "log").includes("stalled tool"), stopped],
-		["stall", "running", false, undefined],
+		[jobRecord(p, idle)?.failure?.kind, busyState, jobFile(p, busy, "log").includes("stalled tool"), build.exitCode],
+		["stall", "running", false, null],
 	);
 });
 

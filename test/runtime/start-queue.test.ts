@@ -1,14 +1,10 @@
-// src/runtime/start-queue.ts: a wait past the first threshold gets one diagnosis and goes on, and one past the second
-// ends failed; a queued job whose folder or record is gone leaves the queue, at whichever of its record checks meets
-// the removal; a record check that fails for another reason than ENOENT ends the wait with that failure; the seat
-// sweep removes the dead and foreign entries (R-032, R-104); and only the gate and the jobs ahead hold a job, whatever
-// the seat folder holds (R-102).
+// src/runtime/start-queue.ts: a queued job's wait, its thresholds, its ends and the seat sweep's removal of entries.
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { type JobRecord, readRecordSync, recordPath } from "../../src/job/record.ts";
 import { withLock } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
@@ -18,6 +14,8 @@ import { hasCode } from "../../src/system-error.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	foreignQueueEntry,
+	HELD,
+	OPEN,
 	queueSeat,
 	seatOfQueueEntries,
 	threeQueueEntries,
@@ -30,21 +28,22 @@ const JOB = "2026-11-21-queued-1a2b3c4d";
 /** The poll of the folder tests. */
 const POLL_MS = 20;
 /**
- * How long a folder test waits for the wait to end. A passing run returns at the first poll after the change; the
- * bound only ends the test of a wait that never returns, so it is 250 polls, which a loaded machine does not reach for
- * one poll, and the tests' names claim no number of polls.
+ * How long a test waits for a record change through `within`. A passing run sees it at the first poll after the
+ * change; the bound only ends the test of a wait that never changes it, so it is 250 polls, which a loaded machine does
+ * not reach for one poll, and the tests' names claim no number of polls.
  */
 const BOUND_MS = 250 * POLL_MS;
 /** The job folder's log, "" while it has none. */
 const logOf = (dir: string): string => (existsSync(join(dir, "log")) ? readFileSync(join(dir, "log"), "utf8") : "");
-/** How the wait `waiting` ended, or "still waiting" when it has not ended within `BOUND_MS`. */
-const ended = (waiting: Promise<QueueEnd>) =>
-	Promise.race([waiting, delay<"still waiting">(BOUND_MS, "still waiting", { ref: false })]);
-
-/** A reading below the default gate's 25% CPU idle, so the gate holds the job. */
-const HELD = '{"cpuIdle":10,"memoryFree":80}\n';
-/** A reading above the default gate, so the job's turn comes once it is first and no start is settling. */
-const OPEN = '{"cpuIdle":80,"memoryFree":80}\n';
+/**
+ * How the wait `waiting` ended, or "still waiting" once the test whose `signal` it is given ended first: the test's
+ * signal bounds the wait, no timer (T-31 (4), R-246).
+ */
+function ended<T>(waiting: Promise<T>, signal: AbortSignal): Promise<T | "still waiting"> {
+	return Promise.race([waiting, once(signal, "abort").then((): "still waiting" => "still waiting")]);
+}
+/** The text of the start reading `reading` in its file. */
+const readingText = (reading: object): string => `${JSON.stringify(reading)}\n`;
 
 /**
  * The paths of a job queued in the seat of one test: its folder, its queue entry, the seat's queue folder, and the
@@ -55,10 +54,10 @@ type JobPaths = { readonly dir: string; readonly entry: string; readonly queue: 
  * A job in the seat of one test whose record says it waits in the queue, with `reading` as the load it reads; its wait
  * started `waitedMs` ago, so a test plants a long wait without waiting for it (T-31 (4)).
  */
-async function queuedJob(t: TestContext, reading: string, waitedMs = 0): Promise<JobPaths> {
+async function queuedJob(t: TestContext, reading: typeof HELD, waitedMs = 0): Promise<JobPaths> {
 	const home = await queueSeat(t);
 	const file = join(home, "reading.json");
-	await writeFile(file, reading);
+	await writeFile(file, readingText(reading));
 	withEnvironment(t, { LIMEN_START_POLL_MS: String(POLL_MS), LIMEN_START_READING: file });
 	const dir = join(home, "repo", ".limen", "jobs", JOB);
 	const since = new Date(Date.now() - waitedMs).toISOString();
@@ -112,7 +111,7 @@ test("a job queued past diagnoseAfter gets its diagnosis in queueWait and in one
 		// A start just now settles, then the gate opens: the next decision is `settle`, which the record shows. The start
 		// comes first, so no poll finds the gate open with nothing settling.
 		await writeFile(join(paths.queue, "last-start"), `${new Date().toISOString()}\n`);
-		await writeFile(join(paths.home, "reading.json"), OPEN);
+		await writeFile(join(paths.home, "reading.json"), readingText(OPEN));
 		const settling = await within(paths.dir, () => /settling/.test(recordOf(paths.dir).queued?.detail ?? ""), BOUND_MS);
 		const later = recordOf(paths.dir);
 		assert.deepEqual(
@@ -133,7 +132,7 @@ test("a job queued past failAfter leaves the queue and ends its wait failed, nam
 	const stop = new AbortController();
 	const waiting = waitForStart(paths.dir, stop.signal);
 	try {
-		const outcome = await ended(waiting);
+		const outcome = await ended(waiting, t.signal);
 		const record = recordOf(paths.dir);
 		assert.deepEqual(
 			{ outcome, entry: existsSync(paths.entry), queued: record.queued?.since, state: record.state },
@@ -157,7 +156,7 @@ test("a job that leaves the queue to start keeps its wait in queueWait, with the
 	const stop = new AbortController();
 	const waiting = waitForStart(paths.dir, stop.signal);
 	try {
-		const outcome = await ended(waiting);
+		const outcome = await ended(waiting, t.signal);
 		const record = recordOf(paths.dir);
 		assert.deepEqual(
 			{ outcome, queued: record.queued, wait: record.queueWait, advisory: record.advisory },
@@ -199,10 +198,11 @@ async function whileQueued(t: TestContext, check: (job: QueuedJob) => Promise<vo
  * Starts the job's wait while this test holds the job's lock and, inside it, the queue's lock, so the wait meets them
  * in order: the queue's lock when its turn comes, the job's lock at its record change. `whileBothHeld` runs with both
  * locks held, then `whileJobLockHeld` with the job's lock alone. Returns how the wait ended once this test released
- * both; the wait is stopped before the seat goes.
+ * both, a wait the test whose `signal` it is given bounds; the wait is stopped before the seat goes.
  */
 async function withLocksHeld(
 	{ dir, queue }: JobPaths,
+	signal: AbortSignal,
 	whileBothHeld: () => Promise<void>,
 	whileJobLockHeld: (waiting: Promise<QueueEnd>) => Promise<void>,
 ): Promise<QueueEnd | "still waiting"> {
@@ -217,7 +217,7 @@ async function withLocksHeld(
 			});
 			await whileJobLockHeld(started());
 		});
-		return await ended(started());
+		return await ended(started(), signal);
 	} finally {
 		stop.abort();
 		await Promise.allSettled([waiting]);
@@ -258,7 +258,7 @@ test("a job queued behind a held gate whose folder is removed stops waiting, lea
 		assert.ok(existsSync(entry), "the queued job holds its place in the queue");
 		await rm(dir, { recursive: true });
 		assert.deepEqual(
-			{ outcome: await ended(waiting), entry: existsSync(entry), folder: existsSync(dir) },
+			{ outcome: await ended(waiting, t.signal), entry: existsSync(entry), folder: existsSync(dir) },
 			{ outcome: "gone", entry: false, folder: false },
 		);
 	}));
@@ -271,7 +271,7 @@ test("a job queued behind a held gate whose folder is recreated without its reco
 		rmSync(dir, { recursive: true });
 		mkdirSync(dir);
 		assert.deepEqual(
-			{ outcome: await ended(waiting), entry: existsSync(entry), files: readdirSync(dir) },
+			{ outcome: await ended(waiting, t.signal), entry: existsSync(entry), files: readdirSync(dir) },
 			{ outcome: "gone", entry: false, files: [] },
 		);
 	}));
@@ -284,13 +284,14 @@ test("a job whose record goes while its wait decides stops waiting after the dec
 	let outcome: QueueEnd | "still waiting" = "still waiting";
 	await withLocksHeld(
 		paths,
+		t.signal,
 		async () => {
 			// The wait writes the load it read after this poll's first record check, then waits for the queue's lock.
 			await until(paths.queue, () => existsSync(join(paths.queue, "reading")), t.signal);
 			await rm(recordPath(paths.dir));
 		},
 		async (waiting) => {
-			outcome = await ended(waiting);
+			outcome = await ended(waiting, t.signal);
 		},
 	);
 	assert.deepEqual({ outcome, files: readdirSync(paths.dir) }, { outcome: "gone", files: [] });
@@ -302,6 +303,7 @@ test("a job whose record goes while its wait's record change waits for the job's
 	const paths = await queuedJob(t, OPEN);
 	const outcome = await withLocksHeld(
 		paths,
+		t.signal,
 		async () => {
 			await until(paths.queue, () => existsSync(join(paths.queue, "reading")), t.signal);
 			// Under the queue's lock the wait reads the queue again and removes a damaged entry, here its own, so it does
@@ -373,13 +375,11 @@ test("a queued job whose queue's entries folder cannot be listed ends its wait w
 		const entries = join(queue, "entries");
 		chmodSync(entries, 0o300);
 		try {
-			const end = await Promise.race([
-				waiting.then(
-					(outcome) => `ended ${JSON.stringify(outcome)}`,
-					(error: unknown) => error,
-				),
-				delay(BOUND_MS, "still waiting", { ref: false }),
-			]);
+			const outcome = waiting.then(
+				(queueEnd) => `ended ${JSON.stringify(queueEnd)}`,
+				(error: unknown) => error,
+			);
+			const end = await ended(outcome, t.signal);
 			assert.ok(hasCode(end, "EACCES"), String(end));
 		} finally {
 			chmodSync(entries, 0o755);
@@ -409,7 +409,7 @@ test("a queued job of a registered project starts while an entry whose folder is
 	const stop = new AbortController();
 	const waiting = waitForStart(paths.dir, stop.signal);
 	try {
-		assert.equal(await ended(waiting), "started");
+		assert.equal(await ended(waiting, t.signal), "started");
 	} finally {
 		stop.abort();
 		await Promise.allSettled([waiting]);
@@ -425,7 +425,7 @@ test("a queued job of a project the seat does not register starts in its turn", 
 	const stop = new AbortController();
 	const waiting = waitForStart(paths.dir, stop.signal);
 	try {
-		assert.equal(await ended(waiting), "started");
+		assert.equal(await ended(waiting, t.signal), "started");
 	} finally {
 		stop.abort();
 		await Promise.allSettled([waiting]);
@@ -466,7 +466,7 @@ test("a queued job starts once the gate is open and no job is ahead, whatever th
 	const stop = new AbortController();
 	const waiting = waitForStart(paths.dir, stop.signal);
 	try {
-		assert.equal(await ended(waiting), "started");
+		assert.equal(await ended(waiting, t.signal), "started");
 	} finally {
 		stop.abort();
 		await Promise.allSettled([waiting]);

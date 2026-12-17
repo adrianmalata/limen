@@ -723,12 +723,14 @@ async function printReply({ reply, stopReason, errorMessage }) {
 		...(stopReason && { stopReason }),
 		...(errorMessage && { errorMessage }),
 	};
-	// A pipe can cut a line anywhere: cut it inside its first letter of two, three and four bytes; let each piece be read.
+	// A pipe can cut a line anywhere: cut it inside its first letter of two, three and four bytes, each piece a write of
+	// its own that the pipe takes before the next one starts. The fake waits no time between them (T-31 (4), R-246), so
+	// a reader gets the pieces apart only when it reads before the next one comes.
 	const line = Buffer.from(`${takeHeld()}${JSON.stringify({ type: "message_end", message: assistant })}\n`);
 	const cuts = [0b110, 0b1110, 0b11110].map((lead, n) => line.findIndex((byte) => byte >> (5 - n) === lead) + 1);
 	let start = 0;
 	for (const end of [...cuts.filter((cut) => cut > 0).sort((a, b) => a - b), line.length]) {
-		await new Promise((resolve) => process.stdout.write(line.subarray(start, end), () => setTimeout(resolve, 20)));
+		await new Promise((resolve) => process.stdout.write(line.subarray(start, end), resolve));
 		start = end;
 	}
 }

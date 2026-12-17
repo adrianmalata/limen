@@ -1,8 +1,4 @@
-// src/job/criteria-runs.ts: Limen's own run of a done job's Check criteria and of the project's gate command at the
-// job's tip (A-031 (3), (6), (7), R-159): each ID in a scope of its own outside the job's, in a worktree of its own at
-// the tip, with its time limit, an environment built from the allow-list and its output in a file of the job folder,
-// and the results in the record; no gate for a branch that touches only spec/ since its merge base with main (R-157),
-// and no command that sets PATH or names the account's home (R-188).
+// src/job/criteria-runs.ts: Limen's own run of a done job's Checks and of the project's gate at the job's tip.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -13,13 +9,13 @@ import { platform } from "../../src/platform/platform.ts";
 import { worktreeRootOf } from "../../src/runtime/pruning.ts";
 import { outputText } from "../final-line.ts";
 import {
+	fresh,
 	git,
 	jobDir,
 	jobFile,
 	jobRecord,
 	limen,
 	type Plant,
-	plant,
 	type RunOptions,
 	registerThisProcess,
 	release,
@@ -34,13 +30,6 @@ import {
 
 /** The fixture ticket of the runner's tests, whose `## Acceptance` holds Check criteria (R-159 Decision 13). */
 const CHECKED = "spec/features/active/F002-checked/ticket.md";
-
-/** A fresh plant, removed after the test. */
-async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	return p;
-}
 
 /** Commits the fixture ticket with `acceptance` as its lines, then publishes main, as a spawn reads the copy's. */
 async function checkedTicket(p: Plant, acceptance: readonly string[]): Promise<void> {

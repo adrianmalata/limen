@@ -18,7 +18,7 @@ import {
 import { appendFile, mkdir, open, rm, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Identity, type JobRecord, readRecordSync, type Scope } from "../../src/job/record.ts";
 import { ownIdentity, withLock } from "../../src/lock.ts";
@@ -40,6 +40,7 @@ import {
 	failingSystemctl,
 	fakeCgroup,
 	fakeManager,
+	fresh,
 	git,
 	herdrFake,
 	jobDir,
@@ -80,13 +81,6 @@ const DEAD: Identity = { pid: 2_147_483_646, born: "1", bootId: platform.bootId(
 /** The seat's folder of a plant, beside its root (LIMEN_HOME), which the snapshot of a refusal digests too. */
 const SEAT = ["../.limen"] as const;
 const HOUR = 60 * 60_000;
-
-/** A fresh plant, removed after the test. */
-async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	return p;
-}
 
 /** `limen seat sweep` in the plant, its dead-job confirmation shortened to 1 ms, with `options`. */
 function sweep(p: Plant, args: readonly string[] = [], options: RunOptions = {}) {

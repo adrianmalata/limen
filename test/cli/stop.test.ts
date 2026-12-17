@@ -1,8 +1,4 @@
-// `limen stop` (src/job/stopping.ts) on a job named approximately, on a word that names no job, two jobs or another
-// team's job, on a running job with no pid, on a job whose wrapper moves it from starting to running while the stop
-// runs, on a job that waits in the start queue, the stop request it records in a running job, the end it prints, which
-// is the record's (A-081), and `--done`, by which the registered coordinator alone declares the job done as data in its
-// record, which a later plain stop removes, while a reason's `done:` prefix declares nothing (A-032, R-186).
+// `limen stop` (src/job/stopping.ts): the end it records and prints, `--done`, and its refusals of a job word.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -11,7 +7,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before, describe, type TestContext } from "node:test";
-import { isTerminal } from "../../src/job/job.ts";
 import { readRecord } from "../../src/job/record.ts";
 import { stopJob } from "../../src/job/stopping.ts";
 import { completionWake } from "../../src/job/wake-text.ts";
@@ -23,12 +18,13 @@ import {
 	fakeCgroup,
 	fakeSystemd,
 	git,
+	HELD,
 	jobDir,
+	jobEnded,
 	jobFile,
 	jobRecord,
 	jobState,
 	limen,
-	lockReleased,
 	type Plant,
 	plant,
 	registerThisProcess,
@@ -68,7 +64,11 @@ test("a stop that read a starting job, whose wrapper then won the race to runnin
 		stdio: "ignore",
 	});
 	t.after(() => wrapper.kill("SIGKILL"));
-	const exited = once(wrapper, "exit");
+	// The signal that ended it, or "still running" once the test ended first: the test bounds the wait (R-246).
+	const exited = once(wrapper, "exit", { signal: t.signal }).then(
+		([, code]) => String(code),
+		() => "still running",
+	);
 	const info = await platform.processInfo(wrapper.pid ?? 0);
 	assert.ok(info.kind === "present", "the wrapper is present");
 	await stopJob(ID, "", root, {
@@ -80,15 +80,7 @@ test("a stop that read a starting job, whose wrapper then won the race to runnin
 				startedAt: new Date().toISOString(),
 			}),
 	});
-	let timer: NodeJS.Timeout | undefined;
-	const signal = await Promise.race([
-		exited.then(([, code]) => String(code)),
-		new Promise<string>((resolve) => {
-			timer = setTimeout(() => resolve("still running"), 3_000);
-		}),
-	]);
-	clearTimeout(timer);
-	assert.deepEqual([signal, (await readRecord(job))?.state], ["SIGTERM", "stopped"]);
+	assert.deepEqual([await exited, (await readRecord(job))?.state], ["SIGTERM", "stopped"]);
 });
 
 /** The terminal lines of the job's log: one per job, from the finisher that won (A-019). */
@@ -124,7 +116,7 @@ test("limen stop of a job that waits in the start queue ends it stopped with its
 	const p = await plant();
 	t.after(() => p.cleanup());
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
-	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
+	writeStartReading(p, HELD);
 	const id = spawnJob(p, "say never");
 	const run = limen(p, ["stop", id, "not needed"]);
 	assert.equal(run.status, 0, run.stderr);
@@ -147,7 +139,7 @@ test("a declared done stop of a running job whose wrapper ends the job first end
 		LIMEN_HUNK: "0",
 		LIMEN_CGROUP_ROOT: p.env.LIMEN_CGROUP_ROOT ?? "",
 	});
-	const ended = () => until(jobDir(p, id), () => isTerminal(jobState(p, id)), t.signal);
+	const ended = () => jobEnded(p, id, t.signal);
 	const line = await stopJob(id, "accepted", p.root, { signalled: ended }, null, "coordinator");
 	assert.equal(waitJob(p, id), "done");
 	assert.deepEqual(
@@ -180,7 +172,7 @@ test("a plain stop that replaces a declared done before the end removes doneBy, 
 	});
 	const ended = async () => {
 		writeFileSync(gate, "");
-		await until(jobDir(p, id), () => isTerminal(jobState(p, id)), t.signal);
+		await jobEnded(p, id, t.signal);
 	};
 	let plain = "";
 	const replace = async () => {
@@ -259,7 +251,6 @@ test("stop --done of a running worker ends it done with doneBy coordinator and i
 			runs: [[tip, "passed", 1]],
 		},
 	);
-	await lockReleased(p, id, t.signal);
 });
 
 test("DONE_NO_REASON: stop --done with no reason or a blank one exits 2, names limen stop --help and leaves the snapshot identical", async (t) => {

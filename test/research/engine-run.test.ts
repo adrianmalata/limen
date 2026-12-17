@@ -1,6 +1,4 @@
-// src/research/engine-run.ts: the research runner on the fake engine (test/fake-engine.mjs), in temporary state
-// folders, an engine install of the test's own and a fake cgroup that only test mode reads (R-210, T-28 (5)), the
-// token budget of each research task's fixed part (T-09), and that part sent again after a compaction (R-220).
+// src/research/engine-run.ts: the research runner on the fake engine, its task's token budget and its compaction.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -26,7 +24,7 @@ import { synthesisRule, withoutComments } from "../../src/runtime/context-messag
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
-import { engineInstallRoot, until, viewedAlone } from "../plant.ts";
+import { engineInstallRoot, release, until, viewedAlone } from "../plant.ts";
 import { overBudget } from "../references.ts";
 
 const PROJECT = "0123456789ab";
@@ -117,7 +115,7 @@ async function withBrokenRecord(f: Fixture, t: TestContext, script: string): Pro
 	await until(f.run, blocked, t.signal);
 	const { jobDir } = await folders();
 	await writeFile(join(jobDir, "record.json"), "a record the engine rewrote\n");
-	await writeFile(join(jobDir, "fake-gate"), "go\n");
+	await release(jobDir, t.signal);
 	return running;
 }
 

@@ -4086,6 +4086,26 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   tickets, 6 / 33 / 1. Rejected: R-238 whole, about 150 sites in one night ticket; a split by ratchet, which would edit
   every file twice. Check: `## Tickets` rows R-082, R-238 and R-249–R-251 and their notes; `## Stages` → Stage 9 and
   the cost table; `## State` → Next.
+- 2026-12-17 D-276 (settled by the night run of D-274 under D-183 and D-186, by D-133's method, as D-256 was; D-183:
+  "By night the same filter applies"; Adrian's to overturn): R-246's `fails-before.mjs` run
+  (`node_modules/.rebuild-review/R-246.fails`, 1192 of 1193, against `de1a5365`'s code with R-246's tests) failed "the
+  status line names three of five running jobs and counts the other two" (`test/hook/wake.test.ts`), a test R-246
+  does not change, in code it does not change, in its cleanup: `ENOTEMPTY: directory not empty, rmdir
+  '…/limen-wake-five-…/.limen/refusals'`. Not rerun for a green result (D-029, z. 17): (1) 10 runs of the file alone on
+  R-246's tree, 10 of 10 pass (72 of 72 each, about 70 s; R-246 `ticket.md` → Decision 4); (2) finding A-118 (medium,
+  `fix`), the session's reading from the code: the hook's sweep runs from `setInterval` without an await, the
+  `session_shutdown` handler waits for no sweep already running, and a sweep's side failure writes the process's
+  refusal file through `keepFailure` (R-234 Decision 1), so a sweep that meets the test's removal can write into the
+  folder `rm` is emptying; R-238 made more reads fail named; (3) a new ticket R-252 (stage 9, S, `delegated`,
+  `night`, after R-246, `planned`): a reproduction that has the sweep fail a read during the removal after the
+  shutdown and fails before the change, then the fix at the cause it shows; (4) R-246's gate passed on the same code
+  (4500 of 4500, tools 872 of 872), so R-246 goes on to its review. Its `fails-before.mjs` exit 0 came from that
+  failure alone: the tool copies every new and changed file of `test/`, `test/plant.ts` included, so for a change of
+  tests only no test of it fails in the copy, and the proof that its tests fail before it is the implementer's
+  in-tree run, as AC-8 says and as R-242's was. A failure of this test in another step of R-246 is again a D-029
+  finding, which goes to Adrian as the same step failed twice (z. 1). Why: the sources predict the answer (D-186), and
+  the failure lies in code R-246 does not execute. Cost: one more S ticket in stage 9 (41, 7 / 33 / 1). Check:
+  `audit.md` → A-118; `## Tickets` row R-252; R-246's Decision 4; `## Stages` → Stage 9 and the cost table.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4340,7 +4360,7 @@ questions; their number cannot be known in advance.
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 40: 6 / 33 / 1 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
+| 9 | a1.0.0 | 41: 7 / 33 / 1 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4458,7 +4478,8 @@ parts: R-240 (the ratchets at today's counts and two new scans), R-225–R-239 (
 policy, commands onto the runner, named failures, the code tests) and R-082 last (every ratchet at zero); from
 D-275, R-238's remaining sites in R-249 (the seat tools), R-250 (GitHub, research and the project) and R-251 (the
 runtime, the job modules R-237 left and the hooks). From D-270, R-083 in 9 parts: R-083 first (the scans of T-29 and the unit files), R-241–R-245 (the story files), R-246 (no
-real waiting), R-247 (the success tests) and R-248 (single tests and opening lines).
+real waiting), R-247 (the success tests) and R-248 (single tests and opening lines). From D-276, R-252 (a wake test's
+cleanup race with the hook's sweep, A-118).
 
 ## Tickets
 
@@ -4723,12 +4744,13 @@ Columns:
 | R-243 | The steering story moves to the files of its hooks and commands, each test with its own run | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
 | R-244 | The group story moves to the files of its commands, hook and round modules, with no fixed hold | 9 | T-29, T-31, D-270 | R-083, R-221 | M | delegated | night | — | — | — | done |
 | R-245 | The housekeeping tests move to the seat sweep's and the registry's files, and every other test file is placed | 9 | T-29, D-270 | R-083 | M | delegated | night | — | — | — | done |
-| R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | ready |
+| R-246 | No real waiting in tests: `waitJob` waits for the lock, and a scan holds the count at zero | 9 | T-31, D-115, D-270 | R-241, R-242, R-243, R-244, R-245 | M | delegated | night | — | — | — | done |
 | R-247 | Every registry command has its success test | 9 | T-28, D-076, D-270 | R-230, R-231, R-239, R-241, R-243, R-244 | M | delegated | night | — | — | — | ready |
 | R-248 | Each named test checks one mechanism, and the named test files open with one line | 9 | T-29, T-18, D-092, D-270 | R-083, R-084, R-228 | S | delegated | night | — | — | — | ready |
 | R-249 | The seat tools name their failures: no handler of `seat/` ends without a throw | 9 | T-01, T-25, D-269, D-275 | R-225, R-226, R-240 | M | delegated | night | — | — | — | ready |
 | R-250 | GitHub, research and the project modules name their failures and parse through validators | 9 | T-01, T-27, D-269, D-275 | R-228, R-229, R-230, R-240 | M | delegated | night | — | — | — | ready |
 | R-251 | The runtime, the job modules R-237 left, the hooks and the remaining modules name their failures: every ratchet of R-240 outside R-082's files reaches zero | 9 | T-01, T-27, D-269, D-275 | R-234, R-236, R-237, R-238, R-240, R-249, R-250 | M | delegated | night | — | — | — | ready |
+| R-252 | A wake test's folder removal waits for the hook's last sweep | 9 | A-118, D-276 | R-246 | S | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -5889,6 +5911,17 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     which settles the exception lists, pins each entry's count. `src/system-error.ts`'s header still says the platform
     adapter cannot import `src/outcome.ts` (`src/platform/linux.ts` does since R-238, `systemd-units.ts` did before)
     and that R-082 moves "the listed lines" onto `hasCode`, though R-238 removed `ERRNO_TYPED`; R-082 rewrites it.
+  - R-082 (R-246 `outcome.md` → Open points 1–3; R-246 review round 1 notes 6 and 7; D-092): three waits in tests that
+    only a change in `src/` removes. (1) Tests wait out Limen's own wall-clock limits shortened by knobs (`toolStall`
+    "1s", `LIMEN_STALL_TICK_MS`, a worker's `timeout` "1s", a `--prepare` limit of 1 s, `LIMEN_STOP_GRACE_MS`,
+    `LIMEN_CRITERIA_MINUTE_MS`, `LIMEN_START_POLL_MS`): an injectable clock in `src/runtime/wrapper.ts`,
+    `src/runtime/start-queue.ts` and `src/job/criteria-runs.ts` (T-31 (3)'s artificial clock) removes them. (2) The
+    fake engine no longer pauses between the pieces of a line cut inside a multi-byte letter, so the end-to-end runs
+    seldom exercise the wrapper's decoder: the wrapper's stdout handling (`setEncoding` and `parser.push`) as a function
+    a test feeds cut chunks proves it deterministically. (3) The T-05 test of `test/job/finalize.test.ts` ends on
+    `until`'s one-second re-check, since the finisher's open of `memory.peak` raises no file event: a seam of
+    `finalizeJob` between its first read of the record and its transition (as `beforeScopeEnd` is after it) makes it
+    an event, and `until`'s doc ("Nothing here waits for time to pass") is true again.
   - R-248 (R-239 review round 1 note 5; D-092): two tests still assert several refusals in one test (T-29 (3)): spawn's
     "each spawn refusal exits with its class's code, names its cause and its own code, and leaves the snapshot
     identical" (`test/cli/spawn.test.ts`; the role, the engine's install, two extension checks and the bridge check)
@@ -7050,14 +7083,20 @@ Night run (2026-12-16/17, D-274's second run, from 23:05 CET): `log-previous` mo
 `done` (implementer `DONE` with nine deviations, among them three handlers kept on a new `HANDLER_EXCEPTIONS` list by
 R-240 Decision 1; gate exit 0, 4497/4497, tools 872/872; `fails-before.mjs` exit 0, 28 of 412 fail at `4242f3b3`, one
 the A-066 status test by its copy's path length as R-202 recorded; review PASS in round 1 with seven notes, notes 1
-and 5 to a new R-082 note in `## Tickets`, note 2 to `outcome.md` → Open point 6). No question. Next: R-246.
+and 5 to a new R-082 note in `## Tickets`, note 2 to `outcome.md` → Open point 6). R-246 `done` (implementer `DONE`
+with eight deviations; gate exit 0, 4500/4500, tools 872/872; `fails-before.mjs` exit 0 only for one cleanup failure
+of the wake test "the status line names three of five running jobs …", `ENOTEMPTY` on `.limen/refusals`, in code
+R-246 does not change: settled under D-183 and D-186 by D-133's method as **D-276**, 10 of 10 runs of the file alone
+pass, finding **A-118**, new ticket **R-252** (S, `delegated`, `night`, after R-246, `planned`, no `ticket.md`), stage
+9 at 41; review PASS in round 1 with nine notes, notes 6 and 7 and the implementer's open points 1–3 to a new R-082
+note). No question. Next: R-247.
 
 Next (for the night runs of D-274 and for `limen-rebuild-125`, which restarts them, 2026-12-16, about 23:10; stage 9 goes on, the prompt's stage 5; tag `a0.8.0` =
-`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated and 2 pair):
+`3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left, 7 delegated, R-252 of D-276 among them, and 2 pair):
 0. First read `## Vision` (D-259 (1); V-6 new by D-272), D-267–D-272, D-274 and D-275; the night of D-274 runs until
    08:00.
-1. The night (D-274): R-238 is `done`; R-246, R-247, R-248, R-249, R-250 and R-251 are `ready` (`ticket.md` at
-   `92767a73`), taken in that order by protocol step 1; R-251 depends on R-238, R-249 and R-250, so its facts and counts are checked again
+1. The night (D-274): R-238 and R-246 are `done`; R-247, R-248, R-249, R-250 and R-251 are `ready` (`ticket.md` at
+   `92767a73`), taken in that order by protocol step 1; R-252 (D-276) needs its `ticket.md` by day; R-251 depends on R-238, R-249 and R-250, so its facts and counts are checked again
    at the HEAD it starts from. R-082 comes last: its `ticket.md` is a day session's (D-161 (b)), from
    `evidence/inventories/R-082.md` §7 and its notes in `## Tickets` (R-239's among them), once R-251 is `done`. R-240's
    ratchets compare by equality, so each part lowers the baselines of the sites it removes, and a part that meets a
