@@ -19,6 +19,7 @@ import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../../src/platform/eng
 import type { ProcessEnd, ScopedProcess } from "../../src/platform/platform.ts";
 import { mainGuardState } from "../../src/project/main-guard.ts";
 import { withEnvironment } from "../environment.ts";
+import { manualClock } from "../manual-clock.ts";
 import {
 	CLAUDE_CODE_VERSION,
 	engineInstallRoot,
@@ -678,11 +679,17 @@ async function failure(job: string): Promise<readonly unknown[]> {
 }
 
 // A-099: at the bound Limen's own TERM ends the wrapper, and before R-161 the message was built from that end, "it ended
-// with SIGTERM", as for a TERM from outside. The bound is the third argument here, so no test waits the spawn's own.
-test("WRAPPER_NOT_READY: a wrapper still starting at the bound fails naming the bound, not the end of Limen's own TERM", async (t) => {
+// with SIGTERM", as for a TERM from outside. The wait runs on the clock the test hands it (R-258), whose 10 s pass only
+// when the test moves it, so the bound stands while the stand-in starts and no test waits the spawn's real 10 s.
+test("WRAPPER_NOT_READY: a wrapper still starting when the clock passes 10 s fails naming the bound, not the end of Limen's own TERM", async (t) => {
 	const job = await startingJob(t);
-	const cause = "it did not leave starting within 0.3 s";
-	await assert.rejects(waitForHandshake(job, standIn(t), 300), {
+	const { clock, pending, advance } = manualClock();
+	const waited = waitForHandshake(job, standIn(t), clock);
+	advance(9_999);
+	assert.deepEqual([pending(), (await readRecord(job))?.state], [[10_000], "starting"]);
+	advance(1);
+	const cause = "it did not leave starting within 10 s";
+	await assert.rejects(waited, {
 		class: "environment",
 		code: "WRAPPER_NOT_READY",
 		message: `detached wrapper did not start (${cause}); inspect the job record`,

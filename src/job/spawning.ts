@@ -26,6 +26,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
+import { type Clock, processClock } from "../clock.ts";
 import type { WrapperValues } from "../config.ts";
 import { herdrBinary, openWatchTab } from "../integrations/herdr.ts";
 import { hunkBinary } from "../integrations/hunk.ts";
@@ -187,7 +188,10 @@ type WorktreePlan =
 	| { readonly kind: "add-branch"; readonly path: string; readonly branch: string }
 	| { readonly kind: "add-new"; readonly path: string; readonly branch: string; readonly base: string };
 const HANDSHAKE_POLL_MS = 20;
-/** How long spawn and continue wait for the wrapper's handshake; a constant, as no setting chooses it (R-015). */
+/**
+ * How long spawn and continue wait for the wrapper's handshake, on the process's clock (src/clock.ts); a constant, as no
+ * setting chooses it (R-015).
+ */
 const HANDSHAKE_MS = 10_000;
 /** A team's own job, or a worker of a team, with the run it belongs to. */
 type SpawnGroup = {
@@ -1789,21 +1793,34 @@ function lastLimenDetail(jobDir: string): string {
 	return close === -1 ? line : line.slice(close + 2);
 }
 /**
- * Waits for the wrapper's handshake, its transition from starting (src/runtime/wrapper.ts); ends the job without it: at
- * its bound, `bound` ms, or as soon as the wrapper's process ends with the job still starting, which no later handshake
- * follows. The error and the job's failure name which of the two applied (A-099).
+ * Waits for the wrapper's handshake, its transition from starting (src/runtime/wrapper.ts); ends the job without it: once
+ * `clock` passes `HANDSHAKE_MS` from the call, or as soon as the wrapper's process ends with the job still starting, which
+ * no later handshake follows. The error and the job's failure name which of the two applied (A-099). The clock is the
+ * process's, whose time in a test project stands until its test moves it (R-258), so no load of the machine passes the
+ * bound there; the record's re-read every `HANDSHAKE_POLL_MS` and the watch of the wrapper's end stay in real time.
  */
-export async function waitForHandshake(jobDir: string, wrapper: ScopedProcess, bound = HANDSHAKE_MS): Promise<void> {
+export async function waitForHandshake(
+	jobDir: string,
+	wrapper: ScopedProcess,
+	clock: Clock = processClock(),
+): Promise<void> {
 	let end: ProcessEnd | undefined;
 	void wrapper.ended.then((value) => {
 		end = value;
 	});
-	const deadline = Date.now() + bound;
-	while (Date.now() < deadline && end === undefined) {
-		if ((await readRecord(jobDir))?.state !== "starting") {
-			return;
+	let late = false;
+	const cancel = clock.after(HANDSHAKE_MS, () => {
+		late = true;
+	});
+	try {
+		while (!late && end === undefined) {
+			if ((await readRecord(jobDir))?.state !== "starting") {
+				return;
+			}
+			await new Promise((resolve) => setTimeout(resolve, HANDSHAKE_POLL_MS));
 		}
-		await new Promise((resolve) => setTimeout(resolve, HANDSHAKE_POLL_MS));
+	} finally {
+		cancel();
 	}
 	// A wrapper that moved the job and then ended at once ran, so the record is read once more after its end.
 	if ((await readRecord(jobDir))?.state !== "starting") {
@@ -1812,7 +1829,7 @@ export async function waitForHandshake(jobDir: string, wrapper: ScopedProcess, b
 	// The cause is fixed before Limen's own TERM below, whose end of the wrapper would read as one from outside (A-099).
 	const cause =
 		end === undefined
-			? `it did not leave starting within ${bound / 1000} s`
+			? `it did not leave starting within ${HANDSHAKE_MS / 1000} s`
 			: `it ended with ${end.signal ?? `exit code ${end.code ?? "unknown"}`} before its handshake`;
 	platform.signalProcessGroup(wrapper.pid, "SIGTERM");
 	if (!(await waitForProcessGroup(wrapper.pid, 1_000))) {

@@ -1,9 +1,9 @@
-// test/test-project.ts: the shared helpers' waits, hand-written records, git, cleanup, fake Herdr readers and landable
-// jobs.
+// test/test-project.ts: the shared helpers' waits, hand-written records, git, cleanup, fake Herdr readers, landable
+// jobs and the project's clock.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -14,6 +14,7 @@ import { platform } from "../src/platform/platform.ts";
 import { TESTS_JUDGMENT } from "../src/spec/acceptance.ts";
 import { outputText } from "./final-line.ts";
 import {
+	advanceClock,
 	editRecord,
 	git,
 	HELD,
@@ -103,6 +104,28 @@ const READER = [
 	"}",
 	'process.stdout.write(JSON.stringify({ reads, failed }) + "\\n");',
 ].join("\n");
+
+// R-258: a test project's limits on the clock wait for its test alone, so its clock stands where its creation left it.
+test("a test project's clock file holds the time of the project's creation", async (t) => {
+	const before = Date.now();
+	const p = await testProject();
+	t.after(() => p.cleanup());
+	const after = Date.now();
+	const clock = Number(readFileSync(p.env.LIMEN_CLOCK ?? "", "utf8"));
+	assert.ok(before <= clock && clock <= after, `${before} <= ${clock} <= ${after}`);
+});
+
+// A new inode shows the rename of a whole temp onto the clock file (src/atomic-write.ts), so no reader saw it empty.
+test("advanceClock moves a test project's clock on by the milliseconds given, its file replaced whole", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "limen-clock-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const file = join(root, "now");
+	writeFileSync(file, "1000\n");
+	const before = statSync(file).ino;
+	const env = { LIMEN_CLOCK: file };
+	await advanceClock({ parent: root, root, bin: root, pi: root, env, cleanup: async () => {} }, 250);
+	assert.deepEqual([readFileSync(file, "utf8"), statSync(file).ino === before], ["1250\n", false]);
+});
 
 // D-063 (1): a test that rewrites a record while a Limen process reads it, as the race test of test/cli/stop.test.ts
 // does, must meet only whole records, as production writes them (src/atomic-write.ts).

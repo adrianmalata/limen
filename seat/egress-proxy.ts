@@ -14,6 +14,7 @@ import { lookup } from "node:dns/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { BlockList, connect, createServer, isIPv4, isIPv6, type Server, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
+import { type Clock, systemClock } from "../src/clock.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { LimenError, usageError } from "../src/outcome.ts";
 import { bestEffort, type SideFailureSink } from "../src/side.ts";
@@ -36,19 +37,13 @@ const IDLE_MS = 15 * 60_000;
 const SHOWN = limitValue("egress-target-characters");
 const STATUS_TEXT = { 403: "Forbidden", 405: "Method Not Allowed" } as const;
 
-/** The proxy's time and its timers; a test gives one whose time moves only when the test moves it. */
-export type ProxyClock = {
-	readonly now: () => number;
-	/** Runs `run` once after `ms`; the function it returns cancels that. */
-	readonly after: (ms: number, run: () => void) => () => void;
-};
-
 export type EgressProxyInput = {
 	/** One address of the name `host`, as the seat's resolver gives it. */
 	readonly resolve: (host: string) => Promise<string>;
 	/** Why the proxy does not connect to `address`, or undefined for an address it connects to. */
 	readonly refusal: (address: string) => string | undefined;
-	readonly clock: ProxyClock;
+	/** The proxy's time and its timers: the machine's clock, or a test's whose time moves only when the test moves it. */
+	readonly clock: Clock;
 	/** A connection to `port` of `address`, which emits `connect` or `error`. */
 	readonly connect: (address: string, port: number) => Socket;
 	/** Writes one line of the proxy's log. */
@@ -147,7 +142,7 @@ type Refused = { readonly kind: "refused"; readonly why: string };
  * The client's request head, up to its empty line, read within `HEAD_MS` and at most `HEAD_LIMIT` bytes long, and the
  * bytes after it; then the client is paused, so nothing it sends while the proxy connects is lost.
  */
-function readHead(client: Socket, clock: ProxyClock): Promise<Head> {
+function readHead(client: Socket, clock: Clock): Promise<Head> {
 	return new Promise((resolve) => {
 		let buffer = Buffer.alloc(0);
 		let settled = false;
@@ -235,7 +230,7 @@ function shortened(text: string): string {
  * Logs the refusal and answers it, then reads on until the client closes, so the kernel does not reset a connection
  * with unread bytes and lose the answer; a client that does not close within `HEAD_MS` is closed.
  */
-function refuseConnection(client: Socket, clock: ProxyClock, once: (line: string) => void, refusal: Refusal): void {
+function refuseConnection(client: Socket, clock: Clock, once: (line: string) => void, refusal: Refusal): void {
 	once(`refused ${shortened(refusal.target)}: ${refusal.why}`);
 	if (!client.writable) {
 		client.destroy();
@@ -250,7 +245,7 @@ function refuseConnection(client: Socket, clock: ProxyClock, once: (line: string
 }
 
 /** Undefined once `upstream` is connected, or why it is not within `CONNECT_MS`. */
-function upstreamOpened(upstream: Socket, address: string, clock: ProxyClock): Promise<string | undefined> {
+function upstreamOpened(upstream: Socket, address: string, clock: Clock): Promise<string | undefined> {
 	return new Promise((resolve) => {
 		let settled = false;
 		let cancel = () => {};
@@ -271,7 +266,7 @@ function upstreamOpened(upstream: Socket, address: string, clock: ProxyClock): P
  * Answers 200, passes the bytes both ways, those the client sent after its head first, and closes both sides when one
  * closes or no byte passed either way for `IDLE_MS`.
  */
-function tunnel(client: Socket, upstream: Socket, rest: Buffer, clock: ProxyClock): void {
+function tunnel(client: Socket, upstream: Socket, rest: Buffer, clock: Clock): void {
 	let last = clock.now();
 	let cancel = () => {};
 	const close = () => {
@@ -409,15 +404,6 @@ async function firstAddress(host: string): Promise<string> {
 	return (await lookup(host)).address;
 }
 
-/** The real clock: the system's time and Node's timers. */
-const SYSTEM_CLOCK: ProxyClock = {
-	now: () => Date.now(),
-	after: (ms, run) => {
-		const timer = setTimeout(run, ms);
-		return () => clearTimeout(timer);
-	},
-};
-
 /**
  * The proxy's start, which ends as every seat tool does (seat/tool-outcome.ts, D-269 (4) (a)): `run` alone, else a
  * usage error, BAD_ARGUMENT (exit 2); then `listen` on 127.0.0.1:`port`, and the line of what it tunnels. A port it
@@ -470,7 +456,7 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		const server = egressProxy({
 			resolve: firstAddress,
 			refusal: nonPublicAddress,
-			clock: SYSTEM_CLOCK,
+			clock: systemClock,
 			connect: (address, port) => connect({ host: address, port }),
 			log: (line) => process.stdout.write(`${line}\n`),
 		});

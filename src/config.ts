@@ -204,6 +204,14 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "the length of one minute of a criteria run's time limits, in place of 60 s",
 	},
+	// T-03 calls what affects limits a setting; this knob stays a test knob, as LIMEN_STOP_GRACE_MS and
+	// LIMEN_CRITERIA_MINUTE_MS, which shorten a limit, do, because test mode alone reads it: on the seat a process whose
+	// environment holds it runs on the machine's clock (src/clock.ts, R-258).
+	LIMEN_CLOCK: {
+		kind: "test",
+		carries:
+			"a file whose number is the tests' clock, in epoch milliseconds, which Limen's own time limits run on in place of the machine's",
+	},
 	LIMEN_WORKER_MODEL: {
 		kind: "removed",
 		carries: "the model of a continue without --model, which a team job's continue read too",

@@ -1,7 +1,8 @@
 <!-- PL: Ticket R-264 (etap 9, druga część podziału R-258 przez D-281): limity wrappera i okres łaski po TERM przechodzą na
 zegar z R-258. Limit czasu joba, steer przy 80 %, okno stall, łaska TERM we wszystkich miejscach (wrapper, reaper, stop,
 runner kryteriów, runner badań) i limit `--prepare`; knob `LIMEN_STOP_GRACE_MS` odchodzi, a testy przesuwają zegar zamiast
-czekać 1–3 s. Stan: napisany 18.12 przy `f1285a3d`, `ready (D-281)`, po R-258. -->
+czekać 1–3 s; decyzja 3 bierze trzy uwagi recenzji R-258 o awariach zegara. Stan: napisany 18.12 przy `f1285a3d`,
+`ready (D-281)`, po R-258. -->
 
 # R-264 The wrapper's limits and the TERM's grace run on the clock
 Vision: V-9
@@ -92,3 +93,10 @@ None: no on-disk format, command or hook changes; one test knob becomes a `remov
    the inventory's §4.3 recommended one clock for both as the simpler model, which this departs from for that reason.
 2. (2026-12-18, settled as 1) The criteria runner's grace moves here with every other site of L5, not in R-265, so that
    `LIMEN_STOP_GRACE_MS` leaves in one ticket.
+3. (2026-12-18, R-258's review round 1 notes 1, 2 and 4, settled by `limen-rebuild-128` under D-092 and D-183; Adrian's
+   to overturn) This ticket also takes: (a) a failure of the file clock raised in a timer callback, a watch callback or
+   the watcher's `error` listener (`src/clock.ts`) reaches the failure path of the timer's owner, the wrapper's
+   included, as a named failure with its final line (T-01, T-02), never a Node uncaught exception; (b)
+   `waitForHandshake` (`src/job/spawning.ts`) arms its timer inside its `try`, so a clock that cannot be read still
+   ends the launched wrapper with TERM, 1 s, KILL; (c) `test/manual-clock.ts` builds its sleep from `src/clock.ts`
+   instead of a copy, since `fails-before.mjs` now copies tests over a HEAD that has the module.

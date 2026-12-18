@@ -4858,7 +4858,7 @@ Columns:
 | R-255 | The handler exceptions are final: each entry holds its count, R-251's catch-alls are narrowed or keep a reason, and `branchTip` tells a missing branch from a failed read | 9 | T-01, T-25, T-27, D-269, D-278 | R-251 | M | delegated | night | — | — | — | done |
 | R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | done |
 | R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | done |
-| R-258 | One clock that a test drives: the module, its test knob, the test project's clock file and the spawn's handshake on it | 9 | T-31, T-03, D-270, D-276, D-278, D-281 | R-257 | M | delegated | night | — | — | — | ready |
+| R-258 | One clock that a test drives: the module, its test knob, the test project's clock file and the spawn's handshake on it | 9 | T-31, T-03, D-270, D-276, D-278, D-281 | R-257 | M | delegated | night | — | — | — | done |
 | R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | done |
 | R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | done |
 | R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | ready (D-281) |
@@ -7210,16 +7210,20 @@ accepted risks of gate 2; the second (of version 4) found the README count (14 f
 into the prompt, and Q-190 (`package.json`'s `author`) settled by T-21. Asked: Q-186 (README), Q-187 (docs form),
 Q-189 (`main` after the rebuild), with a push; Q-188 and Q-190 are in the sheet's settled list. D-281: R-258 split
 into R-258, R-264, R-265, R-266 (each M, `delegated`, `night`), their `ticket.md` written from the inventory;
-R-258 `ready`, the others `ready (D-281)`.
+R-258 `ready`, the others `ready (D-281)`. Adrian answered Q-186, Q-187 and Q-189 at about 10:55 (D-282, drafted, recorded
+after R-258). R-258 by the protocol: a fresh implementer `DONE` (five deviations), `compare --git` within its limits,
+gate 4589/4589 and tools 873/873, `fails-before.mjs` 6 of 259 fail at `ce2fbe9a`; review PASS in round 1, four notes
+(1, 2 and 4 to R-264 → Decision 3; 3 kept as an open point); the first reply was rejected for a heading the session's
+prompt misnamed, the resent one saved with Adrian's leave after the auto-mode check refused the write; R-258 `done`.
 
 Next (for `limen-rebuild-128` itself or its handover `limen-rebuild-129`, 2026-12-18, about 11:00; stage 9 goes on, the
 prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-258, R-264, R-265, R-266
 and R-081, which the sheet's answers split further):
 0. The night's settlements (R-259 Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3)
    were listed to Adrian at about 11:00; he answered nothing yet on them.
-1. By day: R-258 by the protocol (implementer, gate, `fails-before.mjs`, review, commit), then R-264, R-265, R-266 in
-   that order.
-2. Adrian's answers to Q-186, Q-187 and Q-189 go into one D-NNN with the sheet's settled list (Q-188 `SECURITY.md`, Q-190
+1. By day: R-264, R-265, R-266 in that order by the protocol; a reviewer's prompt names the sections `## Criteria`,
+   `## Findings`, `## Taste questions` (R-258's first reply was rejected for `## Rule questions`).
+2. Adrian's answers to Q-186, Q-187 and Q-189 go into D-282 (drafted in the scratchpad, `D-282.md`) with the sheet's settled list (Q-188 `SECURITY.md`, Q-190
    `author`, items 1–12); then R-081's split (R-261–R-263 `delegated`, R-081 `pair`; another split at Q-187 (c)–(e)),
    each `ticket.md`, and the GitHub step of item 3 (private vulnerability reporting, today off) into `## Deployment`.
 3. A night tonight only on Adrian's word (D-024): ask it in the evening with Q-190's successor number, Q-191 (Q-190 was

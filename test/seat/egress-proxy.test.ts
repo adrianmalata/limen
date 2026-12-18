@@ -1,47 +1,16 @@
-// seat/egress-proxy.ts: the agents' account's tunnelling proxy against a fake upstream, with a fake resolver and clock,
-// its address policy and its start.
+// seat/egress-proxy.ts: the agents' account's tunnelling proxy against a fake upstream, with a fake resolver and a
+// manual clock, its address policy and its start.
 import assert from "node:assert/strict";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import test, { type TestContext } from "node:test";
 import { EGRESS_HOST_PATTERNS, EGRESS_HOSTS } from "../../seat/egress.ts";
 // The namespace import names `startProxy` (R-249) only where a test calls it, so the file loads at a commit before it.
 import * as proxyTool from "../../seat/egress-proxy.ts";
-import { egressProxy, listenProxy, nonPublicAddress, type ProxyClock } from "../../seat/egress-proxy.ts";
+import { egressProxy, listenProxy, nonPublicAddress } from "../../seat/egress-proxy.ts";
 import { readOutcome } from "../final-line.ts";
+import { manualClock } from "../manual-clock.ts";
 
 const MINUTE = 60_000;
-
-/** A clock whose time moves only when the test moves it, so no test waits a real 10 s or 15 minutes (T-31 (4)). */
-function fakeClock() {
-	let time = 0;
-	const timers: { readonly due: number; readonly run: () => void; live: boolean }[] = [];
-	const waiting: (() => void)[] = [];
-	const clock: ProxyClock = {
-		now: () => time,
-		after: (ms, run) => {
-			const timer = { due: time + ms, run, live: true };
-			timers.push(timer);
-			for (const waiter of waiting.splice(0)) {
-				waiter();
-			}
-			return () => {
-				timer.live = false;
-			};
-		},
-	};
-	/** Resolves once a timer is armed and not cancelled: at once when there is one. */
-	const armed = (): Promise<void> =>
-		timers.some((timer) => timer.live) ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve));
-	/** Moves the time on by `ms` and fires each live timer that is due by then, once. */
-	const advance = (ms: number) => {
-		time += ms;
-		for (const timer of timers.filter((each) => each.live && each.due <= time)) {
-			timer.live = false;
-			timer.run();
-		}
-	};
-	return { clock, armed, advance };
-}
 
 /** A server on an ephemeral port of 127.0.0.1, closed after `t` once its connections end, and its port. */
 async function listening(t: TestContext, server: Server): Promise<number> {
@@ -114,12 +83,12 @@ const RESPONSE_END = (text: string) => text.includes("\r\n\r\n");
 
 /**
  * The proxy on an ephemeral port, which decides by the real host list, with a resolver that gives `address` for every
- * name, the real address policy, the fake clock and a connector to the fake upstream; the names it resolved, the
+ * name, the real address policy, the manual clock and a connector to the fake upstream; the names it resolved, the
  * addresses and ports it connected to, and its log lines.
  */
 async function proxy(t: TestContext, address = "192.0.2.10") {
 	const target = await upstream(t);
-	const { clock, armed, advance } = fakeClock();
+	const { clock, armed, advance } = manualClock();
 	const resolved: string[] = [];
 	const connected: string[] = [];
 	const lines: string[] = [];
@@ -389,7 +358,7 @@ function unlistened(lines: string[]): Server {
 	return egressProxy({
 		resolve: () => Promise.reject(new Error("no name is resolved")),
 		refusal: nonPublicAddress,
-		clock: fakeClock().clock,
+		clock: manualClock().clock,
 		connect: () => assert.fail("no host is connected"),
 		log: (line) => lines.push(line),
 	});

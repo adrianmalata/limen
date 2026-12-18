@@ -119,6 +119,7 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * waits for a live owner writes its sign, the cross-process form of the `busy` pause (R-244, Decision 4).
  * LIMEN_GITHUB_SEAT is the folder below which the tests lay out the fixed paths of `github doctor`'s seat, and
  * LIMEN_WORKER_UID the uid the doctor takes as its worker's, so the tests' account stands for the poller (R-253).
+ * LIMEN_CLOCK is the file of the tests' clock, which Limen's own time limits run on in test mode (R-258).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -180,6 +181,7 @@ const INVENTORY = {
 		"LIMEN_PACKAGE_ROOT",
 		"LIMEN_TEST_MODE",
 		"LIMEN_CRITERIA_MINUTE_MS",
+		"LIMEN_CLOCK",
 	],
 	removed: [
 		"LIMEN_PREPARE_MS",
@@ -371,7 +373,7 @@ test("ignoredSettings lists a LIMEN_WORKER_MODEL left in an environment as remov
 /**
  * A spawner's environment, a coordinator's shell (R-087 (e)): the names the list passes (the account, the locale, the
  * user bus, the Herdr pane), a token-shaped dummy, an agent socket, a git configuration, a temporary folder and a Pi
- * session and agent folder of its own, two knobs and the tests' names, a transport name and removed names of its own,
+ * session and agent folder of its own, three knobs and the tests' names, a transport name and removed names of its own,
  * `LIMEN_PACKAGE` (R-130) and `LIMEN_WORKER_MODEL` (R-152) among them. Every value is a dummy.
  */
 const SPAWNER: Readonly<Record<string, string>> = {
@@ -400,6 +402,7 @@ const SPAWNER: Readonly<Record<string, string>> = {
 	LIMEN_PACKAGE: "/opt/limen",
 	LIMEN_WORKER_MODEL: "p/m",
 	LIMEN_END_GATE: "/gate",
+	LIMEN_CLOCK: "/clock",
 	NODE_OPTIONS: "--import=/sink.mjs",
 	GIT_CONFIG_GLOBAL: "/dev/null",
 	LIMEN_TIMEOUT_MS: "1000",
@@ -408,8 +411,14 @@ const SPAWNER: Readonly<Record<string, string>> = {
 /** The spawner's names that the list passes in and out of test mode. */
 const ALWAYS = ["HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_TIME", "TZ"] as const;
 const USER_BUS = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] as const;
-/** The spawner's names that the list passes only in test mode: two knobs, and the tests' Node and git names. */
-const TESTS_ONLY = ["LIMEN_END_GATE", "LIMEN_GITHUB_KEY_FILE", "NODE_OPTIONS", "GIT_CONFIG_GLOBAL"] as const;
+/** The spawner's names that the list passes only in test mode: three knobs, and the tests' Node and git names. */
+const TESTS_ONLY = [
+	"LIMEN_END_GATE",
+	"LIMEN_CLOCK",
+	"LIMEN_GITHUB_KEY_FILE",
+	"NODE_OPTIONS",
+	"GIT_CONFIG_GLOBAL",
+] as const;
 /** What a spawn passes to its job's wrapper. */
 const PASSED = {
 	LIMEN_JOB_DIR: "/jobs/a",
@@ -451,6 +460,7 @@ test("A-004: outside test mode a job's wrapper gets only the list's names of its
 		dropped: [
 			"DEMO_API_TOKEN",
 			"GIT_CONFIG_GLOBAL",
+			"LIMEN_CLOCK",
 			"LIMEN_COORDINATOR",
 			"LIMEN_END_GATE",
 			"LIMEN_GITHUB_KEY_FILE",

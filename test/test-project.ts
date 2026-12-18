@@ -1,6 +1,7 @@
 // The shared throwaway test project every scenario runs on: a temp Git repo after a real `limen init` with its
 // published copy, which its prompts and settings read (`republish`, R-133, R-137), an environment built from an
-// allow-list in test mode, an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs
+// allow-list in test mode, a clock that stands at the project's creation until a test moves it (`advanceClock`,
+// R-258), an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs
 // the scripted fake engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the
 // engine's install declares and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on
 // PATH, the tests' systemd-run, systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh
@@ -1145,6 +1146,7 @@ export async function testProject(options: { readonly modules?: readonly Module[
 		mkdir(join(parent, "proc")),
 		mkdir(join(cgroups, fakeManager()), { recursive: true }),
 	]);
+	const clock = await projectClock(parent);
 	// The seat's start gate settles for 1 ms instead of a minute, so the jobs of one test start one after another at once.
 	await writeFile(join(parent, ".limen", "start-gate.json"), '{"settle":"1ms"}\n');
 	await writeSystemd(bin);
@@ -1172,6 +1174,10 @@ export async function testProject(options: { readonly modules?: readonly Module[
 		LIMEN_START_POLL_MS: "50",
 		// A wrapper samples its scope's CPU time every 50 ms, not every 3 s, so a stall comes just after its window.
 		LIMEN_STALL_TICK_MS: "50",
+		// Limen's limits that take the process's clock (src/clock.ts), the spawn's handshake bound among them, run on this
+		// file's number, which stands at the project's creation until a test moves it (`advanceClock`), so no load of the
+		// machine passes them and no test waits one out (R-258).
+		LIMEN_CLOCK: clock,
 		// The tests' systemd keeps each scope's readings and its logs here.
 		LIMEN_CGROUP_ROOT: cgroups,
 		// The project's own processes run in a login session of the account, beside its user manager, whose units the
@@ -1223,6 +1229,31 @@ export async function testProject(options: { readonly modules?: readonly Module[
 	await commitWithBoard(root, "limen init");
 	await republish(root, env.LIMEN_COPY_ROOT);
 	return made;
+}
+
+/**
+ * The clock file of a test project at `parent`, in a folder of its own, so that a clock's watch of the folder meets no
+ * other file's events (src/clock.ts); it holds the real time of the project's creation until a test moves it.
+ */
+async function projectClock(parent: string): Promise<string> {
+	const clock = join(parent, "clock", "now");
+	await mkdir(dirname(clock));
+	await atomicWrite(clock, `${Date.now()}\n`);
+	return clock;
+}
+
+/**
+ * Moves the clock of `project`, the file its LIMEN_CLOCK names (src/clock.ts), on by `ms`: the file is rewritten whole
+ * (src/atomic-write.ts), so no Limen process reads it empty, and each limit on the clock that the new time passes fires
+ * in the process that armed it.
+ */
+export async function advanceClock(project: TestProject, ms: number): Promise<void> {
+	const file = project.env.LIMEN_CLOCK;
+	if (file === undefined) {
+		throw new Error("the test project names no clock file in LIMEN_CLOCK");
+	}
+	const now = Number(await readFile(file, "utf8"));
+	await atomicWrite(file, `${now + ms}\n`);
 }
 
 /** A fresh test project with every module off, which cleanup removes after the test `t`. */

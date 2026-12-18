@@ -2096,3 +2096,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-085
 - Rollback: git revert $(git log --format=%H --grep='^R-085:' adrian-rebuild --)
+
+## 2026-12-18 R-258 One clock that a test drives: the module, its test knob, the test project's clock file and the spawn's handshake on it
+- What: `src/clock.ts` (new: `Clock`, the system clock, the file clock of test mode, `BAD_DATA` for an unreadable clock file); `src/config.ts` (the test knob `LIMEN_CLOCK`); `src/job/spawning.ts` (the handshake's bound a timer on the process's clock, the `bound` argument gone); `seat/egress-proxy.ts` (`ProxyClock` folded into `Clock`); `test/clock.test.ts`, `test/manual-clock.ts` (new); `test/test-project.ts` (a frozen clock file in every test project, `advanceClock`), `test/test-project.test.ts`, `test/config.test.ts`, `test/job/spawning.test.ts`, `test/seat/egress-proxy.test.ts`, `test/cli/spawn.test.ts`
+- Why: T-31, T-03, D-270, D-276, D-278, D-281
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-258.gate` → exit 0 (4589/4589, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-258.fails` → exit 0 (6 of 259 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10)
+- Commit: R-258
+- Rollback: git revert $(git log --format=%H --grep='^R-258:' adrian-rebuild --)
