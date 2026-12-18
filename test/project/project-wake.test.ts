@@ -29,11 +29,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { readRunSync } from "../../src/job/group-cabinet.ts";
+import { readRunSync } from "../../src/job/group-registry.ts";
 import type { JobRecord, QuestionResolved } from "../../src/job/record.ts";
 import { limitValue } from "../../src/limit-registry.ts";
 import { LimenError } from "../../src/outcome.ts";
-import { PLANT_LIMITS } from "../../src/project/limits.ts";
+import { PROJECT_LIMITS } from "../../src/project/limits.ts";
 import {
 	leaveProjectWake,
 	type ProjectWake,
@@ -514,8 +514,8 @@ test("the quality wake's header leaves out of its count a commit whose close sub
 // delivery goes on to the project's other wakes.
 test("the quality wake has no header, and throws nothing, while the copy's limits file does not read", async (t) => {
 	const { root, wake } = await landed(t, 10);
-	await rm(join(root, PLANT_LIMITS));
-	await mkdir(join(root, PLANT_LIMITS));
+	await rm(join(root, PROJECT_LIMITS));
+	await mkdir(join(root, PROJECT_LIMITS));
 	await republish(root, await testCopyRoot(t));
 	assert.equal(projectWakeHeader(root, wake), undefined);
 });
@@ -572,7 +572,7 @@ async function finishedGroup(
 	result: string | undefined,
 	{ fields = {}, rounds = ["draft", "final"], state = "done" }: FinishedGroup = {},
 ): Promise<{ readonly wake: ProjectWake; readonly path: string }> {
-	const cabinet = join(root, ".limen", "groups", GROUP);
+	const groupFolder = join(root, ".limen", "groups", GROUP);
 	const last = rounds.length - 1;
 	const member = {
 		id: FINAL,
@@ -602,9 +602,9 @@ async function finishedGroup(
 		members: [member],
 		...fields,
 	};
-	await mkdir(cabinet, { recursive: true });
-	await writeFile(join(cabinet, "run.json"), `${JSON.stringify(run)}\n`);
-	const path = join(cabinet, "rounds", `${last + 1}-${rounds[last]}`, "team-1.md");
+	await mkdir(groupFolder, { recursive: true });
+	await writeFile(join(groupFolder, "run.json"), `${JSON.stringify(run)}\n`);
+	const path = join(groupFolder, "rounds", `${last + 1}-${rounds[last]}`, "team-1.md");
 	if (result !== undefined) {
 		await mkdir(join(path, ".."), { recursive: true });
 		await writeFile(path, result);

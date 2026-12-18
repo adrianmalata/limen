@@ -1,4 +1,4 @@
-// `limen migrate`: each step that brings an older project's jobs, tickets, board and hooks to the current formats.
+// `limen migrate`: each step that brings an older project's jobs, tickets, board, hooks and map to the current formats.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -6,8 +6,9 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { readRun } from "../../src/job/group-cabinet.ts";
+import { readRun } from "../../src/job/group-registry.ts";
 import { readProgressSync, readRecordSync } from "../../src/job/record.ts";
+import { OLDER_PROJECT_KIND } from "../../src/picture/picture-model.ts";
 import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
 import { GUARD_MARKER, mainGuardState, mainGuardText } from "../../src/project/main-guard.ts";
@@ -767,12 +768,13 @@ async function groupRun(p: TestProject, id: string, fields: Readonly<Record<stri
 	await writeFile(join(p.root, ".limen/groups", id, "run.json"), `${JSON.stringify(run)}\n`);
 }
 
-// R-206 Change 9, D-079: the lead hook that wrote .limen/group-leads/ is gone, and a deployment runs with no group open,
-// so both runs name that folder for removal and each run that is neither stopped nor closed, and change neither.
+// R-206 Change 9, D-079: the hook an older Limen ran in a group's coordinator, which wrote .limen/group-leads/, is
+// gone, and a deployment runs with no group open, so both runs name that folder for removal and each run that is
+// neither stopped nor closed, and change neither.
 test("both runs of migrate name a leftover .limen/group-leads/ for removal and each group run neither stopped nor closed, and change neither", async (t) => {
 	const p = await project(t);
 	await mkdir(join(p.root, ".limen/group-leads"), { recursive: true });
-	await writeFile(join(p.root, ".limen/group-leads/lead-1"), "4242\n");
+	await writeFile(join(p.root, ".limen/group-leads/registration-1"), "4242\n");
 	await groupRun(p, "open-run", { stopped: false, closed: false, finishedAt: 1 });
 	await groupRun(p, "stopped-run", { stopped: true, closed: false });
 	await groupRun(p, "closed-run", { stopped: true, closed: true });
@@ -780,7 +782,8 @@ test("both runs of migrate name a leftover .limen/group-leads/ for removal and e
 	const before = folders();
 	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
 	const expected = [
-		"group leads: .limen/group-leads/ is left over from the lead hook, which Limen no longer runs, and nothing reads it; remove it",
+		"group registrations: .limen/group-leads/ is left over from the hook an older Limen ran in a group's coordinator," +
+			" which Limen no longer runs, and nothing reads it; remove it",
 		`group open-run (${dirname(TICKET)}): neither stopped nor closed; run limen group stop open-run, then limen group close open-run, before the deployment`,
 	];
 	const groupLines = (report: string) => report.split("\n").filter((line) => line.startsWith("group "));
@@ -821,7 +824,7 @@ test("both runs of migrate name a group whose run file is a folder as one whose 
 const OLD_TEAM_JOB = "2026-11-20-f001-team-1-1a2b3c4d";
 
 // R-208 Change 4, D-079: before R-208 every record and run file named a group's team job `coordinator`, the word that
-// now names only the owner-facing coordinator (T-18); they stay as an older Limen wrote them, with no version raise, so
+// now names only the project's coordinator (T-18); they stay as an older Limen wrote them, with no version raise, so
 // their readers take that role of a group's job as `team`, and show, stats and migrate read them as before.
 test("an old team record and an old run file with the role coordinator read as the role team, limen show and limen migrate read them, and limen stats counts the job as team", async (t) => {
 	const p = await project(t);
@@ -1039,16 +1042,19 @@ test("the report names each of the coordinator's, the worker's and the reviewer'
 	);
 });
 
-/** The report's line of a published routes file that still holds the cut keeper's route (R-165 Change 4). */
-const KEEPER_ROUTE = "keeper route in .agents/limen/routes.json: no longer read; remove it through the owner channel";
+/**
+ * The report's line of a published routes file that still holds the route of the cut spec role, by the key an older
+ * Limen wrote (R-165 Change 4).
+ */
+const CUT_ROUTE_LINE = "keeper route in .agents/limen/routes.json: no longer read; remove it through the owner channel";
 
-// R-165 Change 4, step 6.4: no start reads the keeper's route since its cut, and the routes file is an owner file, so
-// both runs name the key for the owner channel's removal and write no owner file (D-182 (2), (3)).
-test("the report of both runs names a keeper route the published routes file still holds, and writes no owner file", async (t) => {
+// R-165 Change 4, step 6.4: no start reads the cut spec role's route, and the routes file is an owner file, so both
+// runs name the key for the owner channel's removal and write no owner file (D-182 (2), (3)).
+test("the report of both runs names the route of the cut spec role the published routes file still holds, and writes no owner file", async (t) => {
 	const p = await project(t);
 	const routes = join(p.root, ".agents/limen/routes.json");
-	const keeper = { provider: "p", model: "m", thinking: "medium", timeout: "15m" };
-	await writeFile(routes, `${JSON.stringify({ ...JSON.parse(await readFile(routes, "utf8")), keeper })}\n`);
+	const cut = { provider: "p", model: "m", thinking: "medium", timeout: "15m" };
+	await writeFile(routes, `${JSON.stringify({ ...JSON.parse(await readFile(routes, "utf8")), keeper: cut })}\n`);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = await readFile(routes, "utf8");
 	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
@@ -1064,8 +1070,8 @@ test("the report of both runs names a keeper route the published routes file sti
 		],
 		[
 			[
-				[0, [KEEPER_ROUTE]],
-				[0, [KEEPER_ROUTE]],
+				[0, [CUT_ROUTE_LINE]],
+				[0, [CUT_ROUTE_LINE]],
 			],
 			before,
 		],
@@ -1073,10 +1079,10 @@ test("the report of both runs names a keeper route the published routes file sti
 	);
 });
 
-test("the report names no keeper route when the published routes file holds none", async (t) => {
+test("the report names no route of the cut spec role when the published routes file holds none", async (t) => {
 	const p = await project(t);
 	const run = limen(p, ["migrate", "--dry-run"]);
-	assert.deepEqual([run.status, outputText(run).includes(KEEPER_ROUTE)], [0, false], run.stderr);
+	assert.deepEqual([run.status, outputText(run).includes(CUT_ROUTE_LINE)], [0, false], run.stderr);
 });
 
 // R-062 Change 5, step 6.1: a copy whose limits file sets no maxJobs refuses every start, and the published vision's
@@ -1915,6 +1921,47 @@ test("MAIN_HOOK_IN_TREE: limen migrate refuses a core.hooksPath inside the worki
 	assert.deepEqual(
 		[run.status, readOutcome(run), snapshot(p.root), existsSync(join(p.root, ".githooks"))],
 		[1, { class: "refused", code: "MAIN_HOOK_IN_TREE", next: "limen migrate" }, before, false],
+		run.stderr,
+	);
+});
+
+/** The root node of the test project's map, whose kind is on its third line. */
+const ROOT_NODE = ".limen/picture/nodes/demo.md";
+
+/** The report's lines of the map step. */
+const mapLines = (text: string): string[] => text.split("\n").filter((line) => line.startsWith("map: "));
+
+/** Writes the map's root node as an older Limen's model job wrote it, with the older kind; the node's current text. */
+async function olderRootNode(p: TestProject): Promise<string> {
+	const file = join(p.root, ROOT_NODE);
+	const current = await readFile(file, "utf8");
+	await writeFile(file, current.replace(/^kind: project$/m, `kind: ${OLDER_PROJECT_KIND}`));
+	return current;
+}
+
+// T-18, R-260 Decision 1, T-28 (3): the map is the project's own data, so limen migrate rewrites the older kind of its
+// root node once, names the file and its line, changes no other byte, and a second run finds nothing to rewrite.
+test("limen migrate: rewrites the older kind of the map's root node to project, once", async (t) => {
+	const p = await project(t);
+	const current = await olderRootNode(p);
+	const run = limen(p, ["migrate"]);
+	const rewritten = await readFile(join(p.root, ROOT_NODE), "utf8");
+	const again = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, mapLines(outputText(run)), rewritten, again.status, mapLines(outputText(again))],
+		[0, [`map: ${ROOT_NODE}:3: rewrote kind ${OLDER_PROJECT_KIND} to project`], current, 0, []],
+		[run.stderr, again.stderr].join("\n"),
+	);
+});
+
+test("--dry-run names the map's root node of the older kind, writes nothing, and names limen migrate", async (t) => {
+	const p = await project(t);
+	await olderRootNode(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, mapLines(outputText(run)), readOutcome(run).next, snapshot(p.root)],
+		[0, [`map: ${ROOT_NODE}:3: would rewrite kind ${OLDER_PROJECT_KIND} to project`], "limen migrate", before],
 		run.stderr,
 	);
 });

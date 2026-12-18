@@ -447,8 +447,8 @@
 			},
 			{
 				"level": "info",
-				"code": "edge.plant",
-				"message": "edge touches the plant \"demo\"; edge dropped",
+				"code": "edge.project",
+				"message": "edge touches the project node \"demo\"; edge dropped",
 				"source": "edges/demo.to-plant.md",
 				"id": "demo.to-plant",
 				"line": 9
@@ -640,7 +640,7 @@
 			{
 				"level": "warn",
 				"code": "node.unknown-kind",
-				"message": "kind \"service\" is not one of plant, module, edge, feature, journey; kept as a node",
+				"message": "kind \"service\" is not one of project, module, edge, feature, journey; kept as a node",
 				"source": "nodes/demo.other.md",
 				"id": "demo.other",
 				"line": 3
@@ -655,8 +655,8 @@
 			},
 			{
 				"level": "error",
-				"code": "plant.multiple",
-				"message": "a second plant; \"demo\" (nodes/demo.md) is the project root; this file is ignored",
+				"code": "project.multiple",
+				"message": "a second project node; \"demo\" (nodes/demo.md) is the project root; this file is ignored",
 				"source": "nodes/demo.plant2.md",
 				"id": "demo.plant2",
 				"line": 3
@@ -664,14 +664,14 @@
 			{
 				"level": "error",
 				"code": "node.bad-field",
-				"message": "\"parent\" of a plant must be null",
+				"message": "\"parent\" of the project node must be null",
 				"source": "nodes/demo.plant2.md",
 				"id": "demo.plant2",
 				"line": 8
 			},
 			{
 				"level": "error",
-				"code": "plant.bad-revision",
+				"code": "project.bad-revision",
 				"message": "\"revision\" must be a full 40-character hexadecimal commit SHA; ignored",
 				"source": "nodes/demo.plant2.md",
 				"id": "demo.plant2",
@@ -687,8 +687,8 @@
 			},
 			{
 				"level": "error",
-				"code": "plant.multiple",
-				"message": "a second plant; \"demo\" (nodes/demo.md) is the project root; this file is ignored",
+				"code": "project.multiple",
+				"message": "a second project node; \"demo\" (nodes/demo.md) is the project root; this file is ignored",
 				"source": "nodes/demo.plant3.md",
 				"id": "demo.plant3",
 				"line": 3
@@ -736,7 +736,7 @@
 			{
 				"level": "error",
 				"code": "ticket.unknown-touch",
-				"message": "unknown place id \"demo.missing\"; fix: replace it with the id: of a module or plant file in the map's nodes/ folder",
+				"message": "unknown place id \"demo.missing\"; fix: replace it with the id: of a module or project file in the map's nodes/ folder",
 				"source": "spec/features/active/F001-alpha/ticket.md",
 				"id": "f001",
 				"line": 4
@@ -767,7 +767,7 @@
 			}
 		]
 	},
-	"unplanted": {
+	"rootless": {
 		"generatedAt": "2026-10-08T12:34:56Z",
 		"project": {
 			"id": "solo",
@@ -803,8 +803,8 @@
 		"diagnostics": [
 			{
 				"level": "error",
-				"code": "plant.missing",
-				"message": "no file has \"kind: plant\"; the project has no root node",
+				"code": "project.missing",
+				"message": "no file has \"kind: project\"; the project has no root node",
 				"source": null,
 				"id": null,
 				"line": null

@@ -1,5 +1,5 @@
 // The owner files (gate 2 §2, A-011 (b), A-095, D-181 (6)): the files of a project that only the owner channel
-// changes, so that no job raises its own limits, rewrites the rules every later role reads, or plants a hook for later
+// changes, so that no job raises its own limits, rewrites the rules every later role reads, or places a hook for later
 // engines (z. 16). It is the one policy of them (T-25 (1)): land refuses a job branch that touches one, the leftovers'
 // overlap rule keeps the named ones, and the owner channel's coverage rule reads the same predicate (R-055). The set is
 // three plain shapes, so it needs no glob package (T-12); the hook on `main` writes the same three into its shell text

@@ -238,9 +238,9 @@ test("limen stats counts a job of the job archive as a record of its route and r
 	]);
 });
 
-// R-165 Change 3: the keeper role is cut, and the records of the keepers that ran stay history in the job archive, read
-// like any other role, as a scout's are (T-33).
-test("limen stats reads an archived record of a keeper job as a row of its role", async (t) => {
+// R-165 Change 3: the spec role is cut, and the records of its jobs that ran stay history in the job archive, under the
+// role an older Limen wrote, read like any other role, as a scout's are (T-33).
+test("limen stats reads an archived record of a job of the cut spec role as a row of its role", async (t) => {
 	const p = await project(t);
 	const times = ["2026-10-02T08:00:00.000Z", "2026-10-02T08:01:00.000Z", "2026-10-02T08:15:00.000Z"];
 	const archived = join(p.root, ".limen", "archive", "2026-10", "2026-10-02-keeper-5e6f7a8b");

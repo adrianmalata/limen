@@ -34,7 +34,7 @@ import {
 import { ignoredSettings } from "../config.ts";
 import { coordinatorRefusals } from "../integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../integrations/herdr.ts";
-import { type GroupRun, presentRun } from "../job/group-cabinet.ts";
+import { type GroupRun, presentRun } from "../job/group-registry.ts";
 import { DEAD_WRAPPER, isTerminal } from "../job/job.ts";
 import { orderedJobs, renderJobDirectory, shownState } from "../job/listing.ts";
 import {
@@ -67,8 +67,8 @@ import {
 	workspaceRepository,
 	workspaceRoot,
 } from "./git.ts";
-import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
+import { packageRoot } from "./limen-package.ts";
 import { FOREIGN_STEP, mainGuardState } from "./main-guard.ts";
 import { ownerParts } from "./owner-view.ts";
 import { copyLayout, missingCopyOrDamage } from "./published-copy.ts";
@@ -698,7 +698,7 @@ async function runningJobLine(scan: Scan, id: string, job: JobFiles): Promise<st
 		.join(" · ");
 }
 
-/** Pulse, silence and advisory of a running job, or why its record is invalid. */
+/** Activity, silence and advisory of a running job, or why its record is invalid. */
 function runningAttention(record: ShownJob): string {
 	if (record.invalid) {
 		return `invalid: ${record.invalid}`;
@@ -706,7 +706,7 @@ function runningAttention(record: ShownJob): string {
 	const silentMs = record.silentMs ?? 0;
 	const silent = silentMs >= limitMilliseconds("silence-seconds") ? `silent ${Math.floor(silentMs / 60_000)}m` : "";
 	return [
-		record.pulse === "dead" ? DEAD_WRAPPER : (record.pulse ?? "unknown activity"),
+		record.activity === "dead" ? DEAD_WRAPPER : (record.activity ?? "unknown activity"),
 		silent,
 		record.advisory ? `advisory: ${record.advisory}` : "",
 	]

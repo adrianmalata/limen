@@ -19,8 +19,8 @@ import {
 	researchUnitFiles,
 } from "../../seat/units.ts";
 import type { Outcome } from "../../src/outcome.ts";
-import { PLANT_LIMITS } from "../../src/project/limits.ts";
-import { PLANT_ROUTES } from "../../src/project/routes.ts";
+import { PROJECT_LIMITS } from "../../src/project/limits.ts";
+import { PROJECT_ROUTES } from "../../src/project/routes.ts";
 import {
 	collectedPath,
 	collectRun,
@@ -368,7 +368,7 @@ async function project(
 	await writeRoutes(root);
 	const routes = options.noResearcher ? { worker: { ...ROUTE, timeout: "90m" } } : options.routes;
 	if (routes !== undefined) {
-		await writeFile(join(root, PLANT_ROUTES), `${JSON.stringify(routes)}\n`);
+		await writeFile(join(root, PROJECT_ROUTES), `${JSON.stringify(routes)}\n`);
 	}
 	await republish(root, f.copies);
 	return root;
@@ -443,7 +443,7 @@ test("a scan refuses a request whose project's copy has the research module off,
 	const ran = await scan(f);
 	assert.deepEqual([ran.code, ran.stdout], [0, `refused ${name}: MODULE_OFF\n`], ran.stderr);
 	const refusal = await stateFile(f, "refused", name);
-	assert.ok(JSON.stringify(refusal).includes(`${PLANT_LIMITS} (\\"modules\\": {\\"research\\": true})`));
+	assert.ok(JSON.stringify(refusal).includes(`${PROJECT_LIMITS} (\\"modules\\": {\\"research\\": true})`));
 	assert.deepEqual([await readdir(f.spool), await stateNames(f, "queue")], [[], []]);
 });
 

@@ -2,13 +2,12 @@
 // tool results, holds a team job's run open at its end while a worker of its team runs and gives it Limen's lifecycle
 // lines and the coordinator's findings as a message, with the count of the findings of teams and workers, whose texts
 // it reads in a tool result alone (R-207, D-267 (5)), marks each delivery accepted, observed and processed by its
-// token, and blocks Pi's `task` tool. Only a member's session holds it (src/runtime/hook-set.ts): the lead is the
-// project's registered coordinator, which hears its group once, by the project's wake of the wake hook, so no
-// coordinator's session registers a lead, starts a timer or gets a delivery (A-080, D-122 (2), R-206 Change 4).
+// token, and blocks Pi's `task` tool. Only a member's session holds it (src/runtime/hook-set.ts): the group's
+// coordinator is the project's registered coordinator, which hears its group once, by the project's wake of the wake
+// hook, so no coordinator's session registers with a group, starts a timer or gets a delivery (A-080, D-122 (2), R-206
+// Change 4).
 import { setTimeout as delay } from "node:timers/promises";
 import { transport } from "../src/config.ts";
-import type { GroupIdentity, GroupMember, GroupRun } from "../src/job/group-cabinet.ts";
-import { groupIdentity, readRun } from "../src/job/group-cabinet.ts";
 import {
 	acceptBatch,
 	acceptTransport,
@@ -17,6 +16,8 @@ import {
 	observeBatch,
 	releaseBatch,
 } from "../src/job/group-events.ts";
+import type { GroupIdentity, GroupMember, GroupRun } from "../src/job/group-registry.ts";
+import { groupIdentity, readRun } from "../src/job/group-registry.ts";
 import { isTerminal } from "../src/job/job.ts";
 import { readRecord, TEAM_ROLE } from "../src/job/record.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";

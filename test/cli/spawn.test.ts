@@ -520,16 +520,19 @@ test("NO_TASK: a team's worker spawn with no task words and no --task-file exits
 });
 
 // R-206 Change 3, W2: a group's coordinator is the project's registered one, which its start tool starts, so the
-// refusal names that start in place of an older Limen's lead hook and its module switch, and no job stands in for it.
-test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the start of the project's coordinator, its groups' too, and leaves no job folder", async (t) => {
+// refusal names that start in place of an older Limen's group hook and its module switch, and no job stands in for it,
+// by the role's name or the one an older Limen gave a group's coordinator (T-18).
+test("SPAWN_COORDINATOR_ROLE: a coordinator spawn exits 1, names the start of the project's coordinator, its groups' too, and leaves no job folder", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { run, before, after } = refusedSpawn(p, [], ["coordinator", "work"]);
+	const older = refusedSpawn(p, [], ["lead", "work"]);
 	assert.deepEqual(
-		[run.status, readOutcome(run).code, after, jobFolders(p)],
-		[1, "SPAWN_LEAD_ROLE", before, []],
+		[run.status, readOutcome(run).code, after, jobFolders(p), [older.run.status, readOutcome(older.run).code]],
+		[1, "SPAWN_COORDINATOR_ROLE", before, [], [1, "SPAWN_COORDINATOR_ROLE"]],
 		run.stderr,
 	);
+	assert.deepEqual(older.after, older.before);
 	assert.match(
 		outputText(run),
 		/the coordinator of the project and of its groups is the session that \S+ \/opt\/limen\/seat\/coordinator\.ts start <project root> starts, never a job; a group's team jobs come only from limen group start/,
@@ -852,7 +855,7 @@ async function teamRun(p: TestProject, as: "team" | "worker", fields: Record<str
 		id: "slot-group",
 		root: p.root,
 		feature: dirname(TICKET),
-		lead: "slot-lead",
+		lead: "slot-session",
 		startedAt: now,
 		teams: ["team-1"],
 		routes: { "team-1": { engine: "pi", provider: "p", model: "m", thinking: "high" } },

@@ -65,7 +65,7 @@ import {
 	workspaceRoot,
 	worktreeForBranch,
 } from "../project/git.ts";
-import { readOptional } from "../project/inherit.ts";
+import { readOptional } from "../project/limen-package.ts";
 import { inheritedPlanning, ticketPointers } from "../project/planning.ts";
 import { qualityWindow, windowStart } from "../project/quality-window.ts";
 import { jobRoute, type RoleRoute } from "../project/routes.ts";
@@ -93,7 +93,9 @@ import { askedOf, carriedJudgments, carriedLine } from "./carry-over.ts";
 import { createJob, spawnerLine } from "./creation.ts";
 import { copiedCriteria, type RecordedCriteria, reviewCriteria, taskTicket, ticketInCopy } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
-import type { GroupMember, GroupRun } from "./group-cabinet.ts";
+import { syncLifecycle } from "./group-events.ts";
+import { memberPacket } from "./group-packet.ts";
+import type { GroupMember, GroupRun } from "./group-registry.ts";
 import {
 	claimMember,
 	groupIdentity,
@@ -102,9 +104,7 @@ import {
 	memberSlotProblem,
 	readRun,
 	teamRoute,
-} from "./group-cabinet.ts";
-import { syncLifecycle } from "./group-events.ts";
-import { memberPacket } from "./group-packet.ts";
+} from "./group-registry.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { jobLabel } from "./label.ts";
 import { PRIOR_FINDINGS, priorFindings } from "./prior-findings.ts";
@@ -874,7 +874,7 @@ async function checkNoUnlandedWork(
 /**
  * A worker launch needs a free slot of its team (`memberSlotProblem`): validate refuses without one, and holds the
  * fact, so a run.json that a group stop or another launch changed in between ends the spawn in STATE_CHANGED. A team's
- * own job is launched by group start or a round, from a run that its caller holds; its claim reads it under the cabinet
+ * own job is launched by group start or a round, from a run that its caller holds; its claim reads it under the group
  * lock.
  */
 async function checkMemberSlot(view: StateView, group: SpawnGroup | undefined): Promise<void> {
@@ -995,7 +995,7 @@ async function checkLaunchAuthority(parsed: SpawnOptions, group: SpawnGroup | un
 	if (!group) {
 		const roleClaim = claimsCoordinator(parsed.role);
 		if (roleClaim) {
-			throw refused("SPAWN_LEAD_ROLE", roleClaim);
+			throw refused("SPAWN_COORDINATOR_ROLE", roleClaim);
 		}
 		return;
 	}
@@ -1388,14 +1388,19 @@ function executeWorktree(root: string, plan: WorktreePlan): string {
 	}
 	return plan.path;
 }
+/** The role an older Limen gave a group's coordinator, which a spawn refuses as it refuses `coordinator` (T-18). */
+const OLDER_COORDINATOR_ROLE = "lead";
 /**
  * Why a spawn outside a group of `role` claims the coordinator's role, the project's coordinator, which is no job: its
- * name or `lead`, the word an older Limen gave a group's coordinator; undefined for any other role. A group's team job
- * is the role `team`, which only a group start launches (R-208 Change 4).
+ * name or `OLDER_COORDINATOR_ROLE`; undefined for any other role. A group's team job is the role `team`, which only a
+ * group start launches (R-208 Change 4).
  */
 function claimsCoordinator(role: string | undefined): string | undefined {
-	if (role === "coordinator" || role === "lead") {
-		return `refusing spawn coordinator/lead: the coordinator of the project and of its groups is the session that ${COORDINATOR_START} <project root> starts, never a job; a group's team jobs come only from limen group start`;
+	if (role === "coordinator" || role === OLDER_COORDINATOR_ROLE) {
+		return (
+			`refusing spawn ${role}: the coordinator of the project and of its groups is the session that` +
+			` ${COORDINATOR_START} <project root> starts, never a job; a group's team jobs come only from limen group start`
+		);
 	}
 }
 

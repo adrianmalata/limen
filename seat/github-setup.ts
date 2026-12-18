@@ -495,7 +495,7 @@ async function requireRealGrants(grants: Pick<Plan, "traverse" | "read">, again:
 /**
  * Refuses with POLLER_ENTRY_UNSAFE, before any change, a link or a wrong kind of entry at a path the setup makes or
  * changes below a folder the poller's account owns (review round 1, finding 1): its home, the root of its state, each
- * pinned project's folder there and each pin. That account can plant a link there, and root would change the owner or
+ * pinned project's folder there and each pin. That account can place a link there, and root would change the owner or
  * the mode of what it names; the changes themselves go through descriptors that a link fails (`folder`, the pins'
  * atomic writes).
  */
@@ -611,7 +611,7 @@ async function pollerAccount(input: GithubSetupInput, plan: Plan, said: string[]
 
 /**
  * Makes the one folder `path` when it is absent, private to root until it is given its owner, its group and its mode
- * through a descriptor opened with `O_NOFOLLOW`: a link planted at `path` fails that open, so root never changes
+ * through a descriptor opened with `O_NOFOLLOW`: a link placed at `path` fails that open, so root never changes
  * what a link names, and the umask plays no part (review round 1, finding 1). Its parent must exist.
  */
 async function folder(path: string, owner: number, gid: number, mode: number): Promise<void> {

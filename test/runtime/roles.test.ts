@@ -72,7 +72,7 @@ test("A-081: exactly the reviewer, the judge and the researcher are read-only, a
 	);
 });
 
-// R-208 Change 4, T-18: `coordinator` names only the owner-facing coordinator, which is no job, so a group's team is
+// R-208 Change 4, T-18: `coordinator` names only the project's coordinator, which is no job, so a group's team is
 // the role `team`, the word of its key in the routes file, whose preamble is the package's templates/team.md.
 test("T-18: a group's team is the job role team of the group module, which writes, with its preamble templates/team.md, and no job role is named coordinator", async (t) => {
 	const root = await project(t);
@@ -86,8 +86,8 @@ test("T-18: a group's team is the job role team of the group module, which write
 	);
 });
 
-// D-123: the coordinator's start tool applies the coordinator's entry; it is no table key, since the owner-facing
-// coordinator is no job. R-052: Pi's allowlist also filters a hook's tools, so the entry names `handoff`.
+// D-123: the coordinator's start tool applies the coordinator's entry; it is no table key, since the coordinator is no
+// job. R-052: Pi's allowlist also filters a hook's tools, so the entry names `handoff`.
 test("D-123: the coordinator session's entry holds Pi's four default tools and handoff, no skill, and is not read-only", () => {
 	assert.deepEqual(
 		{ ...COORDINATOR_SESSION, keyed: JOB_ROLES.some((role) => role === COORDINATOR_SESSION) },

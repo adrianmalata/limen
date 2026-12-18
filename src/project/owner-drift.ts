@@ -7,7 +7,7 @@
 // job start refuse (T-03, A-014), the test cap that only the vision's old sentence names, which land no longer reads
 // (T-11), a limits file with no valid `gateCommand`, which leaves every criteria run's gate not run (R-159), a routes
 // file that is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152 Change 8), and a routes
-// file that still holds the route of the cut keeper, which no start reads (R-165 Change 4).
+// file that still holds the route of the spec role R-165 cut, which no start reads (R-165 Change 4).
 // `limen migrate` prints them, so the owner commits, lands or sets each through the owner channel's
 // land-owner; it reads the files as data, takes no setting from them, and writes nothing (D-182 (2), (3)).
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
@@ -16,11 +16,11 @@ import { shownField } from "../boundary.ts";
 import { GATE_ID } from "../spec/acceptance.ts";
 import { missingPath } from "../system-error.ts";
 import { checkoutFiles, fileAtHead, hasCommit, headChanges, isGitRepository, untrackedFiles } from "./git.ts";
-import { GATE_EXAMPLE, GATE_EXPECTED, limitsOf, PLANT_LIMITS } from "./limits.ts";
+import { GATE_EXAMPLE, GATE_EXPECTED, limitsOf, PROJECT_LIMITS } from "./limits.ts";
 import type { Module } from "./modules.ts";
 import { isOwnerPath } from "./owner-files.ts";
 import { missingCopy, promptRoot } from "./published-copy.ts";
-import { cutRouteLines, missingRouteLines, PLANT_ROUTES } from "./routes.ts";
+import { cutRouteLines, missingRouteLines, PROJECT_ROUTES } from "./routes.ts";
 
 /** The board, which the report compares beside the owner files, since the coordinator's digest reads it (R-133). */
 const BOARD = "spec/build.md";
@@ -84,7 +84,8 @@ function againstCopy(root: string, copy: string): OwnerDrift {
 			files.push({ path, how });
 		}
 	}
-	return { compared: "the published copy", files, switches: onlyInCheckout(root, fileText(join(copy, PLANT_LIMITS))) };
+	const switches = onlyInCheckout(root, fileText(join(copy, PROJECT_LIMITS)));
+	return { compared: "the published copy", files, switches };
 }
 
 /**
@@ -107,7 +108,7 @@ function againstHead(root: string): OwnerDrift {
 	const files = [...changed, ...untracked]
 		.filter(({ path }) => compared(path))
 		.sort((a, b) => (a.path < b.path ? -1 : 1));
-	return { compared: "HEAD", files, switches: onlyInCheckout(root, fileAtHead(root, PLANT_LIMITS)) };
+	return { compared: "HEAD", files, switches: onlyInCheckout(root, fileAtHead(root, PROJECT_LIMITS)) };
 }
 
 /**
@@ -116,7 +117,7 @@ function againstHead(root: string): OwnerDrift {
  */
 function onlyInCheckout(root: string, reference: string | undefined): readonly Module[] {
 	const theirs = limitsOf(reference).modules;
-	return [...limitsOf(fileText(join(root, PLANT_LIMITS))).modules].filter((module) => !theirs.has(module));
+	return [...limitsOf(fileText(join(root, PROJECT_LIMITS))).modules].filter((module) => !theirs.has(module));
 }
 
 /**
@@ -187,25 +188,29 @@ export function settingLines(root: string): string[] {
 	}
 	const { whose, text } = reference;
 	const lines: string[] = [];
-	const { limits } = limitsOf(text(PLANT_LIMITS));
+	const { limits } = limitsOf(text(PROJECT_LIMITS));
 	if (limits.maxJobs === undefined) {
 		lines.push(
-			`maxJobs: ${whose} ${PLANT_LIMITS} sets no valid maxJobs, so every job start refuses until the owner sets maxJobs, an integer of at least 1, there through the owner channel's land-owner`,
+			`maxJobs: ${whose} ${PROJECT_LIMITS} sets no valid maxJobs, so every job start refuses until the owner sets` +
+				" maxJobs, an integer of at least 1, there through the owner channel's land-owner",
 		);
 	}
 	const cap = OLD_CAP.exec(text(VISION) ?? "")?.[1];
 	if (cap !== undefined) {
 		const setting = `"testLineCap": {"lines": ${cap.replaceAll(",", "")}, "path": "test"}`;
 		lines.push(
-			`testLineCap: ${whose} ${VISION} caps test/ at ${cap} lines in a sentence Limen no longer reads; the owner sets ${setting} in ${PLANT_LIMITS} through the owner channel's land-owner`,
+			`testLineCap: ${whose} ${VISION} caps test/ at ${cap} lines in a sentence Limen no longer reads;` +
+				` the owner sets ${setting} in ${PROJECT_LIMITS} through the owner channel's land-owner`,
 		);
 	}
 	if (limits.gateCommand === undefined) {
 		lines.push(
-			`gateCommand: ${whose} ${PLANT_LIMITS} sets no valid gateCommand, so every criteria run records ${GATE_ID} not run until the owner sets gateCommand, ${GATE_EXPECTED}, such as ${GATE_EXAMPLE}, there through the owner channel's land-owner`,
+			`gateCommand: ${whose} ${PROJECT_LIMITS} sets no valid gateCommand, so every criteria run records ${GATE_ID}` +
+				` not run until the owner sets gateCommand, ${GATE_EXPECTED}, such as ${GATE_EXAMPLE},` +
+				" there through the owner channel's land-owner",
 		);
 	}
-	const routes = text(PLANT_ROUTES);
+	const routes = text(PROJECT_ROUTES);
 	return [...lines, ...missingRouteLines(whose, routes), ...cutRouteLines(routes)];
 }
 

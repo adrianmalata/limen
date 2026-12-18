@@ -42,7 +42,7 @@ import {
 import { limenCommand, WIDTH } from "../parser.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import { fileAtHead, hasCommit, isGitRepository, limenRoot, repoRoot, shortCommit } from "../project/git.ts";
-import { readOptional } from "../project/inherit.ts";
+import { readOptional } from "../project/limen-package.ts";
 import { fitted, slugOf, wrapped, wrappedView } from "../word-cut.ts";
 import { type Criterion, criterionLine, surveyCriteria } from "./acceptance.ts";
 import { type FrontMatterValue, frontMatterText } from "./front-matter.ts";
@@ -284,13 +284,13 @@ export async function writeNewTicket(request: NewTicket, cwd: string, whole?: Wh
 export type NewTicketOptions = { readonly whole: WholeTicket | undefined; readonly again: string | null };
 
 /**
- * What `ticket new`'s validate decided (T-38 (1)): the checkout's root, the plant whose ticket-number lock guards the
+ * What `ticket new`'s validate decided (T-38 (1)): the checkout's root, the project whose ticket-number lock guards the
  * write, the ticket with the number it held, the ticket's whole text, and, with an estimate, the lines of the closed
  * tickets' work times it read.
  */
 type NewTicketPlan = {
 	readonly root: string;
-	readonly plant: string;
+	readonly project: string;
 	readonly written: WrittenTicket;
 	readonly text: string;
 	readonly basis: readonly string[] | undefined;
@@ -309,8 +309,8 @@ type NewTicketMade = { readonly written: WrittenTicket; readonly basis: readonly
  * refuses, in this order, an argument it cannot take (`checkedTitle`), a folder outside every repository, a read of the
  * job records that refuses, for an estimate (R-219 Decision 3), the title's length and the milestone
  * (`newTicketRefusal`), a place the picture map lacks while the module is on, and a template with no `## Outcome`;
- * then it holds the next free number of the checkout and the plant, a job's `LIMEN_CONTEXT_ROOT` (R-219 Decision 5
- * (a)). Apply reads that number again under the plant's ticket-number lock (A-055), so a number another run took in
+ * then it holds the next free number of the checkout and the project, a job's `LIMEN_CONTEXT_ROOT` (R-219 Decision 5
+ * (a)). Apply reads that number again under the project's ticket-number lock (A-055), so a number another run took in
  * between ends it in STATE_CHANGED, and writes the folder and the file, which no other run can then take.
  */
 export function newTicketOperation(
@@ -329,19 +329,19 @@ export function newTicketOperation(
 			if (refusal !== undefined) {
 				throw refusal;
 			}
-			const plant = context ?? root;
+			const project = context ?? root;
 			if (request.touches.length) {
-				await (await pictureMapCheck(plant))?.checkTouches(root, plant, request.touches);
+				await (await pictureMapCheck(project))?.checkTouches(root, project, request.touches);
 			}
 			const made =
 				options.whole === undefined ? await templateBody(view, root, title, request.survey) : wholeBody(options.whole);
 			const body = request.estimate === undefined ? made : (code: string) => withEstimateSection(made(code));
-			const code = await view.hold(`the next free ticket number of ${plant}`, () => nextFreeCode([root, plant]));
+			const code = await view.hold(`the next free ticket number of ${project}`, () => nextFreeCode([root, project]));
 			const path = join("spec", "features", "planned", `${code}-${slugOf(title)}`, "ticket.md");
 			const text = `${frontMatterText(newFields(request, localDay()))}\n# ${code} · ${title}\n\n${body(code)}`;
-			return { root, plant, written: { code, path }, text, basis };
+			return { root, project, written: { code, path }, text, basis };
 		},
-		lock: ({ plant }) => ticketNumberLock(plant),
+		lock: ({ project }) => ticketNumberLock(project),
 		apply: async ({ root, written, text, basis }) => {
 			mkdirSync(join(root, "spec", "features", "planned"), { recursive: true });
 			mkdirSync(join(root, dirname(written.path)));

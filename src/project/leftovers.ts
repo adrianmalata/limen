@@ -3,7 +3,7 @@
 import { type Dirent, lstatSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { hasCode } from "../system-error.ts";
-import { packageRoot } from "./inherit.ts";
+import { packageRoot } from "./limen-package.ts";
 
 /**
  * A file or directory that a cut feature left in a project; `path` is relative to the project root. With a `marker`,
@@ -32,7 +32,7 @@ const IDENTICAL_COPIES = [["AGENTS.md", "templates/manual.md"]] as const;
 /**
  * Each role whose project copy `.agents/limen/<role>.md` R-040 leaves unread: the package's roles as R-040 named them,
  * a group's team then `coordinator` (R-208 renamed it `team`, which no project copy ever had), and three cut ones, the
- * keeper's since R-165.
+ * spec role's among them since R-165, each by the name an older Limen gave its copy.
  */
 const ROLE_COPIES = [
 	"coordinator",

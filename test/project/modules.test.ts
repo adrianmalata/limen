@@ -9,7 +9,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LimenError } from "../../src/outcome.ts";
-import { PLANT_LIMITS } from "../../src/project/limits.ts";
+import { PROJECT_LIMITS } from "../../src/project/limits.ts";
 import { MODULES, moduleOn, requireModule } from "../../src/project/modules.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { GROUPS } from "../../src/registry.ts";
@@ -116,7 +116,9 @@ test("MODULE_OFF: requireModule of a module that is off refuses with the copy's 
 		class: "refused",
 		code: "MODULE_OFF",
 		next: moduleRequest("group"),
-		message: `the group module is off in this project; the owner switches it on in ${join(link, PLANT_LIMITS)} ("modules": {"group": true}) through the owner channel's land-owner`,
+		message:
+			`the group module is off in this project; the owner switches it on in ${join(link, PROJECT_LIMITS)}` +
+			` ("modules": {"group": true}) through the owner channel's land-owner`,
 	});
 	assert.deepEqual(snapshot(root), before);
 	assert.equal(requireModule(root, "github"), undefined);

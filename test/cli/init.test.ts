@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BRIDGE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
-import { maxJobs, plantLimits } from "../../src/project/limits.ts";
+import { maxJobs, projectLimits } from "../../src/project/limits.ts";
 import { mainGuardState } from "../../src/project/main-guard.ts";
 import { coordinatorRoute, ignoredRoutes, jobRoute } from "../../src/project/routes.ts";
 import { withEnvironment } from "../environment.ts";
@@ -265,7 +265,7 @@ const PROPOSED_LIMITS = [
 
 /**
  * The routes file `limen init` proposes, written out (R-153 Change 1): three roles, each on pi-claude/claude-opus-5-5,
- * and no keeper, which R-165 cut.
+ * and no route of the spec role, which R-165 cut.
  */
 const PROPOSED_ROUTES = [
 	"{",
@@ -363,8 +363,8 @@ test("the limits and routes files limen init writes, read from a published copy,
 	assert.deepEqual(
 		{
 			maxJobs: maxJobs(fresh),
-			modules: [...plantLimits(fresh).modules],
-			ignored: [...plantLimits(fresh).ignored, ...ignoredRoutes(fresh)],
+			modules: [...projectLimits(fresh).modules],
+			ignored: [...projectLimits(fresh).ignored, ...ignoredRoutes(fresh)],
 			coordinator: coordinatorRoute(fresh),
 			jobs: ["worker", "reviewer"].map((role) => jobRoute(fresh, role)),
 		},

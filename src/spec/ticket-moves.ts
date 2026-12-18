@@ -701,7 +701,7 @@ export type Renumbered = {
  * The operation of `limen ticket renumber FNNN FMMM` (A-045, R-166): the one planned ticket of `FNNN` moves to
  * `planned/FMMM-<slug>/`, its title line and its Acceptance's Check of its folder rewritten, with the board, in one
  * commit `Renumber FNNN to FMMM: <title>` with the trailer `Limen-Command: ticket renumber FNNN FMMM`, under the lock of
- * the ticket lanes and, for the commit, the plant's ticket-number lock, so `ticket new` never takes the same number
+ * the ticket lanes and, for the commit, the project's ticket-number lock, so `ticket new` never takes the same number
  * (Decision (6)). Its refusals come before any write (Decision (5)): an active ticket (TICKET_STARTED), a closed one
  * (TICKET_CLOSED), none (NO_TICKET), two planned folders of the number (TICKET_CHECK_FAILED), a number taken
  * (NUMBER_TAKEN), and a start's refusals of the board, the folder and the place it moves to.

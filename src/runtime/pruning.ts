@@ -13,7 +13,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { atomicRename, makeDurableFolder } from "../atomic-write.ts";
 import { shownField } from "../boundary.ts";
 import { CREATION_PREFIXES, worktreeGuard, worktreeLock } from "../job/creation.ts";
-import { retainedGroupJob } from "../job/group-cabinet.ts";
+import { retainedGroupJob } from "../job/group-registry.ts";
 import { everRan, isTerminal } from "../job/job.ts";
 import {
 	archiveMonth,

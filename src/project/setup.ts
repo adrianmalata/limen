@@ -19,12 +19,12 @@ import { checkRequirements } from "../platform/requirements.ts";
 import { BOARD, generateBoard } from "../spec/board.ts";
 import { missingPath } from "../system-error.ts";
 import { hasCommit, isGitRepository, NO_COMMIT, repoRoot, workspaceRoot } from "./git.ts";
-import { removeHookCopies } from "./inherit.ts";
 import { dropLeftovers, LEFTOVERS } from "./leftovers.ts";
-import { PLANT_LIMITS } from "./limits.ts";
+import { removeHookCopies } from "./limen-package.ts";
+import { PROJECT_LIMITS } from "./limits.ts";
 import { guardRefusal, installMainGuard, type MainGuard, mainGuardState } from "./main-guard.ts";
 import { MODULES } from "./modules.ts";
-import { PLANT_ROUTES, type ROUTE_ROLES } from "./routes.ts";
+import { PROJECT_ROUTES, type ROUTE_ROLES } from "./routes.ts";
 import { registerProject } from "./seat.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -66,12 +66,12 @@ function ownerText(value: unknown): string {
  */
 const OWNER_SETTINGS: readonly ProjectFile[] = [
 	{
-		path: PLANT_LIMITS,
+		path: PROJECT_LIMITS,
 		text: ownerText(PROPOSED_LIMITS),
 		shown: `maxJobs ${PROPOSED_LIMITS.maxJobs}, every module off`,
 	},
 	{
-		path: PLANT_ROUTES,
+		path: PROJECT_ROUTES,
 		text: ownerText(
 			Object.fromEntries(PROPOSED_ROUTES.map(({ role, ...level }) => [role, { ...PROPOSED_MODEL, ...level }])),
 		),
@@ -187,7 +187,9 @@ export function initOperation(cwd: string, out: CommandText, again: string | nul
 				out.line(NO_COMMIT);
 			}
 			out.line(
-				`next: check ${PLANT_LIMITS} and ${PLANT_ROUTES}, write spec/vision.md and .agents/limen/styleguide.md, and commit them; Limen reads all four only from the published copy the owner channel writes after it publishes main; then start a coordinator for this folder (docs/setup.md)`,
+				`next: check ${PROJECT_LIMITS} and ${PROJECT_ROUTES}, write spec/vision.md and .agents/limen/styleguide.md,` +
+					" and commit them; Limen reads all four only from the published copy the owner channel writes after it" +
+					" publishes main; then start a coordinator for this folder (docs/setup.md)",
 			);
 		},
 	};

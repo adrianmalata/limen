@@ -294,7 +294,7 @@ export const ENVIRONMENT = {
 	},
 	LIMEN_COORDINATOR: {
 		kind: "removed",
-		carries: "1 in the owner-facing coordinator's session, which the GitHub commands and the spawner line read",
+		carries: "1 in the coordinator's session, which the GitHub commands and the spawner line read",
 		replacement: "the project's coordinator registration, .limen/coordinator.json, which its start tool writes",
 	},
 } as const satisfies Readonly<Record<string, Entry>>;

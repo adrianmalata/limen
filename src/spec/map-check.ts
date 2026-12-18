@@ -5,9 +5,10 @@
 // Limen commit that changes a ticket folder, and `limen spec fix`, rewrite each one at the ticket's old folder to the
 // folder HEAD holds (`rewriteMapSources`), and land and `limen ticket check` refuse each one HEAD holds elsewhere or
 // nowhere (`mapSourceProblems`), so "fixed" and "passes land" are one check (A-072). While the module is off the core
-// checks only the syntax of `touches:` (src/spec/tickets.ts) and reads no file of `.limen/picture`. No other core file
-// imports src/picture/ (test/structure.test.ts). The call is no step of a job's end, so a job runs one version of the
-// code (gate 2 §7 D3).
+// checks only the syntax of `touches:` (src/spec/tickets.ts) and reads no file of `.limen/picture`, but for `limen
+// migrate`'s rewrite of the root node's older kind (`rewriteMapKinds`, R-260 Decision 1). No other core file imports
+// src/picture/ (test/structure.test.ts). The call is no step of a job's end, so a job runs one version of the code
+// (gate 2 §7 D3).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { hasCommit, isGitRepository } from "../project/git.ts";
@@ -41,15 +42,29 @@ export type MapCheck = {
 	readonly rewriteSources: (root: string) => Promise<readonly string[]>;
 	/** Each source of the map of `root` that names a ticket's folder HEAD holds elsewhere or nowhere. */
 	readonly sourceProblems: (root: string) => Promise<readonly SourceProblem[]>;
+	/** Rewrites the root node's older kind in the map of `root`, unless `dryRun`; a line for each file. */
+	readonly rewriteOlderKinds: (root: string, dryRun: boolean) => Promise<readonly string[]>;
 };
 
 /** The Picture module's map check while the picture module is on in the project at `root`; undefined while it is off. */
 export async function pictureMapCheck(root: string): Promise<MapCheck | undefined> {
-	if (!moduleOn(root, "picture")) {
-		return undefined;
-	}
+	return moduleOn(root, "picture") ? pictureModule() : undefined;
+}
+
+/** The Picture module's map check, by this file's one import call of it. */
+async function pictureModule(): Promise<MapCheck> {
 	const check: MapCheck = await import("../picture/ticket-map.ts");
 	return check;
+}
+
+/**
+ * The lines of `limen migrate`'s map step in the project at `root` (R-260 Decision 1): each file of its map whose root
+ * node holds the kind an older Limen wrote, rewritten unless `dryRun`; none with no map folder. It loads the Picture
+ * module with the module off too, since the map is the project's own data, which the migration rewrites once, and the
+ * owner switches a module on after the migration names it in use (R-044 Change 8).
+ */
+export async function rewriteMapKinds(root: string, dryRun: boolean): Promise<readonly string[]> {
+	return existsSync(join(root, MAP_FOLDER)) ? (await pictureModule()).rewriteOlderKinds(root, dryRun) : [];
 }
 
 /**

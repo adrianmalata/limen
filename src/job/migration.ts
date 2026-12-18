@@ -26,9 +26,12 @@
 // nothing written (R-164 Decision (5)), it prints the prose of an older board and commits the generated one before the
 // job steps. Right after it the run installs the hook on `main` in a Git project (src/project/main-guard.ts, R-156),
 // whose place it reads before the first write too, so a hook of the project's own stops the run with nothing written;
-// the report gives the hook one line, which a dry run words as what it would do. After the module lines the report
-// names what the groups of an older Limen left, which it changes not: the lead hook's `.limen/group-leads/` for removal,
-// and each run neither stopped nor closed, to stop or close before the deployment (R-206 Change 9).
+// the report gives the hook one line, which a dry run words as what it would do. The map step follows it, planned
+// before the first write as well: it rewrites the kind an older Limen gave the root node of the project's map, a line
+// for each file (src/spec/map-check.ts, R-260 Decision 1). After the module lines the report names what the groups of
+// an older Limen left, which it changes not: the registrations `.limen/group-leads/` of the hook an older Limen ran in
+// a group's coordinator session, for removal, and each run neither stopped nor closed, to stop or close before the
+// deployment (R-206 Change 9).
 import { existsSync, lstatSync, type Stats } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -40,7 +43,7 @@ import { LimenError, type Success } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { platform } from "../platform/platform.ts";
 import { branchTip, committerTime, isGitRepository, limenRoot } from "../project/git.ts";
-import { PLANT_LIMITS } from "../project/limits.ts";
+import { PROJECT_LIMITS } from "../project/limits.ts";
 import { guardRefusal, installMainGuard, type MainGuard, mainGuardState } from "../project/main-guard.ts";
 import { MODULES, type Module } from "../project/modules.ts";
 import { driftLines, type OwnerDrift, ownerDrift, settingLines } from "../project/owner-drift.ts";
@@ -50,6 +53,7 @@ import { JOB_ROLES } from "../runtime/roles.ts";
 import { acceptanceMessage } from "../spec/acceptance.ts";
 import { type BoardPlan, boardStepLines, migrateBoard, planBoardMigration } from "../spec/board-migration.ts";
 import { landClosingCommits } from "../spec/lanes.ts";
+import { rewriteMapKinds } from "../spec/map-check.ts";
 import {
 	migrateTickets,
 	planTicketMigration,
@@ -61,7 +65,7 @@ import {
 import { openOutcomes } from "../spec/ticket-outcome.ts";
 import { untypedTickets } from "../spec/tickets.ts";
 import { unlessMissing } from "../system-error.ts";
-import { type GroupRun, readRun } from "./group-cabinet.ts";
+import { type GroupRun, readRun } from "./group-registry.ts";
 import { hexEndOf, TOKEN, tokenOf } from "./id.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import {
@@ -191,8 +195,9 @@ export type MigrationReport = {
 	/** The records of the job archive the module report could not read (R-044 Decision 20 G5). */
 	readonly damagedRecords: number;
 	/**
-	 * The lines of what the groups of an older Limen left that the owner ends before the deployment: the lead hook's
-	 * folder, which nothing reads now, and each run neither stopped nor closed (R-206 Change 9, D-079).
+	 * The lines of what the groups of an older Limen left that the owner ends before the deployment: the folder of an
+	 * older group hook's registrations, which nothing reads now, and each run neither stopped nor closed (R-206 Change 9,
+	 * D-079).
 	 */
 	readonly groups: readonly string[];
 	/** The owner files and module switches in which the checkout differs from what the readers take (R-137). */
@@ -220,6 +225,11 @@ export type MigrationReport = {
 	 * undefined in a folder that is no Git repository, which gets no hook.
 	 */
 	readonly guard: MainGuard | undefined;
+	/**
+	 * The map step's lines: each file of the project's map whose root node an older Limen wrote with the older kind,
+	 * which the run rewrites, or with a dry run would (R-260 Decision 1).
+	 */
+	readonly map: readonly string[];
 	readonly olderIds: readonly string[];
 	readonly collisions: ReadonlyArray<{ readonly token: string; readonly ids: readonly string[] }>;
 	readonly unmigratedShares: ReadonlyArray<{
@@ -255,7 +265,8 @@ export async function migrateProjectAt(cwd: string, dryRun: boolean, again: stri
 		report.tickets.changed.length > 0 ||
 		report.board.board !== undefined ||
 		report.guard?.state === "missing" ||
-		report.guard?.state === "stale";
+		report.guard?.state === "stale" ||
+		report.map.length > 0;
 	const stopped = ticketsRefusal(report.tickets) !== undefined || report.board.refusal !== undefined;
 	const runs = changes && !stopped && report.guard?.state !== "foreign";
 	return { next: dryRun && runs ? "limen migrate" : null, text: reportLines(report).join("\n") };
@@ -338,6 +349,9 @@ export function migrationOperation(
 			if (!dryRun && guard?.state === "foreign") {
 				throw guardRefusal(guard, MIGRATE);
 			}
+			// The map step is planned before the first write too (R-260 Decision 1): each map file whose root node an older
+			// Limen wrote with the older kind, which apply rewrites and a dry run names.
+			const map = await view.hold(`the map of ${root}`, () => rewriteMapKinds(root, true));
 			// Each folder's step is planned here too, writing nothing, so a folder whose files do not read stops the run
 			// before its first write; with `dryRun` this is the report.
 			const jobs = await jobSteps(root, folders.ids, true);
@@ -354,6 +368,7 @@ export function migrationOperation(
 				board,
 				boardWritten: undefined,
 				guard,
+				map,
 			};
 			return { root, ids: folders.ids, report };
 		},
@@ -368,7 +383,8 @@ export function migrationOperation(
 			if (report.guard !== undefined) {
 				await installMainGuard(root, MIGRATE);
 			}
-			return { ...report, ...(await jobSteps(root, ids, false)), dryRun: false, ticketRun, boardWritten };
+			const map = await rewriteMapKinds(root, false);
+			return { ...report, ...(await jobSteps(root, ids, false)), dryRun: false, ticketRun, boardWritten, map };
 		},
 	};
 }
@@ -522,21 +538,25 @@ async function moduleUses(
 	});
 	return { modules, damagedRecords: damaged };
 }
-/** The lead hook's folder of registrations below `.limen/`, which an older Limen wrote and nothing reads now (R-206). */
-const GROUP_LEADS = ".limen/group-leads/";
+/**
+ * The folder below `.limen/` where the hook an older Limen ran in a group's coordinator session wrote its
+ * registrations, by the name that Limen gave it; nothing reads it now (R-206).
+ */
+const OLDER_GROUP_REGISTRATIONS = ".limen/group-leads/";
 
 /**
- * The report's lines of what the groups of an older Limen left in the project at `root` (R-206 Change 9): the lead
- * hook's `.limen/group-leads/`, which nothing reads since the lead is the registered coordinator, for the owner to
+ * The report's lines of what the groups of an older Limen left in the project at `root` (R-206 Change 9): the folder
+ * `OLDER_GROUP_REGISTRATIONS`, which nothing reads since a group's coordinator is the registered one, for the owner to
  * remove, and each run neither stopped nor closed, to stop or close before the deployment, which runs with no job
  * (D-079); a run whose file does not read, by its code, whatever kept it from reading, since the run's reader gives
  * every failure of its file as a typed error (`readRun`, R-206 review round 3 note 3, R-208 Change 6), and the report
  * goes on with the next run. It removes and changes nothing.
  */
 async function groupLines(root: string): Promise<string[]> {
-	const leads = existsSync(join(root, GROUP_LEADS))
+	const registrations = existsSync(join(root, OLDER_GROUP_REGISTRATIONS))
 		? [
-				`group leads: ${GROUP_LEADS} is left over from the lead hook, which Limen no longer runs, and nothing reads it; remove it`,
+				`group registrations: ${OLDER_GROUP_REGISTRATIONS} is left over from the hook an older Limen ran in a group's` +
+					" coordinator, which Limen no longer runs, and nothing reads it; remove it",
 			]
 		: [];
 	const open: string[] = [];
@@ -555,7 +575,7 @@ async function groupLines(root: string): Promise<string[]> {
 			);
 		}
 	}
-	return [...leads, ...open];
+	return [...registrations, ...open];
 }
 
 /**
@@ -604,7 +624,8 @@ function moduleLines(modules: readonly ModuleUse[], damaged: number): string[] {
 		...(damaged > 0 ? [`job archive: ${damaged} damaged record${damaged === 1 ? "" : "s"} not read`] : []),
 		...(named.length > 0
 			? [
-					`modules: the owner switches each on in ${PLANT_LIMITS} ("modules": {"<name>": true}) through the owner channel's land-owner`,
+					`modules: the owner switches each on in ${PROJECT_LIMITS} ("modules": {"<name>": true})` +
+						" through the owner channel's land-owner",
 				]
 			: []),
 	];
@@ -1063,6 +1084,7 @@ export function reportLines(report: MigrationReport): string[] {
 		...ticketLines(report.tickets, report.dryRun, report.ticketRun),
 		...boardStepLines(report.board, report.dryRun, report.boardWritten),
 		guardReportLine(dirname(dirname(report.jobsRoot)), report.guard, report.dryRun),
+		...report.map,
 	];
 	const would = report.dryRun ? "would " : "";
 	for (const step of report.steps) {

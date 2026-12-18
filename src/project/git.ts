@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { type MainMover, mainMoveEnvironment, transport } from "../config.ts";
 import { SHA1_ID } from "../git-names.ts";
-import { readRunSync } from "../job/group-cabinet.ts";
+import { readRunSync } from "../job/group-registry.ts";
 import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
 import { gitStartFailure } from "../platform/requirements.ts";
 import { hasCode } from "../system-error.ts";
@@ -86,7 +86,7 @@ export function limenRoot(cwd: string): string {
 				(member) => member.id === transport("LIMEN_JOB_ID") && member.team === transport("LIMEN_TEAM_ID"),
 			)
 		) {
-			throw refused("GROUP_CONTEXT", "group identity does not match the canonical cabinet");
+			throw refused("GROUP_CONTEXT", "group identity does not match the group registry");
 		}
 		return root;
 	}

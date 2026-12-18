@@ -8,7 +8,7 @@
 // project at a working directory, which takes git, is src/project/git.ts's.
 import { refused } from "../outcome.ts";
 import { ownerRequest } from "../owner/request.ts";
-import { copyLimits, limitsFile, PLANT_LIMITS, plantLimits } from "./limits.ts";
+import { copyLimits, limitsFile, PROJECT_LIMITS, projectLimits } from "./limits.ts";
 
 /**
  * The modules in their order, the order of the help and of a message's module parts. `research` has its roles, its
@@ -45,7 +45,7 @@ export function moduleTitle(module: Module): string {
  * Decision 12); NO_PUBLISHED_COPY (exit code 4) while the project has no copy (D-181 (3)).
  */
 export function modulesOn(root: string): ReadonlySet<Module> {
-	return plantLimits(root).modules;
+	return projectLimits(root).modules;
 }
 
 /** Whether `module` is on in the published copy of the project at `root`. */
@@ -74,7 +74,7 @@ export function requireModule(root: string, module: Module): void {
 			"MODULE_OFF",
 			`the ${module} module is off in this project; the owner switches it on in ${limitsFile(root)} (${field}) through the owner channel's land-owner`,
 			ownerRequest({
-				need: `the ${module} module switched on: ${field} in ${PLANT_LIMITS}`,
+				need: `the ${module} module switched on: ${field} in ${PROJECT_LIMITS}`,
 				without: `the ${module} module stays off, and the work goes on without it`,
 				question: `Do you switch the ${module} module on?`,
 			}),
@@ -88,5 +88,8 @@ export function requireModule(root: string, module: Module): void {
  * channel's `land-owner`, as MODULE_OFF names them with the copy's path (R-137 Decision 10 F3).
  */
 export function switchPlace(module: Module): string {
-	return `the published copy's ${PLANT_LIMITS} ("modules": {"${module}": true}), which the owner changes through the owner channel's land-owner`;
+	return (
+		`the published copy's ${PROJECT_LIMITS} ("modules": {"${module}": true}),` +
+		" which the owner changes through the owner channel's land-owner"
+	);
 }

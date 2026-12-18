@@ -13,8 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { after, test } from "node:test";
-import { packageRoot } from "../../src/project/inherit.ts";
 import { dropLeftovers, LEFTOVERS, type Leftover, listLeftovers } from "../../src/project/leftovers.ts";
+import { packageRoot } from "../../src/project/limen-package.ts";
 import { NAMED_OWNER_PATHS } from "../../src/project/owner-files.ts";
 
 const roots: string[] = [];

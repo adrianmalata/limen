@@ -35,12 +35,12 @@ export type GroupRun = {
 	root: string;
 	feature: string;
 	/**
-	 * The Pi session and Herdr pane of the group's coordinator, which a run written before R-206 names; nothing reads
-	 * them, since the group's coordinator is the project's registered one (R-206 Decision 1), and `limen migrate` names
-	 * such a run while it is open.
+	 * The Pi session and Herdr pane of the group's coordinator, which a run written before R-206 names, under the older
+	 * names `OLDER_RUN_FIELDS` gives; nothing reads them, since the group's coordinator is the project's registered one
+	 * (R-206 Decision 1), and `limen migrate` names such a run while it is open.
 	 */
-	lead?: string;
-	leadPane?: string;
+	coordinatorSession?: string;
+	coordinatorPane?: string;
 	startedAt: number;
 	teams: string[];
 	/** The route of each team; a run written before per-team routes has none and never advances (`teamRoute`). */
@@ -238,7 +238,8 @@ function noRun(id: string, source: RunSource): LimenError {
  * required; those an older Limen's run lacks are optional (`routes`, `closed`, `finishedAt` and the later ones), and
  * `rounds` and `round` take the one round of team jobs a run had before rounds, so no default changes what an old run
  * does (R-231 Deviation 5). The fields no reader takes, such as an older run's route words, stay as the file holds them,
- * so a writer that rewrites the run keeps them.
+ * so a writer that rewrites the run keeps them; the coordinator's session and pane of a run before R-206 take their
+ * names of now (`coordinatorFields`).
  */
 function runOf(file: string, id: string, text: string): GroupRun {
 	const fields = runJson(file, id, text);
@@ -260,10 +261,10 @@ function runOf(file: string, id: string, text: string): GroupRun {
 	// A land job is printed and read by its id, so a value that names no job is damaged data, never a path (R-205).
 	const landJob = optional("landJob", LAND_JOB);
 	const members = listed.map((member, index) => memberOf(member, `members[${index}]`, id, take));
-	const [routes, lead, leadPane] = [optional("routes", ROUTES), optional("lead", TEXT), optional("leadPane", TEXT)];
+	const routes = optional("routes", ROUTES);
 	const startFailure = optional("startFailure", START_FAILURE);
 	return {
-		...Object.fromEntries(fields),
+		...Object.fromEntries([...fields].filter(([field]) => !OLDER_FIELD_NAMES.has(field))),
 		id: take("id", TEXT),
 		root: take("root", TEXT),
 		feature: take("feature", TEXT),
@@ -281,9 +282,36 @@ function runOf(file: string, id: string, text: string): GroupRun {
 		...(teamExtensions === undefined ? {} : { teamExtensions }),
 		...(landJob === undefined ? {} : { landJob }),
 		...(routes === undefined ? {} : { routes }),
-		...(lead === undefined ? {} : { lead }),
-		...(leadPane === undefined ? {} : { leadPane }),
+		...coordinatorFields(fields, take),
 		...(startFailure === undefined ? {} : { startFailure }),
+	};
+}
+
+/**
+ * The fields of the group's coordinator's session and pane, each by its name of now, as a run written before R-206
+ * names them, by the word an older Limen gave a group's coordinator (T-18, R-260 Decision 1).
+ */
+const OLDER_RUN_FIELDS = { coordinatorSession: "lead", coordinatorPane: "leadPane" } as const;
+/** The older names of `OLDER_RUN_FIELDS`, which the run's reader takes and a writer of the run no longer writes. */
+const OLDER_FIELD_NAMES: ReadonlySet<string> = new Set(Object.values(OLDER_RUN_FIELDS));
+
+/**
+ * The group's coordinator's session and pane of a run's `fields`, each under its name of now, read under its older
+ * name (`OLDER_RUN_FIELDS`) where the run holds no field of the name of now, so a writer that rewrites the run writes
+ * the name of now alone; one the run holds under neither name is left out. `take` refuses a value that is no text.
+ */
+function coordinatorFields(
+	fields: ReadonlyMap<string, unknown>,
+	take: Take,
+): Pick<GroupRun, "coordinatorSession" | "coordinatorPane"> {
+	const named = (field: keyof typeof OLDER_RUN_FIELDS): string | undefined => {
+		const name = fields.has(field) ? field : OLDER_RUN_FIELDS[field];
+		return fields.has(name) ? take(name, TEXT) : undefined;
+	};
+	const [session, pane] = [named("coordinatorSession"), named("coordinatorPane")];
+	return {
+		...(session === undefined ? {} : { coordinatorSession: session }),
+		...(pane === undefined ? {} : { coordinatorPane: pane }),
 	};
 }
 
@@ -405,7 +433,7 @@ export async function saveJson(path: string, value: unknown): Promise<void> {
 	await atomicWrite(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 /**
- * The group registry's lock on `directory`, for the cabinet, a launch, prune and the start queue: one call of the lock
+ * The group registry's lock on `directory`, for a run's file, a launch, prune and the start queue: one call of the lock
  * module (src/lock.ts, A-018), which takes over the lock of a gone owner and never evicts a live one. `wait`, the
  * default, waits at most 60 s; `skip` makes one attempt and returns undefined while a live owner holds the lock.
  */
@@ -507,7 +535,7 @@ export async function commandRoot(cwd: string): Promise<string> {
 /**
  * Why `run` has no launch slot for a `role` job of `team` in `round`, or undefined when it has one: one team job per
  * round, the recorded number of workers per team, before the deadline and, for a worker, before the team's wrap-up
- * reserve. Validate refuses with it (T-38 (1)); the claim reads it again under the cabinet lock.
+ * reserve. Validate refuses with it (T-38 (1)); the claim reads it again under the group lock.
  */
 export function memberSlotProblem(
 	run: GroupRun,
@@ -575,7 +603,7 @@ export async function neverRan(run: Pick<GroupRun, "root">, member: GroupMember)
 }
 
 /**
- * Claims a launch slot under the cabinet lock: the first write of a launch's `apply` (src/operation.ts). The launch's
+ * Claims a launch slot under the group lock: the first write of a launch's `apply` (src/operation.ts). The launch's
  * validate found the slot free (`memberSlotProblem`), so a slot gone by now is a group that changed since then,
  * STATE_CHANGED (T-38 (2)), with nothing written. `replaces` names members whose jobs never ran (`neverRan`), whose
  * slots this claim takes; one that has run since then is a change as well.

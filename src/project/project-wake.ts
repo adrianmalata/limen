@@ -16,7 +16,7 @@ import {
 	readRunSync,
 	roundFolder,
 	roundResultText,
-} from "../job/group-cabinet.ts";
+} from "../job/group-registry.ts";
 import { noContinuation, takeOver } from "../job/land-conditions.ts";
 import {
 	folderThere,

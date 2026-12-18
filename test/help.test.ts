@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { docsSections, entryHelp, generalHelp } from "../src/help.ts";
 import { EXIT_CODES, FINAL_LINE_KEYS } from "../src/outcome.ts";
-import { PLANT_LIMITS } from "../src/project/limits.ts";
+import { PROJECT_LIMITS } from "../src/project/limits.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { outputText, readOutcome } from "./final-line.ts";
 import { LIMEN, republish } from "./test-project.ts";
@@ -27,7 +27,7 @@ function repository(name: string, text: string): string {
 	after(() => rmSync(root, { recursive: true, force: true }));
 	execFileSync("git", ["init", "-q", root]);
 	mkdirSync(join(root, ".agents/limen"), { recursive: true });
-	writeFileSync(join(root, PLANT_LIMITS), text);
+	writeFileSync(join(root, PROJECT_LIMITS), text);
 	return root;
 }
 
@@ -38,7 +38,7 @@ await republish(groupOn, copies);
 /** A Git repository whose checkout switches the group module on while its published copy switches none. */
 const groupOnlyInCheckout = repository("checkout", "{}\n");
 await republish(groupOnlyInCheckout, copies);
-writeFileSync(join(groupOnlyInCheckout, PLANT_LIMITS), GROUP_ON);
+writeFileSync(join(groupOnlyInCheckout, PROJECT_LIMITS), GROUP_ON);
 /** A Git repository whose checkout switches the group module on and which has no published copy (D-181 (3)). */
 const unpublished = repository("unpublished", GROUP_ON);
 const ENV = {

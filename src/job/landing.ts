@@ -70,7 +70,7 @@ import {
 	unlandedBranches,
 	workspaceRepository,
 } from "../project/git.ts";
-import { limitsFile, PLANT_LIMITS, plantLimits } from "../project/limits.ts";
+import { limitsFile, PROJECT_LIMITS, projectLimits } from "../project/limits.ts";
 import { moveMain, uncommittedOnMove } from "../project/main-move.ts";
 import { isOwnerPath } from "../project/owner-files.ts";
 import { heldBranch, heldNames } from "../project/replaying.ts";
@@ -97,7 +97,7 @@ import { rewriteMapSources } from "../spec/map-check.ts";
 import { type BranchFix, checkBoard, checkMapSources, continuationFix, landTicketCheck } from "../spec/ticket-check.ts";
 import { type LandFacts, landedOutcome } from "../spec/ticket-outcome.ts";
 import { laneFolders } from "../spec/tickets.ts";
-import { finalJob, ofLimenForm, presentRun } from "./group-cabinet.ts";
+import { finalJob, ofLimenForm, presentRun } from "./group-registry.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
 import { type LandEvidence, type LandPlace, landReading, repairCommand, takeOver } from "./land-conditions.ts";
 import {
@@ -1237,7 +1237,7 @@ type CapReading = {
 	readonly refuse?: { readonly message: string; readonly request: OwnerRequest };
 };
 function landTestCap(root: string, repository: string, tip: string): CapReading | undefined {
-	const cap = plantLimits(root).limits.testLineCap;
+	const cap = projectLimits(root).limits.testLineCap;
 	if (cap === undefined) {
 		return undefined;
 	}
@@ -1272,7 +1272,7 @@ function landTestCap(root: string, repository: string, tip: string): CapReading 
 		refuse: {
 			message: `${path} would hold ${lines} lines, ${lines - cap.lines} over the ${cap.lines} of testLineCap in ${limitsFile(root)}. Remove ${removing} in this branch; only the owner raises the cap, in that file through the owner channel's land-owner.`,
 			request: {
-				need: `testLineCap.lines in ${PLANT_LIMITS} raised from ${cap.lines} to at least ${lines}`,
+				need: `testLineCap.lines in ${PROJECT_LIMITS} raised from ${cap.lines} to at least ${lines}`,
 				without: `the branch removes ${removing} before it lands`,
 				question: `Do you raise testLineCap to ${lines} lines?`,
 			},

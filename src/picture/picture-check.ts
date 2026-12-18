@@ -10,7 +10,7 @@ import { gitCommonDir, repoRoot } from "../project/git.ts";
 import { readDataset } from "./dataset.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
 import { readPicture, writePictureModel } from "./picture-build.ts";
-import type { PictureModel } from "./picture-model.ts";
+import { namesRoot, type PictureModel } from "./picture-model.ts";
 
 /** What `picture build` checks: the map's folder, the file for its model, and whether an error refuses. */
 export type BuildCheck = {
@@ -73,14 +73,14 @@ async function pictureSources(cwd: string, dir: string | undefined): Promise<{ p
 }
 
 /**
- * `dir` when it holds the plant file, else the `.limen/picture` below it; a folder with neither has no map. A `dir`
- * that is no folder, or is not there, holds no plant file; a folder whose map files do not read ends the check with
- * that failure (T-01), where it read as one with no map.
+ * `dir` when it holds the project file, the map's root node, of either kind (`namesRoot`), else the `.limen/picture`
+ * below it; a folder with neither has no map. A `dir` that is no folder, or is not there, holds no project file; a
+ * folder whose map files do not read ends the check with that failure (T-01), where it read as one with no map.
  */
 async function mapFolder(dir: string): Promise<string> {
 	const folder = statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
 	const dataset = folder ? await readDataset(dir) : undefined;
-	if (dataset?.files.some((file) => parseFrontmatter(file.text).data.kind === "plant")) {
+	if (dataset?.files.some((file) => namesRoot(parseFrontmatter(file.text).data.kind))) {
 		return dir;
 	}
 	const nested = join(dir, ".limen", "picture");
@@ -90,5 +90,8 @@ async function mapFolder(dir: string): Promise<string> {
 		}
 		return nested;
 	}
-	throw refused("PICTURE_NO_MAP", `${dir} has no plant file (nodes/*.md with "kind: plant") and no map at ${nested}`);
+	throw refused(
+		"PICTURE_NO_MAP",
+		`${dir} has no project file (nodes/*.md with "kind: project") and no map at ${nested}`,
+	);
 }

@@ -8,7 +8,7 @@ import { environmentError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 
 const home = () => testKnob("LIMEN_HOME") || homedir();
-/** The seat's own folder: one per machine, shared by every plant. */
+/** The seat's own folder: one per machine, shared by every project. */
 export const seatDir = () => join(home(), ".limen");
 export const projectsFile = () => join(seatDir(), "projects");
 export const registeredProjects = () => [

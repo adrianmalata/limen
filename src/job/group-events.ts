@@ -28,8 +28,8 @@ import { LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { platform } from "../platform/platform.ts";
 import { missingPath } from "../system-error.ts";
-import type { GroupIdentity, GroupRun } from "./group-cabinet.ts";
-import { COORDINATOR_RECIPIENT, groupLock, groupPath, readRun, saveJson } from "./group-cabinet.ts";
+import type { GroupIdentity, GroupRun } from "./group-registry.ts";
+import { COORDINATOR_RECIPIENT, groupLock, groupPath, readRun, saveJson } from "./group-registry.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 
 const SHARE_CHARACTERS = limitValue("share-characters");
@@ -147,7 +147,7 @@ async function openFor(identity: GroupIdentity, target: string | undefined): Pro
 }
 
 /**
- * The writes of a share, under the group's cabinet lock, which every write of its events and receipts takes: the event,
+ * The writes of a share, under the group's lock, which every write of its events and receipts takes: the event,
  * numbered after the events there, then a receipt for each member it reaches (`queueEvent`).
  */
 async function writeShare({ identity, text, kind, target }: SharePlan): Promise<GroupEvent> {
@@ -515,7 +515,7 @@ export async function acceptBatch(
  * The text of the delivery `token` of `events` to `identity`, with `omitted` eligible events left out (A-069): the
  * header, alone on its line, from which the hook reads the token, then one JSON line with each event's team, job, kind,
  * the length of its text and the text, the count left out, in a hold's delivery the count `waiting` of the findings
- * of teams and workers that a tool result carries (D-267 (5)), the cabinet's events folder that keeps the events left
+ * of teams and workers that a tool result carries (D-267 (5)), the group's events folder that keeps the events left
  * out when there are any, and the recipient's receipts folder. Every text a model wrote stands in a JSON string, and no
  * prose of Limen's stands beside it for a text to imitate.
  */
@@ -526,7 +526,7 @@ function deliveryText(
 	omitted: number,
 	waiting: number | undefined,
 ): string {
-	const cabinet = groupPath(identity.run);
+	const group = groupPath(identity.run);
 	const data = {
 		events: events.map((event) => ({
 			author: event.team,
@@ -537,8 +537,8 @@ function deliveryText(
 		})),
 		omitted,
 		...(waiting === undefined ? {} : { findingsForToolResult: waiting }),
-		...(omitted > 0 ? { retained: `${cabinet}/events` } : {}),
-		evidence: `${cabinet}/receipts/${identity.recipient}`,
+		...(omitted > 0 ? { retained: `${group}/events` } : {}),
+		evidence: `${group}/receipts/${identity.recipient}`,
 	};
 	return `[limen-group-delivery:${token}]\n${escapedJson(data)}`;
 }

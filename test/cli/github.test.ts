@@ -6,7 +6,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { chmod, link, mkdir, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { type GithubClaim, githubClaimOf } from "../../src/integrations/github-review.ts";
+import { type GithubClaim, githubClaimOf, OLDER_GITHUB_MARKER } from "../../src/integrations/github-review.ts";
 import { worktreeLock } from "../../src/job/creation.ts";
 import { withLock } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
@@ -44,6 +44,8 @@ import {
 } from "../test-project.ts";
 
 const REPO = "acme/widget";
+/** The first line of the task of claim 104's job, as a handoff writes it (`githubMarker`). */
+const MARKER_104 = `GitHub module: ${REPO}#104`;
 
 /** The root of the poller's state beside the project's root, from the project's root. */
 const STATE = "../poller";
@@ -722,7 +724,7 @@ const SHA = { base: "a".repeat(40), head: "b".repeat(40) };
  * coordinator, the project's registered one, this process, in the Herdr pane `coord:p1`, whose prompts Herdr logs to
  * prompts.log beside the project.
  */
-async function doorbell(p: TestProject): Promise<Record<string, string>> {
+async function handoffSeat(p: TestProject): Promise<Record<string, string>> {
 	const env = await poller(p, REPO, APP);
 	await registerThisProcess(p.root, "coord:p1");
 	const prompts = join(p.parent, "prompts.log");
@@ -792,7 +794,7 @@ const githubFolder = (p: TestProject) =>
 test("limen github poll: writes a claim's readable copy beside its private one, without the nonce, at 0640, and nothing in .limen/github", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = await doorbell(p);
+	const env = await handoffSeat(p);
 	await respond(p, onePull({ user: { login: "alice" }, head: { sha: SHA.head, repo: { full_name: REPO } } }));
 	const before = githubFolder(p);
 	const run = limen(p, ["github", "poll"], { env });
@@ -935,7 +937,7 @@ test("GITHUB_PIN: github poll fails a project whose pin holds no owner/repo, exi
 test("github poll refuses the pull request of a fork whose author cannot write, with one comment across two polls and no handoff", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = await doorbell(p);
+	const env = await handoffSeat(p);
 	await respond(
 		p,
 		onePull({ user: { login: "mallory" }, head: { sha: SHA.head, repo: { full_name: "mallory/widget" } } }),
@@ -957,7 +959,7 @@ test("github poll refuses the pull request of a fork whose author cannot write, 
 test("github poll asks for the right of a fork pull request's author apart from the commenter's and hands it off when that author can write", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = await doorbell(p);
+	const env = await handoffSeat(p);
 	await respond(p, onePull({ user: { login: "bob" }, head: { sha: SHA.head, repo: { full_name: "bob/widget" } } }));
 	const run = limen(p, ["github", "poll"], { env });
 	const asked = requests(p).some((request) => request.url.includes("/collaborators/bob/permission"));
@@ -973,7 +975,7 @@ test("github poll asks for the right of a fork pull request's author apart from 
 test("github poll refuses a pull request whose fork was deleted and whose author cannot write", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = await doorbell(p);
+	const env = await handoffSeat(p);
 	await respond(p, onePull({ user: { login: "mallory" }, head: { sha: SHA.head, repo: null } }));
 	const run = limen(p, ["github", "poll"], { env });
 	const sent = posts(p);
@@ -991,7 +993,7 @@ test("github poll refuses a pull request whose fork was deleted and whose author
 test("limen github work: on the claim of a fork's pull request whose author can write, starts the job as on any claim", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = await doorbell(p);
+	const env = await handoffSeat(p);
 	await respond(p, onePull({ user: { login: "alice" }, head: { sha: SHA.head, repo: { full_name: "alice/widget" } } }));
 	assert.equal(limen(p, ["github", "poll"], { env }).status, 0);
 	const work = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env: coordinatorEnv(env) });
@@ -1039,7 +1041,7 @@ test("github poll whose read of the repository fails names the unknown visibilit
 	const id = "2026-11-20-pr-7-task-1a2b3c4d";
 	const branch = "limen/github-pr-7-104";
 	await writeRecord(join(p.root, ".limen/jobs", id), { state: "done", role: "worker", base: "0".repeat(40), branch });
-	await writeFile(join(p.root, ".limen/jobs", id, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix\n`);
+	await writeFile(join(p.root, ".limen/jobs", id, "task.md"), `${MARKER_104}\nCoordinator task: Fix\n`);
 	await writeFile(join(p.root, ".limen/jobs", id, "result"), "Fixed the crash in widget.ts.\n");
 	const claim = { repo: REPO, id: 104, pr: 7, actor: "alice", url: "u", ...SHA, baseRef: "main", branch };
 	const held = { ...claim, job: id, receipt: "done", startComment: 899, outcomeNonce: "c".repeat(48) };
@@ -1131,10 +1133,11 @@ test("limen github deliver: prompts the Herdr pane the coordinator's registratio
 	const old = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(old));
 	const run = limen(p, ["github", "deliver", p.root, "104", "0".repeat(48)], { env });
-	assert.deepEqual([run.status, (await promptsOf(p)).startsWith("coord:p2 GitHub doorbell request.")], [0, true]);
+	assert.deepEqual([run.status, (await promptsOf(p)).startsWith("coord:p2 GitHub module request.")], [0, true]);
 });
 
-// A-033: the doorbell's coordinator is the project's live registered one; Herdr's view of a pane no longer decides.
+// A-033: the GitHub module's coordinator is the project's live registered one; Herdr's view of a pane no longer
+// decides.
 test("GITHUB_NO_COORDINATOR: github deliver while the project's registered coordinator is gone exits 1, names the start tool, prompts no pane and leaves the snapshot identical", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
@@ -1578,7 +1581,7 @@ test("GITHUB_HANDOFF_GATE: github resolve of a claim a job answers exits 1, name
 	const job = "2026-11-20-pr-7-task-1a2b3c4d";
 	const folder = join(p.root, ".limen/jobs", job);
 	await writeRecord(folder, { state: "done", role: "worker", base: "0".repeat(40), branch: "limen/github-pr-7-104" });
-	await writeFile(join(folder, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix it\n`);
+	await writeFile(join(folder, "task.md"), `${MARKER_104}\nCoordinator task: Fix it\n`);
 	await mkdir(join(p.root, ".limen/github/inflight/104"), { recursive: true });
 	const before = snapshot(p.root, [STATE]);
 	const run = limen(p, resolveAt(p.root, "Already fixed on main"), { env });
@@ -1656,7 +1659,7 @@ test("GITHUB_CONFLICT: github work on a claim that a job of another shape carrie
 	const env = await coordinatorWithClaim(p);
 	const forged = join(p.root, ".limen/jobs/2026-11-21-forged-1a2b3c4d");
 	await writeRecord(forged, { state: "done", role: "reviewer" });
-	await writeFile(join(forged, "task.md"), "GitHub doorbell: acme/widget#104\nReview it.\n");
+	await writeFile(join(forged, "task.md"), `${MARKER_104}\nReview it.\n`);
 	const before = snapshot(p.root);
 	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "GITHUB_CONFLICT", before], run.stderr);
@@ -1671,7 +1674,7 @@ test("GITHUB_CONFLICT: github work on a claim that an archived job of another sh
 	const folder = ".limen/archive/2026-11/2026-11-21-forged-1a2b3c4d";
 	const landed = { sha: "1".repeat(40), at: "2026-11-21T12:00:00.000Z" };
 	await writeRecord(join(p.root, folder), { state: "done", role: "reviewer", landed });
-	await writeFile(join(p.root, folder, "task.md"), "GitHub doorbell: acme/widget#104\nReview it.\n");
+	await writeFile(join(p.root, folder, "task.md"), `${MARKER_104}\nReview it.\n`);
 	const before = snapshot(p.root);
 	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual(
@@ -1733,11 +1736,41 @@ async function jobsOfClaim(p: TestProject): Promise<string[]> {
 	const marked = await Promise.all(
 		(await readdir(jobs)).map(async (id) => {
 			const task = await readFile(join(jobs, id, "task.md"), "utf8").catch(() => "");
-			return task.startsWith(`GitHub doorbell: ${REPO}#104\n`) ? [id] : [];
+			return task.startsWith(`${MARKER_104}\n`) ? [id] : [];
 		}),
 	);
 	return marked.flat();
 }
+
+// T-18: a new GitHub job's task opens with the GitHub module's marker, which the claim's check reads (`markedJob`).
+test("limen github work: a new job's task starts with the GitHub module's marker of its claim", async (t) => {
+	const p = await testProject({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
+	assert.equal(run.status, 0, run.stderr);
+	const id = readOutcome(run).ids?.job ?? assert.fail("github work names no job");
+	const task = await readFile(join(p.root, ".limen/jobs", id, "task.md"), "utf8");
+	assert.equal(task.split("\n")[0], MARKER_104);
+});
+
+// T-18, R-260 Decision 1: a job an older Limen started for a claim opens its task with the older marker
+// (`OLDER_GITHUB_MARKER`), and the claim's check reads that marker too, so the claim names that job and gets no second.
+test("github work on a claim whose archived job has the older marker names that job and starts none", async (t) => {
+	const p = await testProject({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	await readableCopy(p, 104, CLAIM_104);
+	const archived = join(p.root, ".limen/archive/2026-11/2026-11-20-pr-7-task-1a2b3c4d");
+	const work = { role: "worker", base: "0".repeat(40), branch: "limen/github-pr-7-104" };
+	const landed = { sha: "1".repeat(40), at: "2026-11-20T12:00:00.000Z" };
+	await writeRecord(archived, { state: "done", ...work, landed });
+	await writeFile(join(archived, "task.md"), `${OLDER_GITHUB_MARKER}: ${REPO}#104\nCoordinator task: Fix it\n`);
+	await mkdir(join(p.root, GATE), { recursive: true });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual([readOutcome(run).ids?.job, await jobsOfClaim(p)], [basename(archived), []]);
+});
 
 // A crash, which no cleanup follows, between the claim's handoff gate and its job record leaves the gate with no job.
 // A handoff writes both under the jobs lock, so a rerun that holds that lock and finds no job record of the claim takes
@@ -1765,7 +1798,7 @@ test("GITHUB_HANDOFF_GATE: github work on a claim whose gate a starting job of t
 	await mkdir(join(p.root, GATE), { recursive: true });
 	const live = join(p.root, ".limen/jobs/2026-11-22-live-1a2b3c4d");
 	await writeRecord(live, { state: "starting", role: "worker" });
-	await writeFile(join(live, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix it\n`);
+	await writeFile(join(live, "task.md"), `${MARKER_104}\nCoordinator task: Fix it\n`);
 	const before = snapshot(p.root);
 	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual(
@@ -1826,7 +1859,7 @@ test("limen github work: a claim whose job retire moved to the job archive names
 		...work,
 		landed: { sha: "1".repeat(40), at: "2026-11-20T12:00:00.000Z" },
 	});
-	await writeFile(join(archived, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix it\n`);
+	await writeFile(join(archived, "task.md"), `${MARKER_104}\nCoordinator task: Fix it\n`);
 	await mkdir(join(p.root, GATE), { recursive: true });
 	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.equal(run.status, 0, run.stderr);
@@ -2227,7 +2260,7 @@ function github(receipts: unknown[] = []) {
  * pane; the state, the project's folder in it, the key, the fake Herdr and the poller's environment of test knobs, with
  * root's uid 0 as in `poller`.
  */
-async function doorbellSeat(p: TestProject) {
+async function githubSeat(p: TestProject) {
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
 	await mkdir(join(p.root, ".limen/github"), { recursive: true });
 	const binding = { repo: REPO, user: "worker", connectedAt: "2026-09-24T00:00:00Z" };
@@ -2323,10 +2356,10 @@ async function interruptedReplies(
 	await respond(p, github(listed));
 }
 
-test("only an authorized request rings the doorbell, the App replies once each way and never approves", async (context) => {
+test("only an authorized request prompts the coordinator, the App replies once each way and never approves", async (context) => {
 	const p = await testProject({ modules: ["github"] });
 	context.after(p.cleanup);
-	const { state, hashed, key, herdr, env } = await doorbellSeat(p);
+	const { state, hashed, key, herdr, env } = await githubSeat(p);
 	const poll = () => assert.equal(limen(p, ["github", "poll"], { env }).status, 0);
 	// Every write to the repository; the App's token exchange is a POST outside it.
 	const posts = () =>

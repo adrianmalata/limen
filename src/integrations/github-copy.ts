@@ -1,7 +1,7 @@
 // The coordinator's account's reads of the claim copies the poller writes (D-164): one claim's readable copy, the
 // newest one, and what the read commands `limen github status` and `limen github show` print of them. GitHub's text
 // reaches the coordinator only here, as the result of `github show`, each part in a block marked as untrusted data and
-// cut at a bound with the cut said (A-007, z. 15, T-10); the doorbell's prompt in src/integrations/github-claims.ts is
+// cut at a bound with the cut said (A-007, z. 15, T-10); the claim's prompt in src/integrations/github-claims.ts is
 // a pointer to it. The module writes nothing, takes no lock and waits for nothing (T-04), so a read command that
 // imports it reaches no state transition (test/structure.test.ts).
 import { readdir, readFile } from "node:fs/promises";
@@ -122,13 +122,13 @@ function namedJob(job: unknown): string {
 }
 
 /**
- * `github status`: the binding, the Herdr pane of the project's live registered coordinator, where the doorbell
+ * `github status`: the binding, the Herdr pane of the project's live registered coordinator, where the GitHub module
  * prompts, and the newest comment claim's readable copy, as text for people.
  */
-export async function doorbellStatus(root: string): Promise<string> {
+export async function githubStatus(root: string): Promise<string> {
 	const binding = await readBinding(root);
 	if (!binding) {
-		return "GitHub doorbell disconnected";
+		return "GitHub module disconnected";
 	}
 	const registration = await liveRegistration(root);
 	const where =

@@ -32,7 +32,7 @@ import { promptRoot } from "./published-copy.ts";
 // `testLineCap` (T-11); and the project's gate command, `gateCommand` (R-159), which a criteria run runs after the
 // ticket's Checks and which no init asks for (D-214), so a run without one records why (`gateCommand`). The other
 // limits are mechanics the owner does not have to set, so each keeps its caller's default (T-03's last sentence).
-export const PLANT_LIMITS = ".agents/limen/limits.json";
+export const PROJECT_LIMITS = ".agents/limen/limits.json";
 /** What `maxJobs` holds: the most jobs of the project that run at once, of any role (A-014). */
 const MAX_JOBS_EXPECTED = "an integer of at least 1";
 /** What `gateCommand` holds: one command that `sh -c` runs at a job's tip, as `--prepare` runs (R-159 Decision 1). */
@@ -89,7 +89,7 @@ type Count = "toolCalls" | "handoffPercent" | "maxOpenDecisions" | "maxReviewRou
 type Readers = typeof LIMITS;
 type Limits = { readonly [K in keyof Readers]?: Readers[K] extends Validator<infer T> ? T : never };
 /** What the file sets: its limits, the modules it switches on, and the typed error of each entry Limen ignores. */
-type PlantLimits = {
+type ProjectLimits = {
 	readonly limits: Limits;
 	readonly modules: ReadonlySet<Module>;
 	readonly ignored: readonly BadData[];
@@ -101,7 +101,7 @@ type PlantLimits = {
  * `promptRoot` finds the copy (R-137 Decision 4); without either, `fallback`.
  */
 export function limitMs(limit: Duration, fallback: number, root = transport("LIMEN_CONTEXT_ROOT")): number {
-	return (root ? plantLimits(root).limits[limit] : undefined) ?? fallback;
+	return (root ? projectLimits(root).limits[limit] : undefined) ?? fallback;
 }
 
 /**
@@ -109,7 +109,7 @@ export function limitMs(limit: Duration, fallback: number, root = transport("LIM
  * copy's file of the project at `root`, by default the job's project as for `limitMs`, else `fallback`.
  */
 export function limitCount(limit: Count, fallback: number, root = transport("LIMEN_CONTEXT_ROOT")): number {
-	return (root ? plantLimits(root).limits[limit] : undefined) ?? fallback;
+	return (root ? projectLimits(root).limits[limit] : undefined) ?? fallback;
 }
 
 /**
@@ -117,41 +117,41 @@ export function limitCount(limit: Count, fallback: number, root = transport("LIM
  * typed error of each entry Limen ignores (`limitsOf`); a file that cannot be read fails, and so does a project with no
  * copy (`limitsText`).
  */
-export function plantLimits(root: string): PlantLimits {
+export function projectLimits(root: string): ProjectLimits {
 	return limitsOf(limitsText(limitsFile(root)));
 }
 
 /**
- * What the limits file of the published copy at `copy`, the stable path of `copyRootOf`, sets, as `plantLimits` reads
+ * What the limits file of the published copy at `copy`, the stable path of `copyRootOf`, sets, as `projectLimits` reads
  * it by the project's root: for the research account's scan, which cannot reach that root (seat/research-account.ts,
  * R-201).
  */
-export function copyLimits(copy: string): PlantLimits {
-	return limitsOf(limitsText(join(copy, PLANT_LIMITS)));
+export function copyLimits(copy: string): ProjectLimits {
+	return limitsOf(limitsText(join(copy, PROJECT_LIMITS)));
 }
 
 /**
  * What a limits file whose text is `text` sets, and the typed error of each entry Limen ignores (T-27 (2)): an invalid
  * or unknown entry is ignored on its own, a switch of the `modules` object too (`modules.group`), and a text that is
  * not a JSON object as a whole. No file (`undefined`) sets nothing, and a module no valid switch sets true is off. It
- * reads no file: `plantLimits` gives it the copy's, and `limen migrate`'s report the checkout's, to compare the two
+ * reads no file: `projectLimits` gives it the copy's, and `limen migrate`'s report the checkout's, to compare the two
  * (src/project/owner-drift.ts).
  */
-export function limitsOf(text: string | undefined): PlantLimits {
+export function limitsOf(text: string | undefined): ProjectLimits {
 	if (text === undefined) {
 		return { limits: {}, modules: new Set(), ignored: [] };
 	}
-	const fields = parseJson(PLANT_LIMITS, text, object());
+	const fields = parseJson(PROJECT_LIMITS, text, object());
 	if (fields instanceof LimenError) {
 		return { limits: {}, modules: new Set(), ignored: [fields] };
 	}
-	const { values, ignored } = eachField(PLANT_LIMITS, fields, { ...LIMITS, modules: object() });
+	const { values, ignored } = eachField(PROJECT_LIMITS, fields, { ...LIMITS, modules: object() });
 	const { modules, ...limits } = values;
 	if (modules === undefined) {
 		return { limits, modules: new Set(), ignored };
 	}
 	const readers = Object.fromEntries(MODULES.map((name) => [name, boolean]));
-	const switches = eachField(PLANT_LIMITS, modules, readers, "modules");
+	const switches = eachField(PROJECT_LIMITS, modules, readers, "modules");
 	const on = new Set(MODULES.filter((name) => switches.values[name] === true));
 	return { limits, modules: on, ignored: [...ignored, ...switches.ignored] };
 }
@@ -173,7 +173,7 @@ export function maxJobs(root: string): number {
 		"LIMITS_FIELD",
 		`${noSetting(limitsFile(root), text, ignored, "maxJobs")}; every job start refuses until the owner sets maxJobs, ${MAX_JOBS_EXPECTED}, in that file through the owner channel's land-owner`,
 		ownerRequest({
-			need: `maxJobs, ${MAX_JOBS_EXPECTED}, set in ${PLANT_LIMITS}`,
+			need: `maxJobs, ${MAX_JOBS_EXPECTED}, set in ${PROJECT_LIMITS}`,
 			without: "no job of this project starts",
 			question: "How many jobs of this project may run at once (maxJobs)?",
 		}),
@@ -230,7 +230,7 @@ export function gateCommand(root: string): GateCommand {
  * message (src/runtime/context-message.ts) and LIMITS_FIELD, which names the copy's file.
  */
 export function ignoredText(entry: BadData): string {
-	return entry.message.slice(`${PLANT_LIMITS}: `.length);
+	return entry.message.slice(`${PROJECT_LIMITS}: `.length);
 }
 
 /**
@@ -239,7 +239,7 @@ export function ignoredText(entry: BadData): string {
  * NO_PUBLISHED_COPY (exit code 4), as a prompt's reader does, since no reader falls back to the checkout (D-181 (3)).
  */
 export function limitsFile(root: string): string {
-	return join(promptRoot(root), PLANT_LIMITS);
+	return join(promptRoot(root), PROJECT_LIMITS);
 }
 
 /**
@@ -262,9 +262,9 @@ function limitsText(file: string): string | undefined {
 			"LIMITS_UNREADABLE",
 			`${file} cannot be read: ${reason}; the owner changes it through the owner channel's land-owner`,
 			ownerRequest({
-				need: `${PLANT_LIMITS} readable in the published copy (${reason})`,
+				need: `${PROJECT_LIMITS} readable in the published copy (${reason})`,
 				without: "every reader of the limits file refuses, so no job starts",
-				question: `Do you fix ${PLANT_LIMITS} through the owner channel?`,
+				question: `Do you fix ${PROJECT_LIMITS} through the owner channel?`,
 			}),
 		);
 	}

@@ -1,8 +1,8 @@
 // The commands of the GitHub module that change state; its read commands are in src/commands/github-read.ts (T-04).
 // Each goes through the runner of T-38 (D-070), and the same command line is the rerun a STATE_CHANGED names.
 import {
-	connectDoorbell,
-	disconnectDoorbell,
+	connectGithub,
+	disconnectGithub,
 	handOffClaim,
 	recordNoJobAnswer,
 	startClaimJob,
@@ -17,14 +17,14 @@ export const githubConnectCommand = operationHandler(async function githubConnec
 	values: Parsed,
 	cwd: string,
 ): Promise<Success> {
-	return { next: null, text: await connectDoorbell(cwd, values.commandLine()) };
+	return { next: null, text: await connectGithub(cwd, values.commandLine()) };
 });
 /** `limen github disconnect`: removes the binding, through the runner of T-38. */
 export const githubDisconnectCommand = operationHandler(async function githubDisconnectCommand(
 	_values: Parsed,
 	cwd: string,
 ): Promise<Success> {
-	return { next: null, text: await disconnectDoorbell(cwd) };
+	return { next: null, text: await disconnectGithub(cwd) };
 });
 /** `limen github poll`: one polling pass as the isolated App user, through the runner of T-38 (D-070). */
 export const githubPollCommand = operationHandler(async function githubPollCommand(

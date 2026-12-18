@@ -5,6 +5,7 @@ import { closeSync, openSync, readFileSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { OLDER_PROJECT_KIND } from "../../src/picture/picture-model.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { snapshot } from "../snapshot.ts";
 import { git, jobDir, LIMEN, limen, testProject, until, writeRecord } from "../test-project.ts";
@@ -73,6 +74,25 @@ test("PICTURE_INVALID: picture build --strict --json with an error diagnostic wr
 	const run = limen(p, ["picture", "build", "--strict", "--json", ".limen/model/picture.json"]);
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "PICTURE_INVALID", before], run.stderr);
 	assert.match(run.stdout, /^picture: \d+ places, \d+ edges\n$/);
+});
+
+// T-18, R-260 Decision 1: a map an older Limen's model job wrote holds its root node with the older kind, which limen
+// migrate rewrites; the build reads that node as the project's root still, so its one error names the step.
+test("PICTURE_INVALID: picture build --strict of a root node of the older kind names limen migrate", async (t) => {
+	const p = await testProject({ modules: ["picture"] });
+	t.after(() => p.cleanup());
+	const node = join(p.root, ".limen/picture/nodes/demo.md");
+	await writeFile(node, (await readFile(node, "utf8")).replace(/^kind: \w+$/m, `kind: ${OLDER_PROJECT_KIND}`));
+	const before = snapshot(p.root);
+	const run = limen(p, ["picture", "build", "--strict"]);
+	const lines = outputText(run).trimEnd().split("\n");
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, lines.filter((line) => line.startsWith("error ")).length, snapshot(p.root)],
+		[1, "PICTURE_INVALID", 1, before],
+		run.stderr,
+	);
+	assert.equal(lines.at(-2), "picture build --strict: 1 error in the map, its tickets or its board");
+	assert.match(outputText(run), /^error node\.older-kind \S*demo\.md\b.*; fix: run limen migrate/m);
 });
 
 test("limen picture build: --json of a map with no error writes the model and says where", async (t) => {

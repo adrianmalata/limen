@@ -2080,3 +2080,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-082
 - Rollback: git revert $(git log --format=%H --grep='^R-082:' adrian-rebuild --)
+
+## 2026-12-18 R-260 T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module
+- What: identifiers and user-facing texts of 72 files of `src/`, `hook/`, `seat/`, `bin/` and `templates/` and the names `test/` imports from them (pulse → activity, cabinet → group registry, doorbell → the GitHub module, plant → project, keeper, "owner-facing coordinator" and the group's lead → coordinator); `src/project/inherit.ts` → `src/project/limen-package.ts`, `src/job/group-cabinet.ts` → `src/job/group-registry.ts` with their tests (`git mv`); older data read in both forms (`OLDER_GITHUB_MARKER` in `src/integrations/github-review.ts`, `OLDER_RUN_FIELDS` of the group run file) or rewritten once by a new `limen migrate` step for Picture's node kind (`OLDER_PROJECT_KIND`, `src/spec/map-check.ts`, `src/picture/ticket-map.ts`), each with a fixture test of an old file; 37 files of `test/`
+- Why: T-18, D-146, D-280
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-260.gate` → exit 0 (4614/4614, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-260.fails` → exit 0 (38 of 166 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-260
+- Rollback: git revert $(git log --format=%H --grep='^R-260:' adrian-rebuild --) (+ a project's map kind rewritten back by hand, if it ran `limen migrate`)

@@ -17,7 +17,10 @@ const JOB = {
 // T-10: the running line holds several facts, so a long tool name keeps its start.
 test("a running job's line shows the first 24 characters of a longer tool's name, the last an ellipsis", () => {
 	const tool = `mcp__${"t".repeat(40)}`;
-	const shown = humanDetail({ id: ID, job: JOB, pulse: "tool", lastTool: tool, elapsedMs: 60_000 }, paintWhen(false));
+	const shown = humanDetail(
+		{ id: ID, job: JOB, activity: "tool", lastTool: tool, elapsedMs: 60_000 },
+		paintWhen(false),
+	);
 	assert.deepEqual([shown.includes(`${tool.slice(0, 23)}…`), shown.includes(tool.slice(0, 24))], [true, false], shown);
 });
 
@@ -26,7 +29,7 @@ const named: Paint = (style, text) => `<${style}>${text}`;
 
 /** The silence fact of a running job's line after `silentMs` without output: its colour and text, or none. */
 function silence(silentMs: number): string | undefined {
-	const shown = humanDetail({ id: ID, job: JOB, pulse: "think", elapsedMs: 600_000, silentMs }, named);
+	const shown = humanDetail({ id: ID, job: JOB, activity: "think", elapsedMs: 600_000, silentMs }, named);
 	return /<(?:yellow|red)>silent [^ ·\n]+/.exec(shown)?.[0];
 }
 

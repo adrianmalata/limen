@@ -8,8 +8,8 @@ import { dirname, join } from "node:path";
 import { after, before, describe, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { arrayOf, string } from "../../src/boundary.ts";
-import { type GroupRun, readRun } from "../../src/job/group-cabinet.ts";
 import { acceptBatch, observeBatch } from "../../src/job/group-events.ts";
+import { type GroupRun, readRun } from "../../src/job/group-registry.ts";
 import type { CriteriaRun, JobRecord } from "../../src/job/record.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { platform } from "../../src/platform/platform.ts";
@@ -144,8 +144,11 @@ const NEVER_RAN = [
 	{ from: null, to: "starting", at },
 	{ from: "starting", to: "failed", at },
 ] as const;
-/** The session a run written before R-206 names in its field `lead`, which nothing reads now (R-206 Decision 1). */
-const LEAD_SESSION = "r092-lead";
+/**
+ * The coordinator's session a run written before R-206 names in its older field, which nothing reads now (R-206
+ * Decision 1).
+ */
+const OLDER_SESSION = "r092-session";
 
 /**
  * Registers this process as the coordinator of `p`'s project, its groups' too, as the start tool does (A-033, R-206
@@ -168,7 +171,7 @@ async function partialRun(p: TestProject, fields: Record<string, unknown> = {}) 
 		id: "partial-group",
 		root: p.root,
 		feature: dirname(TICKET),
-		lead: LEAD_SESSION,
+		lead: OLDER_SESSION,
 		startedAt: now,
 		teams: ["team-1", "team-2"],
 		routes: { "team-1": route, "team-2": route },
@@ -372,9 +375,9 @@ test("limen group --help and limen group start --help exit 0 with the group modu
 });
 
 // A-033, D-254 (3), R-206 Change 3: a group's coordinator is the project's registered one, a state condition in place
-// of an older Limen's lead hook's registration. A-029: the job and group variables GROUP_COORDINATOR_ONLY reads are a
-// mistake guard, so a shell
-// that dropped them and declares a session of its own still is no registered coordinator, and the start refuses.
+// of the registration of an older Limen's group hook. A-029: the job and group variables GROUP_COORDINATOR_ONLY reads
+// are a mistake guard, so a shell that dropped them and declares a session of its own still is no registered
+// coordinator, and the start refuses.
 test("NOT_COORDINATOR: group start from a process that is not the project's registered coordinator exits 1, names the coordinator's start, and leaves the snapshot identical", async (t) => {
 	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
@@ -389,13 +392,13 @@ test("NOT_COORDINATOR: group start from a process that is not the project's regi
 });
 
 // R-206 Change 3: a coordinator's command names its group, and only the registered coordinator is a group's
-// coordinator, so the session a run written before R-206 names in its field `lead` passes for none.
-test("NOT_COORDINATOR: group status of a run from a process that is not the registered coordinator, with the run's old lead session, exits 1 and leaves the snapshot identical", async (t) => {
+// coordinator, so the coordinator's session a run written before R-206 names passes for none.
+test("NOT_COORDINATOR: group status of a run from a process that is not the registered coordinator, with the run's older coordinator session, exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const run = await partialRun(p);
 	const before = snapshot(p.root);
-	const status = limen(p, ["group", "status", run.id], { env: { PI_SESSION_ID: LEAD_SESSION } });
+	const status = limen(p, ["group", "status", run.id], { env: { PI_SESSION_ID: OLDER_SESSION } });
 	assert.deepEqual(
 		[status.status, readOutcome(status).code, snapshot(p.root)],
 		[1, "NOT_COORDINATOR", before],
@@ -986,7 +989,7 @@ async function finishedRun(
 		id: "land-group",
 		root: p.root,
 		feature: dirname(TICKET),
-		lead: LEAD_SESSION,
+		lead: OLDER_SESSION,
 		startedAt: now,
 		teams: ["team-1"],
 		routes: { "team-1": route },
@@ -1645,15 +1648,33 @@ test("a run.json and a job record written before R-205 read with no landJob and 
 	);
 });
 
-// R-206 Decision 1, D-079: a run the code before R-206 wrote names its coordinator's session and pane in the fields
-// `lead` and `leadPane`, which nothing reads now.
-test("a run.json written before R-206, with the fields lead and leadPane, reads, and group land lands its final result", async (t) => {
+// R-206 Decision 1, D-079: a run the code before R-206 wrote names its coordinator's session and pane in two fields of
+// the group's older word, which nothing reads now. T-18, R-260 Decision 1: the run's reader takes them under the names
+// `coordinatorSession` and `coordinatorPane`, so group land's write of the run keeps them under those names alone.
+test("a run file written before R-206 keeps its coordinator's session and pane under their names of now", async (t) => {
 	const p = await groupProject(t);
-	const { run, tip } = await finishedRun(p, { lead: LEAD_SESSION, leadPane: "w1:p1" });
+	const { run, tip } = await finishedRun(p, { lead: OLDER_SESSION, leadPane: "w1:p1" });
 	const landed = limen(p, ["group", "land", run.id], { env: COORDINATOR });
+	const read = await readRun(p.root, run.id);
+	const written = await runOf(p, run.id);
+	const fields = ["lead", "leadPane", "coordinatorSession", "coordinatorPane"];
 	assert.deepEqual(
-		[landed.status, readOutcome(landed).next, (await readRun(p.root, run.id)).leadPane],
-		[0, `limen spawn reviewer F001 --head ${tip}`, "w1:p1"],
+		[
+			landed.status,
+			readOutcome(landed).next,
+			fields.filter((field) => Object.hasOwn(read, field)),
+			[read.coordinatorSession, read.coordinatorPane],
+			fields.filter((field) => Object.hasOwn(written, field)),
+			[written.coordinatorSession, written.coordinatorPane],
+		],
+		[
+			0,
+			`limen spawn reviewer F001 --head ${tip}`,
+			["coordinatorSession", "coordinatorPane"],
+			[OLDER_SESSION, "w1:p1"],
+			["coordinatorSession", "coordinatorPane"],
+			[OLDER_SESSION, "w1:p1"],
+		],
 		landed.stderr,
 	);
 	waitJob(p, startedJob(landed));
@@ -1789,14 +1810,14 @@ const groupWakeDelivered = (p: TestProject, id: string, signal: AbortSignal) =>
 /** The path of the final result of the group `id` of `p`, whose final round is its round `rounds`, by team-1's job. */
 const finalResult = (p: TestProject, id: string, rounds: number) =>
 	join(p.root, ".limen/groups", id, "rounds", `${rounds}-final`, "team-1.md");
-/** The cabinet of the group `id` of `p`. */
-const cabinetOf = (p: TestProject, id: string) => join(p.root, ".limen/groups", id);
+/** The folder of the group `id` of `p` in the group registry. */
+const groupFolderOf = (p: TestProject, id: string) => join(p.root, ".limen/groups", id);
 /** The team and the role of each member of the group `id` of `p`, in order. */
 const rolesOf = (p: TestProject, id: string) => groupMembers(p, id).map((member) => `${member.team} ${member.role}`);
 
 // A-080, R-206: the coordinator hears a group once, by the project's wake, after the group's own final round, which a
 // start whose --rounds lacks it gets last (Change 6).
-test("two concurrent activations by the coordinator start one roster in one cabinet, with a final round, and the coordinator hears the group once, by its wake", async (t) => {
+test("two concurrent activations by the coordinator start one roster in one group folder, with a final round, and the coordinator hears the group once, by its wake", async (t) => {
 	const p = await groupProject(t);
 	await commitGroupPacket(p);
 	const coordinator = await heldCoordinator(p, t.signal);
@@ -1813,7 +1834,7 @@ test("two concurrent activations by the coordinator start one roster in one cabi
 	assert.deepEqual(groupsOn(p, FEATURE), groups);
 	assert.equal(groups.length, 1, groups.join(", "));
 	const group = groups[0] ?? "";
-	const cabinet = cabinetOf(p, group);
+	const groupFolder = groupFolderOf(p, group);
 	const [team1 = "", team2 = ""] = groupMembers(p, group).map((member) => member.id);
 	for (const id of [team1, team2]) {
 		assert.equal(waitJob(p, id), "done");
@@ -1823,10 +1844,10 @@ test("two concurrent activations by the coordinator start one roster in one cabi
 	assert.equal(waitJob(p, final), "done");
 	// The draft's team-1 result, which the final round's team-1 read, and the final result, the fake's reply to that
 	// round, which holds no divergence line, so the wake names it no synthesis (A-113).
-	assert.equal(readFileSync(join(cabinet, "rounds/1-draft/team-1.md"), "utf8"), `${FINAL.text}\n`);
+	assert.equal(readFileSync(join(groupFolder, "rounds/1-draft/team-1.md"), "utf8"), `${FINAL.text}\n`);
 	assert.deepEqual(
 		[
-			JSON.parse(readFileSync(join(cabinet, "run.json"), "utf8")).rounds,
+			JSON.parse(readFileSync(join(groupFolder, "run.json"), "utf8")).rounds,
 			rolesOf(p, group),
 			groupWakes(coordinator.dir, group).map((entry) => entry.text),
 			deliveries(coordinator.dir),
@@ -1846,17 +1867,17 @@ test("two concurrent activations by the coordinator start one roster in one cabi
 	await coordinator.end(t.signal);
 });
 
-test("a member's finish completes while another process holds the cabinet; its lifecycle event follows once the lock frees", async (t) => {
+test("a member's finish completes while another process holds the group lock; its lifecycle event follows once it frees", async (t) => {
 	const p = await groupProject(t);
 	const { id: group, team1 } = await ranGroup(p);
 	// A group's member gives its worker task words (R-181 Decision (4)).
 	const spawned = limen(p, ["spawn", "worker", "--detached", "block"], { env: memberEnv(p, group, team1, "team-1") });
 	const worker = startedJob(spawned);
-	const cabinet = cabinetOf(p, group);
-	// A live owner (this test process) holds the cabinet lock; a live owner is never evicted.
-	const lock = join(cabinet, ".lock");
+	const groupFolder = groupFolderOf(p, group);
+	// A live owner (this test process) holds the group lock; a live owner is never evicted.
+	const lock = join(groupFolder, ".lock");
 	await until(
-		cabinet,
+		groupFolder,
 		() => {
 			try {
 				mkdirSync(lock);
@@ -1870,16 +1891,16 @@ test("a member's finish completes while another process holds the cabinet; its l
 	);
 	await release(jobDir(p, worker), t.signal);
 	// `waitJob` returns once the wrapper the record names has exited, after its lifecycle step: the step skipped the held
-	// cabinet.
+	// group lock.
 	assert.equal(waitJob(p, worker), "done");
 	await rm(lock, { recursive: true });
-	// `group status` shares lifecycle events only when it gets the cabinet, and live member hooks take it for a moment,
-	// so it reads again at each change in the cabinet until the event is there; one more read must still show exactly
-	// one. Each event is one JSON file in the cabinet.
+	// `group status` shares lifecycle events only when it gets the group lock, and live member hooks take it for a
+	// moment, so it reads again at each change in the group's folder until the event is there; one more read must still
+	// show exactly one. Each event is one JSON file in the group's folder.
 	const doneEvents = () => {
 		const status = limen(p, ["group", "status", group], { env: COORDINATOR });
 		assert.equal(status.status, 0, status.stderr);
-		const dir = join(cabinet, "events");
+		const dir = join(groupFolder, "events");
 		const names = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")) : [];
 		const events: Array<{ author: string; text: string }> = names.map((name) =>
 			JSON.parse(readFileSync(join(dir, name), "utf8")),
@@ -1888,7 +1909,7 @@ test("a member's finish completes while another process holds the cabinet; its l
 	};
 	let seen = 0;
 	await until(
-		cabinet,
+		groupFolder,
 		() => {
 			seen = doneEvents();
 			return seen > 0;
@@ -1930,7 +1951,7 @@ test("each recipient reads a finding once, and a share queues no receipt for the
 	assert.match(later, /later finding/);
 	assert.doesNotMatch(later, /first finding/);
 	assert.deepEqual(
-		readdirSync(join(cabinetOf(p, group), "receipts")).filter((recipient) => recipient.startsWith("coordinator")),
+		readdirSync(join(groupFolderOf(p, group), "receipts")).filter((recipient) => recipient.startsWith("coordinator")),
 		[],
 	);
 });
@@ -1945,9 +1966,9 @@ test("limen group share: the coordinator's finding is one event of its group wit
 	const run = limen(p, ["group", "share", id, text], { env: COORDINATOR });
 	const [shared = ""] = run.stdout.split("\n");
 	const file = `${shared}.json`;
-	const events = join(cabinetOf(p, id), "events");
+	const events = join(groupFolderOf(p, id), "events");
 	const event = JSON.parse(readFileSync(join(events, file), "utf8"));
-	const receipt = join(cabinetOf(p, id), "receipts", MEMBER, file);
+	const receipt = join(groupFolderOf(p, id), "receipts", MEMBER, file);
 	assert.deepEqual(
 		{
 			status: run.status,
@@ -1955,7 +1976,7 @@ test("limen group share: the coordinator's finding is one event of its group wit
 			events: readdirSync(events),
 			event,
 			sharedAt: before <= event.at && event.at <= Date.now(),
-			receipts: readdirSync(join(cabinetOf(p, id), "receipts")),
+			receipts: readdirSync(join(groupFolderOf(p, id), "receipts")),
 			receipt: JSON.parse(readFileSync(receipt, "utf8")),
 		},
 		{
@@ -2067,8 +2088,8 @@ test("limen group advance: a run whose final round's job ended done gets its rou
 	await writeFile(join(jobDir(p, FINAL_JOB), "result"), "the group's one result\n");
 	const before = Date.now();
 	const advanced = limen(p, ["group", "advance", run.id], { env: COORDINATOR });
-	const cabinet = cabinetOf(p, run.id);
-	const round = join(cabinet, "rounds", "1-final", "team-1.md");
+	const groupFolder = groupFolderOf(p, run.id);
+	const round = join(groupFolder, "rounds", "1-final", "team-1.md");
 	const finishedAt = (await readRun(p.root, run.id)).finishedAt ?? 0;
 	const route = "pi p/m high";
 	assert.deepEqual(
@@ -2076,7 +2097,7 @@ test("limen group advance: a run whose final round's job ended done gets its rou
 			status: advanced.status,
 			stdout: advanced.stdout,
 			round: readFileSync(round, "utf8"),
-			result: readFileSync(join(cabinet, "result.md"), "utf8").split("\n"),
+			result: readFileSync(join(groupFolder, "result.md"), "utf8").split("\n"),
 			finished: before <= finishedAt && finishedAt <= Date.now(),
 			wake: readFileSync(join(p.root, ".limen", "project-wakes", `group-${run.id}`, "wake"), "utf8"),
 		},
@@ -2091,7 +2112,7 @@ test("limen group advance: a run whose final round's job ended done gets its rou
 				"Teams:",
 				`- team-1 · ${route} · done after round 1 · ${FINAL_BRANCH}`,
 				"Findings the teams shared: none",
-				`All round results: ${cabinet}/rounds/`,
+				`All round results: ${groupFolder}/rounds/`,
 				`Next: settle the final result's open divergences, run limen group land ${run.id} to make a job at its tip, which review and limen land take as any job, then run limen group close ${run.id}.`,
 				"",
 			],
@@ -2227,8 +2248,9 @@ test("no step of the two groups wrote the owner's questions", async (t) => {
 test("limen group status reads a run.json that a group start with --tab wrote", async (t) => {
 	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	// The lead is the project's registered coordinator, this process, from which the test's limen descends (R-206
-	// Change 3); the run's old `lead` names a session that nothing reads now (R-206 Decision 1).
+	// The group's coordinator is the project's registered coordinator, this process, from which the test's limen descends
+	// (R-206 Change 3); the run's older field of the coordinator's session names one that nothing reads now (R-206
+	// Decision 1).
 	await registerThisProcess(p.root);
 	const now = Date.now();
 	const run = {
@@ -2236,7 +2258,7 @@ test("limen group status reads a run.json that a group start with --tab wrote", 
 		root: p.root,
 		feature: dirname(TICKET),
 		planningSource: "committed",
-		lead: "old-lead",
+		lead: "old-session",
 		startedAt: now - 60_000,
 		teams: ["team-1"],
 		routes: { "team-1": { engine: "pi", provider: "p", model: "m", thinking: "high" } },

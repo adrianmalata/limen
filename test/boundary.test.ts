@@ -29,7 +29,7 @@ import {
 	zonedTime,
 } from "../src/boundary.ts";
 import { LimenError } from "../src/outcome.ts";
-import { PLANT_LIMITS, plantLimits } from "../src/project/limits.ts";
+import { PROJECT_LIMITS, projectLimits } from "../src/project/limits.ts";
 import { GATE_FILE, startGate } from "../src/runtime/queue-reading.ts";
 import { withEnvironment } from "./environment.ts";
 import { importsOf } from "./imports.ts";
@@ -411,7 +411,7 @@ async function project(t: TestContext, text: string): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), "limen-boundary-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await mkdir(join(root, ".agents/limen"), { recursive: true });
-	await writeFile(join(root, PLANT_LIMITS), text);
+	await writeFile(join(root, PROJECT_LIMITS), text);
 	// Limen reads the limits file of the project's published copy (R-137).
 	await republish(root, await testCopyRoot(t));
 	return root;
@@ -419,7 +419,7 @@ async function project(t: TestContext, text: string): Promise<string> {
 
 test("T-27: a damaged limits.json gives a typed error with the file, the field and the expectation", async (t) => {
 	const root = await project(t, '{ "prepare": "20 minutes", "toolStall": "15m" }\n');
-	const { limits, ignored } = plantLimits(root);
+	const { limits, ignored } = projectLimits(root);
 	assert.deepEqual(limits, { toolStall: 15 * 60_000 });
 	assert.deepEqual(ignored.map(parts), [
 		[

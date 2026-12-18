@@ -1,7 +1,7 @@
 import { refusedValue } from "../src/boundary.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { type Archive, writeArchive } from "../src/project/handoff-archive.ts";
-import { limitCount, PLANT_LIMITS } from "../src/project/limits.ts";
+import { limitCount, PROJECT_LIMITS } from "../src/project/limits.ts";
 import { ownHooks, sessionRoot } from "../src/runtime/hook-set.ts";
 import {
 	type PiApi,
@@ -133,7 +133,8 @@ function registerTool(pi: Pick<PiApi, "registerTool">, state: HandoffState): voi
  */
 function reminder(percent: number, threshold: number, limit: number): string {
 	return [
-		`The context is at ${Math.round(percent)}% of the window, past the handoff threshold of ${threshold}% (the limit ${limit}%, handoffPercent in ${PLANT_LIMITS}, then every ${STEP} points).`,
+		`The context is at ${Math.round(percent)}% of the window, past the handoff threshold of ${threshold}%` +
+			` (the limit ${limit}%, handoffPercent in ${PROJECT_LIMITS}, then every ${STEP} points).`,
 		"At the next clean point (the board and the tickets true, no edit half done), call the handoff tool with a note of what is finished, what runs and which job has it, what waits on the owner, and the next step.",
 		"Then tell the owner in one line that the work moves to a new session, and end the turn.",
 	].join("\n");

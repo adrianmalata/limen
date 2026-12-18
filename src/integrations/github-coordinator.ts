@@ -1,5 +1,5 @@
 // The coordinator the GitHub module acts through on this seat: an account that cannot sudo, the project's binding of
-// its origin, and the project's live registered coordinator in the Herdr pane the doorbell prompts (R-131). These
+// its origin, and the project's live registered coordinator in the Herdr pane the GitHub module prompts (R-131). These
 // checks write nothing and take no lock, so `limen github ensure`, a read command the poller runs before its handoff,
 // reaches no state transition through them (T-04, test/structure.test.ts); the change commands of
 // src/integrations/github-claims.ts make the same checks.
@@ -12,18 +12,18 @@ import { type GithubBinding, originRepository, readBinding } from "./github-revi
 // A worker shares its Unix identity with its coordinator. Neither may be able to sudo into the App user.
 export function assertUnprivileged(): void {
 	if (process.getuid?.() === 0) {
-		throw refused("GITHUB_PRIVILEGED", "GitHub doorbell refuses a root coordinator");
+		throw refused("GITHUB_PRIVILEGED", "the GitHub module refuses a root coordinator");
 	}
 	const groups = spawnSync("id", ["-nG"], { encoding: "utf8" });
 	if (groups.status !== 0 || /\b(?:sudo|wheel|admin)\b/.test(groups.stdout)) {
 		throw refused(
 			"GITHUB_PRIVILEGED",
-			"GitHub doorbell requires a worker account outside sudo, wheel and admin groups",
+			"the GitHub module requires a worker account outside sudo, wheel and admin groups",
 		);
 	}
 	const sudo = spawnSync("sudo", ["-n", "-l"], { encoding: "utf8", timeout: 2000 });
 	if (!sudo.error && sudo.status === 0) {
-		throw refused("GITHUB_PRIVILEGED", "GitHub doorbell refuses an account with noninteractive sudo access");
+		throw refused("GITHUB_PRIVILEGED", "the GitHub module refuses an account with noninteractive sudo access");
 	}
 }
 
@@ -39,15 +39,22 @@ export async function currentBinding(root: string): Promise<GithubBinding> {
 	return binding;
 }
 
-/** The doorbell's coordinator: the project's binding, its live registration and the Herdr pane the doorbell prompts. */
-type Doorbell = { readonly binding: GithubBinding; readonly registration: Registration; readonly pane: string };
+/**
+ * The GitHub module's coordinator: the project's binding, its live registration and the Herdr pane the GitHub module
+ * prompts.
+ */
+type GithubCoordinator = {
+	readonly binding: GithubBinding;
+	readonly registration: Registration;
+	readonly pane: string;
+};
 
 /**
  * The binding, and the project's live registered coordinator with the Herdr pane its registration names, where the
- * doorbell prompts (R-131 Decision 1): the pane is a location there, never a permission (T-03). A project whose
+ * GitHub module prompts (R-131 Decision 1): the pane is a location there, never a permission (T-03). A project whose
  * coordinator is gone or runs in no Herdr pane refuses with GITHUB_NO_COORDINATOR, naming the start tool.
  */
-export async function doorbellCoordinator(root: string): Promise<Doorbell> {
+export async function githubCoordinator(root: string): Promise<GithubCoordinator> {
 	const binding = await currentBinding(root);
 	const registration = await liveRegistration(root);
 	const start = `${COORDINATOR_START} ${root}`;
@@ -60,7 +67,8 @@ export async function doorbellCoordinator(root: string): Promise<Doorbell> {
 	if (registration.pane === undefined) {
 		throw refused(
 			"GITHUB_NO_COORDINATOR",
-			`the registered coordinator of ${root}, pid ${registration.pid}, runs in no Herdr pane, where the doorbell prompts; start it in one with ${start}`,
+			`the registered coordinator of ${root}, pid ${registration.pid}, runs in no Herdr pane,` +
+				` where the GitHub module prompts; start it in one with ${start}`,
 		);
 	}
 	return { binding, registration, pane: registration.pane };
@@ -73,6 +81,6 @@ export async function ensureRegisteredCoordinator(registered: string | undefined
 		throw usageError("BAD_ROOT", "GitHub ensure requires the exact registered repository root");
 	}
 	assertUnprivileged();
-	const { binding, registration, pane } = await doorbellCoordinator(root);
+	const { binding, registration, pane } = await githubCoordinator(root);
 	return `live coordinator pid ${registration.pid} in Herdr ${pane} for ${binding.repo}`;
 }

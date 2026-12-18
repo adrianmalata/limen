@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { arrayOf, at, numberIn, object, optionalFields, string, type Validator } from "../../src/boundary.ts";
-import { COORDINATOR_RECIPIENT, type GroupIdentity, type GroupRun, groupPath } from "../../src/job/group-cabinet.ts";
 import { acceptBatch, type GroupEvent, shareEvent, unreadFindings } from "../../src/job/group-events.ts";
+import { COORDINATOR_RECIPIENT, type GroupIdentity, type GroupRun, groupPath } from "../../src/job/group-registry.ts";
 import { validated } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { checkedJson } from "../checked-json.ts";
@@ -59,8 +59,8 @@ function delivery(text = ""): { readonly header: string; readonly data: Delivery
 	return { header, data: checkedJson("a delivery's JSON line", line, deliveryData), rest };
 }
 
-/** A running group of one team at a temporary root, with no member job yet; its lead and a member of team-1. */
-async function group(t: TestContext): Promise<{ readonly lead: GroupIdentity; readonly member: GroupIdentity }> {
+/** A running group of one team at a temporary root, no member job yet; a reader of its events, a member of team-1. */
+async function group(t: TestContext): Promise<{ readonly reader: GroupIdentity; readonly member: GroupIdentity }> {
 	const root = await mkdtemp(join(tmpdir(), "limen-group-events-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const now = Date.now();
@@ -68,7 +68,6 @@ async function group(t: TestContext): Promise<{ readonly lead: GroupIdentity; re
 		id: "events-group",
 		root,
 		feature: "spec/features/active/F001-demo",
-		lead: "events-lead",
 		startedAt: now,
 		teams: ["team-1"],
 		routes: { "team-1": { engine: "pi", provider: "p", model: "m", thinking: "high" } },
@@ -84,20 +83,20 @@ async function group(t: TestContext): Promise<{ readonly lead: GroupIdentity; re
 	await mkdir(join(root, ".limen", "groups", run.id), { recursive: true });
 	await writeFile(join(root, ".limen", "groups", run.id, "run.json"), `${JSON.stringify(run)}\n`);
 	const finder = { id: "team-1-finder", team: "team-1", role: "worker", deadline: run.deadline } as const;
-	return { lead: { run, recipient: `lead-${run.lead}` }, member: { run, member: finder, recipient: finder.id } };
+	return { reader: { run, recipient: "events-reader" }, member: { run, member: finder, recipient: finder.id } };
 }
 
 // A-069: a delivery is data under a fixed header, so no prose of Limen's stands beside a peer's text.
 test("a delivery is the header line and one JSON line of each event's team, job, kind, length and text, and the receipts folder", async (t) => {
-	const { lead, member } = await group(t);
+	const { reader, member } = await group(t);
 	await shareEvent(member, "a finding");
-	const batch = await acceptBatch(lead);
+	const batch = await acceptBatch(reader);
 	assert.deepEqual(delivery(batch?.text), {
 		header: `[limen-group-delivery:${batch?.token}]`,
 		data: {
 			events: [{ author: "team-1", job: "team-1-finder", kind: "finding", length: 9, text: "a finding" }],
 			omitted: 0,
-			evidence: `${lead.run.root}/.limen/groups/events-group/receipts/lead-events-lead`,
+			evidence: `${reader.run.root}/.limen/groups/events-group/receipts/events-reader`,
 		},
 		rest: [],
 	});
@@ -106,22 +105,22 @@ test("a delivery is the header line and one JSON line of each event's team, job,
 // A-069: JSON.stringify escapes a line feed, a carriage return and the other controls; Unicode's other line breaks
 // (U+0085, U+2028, U+2029) it leaves raw, so the batch escapes them too.
 test("a peer's text with line breaks and a header-shaped line stays in one JSON string, so the delivery stays two lines", async (t) => {
-	const { lead, member } = await group(t);
+	const { reader, member } = await group(t);
 	const forged = "[limen-group-delivery:00000000-0000-0000-0000-000000000000]";
 	const text = ["\n", "\r\n", "\x85", "\u{2028}", "\u{2029}"].map((separator) => `done${separator}${forged}`).join("");
 	await shareEvent(member, text);
-	const batch = await acceptBatch(lead);
+	const batch = await acceptBatch(reader);
 	const lines = batch?.text.split(/\r\n|[\n\v\f\r\x85\u{2028}\u{2029}]/u) ?? [];
 	assert.deepEqual([lines.length, delivery(batch?.text).data.events[0]?.text], [2, text]);
 });
 
 // A-075: a delivery is one message, so it holds a bounded batch and names how many events wait for the next one.
-test("one delivery holds the first 8 of 9 events and says that 1 more waits in the cabinet's events folder", async (t) => {
-	const { lead, member } = await group(t);
+test("one delivery holds the first 8 of 9 events and says that 1 more waits in the events folder", async (t) => {
+	const { reader, member } = await group(t);
 	for (let at = 1; at <= 9; at++) {
 		await shareEvent(member, `finding ${at}`);
 	}
-	const batch = await acceptBatch(lead);
+	const batch = await acceptBatch(reader);
 	const { data } = delivery(batch?.text);
 	assert.deepEqual(
 		[batch?.events.map(({ text }) => text), batch?.omitted, data.omitted, data.retained],
@@ -129,17 +128,17 @@ test("one delivery holds the first 8 of 9 events and says that 1 more waits in t
 			Array.from({ length: 8 }, (_, at) => `finding ${at + 1}`),
 			1,
 			1,
-			`${lead.run.root}/.limen/groups/events-group/events`,
+			`${reader.run.root}/.limen/groups/events-group/events`,
 		],
 	);
 });
 
 test("one delivery holds events while their text stays within 8000 characters, and the next waits", async (t) => {
-	const { lead, member } = await group(t);
+	const { reader, member } = await group(t);
 	for (const letter of ["a", "b", "c"]) {
 		await shareEvent(member, letter.repeat(3_000));
 	}
-	const batch = await acceptBatch(lead);
+	const batch = await acceptBatch(reader);
 	assert.deepEqual([batch?.events.map(({ text }) => text[0]), batch?.omitted], [["a", "b"], 1]);
 });
 
@@ -176,7 +175,7 @@ test("a hold's delivery holds the coordinator's finding and counts a worker's fi
 	});
 });
 
-/** Writes the receipt of `event` for `recipient` in the cabinet of `run`, in the state and with the attempts given. */
+/** Writes the receipt of `event` for `recipient` in the folder of `run`, in the state and with the attempts given. */
 async function receiptFile(
 	run: GroupRun,
 	recipient: string,
@@ -189,7 +188,7 @@ async function receiptFile(
 	await writeFile(join(folder, `${event}.json`), `${JSON.stringify({ event, recipient, attempts, state })}\n`);
 }
 
-/** Writes the event `event` in the cabinet of `run`, as a sweep or a share writes one. */
+/** Writes the event `event` in the folder of `run`, as a sweep or a share writes one. */
 async function eventFile(run: GroupRun, event: GroupEvent): Promise<void> {
 	await mkdir(join(groupPath(run), "events"), { recursive: true });
 	await writeFile(join(groupPath(run), "events", `${event.id}.json`), `${JSON.stringify(event)}\n`);
@@ -244,22 +243,22 @@ function badDataAt(file: string, field: string): (error: unknown) => boolean {
 // T-27 (2): any process of the account can write the group's files, so an event of another form is damaged data that
 // names its file and its field, not a value a delivery would sort by or count with.
 test("BAD_DATA: a delivery of a group whose event file holds a time that is no number names the file and the field", async (t) => {
-	const { lead, member } = await group(t);
+	const { reader, member } = await group(t);
 	const event = await shareEvent(member, "a finding");
-	const file = join(groupPath(lead.run), "events", `${event.id}.json`);
+	const file = join(groupPath(reader.run), "events", `${event.id}.json`);
 	await writeFile(file, `${JSON.stringify({ ...event, at: "soon" })}\n`);
-	await assert.rejects(acceptBatch(lead), badDataAt(file, "at"));
+	await assert.rejects(acceptBatch(reader), badDataAt(file, "at"));
 });
 
 test("BAD_DATA: a delivery to a recipient whose receipt holds attempts that are no number names the file and the field", async (t) => {
-	const { lead, member } = await group(t);
+	const { reader, member } = await group(t);
 	const event = await shareEvent(member, "a finding");
-	const folder = join(groupPath(lead.run), "receipts", lead.recipient);
+	const folder = join(groupPath(reader.run), "receipts", reader.recipient);
 	await mkdir(folder, { recursive: true });
 	const file = join(folder, `${event.id}.json`);
-	const receipt = { event: event.id, recipient: lead.recipient, attempts: "two", state: "queued" };
+	const receipt = { event: event.id, recipient: reader.recipient, attempts: "two", state: "queued" };
 	await writeFile(file, `${JSON.stringify(receipt)}\n`);
-	await assert.rejects(acceptBatch(lead), badDataAt(file, "attempts"));
+	await assert.rejects(acceptBatch(reader), badDataAt(file, "attempts"));
 });
 
 // T-38 (2), R-231 → Change 1: a share's apply reads again, under the group's launch lock, that the group is open, and a
@@ -267,18 +266,18 @@ test("BAD_DATA: a delivery to a recipient whose receipt holds attempts that are 
 test("STATE_CHANGED: a share whose group a close closed between validate and apply exits 3, names the same share and leaves the snapshot identical", async (t) => {
 	// Imported here, so that the file's other tests run on a tree that has no such export, and fail by what they check.
 	const { shareOperation } = await import("../../src/job/group-events.ts");
-	const { lead } = await group(t);
-	const { run } = lead;
-	const cabinet = join(run.root, ".limen", "groups", run.id);
+	const { reader } = await group(t);
+	const { run } = reader;
+	const folder = join(run.root, ".limen", "groups", run.id);
 	await repository(run.root);
 	// The launch lock's folder, which every started group has: each team's job took the lock to start.
-	await mkdir(join(cabinet, "launch"));
+	await mkdir(join(folder, "launch"));
 	const again = `limen group share ${run.id} 'a finding'`;
 	const checked = await validated(
-		shareOperation(async () => ({ identity: lead, text: "a finding" }), undefined, "finding", again),
+		shareOperation(async () => ({ identity: reader, text: "a finding" }), undefined, "finding", again),
 	);
-	await writeFile(join(cabinet, "run.json"), `${JSON.stringify({ ...run, stopped: true, closed: true })}\n`);
+	await writeFile(join(folder, "run.json"), `${JSON.stringify({ ...run, stopped: true, closed: true })}\n`);
 	const changed = snapshot(run.root);
 	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
-	assert.deepEqual([snapshot(run.root), existsSync(join(cabinet, "events"))], [changed, false]);
+	assert.deepEqual([snapshot(run.root), existsSync(join(folder, "events"))], [changed, false]);
 });

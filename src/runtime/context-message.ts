@@ -18,11 +18,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
-import { packageRoot, readOptional } from "../project/inherit.ts";
-import { ignoredText, PLANT_LIMITS, plantLimits } from "../project/limits.ts";
+import { packageRoot, readOptional } from "../project/limen-package.ts";
+import { ignoredText, PROJECT_LIMITS, projectLimits } from "../project/limits.ts";
 import { MODULES, type Module, modulesOn, moduleTitle } from "../project/modules.ts";
 import { promptRoot } from "../project/published-copy.ts";
-import { ignoredRoutes, PLANT_ROUTES } from "../project/routes.ts";
+import { ignoredRoutes, PROJECT_ROUTES } from "../project/routes.ts";
 import { sectionNamed } from "../spec/sections.ts";
 
 /** The file of a job's folder that holds the context message its session opens with (A-079). */
@@ -163,8 +163,8 @@ function bodyParts(root: string, audience: ContextAudience): Part[] {
 		[projectPart(root, STYLE_FILE, "Styleguide"), STYLE_FILE],
 		...(isolated ? [[projectPart(root, AGENTS_FILE, "Project context"), AGENTS_FILE] as const] : []),
 		...(coordinator && isolated ? [[projectPart(root, CLAUDE_FILE, "Project context"), CLAUDE_FILE] as const] : []),
-		...(coordinator ? [[ignoredLimitsPart(root), PLANT_LIMITS] as const] : []),
-		...(coordinator ? [[ignoredRoutesPart(root), PLANT_ROUTES] as const] : []),
+		...(coordinator ? [[ignoredLimitsPart(root), PROJECT_LIMITS] as const] : []),
+		...(coordinator ? [[ignoredRoutesPart(root), PROJECT_ROUTES] as const] : []),
 	];
 	const on = enabledModules(root);
 	return parts.flatMap(([part, file]) => [part, ...moduleParts(basename(file), part, on)]);
@@ -387,9 +387,10 @@ function rolePreamble(preamble: string, name: string): Part {
  * (R-052, open point 1). With no ignored entry the part has no text, so the message is as it was (T-09).
  */
 function ignoredLimitsPart(root: string): Part {
-	const { ignored } = plantLimits(root);
+	const { ignored } = projectLimits(root);
 	const lines = ignored.map((entry) => `- ${ignoredText(entry)}`);
-	return wholePart(lines.length === 0 ? "" : [IGNORED_LIMITS, ...lines].join("\n"), PLANT_LIMITS, "Ignored limits");
+	const text = lines.length === 0 ? "" : [IGNORED_LIMITS, ...lines].join("\n");
+	return wholePart(text, PROJECT_LIMITS, "Ignored limits");
 }
 
 /** The line that opens the part of the ignored entries of the limits file (`ignoredLimitsPart`). */
@@ -402,8 +403,9 @@ const IGNORED_LIMITS =
  * limits file's part names its ignored entries. With none the part has no text, so the message is as it was (T-09).
  */
 function ignoredRoutesPart(root: string): Part {
-	const lines = ignoredRoutes(root).map((entry) => `- ${entry.message.slice(`${PLANT_ROUTES}: `.length)}`);
-	return wholePart(lines.length === 0 ? "" : [IGNORED_ROUTES, ...lines].join("\n"), PLANT_ROUTES, "Ignored routes");
+	const lines = ignoredRoutes(root).map((entry) => `- ${entry.message.slice(`${PROJECT_ROUTES}: `.length)}`);
+	const text = lines.length === 0 ? "" : [IGNORED_ROUTES, ...lines].join("\n");
+	return wholePart(text, PROJECT_ROUTES, "Ignored routes");
 }
 
 /** The line that opens the part of the ignored entries of the routes file (`ignoredRoutesPart`). */

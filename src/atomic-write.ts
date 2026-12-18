@@ -31,7 +31,7 @@ const APPEND_FLAGS =
 	constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 /**
  * The flags of a process's output file: read and appended to, made new, never one that is there or a link (EEXIST),
- * so no file another process left or planted at the path takes the output.
+ * so no file another process left or placed at the path takes the output.
  */
 const OUTPUT_FLAGS =
 	constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
@@ -43,7 +43,7 @@ export type WriteOptions = {
 	readonly exclusive?: boolean;
 	/**
 	 * The owner and group of the new file, set with its mode on the temp's descriptor before the rename, so the file
-	 * appears with them whatever the umask, and no change by path follows, which a link another account planted in the
+	 * appears with them whatever the umask, and no change by path follows, which a link another account placed in the
 	 * folder would carry onto another file (seat/github-setup.ts writes root's pins in a folder the poller owns).
 	 */
 	readonly owner?: { readonly uid: number; readonly gid: number };

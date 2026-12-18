@@ -145,7 +145,7 @@ test("STATE_CHANGED: github work whose stale gate gets a job record of the claim
 	const checked = await checkedClaimJob("work", p.root, "104", { task: "Fix" }, QUIET, AGAIN(p));
 	const live = join(p.root, ".limen/jobs/2026-11-22-live-1a2b3c4d");
 	await writeRecord(live, { state: "starting", role: "worker" });
-	await writeFile(join(live, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix\n`);
+	await writeFile(join(live, "task.md"), `GitHub module: ${REPO}#104\nCoordinator task: Fix\n`);
 	const changed = snapshot(p.root);
 	await assert.rejects(startCheckedClaim(checked, QUIET), {
 		class: "transient",

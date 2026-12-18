@@ -5,7 +5,7 @@ import { atomicWriteSync, TEMPORARY_NAME } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../src/integrations/herdr.ts";
-import { closedJobFeatures, derivePulse, isTerminal, type Pulse, SESSION_ID } from "../src/job/job.ts";
+import { closedJobFeatures, deriveActivity, isTerminal, type JobActivity, SESSION_ID } from "../src/job/job.ts";
 import { owedWakeDue } from "../src/job/quota.ts";
 import {
 	advisorySource,
@@ -899,12 +899,12 @@ function herdrCall(hook: WakeSession, args: readonly string[]): void {
 	child.unref();
 	hook.herdrCalls.add(call.promise);
 }
-function herdrReport(hook: WakeSession, body: string, title: string, pulses: readonly Pulse[] = []): void {
+function herdrReport(hook: WakeSession, body: string, title: string, activities: readonly JobActivity[] = []): void {
 	if (!hook.herdr) {
 		return;
 	}
-	const label = `${pulses.length} RUNNING · ${body}`;
-	const agent = herdrDisplayAgent(pulses, hook.session?.isIdle() === true);
+	const label = `${activities.length} RUNNING · ${body}`;
+	const agent = herdrDisplayAgent(activities, hook.session?.isIdle() === true);
 	const signature = `${title}\0${label}\0${agent}`;
 	if (signature === hook.herdrMetadata && Date.now() - hook.herdrMetadataAt < METADATA_REFRESH_MS) {
 		return;
@@ -1105,7 +1105,7 @@ async function updateStatus(
 		return;
 	}
 	hook.statusBody = next.status;
-	herdrReport(hook, next.summary, next.title, next.pulses);
+	herdrReport(hook, next.summary, next.title, next.activities);
 	drawStatus(hook);
 }
 function notifyHerdr(
@@ -1911,7 +1911,9 @@ function damagedFiles(reported: Set<string>): string[] {
 	}
 	return fresh.map(([job, message]) => `a file of job ${basename(job)} is damaged: ${message}`);
 }
-/** The job line: each running job with its pulse, then each finished job with its state, until it lands or closes. */
+/**
+ * The job line: each running job with its activity, then each finished job with its state, until it lands or closes.
+ */
 async function jobDisplay(
 	jobs: string,
 	runningIds: readonly string[],
@@ -1921,7 +1923,7 @@ async function jobDisplay(
 			readonly status: string;
 			readonly title: string;
 			readonly summary: string;
-			readonly pulses: readonly Pulse[];
+			readonly activities: readonly JobActivity[];
 	  }
 	| undefined
 > {
@@ -1929,9 +1931,9 @@ async function jobDisplay(
 		runningIds.map(async (id) => {
 			const record = recordOf(join(jobs, id));
 			const name = shortLabel(record?.label || id, recordTicket(record));
-			const pulse = await pulseOf(jobs, id);
+			const activity = await activityOf(jobs, id);
 			const tool = progressOf(join(jobs, id))?.lastTool ?? "";
-			return { name, pulse, status: `${name} ${pulse === "tool" && tool ? `${pulse}:${tool}` : pulse}` };
+			return { name, activity, status: `${name} ${activity === "tool" && tool ? `${activity}:${tool}` : activity}` };
 		}),
 	);
 	if (running.length === 0 && finished.length === 0) {
@@ -1959,7 +1961,7 @@ async function jobDisplay(
 		status: `limen ${running.length} · ${summary}`,
 		title,
 		summary,
-		pulses: running.map(({ pulse }) => pulse),
+		activities: running.map(({ activity }) => activity),
 	};
 }
 /**
@@ -2026,10 +2028,10 @@ function finishedJobs(jobs: string, failures: SyncSideFailureSink): FinishedJob[
 	}
 	return candidates.filter(({ id }) => !landed.has(id));
 }
-async function pulseOf(jobs: string, id: string): Promise<Pulse> {
+async function activityOf(jobs: string, id: string): Promise<JobActivity> {
 	const record = recordOf(join(jobs, id));
 	const activity = progressOf(join(jobs, id))?.activity;
-	return derivePulse({
+	return deriveActivity({
 		starting: !record || record.state === "starting",
 		owner: await ownerState(record?.identity ?? null),
 		queued: (record?.queued ?? null) !== null,
@@ -2078,17 +2080,18 @@ function herdrTarget(): HerdrPane | undefined {
 	}
 	return { binary, pane };
 }
-// The display agent names the lead pane, so it describes the lead: an idle lead waits on its jobs; a working lead only counts them.
-function herdrDisplayAgent(pulses: readonly Pulse[], leadIdle: boolean): string {
-	if (!pulses.length) {
+// The display agent names the coordinator's pane, so it describes the coordinator: an idle coordinator waits on its
+// jobs; a working coordinator only counts them.
+function herdrDisplayAgent(activities: readonly JobActivity[], coordinatorIdle: boolean): string {
+	if (!activities.length) {
 		return "Limen coordinator";
 	}
-	const dead = pulses.filter((pulse) => pulse === "dead").length;
+	const dead = activities.filter((activity) => activity === "dead").length;
 	if (dead > 0) {
-		return `⚠ Limen · ${dead} of ${pulses.length} needs attention`;
+		return `⚠ Limen · ${dead} of ${activities.length} needs attention`;
 	}
-	const jobs = `${pulses.length} ${pulses.length === 1 ? "job" : "jobs"}`;
-	return leadIdle ? `Limen · waiting on ${jobs}` : `Limen · ${jobs}`;
+	const jobs = `${activities.length} ${activities.length === 1 ? "job" : "jobs"}`;
+	return coordinatorIdle ? `Limen · waiting on ${jobs}` : `Limen · ${jobs}`;
 }
 /** The number of the ticket `record` names (R-063); none for no record, or one that names no ticket. */
 function recordTicket(record: JobRecord | undefined): string | undefined {

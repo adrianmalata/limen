@@ -4,7 +4,7 @@
 // (`coordinatorHooks`, src/runtime/coordinator-session.ts; D-178 (2), R-130); and the one function that names the file
 // Pi gets for a hook, its entry in `hook/entry/` (R-194). Each hook that a session may not need gates itself: it asks
 // for its set in its factory and registers nothing outside it (R-044 Decision 7). A coordinator never gets the group
-// hook: it leads a group as the project's registered coordinator and hears it once, by the project's wake of the wake
+// hook: it runs a group as the project's registered coordinator and hears it once, by the project's wake of the wake
 // hook (A-080, A-082, R-206 Change 4), so no module switch changes its set; a job gets the group hook only as a group's
 // member; steering acts only in a job; the owner's Polish status line and the handoff load only in a coordinator
 // (A-047, R-052). A group's member and a research run load `fixed-text`, since their tasks hold text of Limen's that no
@@ -31,8 +31,7 @@ export type Hook =
 	| "rate-limit"
 	| "fixed-text";
 /**
- * A session as its hooks depend on it: the owner-facing coordinator's, a job's, a group's member or not, or a research
- * run's.
+ * A session as its hooks depend on it: the coordinator's, a job's, a group's member or not, or a research run's.
  */
 export type HookSession =
 	| { readonly session: "coordinator" }

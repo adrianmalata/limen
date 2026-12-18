@@ -19,7 +19,7 @@ import { cpus, homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { testKnob } from "../config.ts";
 import { environmentError } from "../outcome.ts";
-import { readOptional } from "../project/inherit.ts";
+import { readOptional } from "../project/limen-package.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 import type {
 	AccountProcess,

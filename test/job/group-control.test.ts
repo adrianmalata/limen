@@ -5,8 +5,8 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import type { GroupMember } from "../../src/job/group-cabinet.ts";
 import { incompleteStop, stopMemberJob } from "../../src/job/group-control.ts";
+import type { GroupMember } from "../../src/job/group-registry.ts";
 import { main } from "../../src/main.ts";
 import { validated } from "../../src/operation.ts";
 import { type CommandText, LimenError, type Outcome, usageError } from "../../src/outcome.ts";
@@ -179,10 +179,10 @@ test("STATE_CHANGED: a close whose group launched a member between validate and 
 	await registerThisProcess(root);
 	const done: GroupMember = { id: "2026-12-16-f001-team-1-1a2b3c4d", team: "team-1", role: "team", deadline: 0 };
 	await writeRecord(join(root, ".limen/jobs", done.id), { state: "done", group: "close-group", team: "team-1" });
-	const cabinet = join(root, ".limen/groups/close-group");
+	const folder = join(root, ".limen/groups/close-group");
 	// The launch lock's folder, which every started group has: each team's job took the lock to start.
-	await mkdir(join(cabinet, "launch"), { recursive: true });
-	await writeFile(join(cabinet, "run.json"), `${JSON.stringify(closableRun(root, done))}\n`);
+	await mkdir(join(folder, "launch"), { recursive: true });
+	await writeFile(join(folder, "run.json"), `${JSON.stringify(closableRun(root, done))}\n`);
 	const again = "limen group close close-group";
 	const checked = await validated(closeOperation("close-group", root, again));
 	const worker: GroupMember = {
@@ -193,11 +193,11 @@ test("STATE_CHANGED: a close whose group launched a member between validate and 
 	};
 	await writeRecord(join(root, ".limen/jobs", worker.id), { state: "running", group: "close-group", team: "team-1" });
 	await writeFile(
-		join(cabinet, "run.json"),
+		join(folder, "run.json"),
 		`${JSON.stringify({ ...closableRun(root, done), members: [done, worker] })}\n`,
 	);
 	const changed = snapshot(root);
 	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: again });
-	const { closed } = JSON.parse(await readFile(join(cabinet, "run.json"), "utf8"));
+	const { closed } = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
 	assert.deepEqual([snapshot(root), closed], [changed, false]);
 });

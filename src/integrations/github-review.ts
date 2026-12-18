@@ -310,7 +310,19 @@ export function githubClaimOf(value: unknown, field: string): GithubClaim {
  */
 export const POLLER_REFUSAL = "refused: ";
 
-export const githubMarker = (claim: GithubClaim) => `GitHub doorbell: ${claim.repo.toLowerCase()}#${claim.id}`;
+/** The words that open the marker of a GitHub job's task, the first line `<words>: <repo>#<claim id>` (T-18). */
+const MARKER_WORDS = "GitHub module";
+/**
+ * The marker's words in the task of a job an older Limen started for a claim, before T-18 named the GitHub module so:
+ * the claim's check reads them too (`carriesMarker`), so such a job still answers its claim (R-260 Decision 1).
+ */
+export const OLDER_GITHUB_MARKER = "GitHub doorbell";
+/** The first line of the task of `claim`'s job, which the claim's check reads (`markedJob`). */
+export const githubMarker = (claim: GithubClaim, words = MARKER_WORDS) =>
+	`${words}: ${claim.repo.toLowerCase()}#${claim.id}`;
+/** Whether `task`, the start of a job's task, opens with `claim`'s marker, as Limen writes it or wrote it before. */
+const carriesMarker = (task: string, claim: GithubClaim): boolean =>
+	[MARKER_WORDS, OLDER_GITHUB_MARKER].some((words) => task.startsWith(`${githubMarker(claim, words)}\n`));
 export const githubSubject = (claim: GithubClaim) => `${claim.kind === "issue" ? "issue" : "PR"} #${claim.pr}`;
 export const githubBranch = (claim: GithubClaim) =>
 	`limen/github-${claim.kind === "issue" ? "issue" : "pr"}-${claim.pr}-${claim.id}`;
@@ -320,14 +332,14 @@ export type MarkedJob = ArchivedJob & { readonly archived: boolean };
 
 /**
  * The first job folder of the project, in `jobFolders` order and then in the job archive's, whose task starts with the
- * claim's marker: the one scan for the claim's job, in any state and of any shape, which `matchedGithubJob` and the
- * handoff gate both read. The archive holds the job retire moved, also one the poller never saw past `starting`, whose
- * gate would otherwise read as a crash's (R-099's open point 2). A folder of the archive whose record is absent or
- * `starting` never ran, so it never answered the claim: only the seat sweep's daily prune moves such a folder there,
- * the record or creation folder of a start that ended before its wrapper ran, as a crashed handoff leaves it, so it
- * holds no gate (R-101 review round 1, F1); the prune reads a creation folder by either prefix, `.creating-<id>` or an
- * older version's `.publishing-<id>` (R-136), so this scan reads both through the archive. A `starting` record in
- * `.limen/jobs/` is a live handoff, and it counts.
+ * claim's marker of now or of an older Limen (`carriesMarker`): the one scan for the claim's job, in any state and of
+ * any shape, which `matchedGithubJob` and the handoff gate both read. The archive holds the job retire moved, also one
+ * the poller never saw past `starting`, whose gate would otherwise read as a crash's (R-099's open point 2). A folder
+ * of the archive whose record is absent or `starting` never ran, so it never answered the claim: only the seat sweep's
+ * daily prune moves such a folder there, the record or creation folder of a start that ended before its wrapper ran,
+ * as a crashed handoff leaves it, so it holds no gate (R-101 review round 1, F1); the prune reads a creation folder by
+ * either prefix, `.creating-<id>` or an older version's `.publishing-<id>` (R-136), so this scan reads both through
+ * the archive. A `starting` record in `.limen/jobs/` is a live handoff, and it counts.
  */
 export async function markedJob(root: string, claim: GithubClaim): Promise<MarkedJob | undefined> {
 	const jobsRoot = join(root, ".limen/jobs");
@@ -336,7 +348,7 @@ export async function markedJob(root: string, claim: GithubClaim): Promise<Marke
 		...(await archivedJobs(root)).map((job) => ({ ...job, archived: true })),
 	];
 	for (const folder of folders) {
-		if (!(await readJobFile(join(folder.jobDir, "task.md"), 4096)).startsWith(`${githubMarker(claim)}\n`)) {
+		if (!carriesMarker(await readJobFile(join(folder.jobDir, "task.md"), 4096), claim)) {
 			continue;
 		}
 		if (!folder.archived || everRan((await readRecord(folder.jobDir))?.state)) {

@@ -1,6 +1,6 @@
-// Ticket numbers. A plant has taken a number when a ticket folder in any lane, a row of its archive register, a local
+// Ticket numbers. A project has taken a number when a ticket folder in any lane, a row of its archive register, a local
 // `limen/*` branch or a job label names it, in the one form of a ticket number (src/spec/ticket-number.ts). A missing
-// register, lane or plant is an absence the reads name (`missingPath`, T-01); any other failure to read one throws.
+// register, lane or project is an absence the reads name (`missingPath`, T-01); any other failure to read one throws.
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -9,7 +9,7 @@ import type { Guarded } from "../lock.ts";
 import { missingPath } from "../system-error.ts";
 import { TICKET_FOLDER_NAME, ticketCode, ticketNumbersIn } from "./ticket-number.ts";
 
-/** One row of the register of tickets a plant moved out of its lanes. */
+/** One row of the register of tickets a project moved out of its lanes. */
 export type ArchiveRow = {
 	/** Line in the register, from 1. */
 	readonly line: number;
@@ -23,20 +23,20 @@ export type ArchiveRow = {
 	readonly month: string;
 };
 
-/** The plant's tracked archive register: a header line, then one tab-separated row per archived ticket. */
+/** The project's tracked archive register: a header line, then one tab-separated row per archived ticket. */
 export const ARCHIVE = "spec/features/archive.tsv";
 const COLUMNS = ["path", "number", "title", "close_month", "archive_date", "last_commit", "manifest_digest"];
 
 /**
- * The plant's ticket-number lock (A-055): `limen ticket new` reads the number its validate held again under it and
+ * The project's ticket-number lock (A-055): `limen ticket new` reads the number its validate held again under it and
  * writes the ticket's folder before it releases it (src/spec/ticket-folders.ts), so two runs at once never take one
  * number.
  */
-export function ticketNumberLock(plant: string): Guarded {
-	return { file: join(real(plant), ".limen", "ticket-number") };
+export function ticketNumberLock(project: string): Guarded {
+	return { file: join(real(project), ".limen", "ticket-number") };
 }
 
-/** Codes a ticket outside the plant's own lanes holds: its archive rows. */
+/** Codes a ticket outside the project's own lanes holds: its archive rows. */
 export function takenElsewhere(root: string): ReadonlyMap<string, string> {
 	const taken = new Map<string, string>();
 	for (const row of archiveRows(real(root))) {
@@ -47,7 +47,7 @@ export function takenElsewhere(root: string): ReadonlyMap<string, string> {
 	return taken;
 }
 
-/** The rows of the plant's archive register; none when it has no register. */
+/** The rows of the project's archive register; none when it has no register. */
 export function archiveRows(root: string): ArchiveRow[] {
 	let text: string;
 	try {
@@ -102,26 +102,26 @@ function ticketFolders(root: string): { readonly code: string; readonly path: st
 	return found;
 }
 
-/** The highest number the plants have taken, each plant once. */
-function highestTaken(plants: readonly string[]): number {
-	return Math.max(0, ...takenNumbers(plants).keys());
+/** The highest number the projects have taken, each project once. */
+function highestTaken(projects: readonly string[]): number {
+	return Math.max(0, ...takenNumbers(projects).keys());
 }
 
 /**
- * The code after every number the plants have taken and every number of `also`, such as the tickets of a branch that
+ * The code after every number the projects have taken and every number of `also`, such as the tickets of a branch that
  * this checkout does not hold, read with no lock: the number `limen ticket new`'s validate holds, which its apply
  * reads again under `ticketNumberLock`, and a number a refusal names, which the command it names takes again under its
  * own checks.
  */
-export function nextFreeCode(plants: readonly string[], also: Iterable<number> = []): string {
-	return ticketCode(Math.max(highestTaken(plants), ...also) + 1);
+export function nextFreeCode(projects: readonly string[], also: Iterable<number> = []): string {
+	return ticketCode(Math.max(highestTaken(projects), ...also) + 1);
 }
 
 /**
- * Each number the plants have taken, each plant once, with the first place that names it: a ticket folder in any lane,
- * a row of the archive register, a local `limen/*` branch, or a job's id or label.
+ * Each number the projects have taken, each project once, with the first place that names it: a ticket folder in any
+ * lane, a row of the archive register, a local `limen/*` branch, or a job's id or label.
  */
-export function takenNumbers(plants: readonly string[]): ReadonlyMap<number, string> {
+export function takenNumbers(projects: readonly string[]): ReadonlyMap<number, string> {
 	const taken = new Map<number, string>();
 	const take = (codes: readonly string[], where: string) => {
 		for (const code of codes) {
@@ -131,26 +131,26 @@ export function takenNumbers(plants: readonly string[]): ReadonlyMap<number, str
 			}
 		}
 	};
-	for (const plant of new Set(plants.map(real))) {
-		for (const folder of ticketFolders(plant)) {
+	for (const project of new Set(projects.map(real))) {
+		for (const folder of ticketFolders(project)) {
 			take([folder.code], folder.path);
 		}
-		for (const row of archiveRows(plant)) {
+		for (const row of archiveRows(project)) {
 			take([`F${row.number}`], `${ARCHIVE}:${row.line}`);
 		}
 		// A number can live only on a branch or in a job before its folder reaches this checkout (the two F778 tickets).
-		// A job's id and its branch end in the job's token (src/job/id.ts), and a branch an older keeper job made, before
-		// R-165 cut it, in a short commit, whose hex digits can read as F and digits; their last part is no ticket number,
-		// so it is left out.
+		// A job's id and its branch end in the job's token (src/job/id.ts), and a branch that a job of the spec role made
+		// before R-165 cut that role ends in a short commit, whose hex digits can read as F and digits; their last part is
+		// no ticket number, so it is left out.
 		const withoutToken = (name: string) => name.replace(/[-/][^-/]*$/, "");
 		const branches = spawnSync("git", ["for-each-ref", "--format=%(refname:short)", "refs/heads/limen/"], {
-			cwd: plant,
+			cwd: project,
 			encoding: "utf8",
 		});
 		for (const branch of (branches.stdout ?? "").split("\n").filter(Boolean)) {
 			take(ticketNumbersIn(withoutToken(branch)), `the branch ${branch}`);
 		}
-		const jobs = join(plant, ".limen", "jobs");
+		const jobs = join(project, ".limen", "jobs");
 		for (const id of jobFoldersSync(jobs)) {
 			const label = readRecordSync(join(jobs, id))?.label ?? "";
 			take(ticketNumbersIn(`${withoutToken(id)}\n${label}`), `the job ${id}`);

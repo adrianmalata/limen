@@ -89,7 +89,7 @@ export function taskTicket(task: string): string | undefined {
 
 /**
  * The criteria a spawn records for `ticket` from the published copy of the project at `place.root`, with the commit of
- * the copy (A-031 (2), Decision 6). The last commit that changed the ticket's folder on the plant's branch, the one
+ * the copy (A-031 (2), Decision 6). The last commit that changed the ticket's folder on the project's branch, the one
  * HEAD of the project's checkout names (main, which `ticket check` compares with), must be the copy's commit or one of
  * its ancestors, so a ticket committed again after the publication is not read stale (T-22 (2), R-065 Decision 7 (a)).
  * Not the spawn's base: a job's branch commits in its ticket folder, and those reach main only at land (R-065 Decision

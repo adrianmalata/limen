@@ -2,15 +2,15 @@
 // root, which root's start tool (seat/coordinator.ts) writes before it starts Pi. It names the root, the start tool's
 // own process, the parent of the coordinator's scope, so every process of the session descends from it, with that
 // process's start time and boot as a lock record names its owner, when it started, the Herdr pane it started in, where
-// the doorbell prompts and a wake is delivered (never a permission, T-03), and each Pi session the wake hook started in
-// it, since `/new` changes the session and not the process. It is written whole under the lock module, so two writes at
-// once go one after the other. A registration whose process is gone by the lock module's rule (src/lock.ts), one of
-// another boot or of a dead pid, is replaced by the next start; a live one refuses it, so a project has one
-// coordinator. The file lies in the account-writable `.limen/`, under G2's accepted risk for Limen's own files. One
-// read function gives the live registration to the code that asks which process is the project's coordinator, and one
-// function says whether the caller is that coordinator, for every coordinator-only command (gate 2 §2, A-061, R-131):
-// the project has a live registration, the caller runs in no job's scope, and it descends from the registered process.
-// No environment variable decides it.
+// the GitHub module prompts and a wake is delivered (never a permission, T-03), and each Pi session the wake hook
+// started in it, since `/new` changes the session and not the process. It is written whole under the lock module, so
+// two writes at once go one after the other. A registration whose process is gone by the lock module's rule
+// (src/lock.ts), one of another boot or of a dead pid, is replaced by the next start; a live one refuses it, so a
+// project has one coordinator. The file lies in the account-writable `.limen/`, under G2's accepted risk for Limen's
+// own files. One read function gives the live registration to the code that asks which process is the project's
+// coordinator, and one function says whether the caller is that coordinator, for every coordinator-only command (gate
+// 2 §2, A-061, R-131): the project has a live registration, the caller runs in no job's scope, and it descends from the
+// registered process. No environment variable decides it.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
@@ -191,7 +191,7 @@ export async function registeredCoordinator(root: string): Promise<Registration 
 	return registration;
 }
 
-/** Whether `pid` is an ancestor of this process, by the bounded walk the group's lead is recognized by too. */
+/** Whether `pid` is an ancestor of this process, by the bounded walk the group's coordinator is recognized by too. */
 async function descendsFrom(pid: number): Promise<boolean> {
 	for await (const ancestor of ancestorPids()) {
 		if (ancestor === pid) {

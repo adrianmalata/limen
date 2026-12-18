@@ -84,7 +84,7 @@ export type JobState = (typeof JOB_STATES)[number];
  */
 export const DONE_BY = ["coordinator"] as const;
 /**
- * The form of a group's id: a run's folder below `.limen/groups/` (src/job/group-cabinet.ts), and the value of a land
+ * The form of a group's id: a run's folder below `.limen/groups/` (src/job/group-registry.ts), and the value of a land
  * job's `landsGroup` (R-205).
  */
 export const GROUP_ID = /^[a-zA-Z0-9-]+$/;
@@ -93,7 +93,7 @@ export type DoneBy = (typeof DONE_BY)[number];
 export const TEAM_ROLE = "team";
 /**
  * The role an older Limen gave a group's team job in its record and its run file, which R-208 renamed, since the word
- * names only the owner-facing coordinator (T-18).
+ * names only the project's coordinator (T-18).
  */
 const OLD_TEAM_ROLE = "coordinator";
 /**

@@ -10,7 +10,7 @@ import { CONTEXT_FILE } from "../runtime/context-message.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import type { EngineId } from "../runtime/engine.ts";
 import type { RecordedCriteria } from "./criteria.ts";
-import { groupLock } from "./group-cabinet.ts";
+import { groupLock } from "./group-registry.ts";
 import { SESSION_ID } from "./job.ts";
 import { START_STATE_FILE } from "./read-only.ts";
 import { createRecord, type Facts, writeProgress } from "./record.ts";

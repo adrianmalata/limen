@@ -1,8 +1,9 @@
 // The ancestry of this process (gate 2 §2): its parent, that parent's parent and so on, as the process tree shows it
-// now, which a registered process's descendant is recognized by. The group's lead is recognized as a live ancestor of
-// a command that has no Pi session of its own (src/job/group-cabinet.ts), and the registered coordinator as the
-// ancestor of every command its session runs (src/runtime/coordinator-registration.ts). The walk is bounded, so a
-// tree the system describes oddly cannot hold a command, and it never reaches pid 1, whose descendant every process is.
+// now, which a registered process's descendant is recognized by. The group's coordinator is recognized as a live
+// ancestor of a command that has no Pi session of its own (src/job/group-registry.ts), and the registered coordinator
+// as the ancestor of every command its session runs (src/runtime/coordinator-registration.ts). The walk is bounded, so
+// a tree the system describes oddly cannot hold a command, and it never reaches pid 1, whose descendant every process
+// is.
 import { platform } from "./platform.ts";
 
 /** The most links the walk follows up from this process's parent. */

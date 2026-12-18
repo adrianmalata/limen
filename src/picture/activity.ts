@@ -1,7 +1,7 @@
 import { type FileHandle, open, readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { object, parseJson } from "../boundary.ts";
-import { type GroupRun, presentRun } from "../job/group-cabinet.ts";
+import { type GroupRun, presentRun } from "../job/group-registry.ts";
 import { isTerminal } from "../job/job.ts";
 import {
 	type JobRecord,
@@ -52,7 +52,7 @@ export type LiveJob = {
 };
 export type StateCount = Partial<Record<LiveState, number>>;
 export type LiveTeam = { readonly name: string; readonly jobs: readonly string[]; readonly count: StateCount };
-/** A `limen group` run with a member on the page: its lead, then each team's own job and workers. */
+/** A `limen group` run with a member on the page: its coordinator, then each team's own job and workers. */
 export type LiveGroup = {
 	readonly id: string;
 	readonly work: readonly string[];

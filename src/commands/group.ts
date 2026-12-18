@@ -53,7 +53,7 @@ export const groupShareCommand = operationHandler(async function groupShareComma
 	const id = await shareFinding(values.get("group"), values.list("finding"), values.get("team"), cwd, again);
 	return { next: null, text: id };
 });
-/** `limen group stop`: the lead blocks new launches and stops every member job, through the runner of T-38. */
+/** `limen group stop`: the coordinator blocks new launches and stops every member job, through the runner of T-38. */
 export const groupStopCommand = operationHandler(async function groupStopCommand(
 	values: Parsed,
 	cwd: string,
@@ -62,8 +62,8 @@ export const groupStopCommand = operationHandler(async function groupStopCommand
 	await stopGroup(values.get("group"), cwd, out);
 });
 /**
- * `limen group land`: the lead's job of the group's final result, made at its tip through the runner of T-38, or the
- * one its run records; it prints the job and the review of its tip (R-205).
+ * `limen group land`: the coordinator's job of the group's final result, made at its tip through the runner of T-38, or
+ * the one its run records; it prints the job and the review of its tip (R-205).
  */
 export const groupLandCommand = operationHandler(async function groupLandCommand(
 	values: Parsed,
@@ -72,7 +72,7 @@ export const groupLandCommand = operationHandler(async function groupLandCommand
 	const landed = await landGroup({ group: values.get("group"), again: values.commandLine() }, cwd);
 	return { next: landed.next, ids: { job: landed.id }, text: landed.text };
 });
-/** `limen group close`: the lead closes a group whose members are over, through the runner of T-38. */
+/** `limen group close`: the coordinator closes a group whose members are over, through the runner of T-38. */
 export const groupCloseCommand = operationHandler(async function groupCloseCommand(
 	values: Parsed,
 	cwd: string,

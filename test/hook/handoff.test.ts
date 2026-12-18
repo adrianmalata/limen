@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import limenHandoff from "../../hook/handoff.ts";
-import { PLANT_LIMITS } from "../../src/project/limits.ts";
+import { PROJECT_LIMITS } from "../../src/project/limits.ts";
 import {
 	type PiCommand,
 	type PiCustomMessage,
@@ -313,7 +313,7 @@ test("a new session reminds again from the limit", async (t) => {
 test("T-03: the limit is handoffPercent of limits.json, and COORDINATOR_HANDOFF_LIMIT_PCT is not read", async (t) => {
 	const root = await coordinator(t);
 	withEnvironment(t, { COORDINATOR_HANDOFF_LIMIT_PCT: "10" });
-	await writeFile(join(root, PLANT_LIMITS), '{ "handoffPercent": 50 }\n');
+	await writeFile(join(root, PROJECT_LIMITS), '{ "handoffPercent": 50 }\n');
 	await republish(root, await testCopyRoot(t));
 	assert.deepEqual(await reminders(loadHook(), root, [45, 50]), [[], REMINDED]);
 });
@@ -323,7 +323,7 @@ test("LIMITS_UNREADABLE: a limits file that does not read ends the reminder's ha
 	const root = await coordinator(t);
 	// The factory reads the module switches of the same file, so the hook loads before the file stops reading.
 	const loaded = loadHook();
-	await mkdir(join(root, PLANT_LIMITS));
+	await mkdir(join(root, PROJECT_LIMITS));
 	await republish(root, await testCopyRoot(t));
 	await assert.rejects(run(loaded, root, 45), { code: "LIMITS_UNREADABLE" });
 });

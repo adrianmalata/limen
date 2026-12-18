@@ -26,11 +26,11 @@ import { promptRoot } from "./published-copy.ts";
 // the file's team list gave at group start and its run records (R-152 Decision 3, R-208). A research question's runs,
 // its two researchers and its judge, take theirs when the research account's scan queues it, which reads all three
 // then (`copyResearchRoutes`, R-214). The file is read through the boundary module (T-27 (2)).
-export const PLANT_ROUTES = ".agents/limen/routes.json";
+export const PROJECT_ROUTES = ".agents/limen/routes.json";
 
 /**
- * The keys of the routes file whose entry is one route: the owner-facing coordinator, which is no job, and each job role
- * that starts outside a group (R-152 Decision 2). A group's team takes its route from the team list (`ROUTE_LISTS`),
+ * The keys of the routes file whose entry is one route: the coordinator, which is no job, and each job role that starts
+ * outside a group (R-152 Decision 2). A group's team takes its route from the team list (`ROUTE_LISTS`),
  * and its members take their team's, so no such key names a group role. The researcher's entry may be a list of
  * `RESEARCHERS` routes instead, one per researcher of a question (D-251 (2)).
  */
@@ -53,8 +53,9 @@ type RouteList = keyof typeof ROUTE_LISTS;
 /** Every key of the routes file that a start reads, which `ignoredRoutes` names a key outside of. */
 export const ROUTE_KEYS: readonly string[] = [...ROUTE_ROLES, ...Object.keys(ROUTE_LISTS)];
 /**
- * The key of a role that R-165 cut, the keeper's: no start reads it, so `ignoredRoutes` names it to the coordinator as
- * any unknown key, and `limen migrate` names it for the owner channel's removal (`cutRouteLines`).
+ * The key of the spec role that R-165 cut, as an older Limen wrote it in a routes file: no start reads it, so
+ * `ignoredRoutes` names it to the coordinator as any unknown key, and `limen migrate` names it for the owner channel's
+ * removal (`cutRouteLines`).
  */
 const CUT_ROUTE = "keeper";
 type RouteRole = (typeof ROUTE_ROLES)[number];
@@ -110,7 +111,7 @@ function routeRole(role: string): JobRouteRole | undefined {
  * an owner file does, since no reader falls back to the checkout (D-181 (3)).
  */
 export function routesFile(root: string): string {
-	return join(promptRoot(root), PLANT_ROUTES);
+	return join(promptRoot(root), PROJECT_ROUTES);
 }
 
 /**
@@ -143,7 +144,7 @@ export function teamRoutes(root: string): readonly RoleRoute[] {
  * the team list's refusals do.
  */
 export function copyResearchRoutes(copy: string): ResearchRoutes {
-	const file = join(copy, PLANT_ROUTES);
+	const file = join(copy, PROJECT_ROUTES);
 	const text = readRoutes(file, "ROUTE_MISSING");
 	return [...researcherRoutes(file, text), roleJobRoute(file, text, "judge")];
 }
@@ -226,16 +227,16 @@ function jobRouteFields(file: string, entry: ReadonlyMap<string, unknown>, place
 function routeRequest(role: RouteRole, field: string | undefined): string {
 	const what = field ?? `the ${role} entry (${together(fieldsOf(role))})`;
 	return ownerRequest({
-		need: `${what} set in ${PLANT_ROUTES}`,
+		need: `${what} set in ${PROJECT_ROUTES}`,
 		without: `no ${role} job of this project starts`,
 		question: `Which route do you set for the ${role}: ${what}?`,
 	});
 }
 
 /**
- * The owner-facing coordinator's route in the project at `root`, from its published copy's routes file, which its start
- * tool gives Pi (seat/coordinator.ts, R-152 Change 5): refused as a job's route is, with the code COORDINATOR_ROUTE
- * (exit code 4), the start tool's own.
+ * The coordinator's route in the project at `root`, from its published copy's routes file, which its start tool gives
+ * Pi (seat/coordinator.ts, R-152 Change 5): refused as a job's route is, with the code COORDINATOR_ROUTE (exit code 4),
+ * the start tool's own.
  */
 export function coordinatorRoute(root: string): RoleRoute {
 	const file = routesFile(root);
@@ -356,7 +357,7 @@ function listGap(why: string, key: RouteList, field: string | undefined): string
 function listRequest(key: RouteList, field: string | undefined): string {
 	const what = field ?? listWhole(key);
 	return ownerRequest({
-		need: `${what} set in ${PLANT_ROUTES}`,
+		need: `${what} set in ${PROJECT_ROUTES}`,
 		without: `no ${ROUTE_LISTS[key]} of this project starts`,
 		question: `Which route do you set for ${what}?`,
 	});
@@ -379,9 +380,9 @@ function readRoutes(file: string, code: "ROUTE_MISSING" | "COORDINATOR_ROUTE"): 
 		}
 		const reason = error instanceof Error ? error.message : String(error);
 		const request = ownerRequest({
-			need: `${PLANT_ROUTES} readable in the published copy (${reason})`,
+			need: `${PROJECT_ROUTES} readable in the published copy (${reason})`,
 			without: "no job of this project starts",
-			question: `Do you fix ${PLANT_ROUTES} through the owner channel?`,
+			question: `Do you fix ${PROJECT_ROUTES} through the owner channel?`,
 		});
 		throw new LimenError({
 			class: "environment",
@@ -437,7 +438,7 @@ export function ignoredRoutes(root: string): readonly BadData[] {
 
 /** The unknown keys and fields of a routes file whose text is `text` (`ignoredRoutes`). */
 function unknownEntries(text: string): readonly BadData[] {
-	const routes = parseJson(PLANT_ROUTES, text, object());
+	const routes = parseJson(PROJECT_ROUTES, text, object());
 	if (routes instanceof LimenError) {
 		return [];
 	}
@@ -451,7 +452,7 @@ function unknownEntries(text: string): readonly BadData[] {
 			ignored.push(...entryUnknowns(Array.isArray(value) ? value : [], key, COORDINATOR_FIELDS));
 		} else {
 			ignored.push(
-				refusedValue(PLANT_ROUTES, { field: key, expected: `one of the roles ${listed(ROUTE_KEYS)}`, got: value }),
+				refusedValue(PROJECT_ROUTES, { field: key, expected: `one of the roles ${listed(ROUTE_KEYS)}`, got: value }),
 			);
 		}
 	}
@@ -483,10 +484,10 @@ function isRouteList(key: string): key is RouteList {
  * error that names it; none for a value that is no object, which every start that reads it refuses.
  */
 function unknownFields(value: unknown, place: string, known: readonly string[]): BadData[] {
-	const entry = checkValue(PLANT_ROUTES, value, object(), { field: place });
+	const entry = checkValue(PROJECT_ROUTES, value, object(), { field: place });
 	const expected = `one of the fields ${listed(known)}`;
 	return [...(entry instanceof LimenError ? [] : entry)].flatMap(([field, got]) =>
-		known.includes(field) ? [] : [refusedValue(PLANT_ROUTES, { field: at(place, field), expected, got })],
+		known.includes(field) ? [] : [refusedValue(PROJECT_ROUTES, { field: at(place, field), expected, got })],
 	);
 }
 
@@ -497,9 +498,9 @@ function unknownFields(value: unknown, place: string, known: readonly string[]):
  * writes none: the owner sets the routes through the owner channel's land-owner (D-182 (2), (3)).
  */
 export function missingRouteLines(whose: string, text: string | undefined): string[] {
-	const file = `${whose} ${PLANT_ROUTES}`;
+	const file = `${whose} ${PROJECT_ROUTES}`;
 	const tail = "there through the owner channel's land-owner";
-	const routes = text === undefined ? undefined : parseJson(PLANT_ROUTES, text, object());
+	const routes = text === undefined ? undefined : parseJson(PROJECT_ROUTES, text, object());
 	if (routes === undefined || routes instanceof LimenError) {
 		const state = routes === undefined ? "does not exist" : "is no JSON object";
 		return [
@@ -517,26 +518,26 @@ export function missingRouteLines(whose: string, text: string | undefined): stri
 }
 
 /**
- * The line of `limen migrate`'s report for a routes file whose text is `text` that still holds the key of the cut
- * keeper (R-165 Change 4): the file is an owner file, which keeps the key until the owner removes it through the owner
- * channel, so the report names it; none when the file holds no such key, is missing or is no JSON object. It reads no
- * file and writes none (D-182 (2), (3)).
+ * The line of `limen migrate`'s report for a routes file whose text is `text` that still holds `CUT_ROUTE`, the key of
+ * the cut spec role (R-165 Change 4): the file is an owner file, which keeps the key until the owner removes it
+ * through the owner channel, so the report names it; none when the file holds no such key, is missing or is no JSON
+ * object. It reads no file and writes none (D-182 (2), (3)).
  */
 export function cutRouteLines(text: string | undefined): string[] {
-	const routes = text === undefined ? undefined : parseJson(PLANT_ROUTES, text, object());
+	const routes = text === undefined ? undefined : parseJson(PROJECT_ROUTES, text, object());
 	if (routes === undefined || routes instanceof LimenError || !routes.has(CUT_ROUTE)) {
 		return [];
 	}
-	return [`${CUT_ROUTE} route in ${PLANT_ROUTES}: no longer read; remove it through the owner channel`];
+	return [`${CUT_ROUTE} route in ${PROJECT_ROUTES}: no longer read; remove it through the owner channel`];
 }
 
 /** Whether `value` is a valid entry of `role`: an object whose every field of the role holds. */
 function validEntry(value: unknown, role: RouteRole): boolean {
-	const entry = checkValue(PLANT_ROUTES, value, object(), { field: role });
+	const entry = checkValue(PROJECT_ROUTES, value, object(), { field: role });
 	if (entry instanceof LimenError) {
 		return false;
 	}
 	const valid = (field: string, validator: Validator<unknown>) =>
-		!(checkValue(PLANT_ROUTES, entry.get(field), validator, { field: at(role, field) }) instanceof LimenError);
+		!(checkValue(PROJECT_ROUTES, entry.get(field), validator, { field: at(role, field) }) instanceof LimenError);
 	return fieldsOf(role).every((field) => valid(field, field === "timeout" ? duration : WORD));
 }

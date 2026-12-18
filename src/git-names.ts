@@ -7,7 +7,7 @@
 // - `SHA1_ID`, 40 hex digits: the job record and the files Limen writes with a commit beside it (the published copy,
 //   the check records, the project wake's keys, the research requests), the owner channel, whose tips meet the
 //   record's `landed` markers, the deployment, the coverage rule's trailers, `resolveCommit`, and the GitHub poller and
-//   review match, which read commits of GitHub's API, and Picture's revision of a plant, in either case, lower-cased
+//   review match, which read commits of GitHub's API, and Picture's revision of a project, in either case, lower-cased
 //   first. None took a 64-digit id before the fold (R-055 F6 narrowed the owner channel's to 40), so taking one is a
 //   change of its own, with its test.
 // - `SHORT_ID`, 7 to 40 hex digits: the sha of a reviewer's first line, which the record keeps, and a research source's

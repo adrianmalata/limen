@@ -8,7 +8,7 @@ import test, { type TestContext } from "node:test";
 import { wakeGraceMs } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { MAX_OPEN_DECISIONS } from "../../src/owner/questions.ts";
-import { limitCount, limitMs, PLANT_LIMITS, plantLimits } from "../../src/project/limits.ts";
+import { limitCount, limitMs, PROJECT_LIMITS, projectLimits } from "../../src/project/limits.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { withEnvironment } from "../environment.ts";
 import { republish, testCopyRoot } from "../test-project.ts";
@@ -19,7 +19,7 @@ async function checkout(t: TestContext, text?: string): Promise<string> {
 	t.after(() => rm(root, { recursive: true, force: true }));
 	if (text !== undefined) {
 		await mkdir(join(root, ".agents/limen"), { recursive: true });
-		await writeFile(join(root, PLANT_LIMITS), text);
+		await writeFile(join(root, PROJECT_LIMITS), text);
 	}
 	return root;
 }
@@ -61,7 +61,7 @@ test("wakeGrace reads in the --timeout form, and a file of the rebuild-base form
 		project(t, '{ "wakeGrace": "40m" }\n'),
 	]);
 	assert.deepEqual(
-		[wakeGraceMs(older), wakeGraceMs(set), plantLimits(older).ignored, plantLimits(set).limits],
+		[wakeGraceMs(older), wakeGraceMs(set), projectLimits(older).ignored, projectLimits(set).limits],
 		[15 * 60_000, 40 * 60_000, [], { wakeGrace: 40 * 60_000 }],
 	);
 });
@@ -74,7 +74,7 @@ test("T-03: LIMEN_MAX_TOOL_CALLS set in the environment does not override toolCa
 
 test("a limits file of the rebuild-base form, with prepare and toolStall, reads as it did, with every module off", async (t) => {
 	const root = await project(t, '{ "prepare": "20m", "toolStall": "15m" }\n');
-	assert.deepEqual(plantLimits(root), {
+	assert.deepEqual(projectLimits(root), {
 		limits: { prepare: 20 * 60_000, toolStall: 15 * 60_000 },
 		modules: new Set(),
 		ignored: [],
@@ -84,15 +84,15 @@ test("a limits file of the rebuild-base form, with prepare and toolStall, reads 
 // A-011 (a), T-03: a job can write the checkout, so a limit or a switch read there would be one the job set itself.
 test("A-011: the limits and the module switches come from the published copy's limits file while the checkout's says otherwise", async (t) => {
 	const root = await project(t, '{ "toolCalls": 40, "modules": { "group": true } }\n');
-	await writeFile(join(root, PLANT_LIMITS), '{ "toolCalls": 2, "modules": { "github": true } }\n');
-	assert.deepEqual([limitCount("toolCalls", 900, root), plantLimits(root).modules], [40, new Set(["group"])]);
+	await writeFile(join(root, PROJECT_LIMITS), '{ "toolCalls": 2, "modules": { "github": true } }\n');
+	assert.deepEqual([limitCount("toolCalls", 900, root), projectLimits(root).modules], [40, new Set(["group"])]);
 });
 
 // D-181 (3): no reader falls back to the checkout, so a project with no copy has no limit and no switch to read.
 test("NO_PUBLISHED_COPY: a read of the limits of a project with no published copy ends with exit code 4 naming the copy, though its checkout holds the file", async (t) => {
 	const root = await checkout(t, '{ "toolCalls": 40, "modules": { "group": true } }\n');
 	const { link } = copyLayout(root, await testCopyRoot(t));
-	const errors = [thrown(() => plantLimits(root)), thrown(() => limitCount("toolCalls", 900, root))];
+	const errors = [thrown(() => projectLimits(root)), thrown(() => limitCount("toolCalls", 900, root))];
 	assert.deepEqual(
 		errors.map((error) => [error.class, error.code, error.message.includes(`${link} is missing`)]),
 		[
@@ -110,7 +110,7 @@ test("the modules field switches on each module it sets true, and no file or no 
 		project(t, '{ "toolCalls": 40 }\n'),
 	]);
 	assert.deepEqual(
-		[plantLimits(on), plantLimits(none).modules, plantLimits(other).modules],
+		[projectLimits(on), projectLimits(none).modules, projectLimits(other).modules],
 		[{ limits: {}, modules: new Set(["group", "research"]), ignored: [] }, new Set(), new Set()],
 	);
 });
@@ -118,7 +118,7 @@ test("the modules field switches on each module it sets true, and no file or no 
 // T-27 (2): a switch is read on its own, as each limit is, so one bad entry leaves the module off and the others hold.
 test("a module switch that is not a boolean and an unknown module name are each ignored and named, and the other switches hold", async (t) => {
 	const root = await project(t, '{ "modules": { "group": "yes", "groups": true, "picture": true } }\n');
-	const { modules, ignored } = plantLimits(root);
+	const { modules, ignored } = projectLimits(root);
 	assert.deepEqual(
 		{ modules, ignored: ignored.map(({ message }) => message) },
 		{
@@ -133,7 +133,7 @@ test("a module switch that is not a boolean and an unknown module name are each 
 
 test("a modules field that is not an object is ignored as a whole and named, and every module stays off", async (t) => {
 	const root = await project(t, '{ "modules": ["group"], "toolCalls": 40 }\n');
-	const { limits, modules, ignored } = plantLimits(root);
+	const { limits, modules, ignored } = projectLimits(root);
 	assert.deepEqual(
 		{ limits, modules, ignored: ignored.map(({ message }) => message) },
 		{
@@ -148,14 +148,14 @@ test("a modules field that is not an object is ignored as a whole and named, and
 // file is the copy's, which the owner changes through the owner channel (R-137 Change 3).
 test("LIMITS_UNREADABLE: a limits file that is a folder fails the read with a typed error that names the copy's file and land-owner, and nothing at its path reads as no file", async (t) => {
 	const folder = await checkout(t);
-	await mkdir(join(folder, PLANT_LIMITS), { recursive: true });
+	await mkdir(join(folder, PROJECT_LIMITS), { recursive: true });
 	const link = await publish(t, folder);
-	const error = thrown(() => plantLimits(folder));
+	const error = thrown(() => projectLimits(folder));
 	assert.deepEqual(
 		[
 			error.class,
 			error.code,
-			error.message.startsWith(`${join(link, PLANT_LIMITS)} cannot be read: EISDIR`),
+			error.message.startsWith(`${join(link, PROJECT_LIMITS)} cannot be read: EISDIR`),
 			error.message.endsWith("; the owner changes it through the owner channel's land-owner"),
 		],
 		["environment", "LIMITS_UNREADABLE", true, true],
@@ -164,7 +164,7 @@ test("LIMITS_UNREADABLE: a limits file that is a folder fails the read with a ty
 	const through = await checkout(t);
 	await writeFile(join(through, ".agents"), "a file where a folder of the path would be\n");
 	await publish(t, through);
-	assert.deepEqual(plantLimits(through), { limits: {}, modules: new Set(), ignored: [] });
+	assert.deepEqual(projectLimits(through), { limits: {}, modules: new Set(), ignored: [] });
 });
 
 // T-03: a switch is a setting, so only the owner's file sets it; no environment variable switches a module on.
@@ -177,7 +177,7 @@ test("T-03: no environment variable switches a module on in a project whose file
 		LIMEN_PICTURE: "1",
 		LIMEN_RESEARCH: "1",
 	});
-	assert.deepEqual(plantLimits(root).modules, new Set(["github"]));
+	assert.deepEqual(projectLimits(root).modules, new Set(["github"]));
 });
 
 test("a project with no limits file, or a file without toolCalls, keeps the cap its caller gives", async (t) => {
@@ -187,7 +187,7 @@ test("a project with no limits file, or a file without toolCalls, keeps the cap 
 
 test("a toolCalls that is not a positive integer is ignored with its reason, and an unknown key names toolCalls", async (t) => {
 	const root = await project(t, '{ "toolCalls": 0, "timeout": "2h" }\n');
-	const { limits, ignored } = plantLimits(root);
+	const { limits, ignored } = projectLimits(root);
 	assert.deepEqual(
 		{ limits, ignored: ignored.map(({ message }) => message) },
 		{
@@ -200,10 +200,10 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 	);
 	assert.equal(limitCount("toolCalls", 900, root), 900);
 	for (const value of ['"40"', "1.5", "-3"]) {
-		await writeFile(join(root, PLANT_LIMITS), `{ "toolCalls": ${value} }\n`);
+		await writeFile(join(root, PROJECT_LIMITS), `{ "toolCalls": ${value} }\n`);
 		await publish(t, root);
 		assert.deepEqual(
-			plantLimits(root).ignored.map(({ message }) => message),
+			projectLimits(root).ignored.map(({ message }) => message),
 			[`.agents/limen/limits.json: toolCalls: expected an integer of at least 1, got ${value}`],
 		);
 	}
@@ -217,14 +217,14 @@ test("handoffPercent reads as an integer from 1 to 99, a value outside it is ign
 		project(t, '{ "prepare": "20m", "toolStall": "15m" }\n'),
 	]);
 	assert.deepEqual(
-		[limitCount("handoffPercent", 30, set), limitCount("handoffPercent", 30, older), plantLimits(older).ignored],
+		[limitCount("handoffPercent", 30, set), limitCount("handoffPercent", 30, older), projectLimits(older).ignored],
 		[45, 30, []],
 	);
 	for (const value of ["0", "100", "2.5", '"40"']) {
-		await writeFile(join(set, PLANT_LIMITS), `{ "handoffPercent": ${value} }\n`);
+		await writeFile(join(set, PROJECT_LIMITS), `{ "handoffPercent": ${value} }\n`);
 		await publish(t, set);
 		assert.deepEqual(
-			[limitCount("handoffPercent", 30, set), plantLimits(set).ignored.map(({ message }) => message)],
+			[limitCount("handoffPercent", 30, set), projectLimits(set).ignored.map(({ message }) => message)],
 			[30, [`.agents/limen/limits.json: handoffPercent: expected an integer from 1 to 99, got ${value}`]],
 		);
 	}
@@ -246,10 +246,13 @@ test("maxOpenDecisions reads as an integer of at least 1, a value that is not on
 		[4, 2, 2],
 	);
 	for (const value of ["0", "1.5", '"3"']) {
-		await writeFile(join(set, PLANT_LIMITS), `{ "maxOpenDecisions": ${value} }\n`);
+		await writeFile(join(set, PROJECT_LIMITS), `{ "maxOpenDecisions": ${value} }\n`);
 		await publish(t, set);
 		assert.deepEqual(
-			[limitCount("maxOpenDecisions", MAX_OPEN_DECISIONS, set), plantLimits(set).ignored.map(({ message }) => message)],
+			[
+				limitCount("maxOpenDecisions", MAX_OPEN_DECISIONS, set),
+				projectLimits(set).ignored.map(({ message }) => message),
+			],
 			[2, [`.agents/limen/limits.json: maxOpenDecisions: expected an integer of at least 1, got ${value}`]],
 		);
 	}
@@ -261,10 +264,10 @@ test("maxReviewRounds reads as an integer of at least 1, a value that is not one
 	const root = await project(t, '{ "maxReviewRounds": 5 }\n');
 	assert.equal(limitCount("maxReviewRounds", 3, root), 5);
 	for (const value of ["0", "1.5", '"3"']) {
-		await writeFile(join(root, PLANT_LIMITS), `{ "maxReviewRounds": ${value} }\n`);
+		await writeFile(join(root, PROJECT_LIMITS), `{ "maxReviewRounds": ${value} }\n`);
 		await publish(t, root);
 		assert.deepEqual(
-			[limitCount("maxReviewRounds", 3, root), plantLimits(root).ignored.map(({ message }) => message)],
+			[limitCount("maxReviewRounds", 3, root), projectLimits(root).ignored.map(({ message }) => message)],
 			[3, [`.agents/limen/limits.json: maxReviewRounds: expected an integer of at least 1, got ${value}`]],
 		);
 	}
@@ -278,14 +281,14 @@ test("qualityLandings reads as an integer of at least 1, a value that is not one
 		project(t, '{ "prepare": "20m", "toolStall": "15m" }\n'),
 	]);
 	assert.deepEqual(
-		[limitCount("qualityLandings", 10, set), limitCount("qualityLandings", 10, older), plantLimits(older).ignored],
+		[limitCount("qualityLandings", 10, set), limitCount("qualityLandings", 10, older), projectLimits(older).ignored],
 		[4, 10, []],
 	);
 	for (const value of ["0", "1.5", '"3"']) {
-		await writeFile(join(set, PLANT_LIMITS), `{ "qualityLandings": ${value} }\n`);
+		await writeFile(join(set, PROJECT_LIMITS), `{ "qualityLandings": ${value} }\n`);
 		await publish(t, set);
 		assert.deepEqual(
-			[limitCount("qualityLandings", 10, set), plantLimits(set).ignored.map(({ message }) => message)],
+			[limitCount("qualityLandings", 10, set), projectLimits(set).ignored.map(({ message }) => message)],
 			[10, [`.agents/limen/limits.json: qualityLandings: expected an integer of at least 1, got ${value}`]],
 		);
 	}
@@ -295,12 +298,12 @@ test("qualityLandings reads as an integer of at least 1, a value that is not one
 // one (src/job/job-slots.ts), so an invalid value is named here and sets nothing.
 test("maxJobs reads as an integer of at least 1, and a value that is not one is ignored with its reason", async (t) => {
 	const root = await project(t, '{ "maxJobs": 2 }\n');
-	assert.deepEqual(plantLimits(root), { limits: { maxJobs: 2 }, modules: new Set(), ignored: [] });
+	assert.deepEqual(projectLimits(root), { limits: { maxJobs: 2 }, modules: new Set(), ignored: [] });
 	for (const value of ["0", "-1", "1.5", '"2"', "null"]) {
-		await writeFile(join(root, PLANT_LIMITS), `{ "maxJobs": ${value} }\n`);
+		await writeFile(join(root, PROJECT_LIMITS), `{ "maxJobs": ${value} }\n`);
 		await publish(t, root);
 		assert.deepEqual(
-			[plantLimits(root).limits, plantLimits(root).ignored.map(({ message }) => message)],
+			[projectLimits(root).limits, projectLimits(root).ignored.map(({ message }) => message)],
 			[{}, [`.agents/limen/limits.json: maxJobs: expected an integer of at least 1, got ${value}`]],
 		);
 	}
@@ -312,7 +315,7 @@ test("T-11: testLineCap reads as an object of lines, an integer of at least 1, a
 	const root = await project(t, '{ "testLineCap": { "lines": 3500, "path": "test" } }\n');
 	const nested = await project(t, '{ "testLineCap": { "path": "src/tests", "lines": 1 } }\n');
 	assert.deepEqual(
-		[plantLimits(root), plantLimits(nested).limits],
+		[projectLimits(root), projectLimits(nested).limits],
 		[
 			{ limits: { testLineCap: { lines: 3500, path: "test" } }, modules: new Set(), ignored: [] },
 			{ testLineCap: { lines: 1, path: "src/tests" } },
@@ -337,10 +340,10 @@ test("T-11: a testLineCap that is no such object, or whose lines or path does no
 	};
 	const root = await project(t, "{}\n");
 	for (const [value, reason] of Object.entries(refused)) {
-		await writeFile(join(root, PLANT_LIMITS), `{ "testLineCap": ${value} }\n`);
+		await writeFile(join(root, PROJECT_LIMITS), `{ "testLineCap": ${value} }\n`);
 		await publish(t, root);
 		assert.deepEqual(
-			[plantLimits(root).limits, plantLimits(root).ignored.map(({ message }) => message)],
+			[projectLimits(root).limits, projectLimits(root).ignored.map(({ message }) => message)],
 			[{}, [`.agents/limen/limits.json: ${reason}`]],
 			value,
 		);
@@ -350,16 +353,16 @@ test("T-11: a testLineCap that is no such object, or whose lines or path does no
 // R-159 Decision 1: the project's gate command is a field of the file, one string that `sh` runs, read as maxJobs is.
 test("gateCommand reads as a shell command that is not empty, and a value that is not one is ignored with its reason", async (t) => {
 	const root = await project(t, '{ "gateCommand": "npm ci && npm run check" }\n');
-	assert.deepEqual(plantLimits(root), {
+	assert.deepEqual(projectLimits(root), {
 		limits: { gateCommand: "npm ci && npm run check" },
 		modules: new Set(),
 		ignored: [],
 	});
 	for (const value of ['""', '" "', "1", '["npm","test"]', "null"]) {
-		await writeFile(join(root, PLANT_LIMITS), `{ "gateCommand": ${value} }\n`);
+		await writeFile(join(root, PROJECT_LIMITS), `{ "gateCommand": ${value} }\n`);
 		await publish(t, root);
 		assert.deepEqual(
-			[plantLimits(root).limits, plantLimits(root).ignored.map(({ message }) => message)],
+			[projectLimits(root).limits, projectLimits(root).ignored.map(({ message }) => message)],
 			[{}, [`.agents/limen/limits.json: gateCommand: expected a shell command that is not empty, got ${value}`]],
 			value,
 		);
@@ -392,7 +395,7 @@ test("the gate command of a project is its copy's gateCommand, and a copy that s
 
 test("a limits file that is not a JSON object is ignored as a whole and named", async (t) => {
 	const root = await project(t, '["prepare", "20m"]\n');
-	const { limits, ignored } = plantLimits(root);
+	const { limits, ignored } = projectLimits(root);
 	assert.deepEqual(
 		{ limits, ignored: ignored.map(({ message }) => message) },
 		{ limits: {}, ignored: ['.agents/limen/limits.json: expected an object, got ["prepare","20m"]'] },

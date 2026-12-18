@@ -11,7 +11,7 @@ import type { CriteriaRun, JobRecord } from "../../src/job/record.ts";
 import { requireRoundLeft, roundLimit, ticketRounds } from "../../src/job/rounds.ts";
 import type { Review } from "../../src/job/verdict.ts";
 import { LimenError } from "../../src/outcome.ts";
-import { PLANT_LIMITS } from "../../src/project/limits.ts";
+import { PROJECT_LIMITS } from "../../src/project/limits.ts";
 import {
 	damagedLiveJob,
 	damageMessage,
@@ -125,7 +125,7 @@ async function published(t: TestContext, fields?: Readonly<Record<string, unknow
 	const root = await project(t);
 	if (fields !== undefined) {
 		await mkdir(join(root, ".agents", "limen"), { recursive: true });
-		await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify(fields)}\n`);
+		await writeFile(join(root, PROJECT_LIMITS), `${JSON.stringify(fields)}\n`);
 	}
 	await republish(root, await testCopyRoot(t));
 	return root;

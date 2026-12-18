@@ -8,11 +8,11 @@ Schema: `architecture-map/1`. It is the schema of the first dataset (Alice, 2026
 
 ## Dataset directory
 
-One dataset is one directory. Default: `<project root>/.limen/picture/`, which `/.limen/` already ignores. A plant may choose another gitignored directory with `--dir`.
+One dataset is one directory. Default: `<project root>/.limen/picture/`, which `/.limen/` already ignores. A project may choose another gitignored directory with `--dir`.
 
 | Path | Role |
 | --- | --- |
-| `nodes/*.md` | Places: the plant root and its modules. Flat files only. |
+| `nodes/*.md` | Places: the project root and its modules. Flat files only. |
 | `edges/*.md` | Directed connections between places. Flat files only. |
 | `features/*.md` | Overlay: product features. Read from the overlay slice on. |
 | `journeys/*.md` | Overlay: ordered user journeys. Read from the overlay slice on. |
@@ -29,17 +29,17 @@ Common required fields: `schema` (`architecture-map/1`), `kind`, `id`, `project`
 
 | Kind | Directory | Required beyond common | Notes |
 | --- | --- | --- | --- |
-| `plant` | `nodes/` | `parent: null` | Exactly one per project. Optional **new** `revision`. |
+| `project` | `nodes/` | `parent: null` | Exactly one per project. Optional **new** `revision`. |
 | `module` | `nodes/` | `parent` | A code or host boundary. Parent is a place id in the same project. |
 | `edge` | `edges/` | `from`, `to`, `relation` | Directed. Never a `contains` edge: `parent` stores containment. |
 | `feature` | `features/` | **new** `touches` | Overlay. Not a place and not a block. No `parent`; one is kept as metadata only. |
 | `journey` | `journeys/` | **new** `steps` | Overlay. Not a place and not a block. No `parent`; one is kept as metadata only. |
 
-**`revision`** (plant, new): the full 40-hex commit the dataset describes. Write it last, after the dataset is consistent at that commit.
+**`revision`** (project, new): the full 40-hex commit the dataset describes. Write it last, after the dataset is consistent at that commit.
 
 **`touches`** (feature, new): a block list of at least one module id. It is the only way a feature names places. A missing list, a non-list, or an item that is not a valid id is an error (`feature.bad-field`); an id that names no module is a warning and is dropped (`feature.unknown-touch`). Never derive `touches` from Git history, branch diffs, or commit messages; it is written from the feature's own sources and the code it names.
 
-**`steps`** (journey, new): an ordered block list of at least two place ids (modules or the plant), read as "the action crosses these places in this order". Order and repeats are kept. Malformed lists are `journey.bad-field` errors; an id that names no place is dropped with `journey.unknown-step`. The body says what happens at each step. Steps do not create edges.
+**`steps`** (journey, new): an ordered block list of at least two place ids (modules or the project node), read as "the action crosses these places in this order". Order and repeats are kept. Malformed lists are `journey.bad-field` errors; an id that names no place is dropped with `journey.unknown-step`. The body says what happens at each step. Steps do not create edges.
 
 An edge with a feature or journey at either end is dropped with a warning (`edge.feature`, `edge.journey`). Overlays never become blocks or edges.
 
@@ -86,4 +86,4 @@ Present tense, active voice, one idea per sentence, under 25 words. No contracti
 
 ## `limen picture build`
 
-Deterministic and offline. Never calls a model. Reads the dataset, tickets, board, and the project's open requests and checks them; writes no HTML, and without `--json` writes nothing. `--json F` writes the model `architecture-map-model/5` to `F`, record data only: the map fields `project`, `nodes`, `edges`, `features` (common fields plus `touches`), `journeys` (common fields plus `steps`), and `diagnostics`, plus `work` (ticket and board facts), `pins` (dated items: `changed` from `landed`, `wrong` from `wrong`, and `requests` from the open requests, `limen ask --kind request`, that name the ticket of a work item), and `days` (dated ticket events: `opened`, `landed`, `wrong`, and `requested`). The `body` of each place, edge, feature, and journey is the Markdown body of its file without the `owner:` line, and `project.description` is the plant's; nothing is rendered, and no field of the model holds HTML. Each diagnostic (dangling edge, unknown parent, bad id, unknown touch or step, ticket errors, and the `ticket.no-touches` warning for an active ticket with no `touches`) is one line on stderr; one line on stdout then counts the places and edges. `--strict` exits 1 on any error diagnostic, and a build it refuses writes no file, `F` included. Each `sources` path that does not exist in the project root is a `source.missing` warning; it does not fail `--strict`.<!-- judgment -->
+Deterministic and offline. Never calls a model. Reads the dataset, tickets, board, and the project's open requests and checks them; writes no HTML, and without `--json` writes nothing. `--json F` writes the model `architecture-map-model/5` to `F`, record data only: the map fields `project`, `nodes`, `edges`, `features` (common fields plus `touches`), `journeys` (common fields plus `steps`), and `diagnostics`, plus `work` (ticket and board facts), `pins` (dated items: `changed` from `landed`, `wrong` from `wrong`, and `requests` from the open requests, `limen ask --kind request`, that name the ticket of a work item), and `days` (dated ticket events: `opened`, `landed`, `wrong`, and `requested`). The `body` of each place, edge, feature, and journey is the Markdown body of its file without the `owner:` line, and `project.description` is the project node's; nothing is rendered, and no field of the model holds HTML. Each diagnostic (dangling edge, unknown parent, bad id, unknown touch or step, ticket errors, and the `ticket.no-touches` warning for an active ticket with no `touches`) is one line on stderr; one line on stdout then counts the places and edges. `--strict` exits 1 on any error diagnostic, and a build it refuses writes no file, `F` included. Each `sources` path that does not exist in the project root is a `source.missing` warning; it does not fail `--strict`.<!-- judgment -->

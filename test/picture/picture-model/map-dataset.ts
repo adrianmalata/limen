@@ -33,7 +33,7 @@ export const MAP_FILES: readonly PictureFile[] = [
 	file(
 		"nodes/demo.md",
 		[
-			...common("plant", "demo"),
+			...common("project", "demo"),
 			"title: Demo",
 			"status: ready",
 			"parent: null",
@@ -103,13 +103,13 @@ export const MAP_FILES: readonly PictureFile[] = [
 	file("nodes/demo.nokind.md", ["schema: architecture-map/1", "id: demo.nokind", "project: demo", "title: No kind"]),
 	file("nodes/demo.orphan.md", [...common("module", "demo.orphan"), "title:", "  - one", "status: ready"]),
 	file("nodes/demo.plant2.md", [
-		...common("plant", "demo.plant2"),
+		...common("project", "demo.plant2"),
 		"title: Two",
 		"status: ready",
 		"parent: demo",
 		"revision: abc",
 	]),
-	file("nodes/demo.plant3.md", [...common("plant", "demo.plant3"), "title: Three", "status: ready"]),
+	file("nodes/demo.plant3.md", [...common("project", "demo.plant3"), "title: Three", "status: ready"]),
 	file("nodes/sub/deep.md", [...common("module", "demo.deep"), "title: Deep", "status: ready", "parent: demo"]),
 	{ source: "README.md", text: "A survey, not a graph file.\n" },
 	file("edges/nokind.md", ["schema: architecture-map/1", "id: nokind", "project: demo"]),
@@ -235,8 +235,8 @@ export function mapInput() {
 	};
 }
 
-/** A map with no plant: one module of the project `solo`, so the model's project falls back to it. */
-export const NO_PLANT_FILES: readonly PictureFile[] = [
+/** A map with no project node: one module of the project `solo`, so the model's project falls back to it. */
+export const NO_ROOT_FILES: readonly PictureFile[] = [
 	file("nodes/solo.core.md", [
 		"schema: architecture-map/1",
 		"kind: module",

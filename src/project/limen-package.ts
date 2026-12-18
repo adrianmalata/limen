@@ -1,3 +1,5 @@
+// The Limen package that Limen reads its files from, the copies of its hooks that an older Limen left in a project, and
+// the read of a file that may be absent.
 import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { makeDurableFolder } from "../atomic-write.ts";
 import { shownField } from "../boundary.ts";
-import { retainedGroupJob } from "../job/group-cabinet.ts";
+import { retainedGroupJob } from "../job/group-registry.ts";
 import { isTerminal } from "../job/job.ts";
 import { archiveMonth, type JobRecord, jobFolders, readRecord } from "../job/record.ts";
 import { jobsLock } from "../job/reference.ts";

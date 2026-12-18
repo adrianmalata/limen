@@ -691,7 +691,7 @@ async function checkProjectCoordinator(doctor: Doctor, project: string, label: s
 
 /**
  * The project's registered coordinator is live and runs in a Herdr pane, which its registration names and where the
- * doorbell prompts (R-131): the registration decides, no longer Herdr's agent status of a pane the binding held. A
+ * GitHub module prompts (R-131): the registration decides, no longer Herdr's agent status of a pane the binding held. A
  * registration that does not read, damaged or one the account cannot read, is a repair that names its error
  * (`checkRead`).
  */
@@ -708,6 +708,7 @@ export async function checkRegisteredCoordinator(
 		read.read && read.value?.pane !== undefined,
 		`${label} live registered coordinator in a Herdr pane`,
 		damaged ??
-			`in a Herdr pane of this seat run ${COORDINATOR_START} ${project}; the doorbell prompts the pane its registration names`,
+			`in a Herdr pane of this seat run ${COORDINATOR_START} ${project};` +
+				" the GitHub module prompts the pane its registration names",
 	);
 }

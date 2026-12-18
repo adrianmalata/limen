@@ -1173,19 +1173,20 @@ test("A-041: with the picture module on, a picture specs file that holds only it
 	assert.deepEqual([text.endsWith(end), text.includes("Picture module")], [true, false], text);
 });
 
-// A-038: only the coordinator, the one role that writes tickets since R-165 cut the keeper, holds the specs register in
-// its message, so only it gets it again; a job gets none, whatever role its record names.
-test("A-038: the specs reminder reaches a coordinator, whose context message holds the register, and no job, a keeper's record included", async (t) => {
+// A-038: only the coordinator, the one role that writes tickets since R-165 cut the spec role, holds the specs register
+// in its message, so only it gets it again; a job gets none, whatever role its record names, the role an older Limen
+// gave the cut spec role included.
+test("A-038: the specs reminder reaches a coordinator, whose context message holds the register, and no job, a record of the cut spec role included", async (t) => {
 	const { project, home, job } = await fixture(t);
 	environment(t, coordinatorSession(home));
 	const coordinator = specsWrite(project);
 	// The job's variables name the same variables as the coordinator's, which the test gives back after it.
 	assign(jobSession(project, home));
 	await writeRecord(job, { role: "keeper" });
-	const keeper = specsWrite(project);
+	const cut = specsWrite(project);
 	await writeRecord(job, { role: "worker" });
 	const worker = specsWrite(project);
-	assert.deepEqual([coordinator.includes("[limen] Specs"), keeper, worker], [true, "", ""]);
+	assert.deepEqual([coordinator.includes("[limen] Specs"), cut, worker], [true, "", ""]);
 });
 
 // An error result changed nothing in the file, so the hook appends nothing, and the rules have not come yet.

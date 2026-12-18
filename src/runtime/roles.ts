@@ -62,7 +62,7 @@ const NO_ENGINE = { tools: [], skills: [], readOnly: false, engine: false } as c
 
 /**
  * The job roles of the package. `team` is a group's team (`templates/team.md`), the word of its key in the routes
- * file, so that `coordinator` names only the owner-facing coordinator, which is no job (T-18, R-208 Change 4); a record
+ * file, so that `coordinator` names only the project's coordinator, which is no job (T-18, R-208 Change 4); a record
  * or a run file of an older Limen that names a team's job `coordinator` reads as `team` (`recordedRole`,
  * src/job/record.ts); `group-member` is the contract every member reads (src/job/group-packet.ts);
  * `group-land` is the job `limen group land` makes of a group's final result (src/job/group-land.ts). The quality role
@@ -82,9 +82,9 @@ export const JOB_ROLES: readonly JobRole[] = [
 export const ENGINE_ROLES: readonly JobRole[] = JOB_ROLES.filter((role) => role.engine !== false);
 
 /**
- * The owner-facing coordinator's session (D-123): Pi's four default tools, the handoff hook's `handoff`, which Pi's
- * allowlist would filter out otherwise (R-052), and no skill. It is no table key, since the owner-facing coordinator is
- * no job; the coordinator's start tool applies it (`coordinatorArgv`, src/runtime/coordinator-session.ts).
+ * The coordinator's session (D-123): Pi's four default tools, the handoff hook's `handoff`, which Pi's allowlist would
+ * filter out otherwise (R-052), and no skill. It is no table key, since the coordinator is no job; the coordinator's
+ * start tool applies it (`coordinatorArgv`, src/runtime/coordinator-session.ts).
  */
 export const COORDINATOR_SESSION: SessionTools = {
 	tools: ["read", "bash", "edit", "write", "handoff"],

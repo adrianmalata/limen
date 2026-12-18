@@ -228,8 +228,8 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 		throw usageError("BAD_BRANCH", `${JSON.stringify(named)} is no branch name: a branch name does not start with -`);
 	}
 	const repository = repoRoot(cwd);
-	const plant = transport("LIMEN_CONTEXT_ROOT") ?? limenRoot(cwd);
-	const target = currentBranch(plant);
+	const project = transport("LIMEN_CONTEXT_ROOT") ?? limenRoot(cwd);
+	const target = currentBranch(project);
 	const branch = named ?? currentBranch(repository);
 	if (branch === target) {
 		throw usageError(
@@ -237,13 +237,13 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 			`ticket check compares a branch with ${target}, and ${branch} is that branch; name the branch to check, as in limen ticket check <branch>`,
 		);
 	}
-	await checkBoard(plant);
-	await checkMapSources(plant);
+	await checkBoard(project);
+	await checkMapSources(project);
 	const job =
-		branch.startsWith("limen/") && existsSync(join(plant, ".limen", "jobs", branch.slice("limen/".length)))
+		branch.startsWith("limen/") && existsSync(join(project, ".limen", "jobs", branch.slice("limen/".length)))
 			? branch.slice("limen/".length)
 			: "<id>";
-	const gate = await landTicketCheck(repository, plant, branch, target, continuationFix(job));
+	const gate = await landTicketCheck(repository, project, branch, target, continuationFix(job));
 	for (const line of gate.lines) {
 		(gate.ok ? out.line : out.diagnostic)(line);
 	}
@@ -408,7 +408,7 @@ function extractTicketsAtTip(repository: string, branch: string, tip: string): v
 	}
 }
 /**
- * The error line of each added ticket whose F number another ticket of the merge or the plant's archive already uses,
+ * The error line of each added ticket whose F number another ticket of the merge or the project's archive already uses,
  * with its fix (A-045, R-166 Change 2): the renumber of the other ticket when `target` holds it in `planned/`, so the
  * job's keeps its number, else the fix by the branch's job, `fix` (`landTicketCheck`), which moves its own ticket on its
  * branch, each to a free number of its own, after the branch's tickets too. The merge's tickets are the target's,

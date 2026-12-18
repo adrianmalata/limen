@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { transport } from "../config.ts";
 import { appendLimenLog } from "../job/record.ts";
 import { limitMilliseconds } from "../limit-registry.ts";
-import { limitMs, plantLimits } from "../project/limits.ts";
+import { limitMs, projectLimits } from "../project/limits.ts";
 
 const DEFAULT_PREPARE_MS = limitMilliseconds("prepare-minutes");
 
@@ -20,7 +20,7 @@ export function worktreeMissing(worktree: string): string | undefined {
  * engine's tools are, so it gets no Herdr name and no transport name only the wrapper reads (R-087 (c)). `LIMEN_SETUP`
  * marks a start that owes setup; a continue or a recovery does not set it. A setup prunes nothing: the seat sweep's
  * daily prune is prune's one caller (D-097 (4) (c)). The step logs its result and time, and its failure does not end
- * the job. The log also names each entry of the plant's limits file that Limen ignores.
+ * the job. The log also names each entry of the project's limits file that Limen ignores.
  */
 export async function setUpJob(jobDir: string, worktree: string, environment: NodeJS.ProcessEnv): Promise<void> {
 	const root = transport("LIMEN_CONTEXT_ROOT");
@@ -28,7 +28,7 @@ export async function setUpJob(jobDir: string, worktree: string, environment: No
 		return;
 	}
 	// Each message names the file, the entry and what Limen expected there.
-	const { ignored } = plantLimits(root);
+	const { ignored } = projectLimits(root);
 	if (ignored.length > 0) {
 		await appendLimenLog(jobDir, `limits: ignored ${ignored.map(({ message }) => message).join("; ")}`);
 	}

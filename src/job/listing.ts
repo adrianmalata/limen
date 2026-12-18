@@ -13,11 +13,11 @@ import { criterionLine } from "../spec/acceptance.ts";
 import { missingPath } from "../system-error.ts";
 import { resultEnd, tailLines } from "./criteria-output.ts";
 import {
-	derivePulse,
+	deriveActivity,
 	formatDuration,
 	isTerminal,
 	type Job,
-	type Pulse,
+	type JobActivity,
 	parseJob,
 	producedNothing,
 	renderJob,
@@ -43,7 +43,7 @@ import { criteriaLineWithReason, verdictLine } from "./wake-text.ts";
 type Ordered = ReadonlyArray<readonly [string, string, string]>;
 
 export async function orderedJobs(ids: readonly string[], jobsRoot: string): Promise<Ordered> {
-	// A job its live spawner is still setting up lists as running, with pulse `starting`.
+	// A job its live spawner is still setting up lists as running, with the activity `starting`.
 	const order = await Promise.all(
 		ids.map(async (id) => {
 			const record = shownRecord(await recordOrDamage(`${jobsRoot}/${id}`));
@@ -82,7 +82,7 @@ type JobFacts = {
 	readonly job: Job;
 	readonly startedAt: Date;
 	readonly observedAt: number;
-	readonly pulse: Pulse | undefined;
+	readonly activity: JobActivity | undefined;
 	readonly queue: string | undefined;
 	readonly recordedTools: number | undefined;
 	readonly empty: boolean;
@@ -183,7 +183,7 @@ async function renderReadableJob(loaded: LoadedJob, state: string): Promise<{ co
 	const owner = running ? await ownerState(record.identity) : undefined;
 	const queue = running && record.queued ? queuedText(record.queued) : undefined;
 	// A migrated folder's progress may lack a part (null), which shows as a part never recorded.
-	const pulse = owner ? runningPulse(record, owner, progress?.activity ?? undefined) : undefined;
+	const activity = owner ? runningActivity(record, owner, progress?.activity ?? undefined) : undefined;
 	const recordedTools = progress?.toolCalls ?? undefined;
 	const commits = record.commits ? record.commits.join("\n") : undefined;
 	const empty = !running && producedNothing(recordedTools, commits);
@@ -195,13 +195,13 @@ async function renderReadableJob(loaded: LoadedJob, state: string): Promise<{ co
 		...(recordedTools !== undefined ? { toolCalls: recordedTools } : {}),
 		...(empty ? { producedNothing: true } : {}),
 		...(lastTool ? { lastTool: displayed(lastTool, detailed) } : {}),
-		...(running && pulse ? { pulse, processAlive: owner === "alive" } : {}),
-		...(pulse === "queued" && queue ? { queue } : {}),
+		...(running && activity ? { activity, processAlive: owner === "alive" } : {}),
+		...(activity === "queued" && queue ? { queue } : {}),
 		diffstat,
 		logTail: log.tail,
 	});
 	const land = detailed ? landText(loaded.root, id, record) : "";
-	const facts: JobFacts = { job, startedAt, observedAt, pulse, queue, recordedTools, empty, diffstat, land };
+	const facts: JobFacts = { job, startedAt, observedAt, activity, queue, recordedTools, empty, diffstat, land };
 	return { compact: [rendered, ...jobBlocks(loaded, facts)].join("\n"), record: shownJob(loaded, facts) };
 }
 /**
@@ -238,12 +238,12 @@ function jobDiffstat(root: string, record: JobRecord): string {
 	const line = `landed in ${landed.sha.slice(0, 12)} at ${landed.at}`;
 	return landed.from === undefined ? line : (commitDiffstat(repository(), landed.from, landed.sha) ?? line);
 }
-function runningPulse(record: JobRecord, owner: OwnerState, activity: string | undefined): Pulse {
-	return derivePulse({
+function runningActivity(record: JobRecord, owner: OwnerState, recorded: string | undefined): JobActivity {
+	return deriveActivity({
 		starting: record.state === "starting",
 		owner,
 		queued: record.queued !== null,
-		...(activity ? { activity } : {}),
+		...(recorded ? { activity: recorded } : {}),
 	});
 }
 /** The wait and the reason a queued job shows in `limen status` and `limen show`. */
@@ -498,7 +498,7 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 }
 function shownJob(loaded: LoadedJob, facts: JobFacts): ShownJob {
 	const { id, detailed, record, logStat, log } = loaded;
-	const { job, observedAt, pulse, queue, recordedTools, empty } = facts;
+	const { job, observedAt, activity, queue, recordedTools, empty } = facts;
 	const reason = stopSummary(record.stopReason || log.detail);
 	const running = job.phase === "running";
 	const texts = recordTexts(record, loaded.jobDir);
@@ -508,8 +508,8 @@ function shownJob(loaded: LoadedJob, facts: JobFacts): ShownJob {
 	return {
 		id,
 		job,
-		...(pulse ? { pulse } : {}),
-		...(pulse === "queued" && queue ? { queue } : {}),
+		...(activity ? { activity } : {}),
+		...(activity === "queued" && queue ? { queue } : {}),
 		...(recordedTools !== undefined ? { toolCalls: recordedTools } : {}),
 		...(empty ? { producedNothing: true } : {}),
 		...(lastTool ? { lastTool: displayed(lastTool, detailed) } : {}),

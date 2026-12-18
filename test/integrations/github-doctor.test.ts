@@ -488,8 +488,8 @@ test("the release line passes a release root's alone and asks to repair one whos
 	assert.deepEqual([kept, await releaseRow(fixture)], ["OK", "FIX"]);
 });
 
-// R-131 Change 2: the doorbell prompts the pane of the project's live registered coordinator, so the doctor reads the
-// registration where it asked Herdr for the bound pane's agent status.
+// R-131 Change 2: the GitHub module prompts the pane of the project's live registered coordinator, so the doctor reads
+// the registration where it asked Herdr for the bound pane's agent status.
 test("the coordinator line is OK for a live registration in a Herdr pane, and a repair for none, a gone one and one in no pane", async (t) => {
 	const { project, state } = await seat(t);
 	const { lines, doctor: checks } = doctor(state);

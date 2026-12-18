@@ -158,7 +158,7 @@ const IN_PROJECT = ["GROUP_CONTEXT", "GROUP_NOT_FOUND", "GROUP_RECORD", "NOT_A_P
 const JOB_WORD = ["JOB_NOT_EXACT", "JOB_NOT_FOUND", "JOB_TOKEN_SHARED"];
 /** `resolveJob` for control: a job word, and a group member that names another team's job. */
 const OWN_JOB = [...JOB_WORD, "JOB_OTHER_TEAM"];
-/** `readRun` of a group id a command line or a member's environment gives (src/job/group-cabinet.ts). */
+/** `readRun` of a group id a command line or a member's environment gives (src/job/group-registry.ts). */
 const GROUP_RUN = ["BAD_GROUP_ID", "GROUP_NOT_FOUND", "GROUP_RECORD"];
 /** `jobMembership`: the group a job's record names is gone, malformed, or no longer lists the job. */
 const RECORDED_GROUP = ["GROUP_GONE", "GROUP_RECORD", "GROUP_ROSTER", "RECORD_GROUP_ID"];
@@ -182,10 +182,10 @@ const GITHUB_SEAT = ["GITHUB_ORIGIN", "GITHUB_PRIVILEGED"];
  */
 const COORDINATOR_ONLY = ["NOT_COORDINATOR"];
 /**
- * `doorbellCoordinator` (src/integrations/github-coordinator.ts): no binding of origin (`currentBinding`), or no live
+ * `githubCoordinator` (src/integrations/github-coordinator.ts): no binding of origin (`currentBinding`), or no live
  * registered coordinator in a Herdr pane.
  */
-const DOORBELL = ["GITHUB_DISCONNECTED", "GITHUB_NO_COORDINATOR"];
+const GITHUB_COORDINATOR = ["GITHUB_DISCONNECTED", "GITHUB_NO_COORDINATOR"];
 /** The checks of a claim's job before its handoff (`validateClaimJob`, src/integrations/github-claims.ts). */
 const GITHUB_CLAIM = [
 	...GITHUB_SEAT,
@@ -418,7 +418,7 @@ const SPAWN: Entry = {
 			"ROUNDS_SPENT",
 			// A task of a role that takes one, or of a group's member, that names two tickets (R-063).
 			"SEVERAL_TICKETS",
-			"SPAWN_LEAD_ROLE",
+			"SPAWN_COORDINATOR_ROLE",
 			// Task words beside --task-file, which named only the label that Limen builds now (T-24, R-067).
 			"TASK_TWICE",
 			// A reviewer of a ticket with --branch: Limen finds the branch it reviews (R-181).
@@ -1430,7 +1430,7 @@ const GITHUB: readonly Entry[] = [
 		summary: "check that the project's registered coordinator is live in a Herdr pane",
 		schema: [{ ...ROOT, optional: true, about: "the registered repository root; default this repository" }],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, DOORBELL, MODULE_SWITCH, ["BAD_ROOT", "NOT_A_PROJECT"]),
+		refuses: refusals(GITHUB_SEAT, GITHUB_COORDINATOR, MODULE_SWITCH, ["BAD_ROOT", "NOT_A_PROJECT"]),
 		example: "limen github ensure",
 		handler: githubEnsureCommand,
 	},
@@ -1462,7 +1462,7 @@ const GITHUB: readonly Entry[] = [
 		schema: [ROOT, CLAIM, NONCE],
 		ids: [],
 		// Herdr's absence refuses in its validate; a prompt Herdr refuses is the environment's, HERDR_FAILED, exit 4.
-		refuses: refusals(GITHUB_SEAT, DOORBELL, MODULE_SWITCH, [
+		refuses: refusals(GITHUB_SEAT, GITHUB_COORDINATOR, MODULE_SWITCH, [
 			"BAD_CLAIM",
 			"BAD_NONCE",
 			"BAD_ROOT",

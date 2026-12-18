@@ -6,7 +6,7 @@ import { StringDecoder } from "node:string_decoder";
 import { atomicWrite } from "../atomic-write.ts";
 import { engineEnvironment, type TransportName, testKnob, transport } from "../config.ts";
 import { finalizeJob, isFailedStopReason, type JobEnd, requestedEnd } from "../job/finalize.ts";
-import { type GroupIdentity, jobMembership } from "../job/group-cabinet.ts";
+import { type GroupIdentity, jobMembership } from "../job/group-registry.ts";
 import { formatDuration } from "../job/job.ts";
 import { recordStartState } from "../job/read-only.ts";
 import {

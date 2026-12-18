@@ -1,15 +1,15 @@
-// src/project/inherit.ts: the removal of an older Limen's hook copies, and the read of a file that may be absent.
+// src/project/limen-package.ts: the removal of an older Limen's hook copies, and the read of a file that may be absent.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { readOptional, removeHookCopies } from "../../src/project/inherit.ts";
+import { readOptional, removeHookCopies } from "../../src/project/limen-package.ts";
 
 /** A new folder in the OS temporary folder, removed after the test. */
 async function folder(t: TestContext): Promise<string> {
-	const path = await mkdtemp(join(tmpdir(), "limen-inherit-"));
+	const path = await mkdtemp(join(tmpdir(), "limen-package-"));
 	t.after(() => rm(path, { recursive: true, force: true }));
 	return path;
 }

@@ -17,6 +17,8 @@ import { synthesisRule } from "../runtime/context-message.ts";
 import { ownerState } from "../runtime/liveness.ts";
 import { TICKET_FORM } from "../spec/ticket-number.ts";
 import { startContinue } from "./continuation.ts";
+import { escapedJson, type GroupEvent, groupEvents, unreadFindings } from "./group-events.ts";
+import { memberPlace, roundEnd, roundInstruction, routeName } from "./group-packet.ts";
 import {
 	FINAL_ROUND,
 	finalJob,
@@ -30,9 +32,7 @@ import {
 	roundResultText,
 	saveJson,
 	teamRoute,
-} from "./group-cabinet.ts";
-import { escapedJson, type GroupEvent, groupEvents, unreadFindings } from "./group-events.ts";
-import { memberPlace, roundEnd, roundInstruction, routeName } from "./group-packet.ts";
+} from "./group-registry.ts";
 import { isTerminal } from "./job.ts";
 import { type JobRecord, readRecord, TEAM_ROLE, textFile } from "./record.ts";
 

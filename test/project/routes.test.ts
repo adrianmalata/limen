@@ -14,7 +14,7 @@ import {
 	copyResearchRoutes,
 	ignoredRoutes,
 	jobRoute,
-	PLANT_ROUTES,
+	PROJECT_ROUTES,
 	ROUTE_KEYS,
 	ROUTE_ROLES,
 	routesFile,
@@ -44,7 +44,7 @@ async function checkout(t: TestContext, text?: string): Promise<string> {
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await mkdir(join(root, ".agents/limen"), { recursive: true });
 	if (text !== undefined) {
-		await writeFile(join(root, PLANT_ROUTES), text);
+		await writeFile(join(root, PROJECT_ROUTES), text);
 	}
 	return root;
 }
@@ -59,7 +59,7 @@ async function project(t: TestContext, text?: string): Promise<string> {
 /** A project as `project` makes it, whose routes file in the checkout and in the copy is a folder, which no read takes. */
 async function unreadable(t: TestContext): Promise<string> {
 	const root = await checkout(t);
-	await mkdir(join(root, PLANT_ROUTES));
+	await mkdir(join(root, PROJECT_ROUTES));
 	await republish(root, await testCopyRoot(t));
 	return root;
 }
@@ -273,21 +273,27 @@ test("an unknown role and an unknown field of an entry are ignored and named, an
 			ignored: [
 				{
 					code: "BAD_DATA",
-					file: PLANT_ROUTES,
+					file: PROJECT_ROUTES,
 					field: "coordinator.timeout",
-					message: `${PLANT_ROUTES}: coordinator.timeout: expected one of the fields provider, model or thinking, got "90m"`,
+					message:
+						`${PROJECT_ROUTES}: coordinator.timeout: expected one of the fields provider, model or thinking,` +
+						' got "90m"',
 				},
 				{
 					code: "BAD_DATA",
-					file: PLANT_ROUTES,
+					file: PROJECT_ROUTES,
 					field: "worker.engine",
-					message: `${PLANT_ROUTES}: worker.engine: expected one of the fields provider, model, thinking or timeout, got "pi"`,
+					message:
+						`${PROJECT_ROUTES}: worker.engine: expected one of the fields provider, model, thinking or timeout,` +
+						' got "pi"',
 				},
 				{
 					code: "BAD_DATA",
-					file: PLANT_ROUTES,
+					file: PROJECT_ROUTES,
 					field: "scout",
-					message: `${PLANT_ROUTES}: scout: expected one of the roles ${ROUTE_KEYS.slice(0, -1).join(", ")} or ${ROUTE_KEYS.at(-1)}, got {"model":"m"}`,
+					message:
+						`${PROJECT_ROUTES}: scout: expected one of the roles ${ROUTE_KEYS.slice(0, -1).join(", ")}` +
+						` or ${ROUTE_KEYS.at(-1)}, got {"model":"m"}`,
 				},
 			],
 			worker: { ...FULL.worker, timeout: 90 * 60_000 },
@@ -384,6 +390,7 @@ const TEAM_LIST = "the team list, one route of provider, model and thinking per 
 // a team's job runs on the group's deadline (Decision 1); an unknown field of an entry is ignored and named.
 test("the team key gives a group's teams their routes in the list's order, each provider, model and reasoning level, and an unknown field of an entry is ignored and named", async (t) => {
 	const root = await project(t, withTeams([TEAMS[0], { ...TEAMS[1], timeout: "90m" }, TEAMS[2]]));
+	const why = `${PROJECT_ROUTES}: team.1.timeout: expected one of the fields provider, model or thinking, got "90m"`;
 	assert.deepEqual(
 		{
 			teams: teamRoutes(root),
@@ -392,12 +399,7 @@ test("the team key gives a group's teams their routes in the list's order, each 
 		},
 		{
 			teams: TEAMS,
-			ignored: [
-				{
-					field: "team.1.timeout",
-					message: `${PLANT_ROUTES}: team.1.timeout: expected one of the fields provider, model or thinking, got "90m"`,
-				},
-			],
+			ignored: [{ field: "team.1.timeout", message: why }],
 			worker: FULL.worker.model,
 		},
 	);
@@ -569,7 +571,9 @@ test("an unknown field of a researcher list's entry is ignored and named, and th
 		[
 			{
 				field: "researcher.1.engine",
-				message: `${PLANT_ROUTES}: researcher.1.engine: expected one of the fields provider, model, thinking or timeout, got "pi"`,
+				message:
+					`${PROJECT_ROUTES}: researcher.1.engine: expected one of the fields provider, model, thinking or timeout,` +
+					' got "pi"',
 			},
 		],
 	);
@@ -578,7 +582,7 @@ test("an unknown field of a researcher list's entry is ignored and named, and th
 // R-208 Change 1, A-011 (a): as every route, a team's comes from the published copy, never from the checkout.
 test("A-011: the teams' routes come from the published copy's routes file while the checkout's holds another list", async (t) => {
 	const root = await project(t, withTeams(TEAMS));
-	await writeFile(join(root, PLANT_ROUTES), withTeams([{ provider: "p", model: "checkout-model", thinking: "low" }]));
+	await writeFile(join(root, PROJECT_ROUTES), withTeams([{ provider: "p", model: "checkout-model", thinking: "low" }]));
 	assert.deepEqual(teamRoutes(root), TEAMS);
 });
 
@@ -586,7 +590,7 @@ test("A-011: the teams' routes come from the published copy's routes file while 
 test("A-011: the routes come from the published copy's routes file while the checkout's names another model", async (t) => {
 	const root = await project(t, fullWith());
 	await writeFile(
-		join(root, PLANT_ROUTES),
+		join(root, PROJECT_ROUTES),
 		fullWith((routes) => {
 			Object.assign(routes.worker ?? {}, { model: "checkout-model" });
 		}),

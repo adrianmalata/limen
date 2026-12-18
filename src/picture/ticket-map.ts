@@ -7,10 +7,11 @@
 // rest of its path too, is `map.source-moved`: every Limen commit that changes a ticket folder and `limen spec fix`
 // rewrite it to that folder, and until then `limen ticket check` and land refuse it. One whose folder name HEAD holds
 // in no lane, or whose rewritten path HEAD lacks, is `map.source-gone`: a person edits it, since no command knows where
-// it should point (T-37); a renumbered ticket's old sources are such ones (R-167 → Out of scope). The map is a
+// it should point (T-37); a renumbered ticket's old sources are such ones (R-167 → Out of scope). `limen migrate`
+// rewrites the root node's older kind through the same seam, the module on or off (R-260 Decision 1). The map is a
 // gitignored dataset, so no commit carries a rewrite: each changed file is written whole, and one with no change is not
 // written.
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { refused } from "../outcome.ts";
@@ -19,8 +20,9 @@ import { treeFiles } from "../project/git.ts";
 import { MAP_FOLDER, type MapPlaces, type SourceProblem } from "../spec/map-check.ts";
 import { LANES, type TicketFolder, ticketFolderOf } from "../spec/tickets.ts";
 import { readDataset } from "./dataset.ts";
+import { parseFrontmatter } from "./frontmatter.ts";
 import { readPicture } from "./picture-build.ts";
-import { fileSources, type PictureFile } from "./picture-model.ts";
+import { fileSources, OLDER_PROJECT_KIND, type PictureFile, PROJECT_KIND } from "./picture-model.ts";
 
 export { checkTickets } from "./picture-model.ts";
 
@@ -55,7 +57,7 @@ type Found = {
 };
 
 /**
- * The places the changed tickets of a branch may touch: the map's modules and its plant, from the map of the project at
+ * The places the changed tickets of a branch may touch: the map's modules and its root, from the map of the project at
  * `root`; with no map, none and a note that says so.
  */
 export async function mapPlaces(root: string): Promise<MapPlaces> {
@@ -72,7 +74,7 @@ export async function mapPlaces(root: string): Promise<MapPlaces> {
 }
 
 /**
- * The map places `touches` names exist: the modules and the plant of the map the strict check and the land read. It
+ * The map places `touches` names exist: the modules and the root of the map the strict check and the land read. It
  * runs in `limen ticket new`'s validate (src/spec/ticket-folders.ts), so each failure is a typed refusal (T-38, R-232):
  * a map with an error diagnostic, PICTURE_INVALID, as the strict build names it, with that build in `next`; a place the
  * map lacks, TICKET_CHECK_FAILED, as the ticket check names it, with no `next`, since only new words mend it.
@@ -85,7 +87,7 @@ export async function checkTouches(root: string, project: string, touches: reado
 		const build = limenCommand("picture build", { flags: ["--dir", dir, "--strict"] });
 		throw refused("PICTURE_INVALID", `the map at ${dir} has errors; run ${build} to see them`, build);
 	}
-	// The same places the strict check and the land gate accept: modules and the plant.
+	// The same places the strict check and the land gate accept: modules and the root.
 	const places = new Set(map.nodes.filter((node) => node.kind === "module").map((node) => node.id));
 	if (map.project.rootId) {
 		places.add(map.project.rootId);
@@ -94,7 +96,7 @@ export async function checkTouches(root: string, project: string, touches: reado
 	if (unknown) {
 		throw refused(
 			"TICKET_CHECK_FAILED",
-			`unknown map place id "${unknown}"; choose the id: of a module or plant file in ${dir}/nodes/`,
+			`unknown map place id "${unknown}"; choose the id: of a module or project file in ${dir}/nodes/`,
 		);
 	}
 }
@@ -116,6 +118,45 @@ export async function rewriteSources(root: string): Promise<readonly string[]> {
 		lines.push(...moved.map(({ line, path, to }) => `map: ${MAP_FOLDER}/${file}:${line}: ${path} → ${to}`));
 	}
 	return lines;
+}
+
+/**
+ * Rewrites each graph file of the map of the project at `root` whose kind is the root node's older kind
+ * (`OLDER_PROJECT_KIND`) to `project`, its `kind` line alone, unless `dryRun` (R-260 Decision 1): `limen migrate`'s map
+ * step, whose validate runs it with `dryRun` and whose apply runs it again, as it runs the job steps. A changed file is
+ * written whole through a temporary file and a rename, as `rewriteSources` writes one. It returns `map: <file>:<line>:
+ * rewrote kind <older> to project`, with `dryRun` `would rewrite`, for each, in the order of the files; none with no
+ * map folder, so a second run finds nothing to rewrite.
+ */
+export async function rewriteOlderKinds(root: string, dryRun: boolean): Promise<readonly string[]> {
+	const map = join(root, MAP_FOLDER);
+	if (statSync(map, { throwIfNoEntry: false })?.isDirectory() !== true) {
+		return [];
+	}
+	const lines: string[] = [];
+	for (const file of (await readDataset(map)).files) {
+		const front = parseFrontmatter(file.text);
+		const line = front.lines.kind;
+		if (front.data.kind !== OLDER_PROJECT_KIND || line === undefined) {
+			continue;
+		}
+		if (!dryRun) {
+			await atomicWrite(join(map, file.source), withKindLine(file.text, line));
+		}
+		const done = dryRun ? "would rewrite" : "rewrote";
+		lines.push(`map: ${MAP_FOLDER}/${file.source}:${line}: ${done} kind ${OLDER_PROJECT_KIND} to ${PROJECT_KIND}`);
+	}
+	return lines;
+}
+
+/**
+ * `text` with its line `line`, counted from 1 over every line ending as the front matter's reader counts it, as the
+ * `kind` line of the root node, each line ending kept.
+ */
+function withKindLine(text: string, line: number): string {
+	const parts = text.split(/(\r\n?|\n)/);
+	parts[2 * (line - 1)] = `kind: ${PROJECT_KIND}`;
+	return parts.join("");
 }
 
 /**

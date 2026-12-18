@@ -75,7 +75,7 @@ import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine
 import { UNIT_FILES_SHOW } from "../src/platform/linux.ts";
 import { platform } from "../src/platform/platform.ts";
 import { branchTip } from "../src/project/git.ts";
-import { PLANT_LIMITS } from "../src/project/limits.ts";
+import { PROJECT_LIMITS } from "../src/project/limits.ts";
 import type { Module } from "../src/project/modules.ts";
 import { COPY_FOLDER, copyFolder, copyLayout, copyTrees, readCopy, treeName } from "../src/project/published-copy.ts";
 import { type BridgeView, HISTORY_REPLACED, PRESET, type ViewRecord } from "../src/runtime/bridge-view.ts";
@@ -605,7 +605,7 @@ export const PROJECT_GATE = "true";
 export async function writeLimits(root: string, fields: Readonly<Record<string, unknown>> = {}): Promise<void> {
 	await mkdir(join(root, ".agents/limen"), { recursive: true });
 	const limits = { maxJobs: PROJECT_MAX_JOBS, gateCommand: PROJECT_GATE, ...fields };
-	await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify(limits)}\n`);
+	await writeFile(join(root, PROJECT_LIMITS), `${JSON.stringify(limits)}\n`);
 }
 
 /**
@@ -782,7 +782,7 @@ export type GroupRunMember = {
 
 /**
  * The fields of a group's run.json that every start writes and that a test's own run does not set: what the run's reader
- * requires besides the run's id, root, feature and members (src/job/group-cabinet.ts, R-251 Change 2).
+ * requires besides the run's id, root, feature and members (src/job/group-registry.ts, R-251 Change 2).
  */
 export const RUN_STARTED = {
 	startedAt: 0,
@@ -862,7 +862,7 @@ export type RanGroup = {
  * Commits the packet of `commitGroupPacket` in the project `p`, whose registered coordinator this process must be,
  * starts its group with `GROUP_SETTINGS`, and returns once the group finished: its two teams' draft jobs and its final
  * round's job ended done, and its finish left the coordinator's wake, the last step of a finish
- * (src/job/group-rounds.ts), so no process of the group writes in its cabinet any more. Each wait ends with an error
+ * (src/job/group-rounds.ts), so no process of the group writes in its folder any more. Each wait ends with an error
  * after `WAIT_MS`.
  */
 export async function ranGroup(p: TestProject): Promise<RanGroup> {
@@ -1214,7 +1214,7 @@ export async function testProject(options: { readonly modules?: readonly Module[
 	await mkdir(join(root, dirname(TICKET)), { recursive: true });
 	await mkdir(join(root, ".limen/picture/nodes"), { recursive: true });
 	await writeFile(join(root, TICKET), ticket);
-	await writeFile(join(root, ".limen/picture/nodes/demo.md"), node("plant", "demo", "null"));
+	await writeFile(join(root, ".limen/picture/nodes/demo.md"), node("project", "demo", "null"));
 	await writeFile(join(root, ".limen/picture/nodes/demo.place.md"), node("module", "demo.place", "demo"));
 	await switchModules(root, options.modules ?? []);
 	await writeRoutes(root);

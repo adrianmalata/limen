@@ -812,7 +812,7 @@ const READ_REFUSALS: Readonly<Record<string, ReadFailure>> = {
 	"github ensure": {
 		exit: 1,
 		code: "GITHUB_DISCONNECTED",
-		why: "the project is bound to no GitHub repository, so the doorbell has no binding to deliver through",
+		why: "the project is bound to no GitHub repository, so the GitHub module has no binding to deliver through",
 	},
 	forecast: {
 		exit: 1,

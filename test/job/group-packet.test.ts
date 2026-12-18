@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { FINAL_ROUND, type GroupMember, type GroupRun } from "../../src/job/group-cabinet.ts";
 import {
 	memberContract,
 	memberPacket,
@@ -16,6 +15,7 @@ import {
 	roundInstruction,
 	roundNames,
 } from "../../src/job/group-packet.ts";
+import { FINAL_ROUND, type GroupMember, type GroupRun } from "../../src/job/group-registry.ts";
 import { RESULTS_HEADING } from "../../src/job/group-rounds.ts";
 import { synthesisRule } from "../../src/runtime/context-message.ts";
 import { overBudget } from "../references.ts";

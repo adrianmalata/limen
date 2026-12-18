@@ -24,7 +24,7 @@ import { recordOrDamage, textFile } from "../job/record.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
-import { readOptional } from "../project/inherit.ts";
+import { readOptional } from "../project/limen-package.ts";
 import { registeredProjects, seatDir } from "../project/seat.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 

@@ -1,10 +1,10 @@
-// src/job/group-cabinet.ts: the group registry, here the reading of a run's file and its refusal of a damaged one.
+// src/job/group-registry.ts: the group registry, here the reading of a run's file and its refusal of a damaged one.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { readRun, readRunSync } from "../../src/job/group-cabinet.ts";
+import { readRun, readRunSync } from "../../src/job/group-registry.ts";
 import { LimenError } from "../../src/outcome.ts";
 
 /** The id of the run of these tests. */
@@ -12,20 +12,21 @@ const ID = "3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f";
 
 /** A project folder in the OS temporary folder whose run `ID` holds `text`; its root. */
 async function runFile(t: TestContext, text: string): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "limen-group-cabinet-"));
+	const root = await mkdtemp(join(tmpdir(), "limen-group-registry-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await mkdir(join(root, ".limen", "groups", ID), { recursive: true });
 	await writeFile(join(root, ".limen", "groups", ID, "run.json"), text);
 	return root;
 }
 
-// R-206 Decision 1, D-079: a run the code before R-206 wrote names its lead's session and pane, which nothing reads now.
-test("a run file with the lead's session and pane an older Limen wrote reads, the same by both readers", async (t) => {
+// R-206 Decision 1, D-079: a run the code before R-206 wrote names its coordinator's session and pane, which nothing
+// reads now, in two fields of an older word, which both readers take under the names of now (T-18, R-260 Decision 1).
+test("an older run file with its coordinator's session and pane reads, the same by both readers", async (t) => {
 	const run = {
 		id: ID,
 		root: "/srv/project",
 		feature: "spec/features/active/F001-demo",
-		lead: "lead-1",
+		lead: "session-1",
 		leadPane: "w1:p1",
 		startedAt: 0,
 		teams: [],
@@ -39,8 +40,8 @@ test("a run file with the lead's session and pane an older Limen wrote reads, th
 	const root = await runFile(t, `${JSON.stringify(run)}\n`);
 	const read = await readRun(root, ID);
 	assert.deepEqual(
-		[read.lead, read.leadPane, read.rounds, readRunSync(root, ID)],
-		["lead-1", "w1:p1", ["draft"], read],
+		[read.coordinatorSession, read.coordinatorPane, Object.hasOwn(read, "lead"), read.rounds, readRunSync(root, ID)],
+		["session-1", "w1:p1", false, ["draft"], read],
 	);
 });
 

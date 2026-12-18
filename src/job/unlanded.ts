@@ -13,7 +13,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import type { StateView } from "../operation.ts";
 import { branchesBelow, commitsOutsideHead, isAncestor, unlandedBranches, worktreeChanges } from "../project/git.ts";
-import { presentRun } from "./group-cabinet.ts";
+import { presentRun } from "./group-registry.ts";
 import { isTerminal } from "./job.ts";
 import { type Abandoned, type JobRecord, type JobState, jobFolders, readRecord, startOrder } from "./record.ts";
 

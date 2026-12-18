@@ -9,6 +9,7 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import groupPeer from "../../hook/group-peer.ts";
 import { arrayOf, at, boolean, numberIn, object, optionalFields, string } from "../../src/boundary.ts";
+import { acceptBatch, observeBatch, shareEvent } from "../../src/job/group-events.ts";
 import {
 	COORDINATOR_RECIPIENT,
 	type GroupIdentity,
@@ -16,8 +17,7 @@ import {
 	type GroupRun,
 	groupLock,
 	groupPath,
-} from "../../src/job/group-cabinet.ts";
-import { acceptBatch, observeBatch, shareEvent } from "../../src/job/group-events.ts";
+} from "../../src/job/group-registry.ts";
 import { enqueueSteer } from "../../src/job/steer-inbox.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { hookEntry } from "../../src/runtime/hook-set.ts";
@@ -100,7 +100,6 @@ async function memberOfGroup(t: TestContext, options: GroupOptions = {}) {
 		id: "peer-group",
 		root,
 		feature: "spec/features/active/F001-demo",
-		lead: "peer-lead",
 		startedAt: now,
 		teams: ["team-1", "team-2"],
 		routes: {},
@@ -132,7 +131,7 @@ function coordinatorOf(member: GroupIdentity): GroupIdentity {
 	return { run: member.run, recipient: COORDINATOR_RECIPIENT };
 }
 
-/** What the tests read of a receipt of a group's cabinet: its state, its attempts and its lease's token, owner and mark. */
+/** What the tests read of a receipt of a group: its state, its attempts and its lease's token, owner and mark. */
 type Receipt = {
 	readonly state: string;
 	readonly attempts: number;
@@ -152,14 +151,14 @@ function receiptFields(value: unknown, field: string): Receipt {
 	return { state, attempts: WHOLE(fields.get("attempts"), at(field, "attempts")), ...lease };
 }
 
-/** The receipt of `event` for `recipient` in the cabinet of the group of `recipient`. */
+/** The receipt of `event` for `recipient` in the folder of the group of `recipient`. */
 async function receiptOf(recipient: GroupIdentity, event: string): Promise<Receipt> {
 	const path = join(recipient.run.root, ".limen/groups", recipient.run.id, "receipts", recipient.recipient);
 	const file = join(path, `${event}.json`);
 	return checkedJson(file, await readFile(file, "utf8"), receiptFields);
 }
 
-/** The state of the receipt of `event` for `recipient` in the cabinet of the group of `recipient`. */
+/** The state of the receipt of `event` for `recipient` in the folder of the group of `recipient`. */
 async function receiptState(recipient: GroupIdentity, event: string): Promise<string> {
 	return (await receiptOf(recipient, event)).state;
 }
@@ -296,14 +295,15 @@ async function coordinatorProject(t: TestContext, group: boolean): Promise<strin
 function sessionContext(root: string) {
 	return {
 		cwd: root,
-		sessionManager: { getSessionId: () => "lead-session", buildContextEntries: () => [] },
+		sessionManager: { getSessionId: () => "coordinator-session", buildContextEntries: () => [] },
 		ui: { notify() {}, setStatus() {} },
 	};
 }
 
 /**
  * Runs a session's start and then its end through the handlers the hook registered in `root`, if it registered them,
- * and gives the handlers, whether a lead file was there between the two and how many timers of `delay` the hook started.
+ * and gives the handlers, whether the folder of an older group hook's registrations was there between the two and how
+ * many timers of `delay` the hook started.
  */
 async function startAndEnd(t: TestContext, root: string, delay: number) {
 	const intervals = t.mock.method(globalThis, "setInterval");
@@ -312,25 +312,26 @@ async function startAndEnd(t: TestContext, root: string, delay: number) {
 	if (typeof start === "function") {
 		await start({ type: "session_start" }, sessionContext(root));
 	}
-	const lead = existsSync(join(root, ".limen/group-leads"));
+	const registration = existsSync(join(root, ".limen/group-leads"));
 	if (typeof end === "function") {
 		await end({ type: "session_shutdown" }, sessionContext(root));
 	}
 	const timers = intervals.mock.calls.filter((call) => call.arguments[1] === delay).length;
-	return { handlers: [...handlers.keys()], lead, timers };
+	return { handlers: [...handlers.keys()], registration, timers };
 }
 
-// A-082, seat step 4.7: with every module off the coordinator loads no group hook: no handler, no lead file, no timer.
-test("in a coordinator's session with the group module off the hook registers no handler, so it writes no lead file and starts no timer", async (t) => {
+// A-082, seat step 4.7: with every module off the coordinator loads no group hook: no handler, no registration, no
+// timer.
+test("in a coordinator's session with the group module off the hook registers no handler, so it writes no registration and starts no timer", async (t) => {
 	const root = await coordinatorProject(t, false);
-	assert.deepEqual(await startAndEnd(t, root, 1_000), { handlers: [], lead: false, timers: 0 });
+	assert.deepEqual(await startAndEnd(t, root, 1_000), { handlers: [], registration: false, timers: 0 });
 });
 
-// A-082, D-122 (2), R-206 Change 4: the lead hears a group once, by the project's wake, so with groups on and no run led
-// the coordinator registers no lead and starts no timer; the hook is a member's alone.
-test("in a coordinator's session with the group module on and no run the hook registers no handler, so it writes no lead file and starts no timer", async (t) => {
+// A-082, D-122 (2), R-206 Change 4: the coordinator hears a group once, by the project's wake, so with groups on and no
+// run the coordinator registers with no group and starts no timer; the hook is a member's alone.
+test("in a coordinator's session with the group module on and no run the hook registers no handler, so it writes no registration and starts no timer", async (t) => {
 	const root = await coordinatorProject(t, true);
-	assert.deepEqual(await startAndEnd(t, root, 1_000), { handlers: [], lead: false, timers: 0 });
+	assert.deepEqual(await startAndEnd(t, root, 1_000), { handlers: [], registration: false, timers: 0 });
 });
 
 // Pi 1.5.1 rethrows an error of a tool_call handler and blocks the call (`runner.js` `emitToolCall` has no catch,

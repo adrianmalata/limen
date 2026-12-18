@@ -53,6 +53,7 @@ import { missingPath } from "../system-error.ts";
 import { createJob, spawnerLine } from "./creation.ts";
 import { continuedCriteria, copiedTitle, criteriaChange, type RecordedCriteria, recordedCriteria } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
+import { syncLifecycle } from "./group-events.ts";
 import {
 	claimMember,
 	commandRoot,
@@ -65,8 +66,7 @@ import {
 	memberSlotProblem,
 	readRun,
 	teamRoute,
-} from "./group-cabinet.ts";
-import { syncLifecycle } from "./group-events.ts";
+} from "./group-registry.ts";
 import { isTerminal } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { jobLabel } from "./label.ts";

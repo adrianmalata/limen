@@ -6,8 +6,8 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { withoutComments } from "../runtime/context-message.ts";
-import type { GroupMember, GroupRun, TeamRoute } from "./group-cabinet.ts";
-import { FINAL_ROUND, teamRoute } from "./group-cabinet.ts";
+import type { GroupMember, GroupRun, TeamRoute } from "./group-registry.ts";
+import { FINAL_ROUND, teamRoute } from "./group-registry.ts";
 import { TEAM_ROLE } from "./record.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");

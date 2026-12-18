@@ -268,13 +268,13 @@ async function progressLines(root: string, now: number, ticket: string | undefin
 function progressLine(record: JobRecord, shown: ShownJob, now: number): string {
 	const ticket = record.ticket === undefined ? undefined : ticketNumberOf(record.ticket);
 	const subject = [ticket, record.role ?? "job"].filter(Boolean).join(" ");
-	if (record.queued !== null && shown.pulse === "queued") {
+	if (record.queued !== null && shown.activity === "queued") {
 		const ahead = record.queued.ahead === null ? "" : `, ${record.queued.ahead} ahead`;
 		return `${subject} · queued ${formatDuration(now - Date.parse(record.queued.since))}${ahead}`;
 	}
 	const started = Date.parse(record.startedAt ?? "");
 	const running = Number.isFinite(started) ? [`running ${formatDuration(now - started)}`] : [];
-	return [subject, ...running, shown.pulse ?? "unknown"].join(" · ");
+	return [subject, ...running, shown.activity ?? "unknown"].join(" · ");
 }
 
 /**

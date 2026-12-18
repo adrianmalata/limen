@@ -81,7 +81,7 @@ async function archivedClaimJob(t: TestContext, fields: object, written: Written
 	const landed = { sha: "1".repeat(40), at: "2026-11-20T12:00:00.000Z" };
 	const record = { state: "done", role: "worker", base: "0".repeat(40), branch, landed, ...written.record } as const;
 	await writeRecord(join(root, FOLDER), record);
-	await writeFile(join(root, FOLDER, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix it\n`);
+	await writeFile(join(root, FOLDER, "task.md"), `GitHub module: ${REPO}#104\nCoordinator task: Fix it\n`);
 	await writeFile(join(root, FOLDER, "result"), written.result ?? RESULT);
 	await writeFile(join(root, FOLDER, "log"), "the job's log\n");
 	const claim = { repo: REPO, id: 104, pr: 7, actor: "alice", url: "u", base: "a".repeat(40), baseRef: "main" };

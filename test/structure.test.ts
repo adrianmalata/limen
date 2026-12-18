@@ -102,10 +102,11 @@ test("D-010: no file in seat/ or bin/ is a shell script ending in .sh", async ()
 
 // Gate 2 §7 D3 (audit.md): with static imports only, a process loads all of its code when it starts, so one process
 // runs one version of the code. A job's finalize path can start a new `bin/limen` (`src/job/record.ts:53`,
-// `src/job/group-cabinet.ts:306-307`), which loads what `/opt/limen` holds then, so the guard against a job that runs
-// across a deployment is the running-job refusal of `seat/deploy.ts`, not this scan. `bin/limen` imports `src/main.ts`
-// dynamically before any job code runs, and is outside the scan. The one exception is the seam of the core's ticket
-// checks to the Picture module (A-048, R-061 Decision 2), which a job's end never reaches (the test below).
+// `startGroupAdvance` of `src/job/group-registry.ts`), which loads what `/opt/limen` holds then, so the guard against a
+// job that runs across a deployment is the running-job refusal of `seat/deploy.ts`, not this scan. `bin/limen` imports
+// `src/main.ts` dynamically before any job code runs, and is outside the scan. The one exception is the seam of the
+// core's ticket checks to the Picture module (A-048, R-061 Decision 2), which a job's end never reaches (the test
+// below).
 const DYNAMIC_IMPORT = "src/spec/map-check.ts";
 test("no TypeScript file in src/ or hook/ loads a module with a dynamic import, but the Picture seam of the ticket checks", async () => {
 	const dynamic: string[] = [];
@@ -2724,7 +2725,7 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	],
 	["src/integrations/herdr.ts", "the 1 s wait before the one retry of a job tab's close (`closeJobTab`)"],
 	[
-		"src/job/group-cabinet.ts",
+		"src/job/group-registry.ts",
 		"`groupLock`, which a group's launch, events and rounds, a job's creation and a queued job's start take",
 	],
 	[
@@ -2985,7 +2986,7 @@ const JOB_ID_PATTERN = /\\d\{4\}-\\d\{2\}-\\d\{2\}-|\[0-9a-f\]\{[48]\}/g;
 const JOB_ID_PATTERN_EXCEPTIONS: readonly LineException[] = [
 	{ path: "src/platform/linux.ts", text: "export const BOOT_ID =", reason: "the kernel's boot id, a UUID" },
 	{
-		path: "src/job/group-cabinet.ts",
+		path: "src/job/group-registry.ts",
 		text: "export const RUN_ID =",
 		reason: "the id `limen group start` gives a run, a UUID, which keys the group's project wake (R-206 Change 1)",
 	},

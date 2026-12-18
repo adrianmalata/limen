@@ -1,12 +1,12 @@
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
-import { DEAD_WRAPPER, formatDuration, type Job, type Pulse } from "./job.ts";
+import { DEAD_WRAPPER, formatDuration, type Job, type JobActivity } from "./job.ts";
 
 /** A job as `limen status` and `limen show` show it, built from its record (src/job/record.ts) and its content files. */
 export type ShownJob = {
 	readonly id: string;
 	readonly invalid?: string;
 	readonly job?: Job;
-	readonly pulse?: Pulse;
+	readonly activity?: JobActivity;
 	/** For a job in the start queue: its wait and the reason. */
 	readonly queue?: string;
 	readonly toolCalls?: number;
@@ -173,7 +173,7 @@ function glyph(record: ShownJob, paint: Paint): string {
 		return paint("red", "!");
 	}
 	if (record.job.phase === "running") {
-		return paint(record.pulse === "dead" ? "red" : "green", "●");
+		return paint(record.activity === "dead" ? "red" : "green", "●");
 	}
 	if (record.job.phase === "done") {
 		return paint("green", "✓");
@@ -185,19 +185,19 @@ function glyph(record: ShownJob, paint: Paint): string {
 }
 function runningFacts(record: ShownJob, paint: Paint): string[] {
 	const facts = [formatDuration(record.elapsedMs ?? 0)];
-	const pulse = record.pulse ?? "think";
-	if (pulse === "dead") {
+	const activity = record.activity ?? "think";
+	if (activity === "dead") {
 		facts.push(paint("red", DEAD_WRAPPER));
-	} else if (pulse === "unknown") {
+	} else if (activity === "unknown") {
 		facts.push(paint("yellow", "owner unknown"));
-	} else if (pulse === "starting") {
+	} else if (activity === "starting") {
 		facts.push(paint("dim", "starting"));
-	} else if (pulse === "queued") {
+	} else if (activity === "queued") {
 		// A queued job has no engine yet, so its silence is no warning.
 		return [...facts, paint("dim", `queued · ${record.queue ?? "waiting"}`)];
 	} else {
-		const tool = pulse === "tool" ? record.lastTool : undefined;
-		facts.push(tool ? clip(tool, limitValue("status-tool-characters")) : pulse);
+		const tool = activity === "tool" ? record.lastTool : undefined;
+		facts.push(tool ? clip(tool, limitValue("status-tool-characters")) : activity);
 	}
 	if (record.toolCalls !== undefined) {
 		facts.push(`${record.toolCalls} tools`);

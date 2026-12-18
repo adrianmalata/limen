@@ -5,9 +5,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { object, parseJson } from "../src/boundary.ts";
 import { LimenError } from "../src/outcome.ts";
-import { PLANT_LIMITS } from "../src/project/limits.ts";
+import { PROJECT_LIMITS } from "../src/project/limits.ts";
 import { COPY_INSTALL, projectName } from "../src/project/published-copy.ts";
-import { PLANT_ROUTES } from "../src/project/routes.ts";
+import { PROJECT_ROUTES } from "../src/project/routes.ts";
 import { initProject } from "../src/project/setup.ts";
 import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
 import { BOARD, generateBoard } from "../src/spec/board.ts";
@@ -64,7 +64,7 @@ async function ownerFile(path, change) {
 // A group's teams are the entries of the team list of the published routes file, in order (R-208 Change 2). Each is
 // the route `limen init` wrote for the worker, which the seat's own login runs, so the fixture names no provider
 // (D-268 (1)); a team's entry has no time limit, since its jobs run on the group's (R-208 Decision 1).
-await ownerFile(PLANT_ROUTES, (routes) => {
+await ownerFile(PROJECT_ROUTES, (routes) => {
 	const { provider, model, thinking } = routes.worker;
 	return { ...routes, team: Array.from({ length: TEAMS }, () => ({ provider, model, thinking })) };
 });
@@ -72,7 +72,7 @@ await ownerFile(PLANT_ROUTES, (routes) => {
 // jobs are more than maxJobs (A-014), so the teams' first jobs need a slot each, and one more lets a team launch the
 // worker that the printed start's `--workers 1` allows (R-222 Decision 1). With no gate command, a land job's review
 // records CRITERIA_NOT_RUN for it (R-159).
-await ownerFile(PLANT_LIMITS, (limits) => ({
+await ownerFile(PROJECT_LIMITS, (limits) => ({
 	...limits,
 	maxJobs: TEAMS + 1,
 	gateCommand: TESTS,
@@ -162,7 +162,9 @@ console.log(
 	[
 		`Fixture: ${root}`,
 		`Packet commit: ${git("rev-parse", "HEAD")}`,
-		`No agents launched. No remote configured. ${PLANT_LIMITS} switches the group module on, with maxJobs ${TEAMS + 1} and the gate command ${TESTS}; ${PLANT_ROUTES} gives the group ${TEAMS} teams in its team list, each on the worker's route.`,
+		`No agents launched. No remote configured. ${PROJECT_LIMITS} switches the group module on,` +
+			` with maxJobs ${TEAMS + 1} and the gate command ${TESTS}; ${PROJECT_ROUTES} gives the group ${TEAMS} teams` +
+			" in its team list, each on the worker's route.",
 		"",
 		"Every start reads the project's published copy, which the owner channel makes only for a repository of root's entries, so on the seat take these steps first:",
 		`  1. A remote: push this repository's main by hand to a new GitHub repository of its own; the owner channel's state starts there (${owner}, install step 1).`,

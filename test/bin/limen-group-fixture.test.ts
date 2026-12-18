@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PLANT_LIMITS } from "../../src/project/limits.ts";
-import { PLANT_ROUTES } from "../../src/project/routes.ts";
+import { PROJECT_LIMITS } from "../../src/project/limits.ts";
+import { PROJECT_ROUTES } from "../../src/project/routes.ts";
 import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { ticketAcceptance } from "../../src/spec/acceptance.ts";
 import { boardDiffers } from "../../src/spec/board.ts";
@@ -65,14 +65,14 @@ function jsonField(value: unknown, key: string): unknown {
 // the owner channel publishes once the seat steps it prints are taken.
 test("the group fixture commits the group module switched on and a team list of three routes, each a provider, model and reasoning level", async (t) => {
 	const { repository } = await fixture(t);
-	const team = jsonField(committed(repository, PLANT_ROUTES), "team");
+	const team = jsonField(committed(repository, PROJECT_ROUTES), "team");
 	const entries: readonly unknown[] | undefined = Array.isArray(team) ? team : undefined;
 	const values = (entry: unknown): Record<string, unknown> =>
 		typeof entry === "object" && entry !== null ? { ...entry } : {};
 	const word = (value: unknown) => typeof value === "string" && /^\S+$/.test(value);
 	assert.deepEqual(
 		{
-			group: jsonField(jsonField(committed(repository, PLANT_LIMITS), "modules"), "group"),
+			group: jsonField(jsonField(committed(repository, PROJECT_LIMITS), "modules"), "group"),
 			teams: entries?.length,
 			fields: entries?.map((entry) => Object.keys(values(entry)).sort()),
 			words: entries?.every((entry) => Object.values(values(entry)).every(word)),
@@ -107,8 +107,8 @@ test("R-222: the group fixture commits a ticket that the strict ticket check pas
 // needs a slot beside the teams' own jobs, which a group start holds at once.
 test("R-222: the group fixture commits the gate command npm test and one job slot more than its teams", async (t) => {
 	const { repository } = await fixture(t);
-	const limits = committed(repository, PLANT_LIMITS);
-	const team = jsonField(committed(repository, PLANT_ROUTES), "team");
+	const limits = committed(repository, PROJECT_LIMITS);
+	const team = jsonField(committed(repository, PROJECT_ROUTES), "team");
 	assert.ok(Array.isArray(team), "the committed routes file holds a team list");
 	assert.deepEqual(
 		{ gateCommand: jsonField(limits, "gateCommand"), maxJobs: jsonField(limits, "maxJobs") },
@@ -120,7 +120,7 @@ test("R-222: the group fixture commits the gate command npm test and one job slo
 // for the seat's own, so every team takes that route and the fixture names no provider.
 test("R-222: every team of the group fixture runs on the provider, model and reasoning level of the worker's route", async (t) => {
 	const { repository } = await fixture(t);
-	const routes = committed(repository, PLANT_ROUTES);
+	const routes = committed(repository, PROJECT_ROUTES);
 	const worker = jsonField(routes, "worker");
 	const route = Object.fromEntries(["provider", "model", "thinking"].map((key) => [key, jsonField(worker, key)]));
 	assert.deepEqual(jsonField(routes, "team"), [route, route, route]);
@@ -133,8 +133,8 @@ test("R-222: the group fixture commits the board that its ticket folders generat
 	assert.equal(await boardDiffers(repository), false);
 });
 
-// R-208 Decision 4, A-033, D-179 (4): the lead is the project's coordinator, which only root's start tool registers and
-// which gets no LIMEN_* name, so the fixture prints no export for it and no Pi started by hand, which would refuse
+// R-208 Decision 4, A-033, D-179 (4): the group's coordinator is the project's, which only root's start tool registers
+// and which gets no LIMEN_* name, so the fixture prints no export for it and no Pi started by hand, which would refuse
 // NOT_COORDINATOR; LIMEN_JOB_AGENT_DIR is a removed name since R-127.
 test("R-208: the group fixture prints no LIMEN_* export and no Pi started by hand", async (t) => {
 	const { output } = await fixture(t);

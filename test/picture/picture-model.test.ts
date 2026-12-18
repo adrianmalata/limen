@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { buildModel, checkTickets } from "../../src/picture/picture-model.ts";
 import { ticketRecords } from "../../src/spec/tickets.ts";
-import { MAP_FILES, mapInput, NO_PLANT_FILES } from "./picture-model/map-dataset.ts";
+import { MAP_FILES, mapInput, NO_ROOT_FILES } from "./picture-model/map-dataset.ts";
 
 /** A place of kind module whose body is `body`. */
 function place(body: string) {
@@ -22,7 +22,7 @@ test("a place's summary is its body's first sentence, cut at a word to at most 2
 	assert.equal(node?.summary, `${words(29)}…`);
 });
 
-test("a node's, an edge's and the plant's body hold their Markdown, and no key of the model names HTML", () => {
+test("a node's, an edge's and the project node's body hold their Markdown, and no key of the model names HTML", () => {
 	const model = buildModel({ files: MAP_FILES });
 	const core = model.nodes.find((node) => node.id === "demo.core");
 	const calls = model.edges.find((edge) => edge.id === "demo.core-calls-ui");
@@ -114,14 +114,15 @@ function unchanged(value: unknown): unknown {
 
 // R-080 Decision 7 (1): the builder and the record reader were split, so their models of the test datasets stay those
 // of R-080's starting commit, which `dataset-model.json` holds, on every field R-080 did not change; R-167 took the
-// status mark out of its board entry, as out of the model's.
+// status mark out of its board entry, as out of the model's, and R-260 renamed the root node's kind and its diagnostics
+// after T-18's word, project.
 test("the models of the test datasets hold what R-080's starting commit built, on every field but the bodies, the schema, the requests and the board's status mark", async () => {
 	const golden: unknown = JSON.parse(
 		await readFile(new URL("picture-model/dataset-model.json", import.meta.url), "utf8"),
 	);
 	const models = {
 		mapped: buildModel(mapInput()),
-		unplanted: buildModel({ files: NO_PLANT_FILES, now: new Date("2026-10-08T12:34:56.789Z") }),
+		rootless: buildModel({ files: NO_ROOT_FILES, now: new Date("2026-10-08T12:34:56.789Z") }),
 	};
 	assert.deepEqual(unchanged(models), golden);
 });

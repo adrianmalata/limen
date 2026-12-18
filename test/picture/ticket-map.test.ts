@@ -61,10 +61,10 @@ test("rewriteSources rewrites each source at a ticket's old folder to the folder
 		"  - README.md",
 	]);
 	const ui = await mapFile(root, "demo.ui", ["sources: [spec/features/active/F002-past/ticket.md, docs/ui.md]"]);
-	const plant = await mapFile(root, "demo", ['sources: "spec/features/planned/F001-demo"']);
+	const rootNode = await mapFile(root, "demo", ['sources: "spec/features/planned/F001-demo"']);
 	const lines = await rewriteSources(root);
 	assert.deepEqual(
-		[lines, await readFile(core, "utf8"), await readFile(ui, "utf8"), await readFile(plant, "utf8")],
+		[lines, await readFile(core, "utf8"), await readFile(ui, "utf8"), await readFile(rootNode, "utf8")],
 		[
 			[
 				"map: .limen/picture/nodes/demo.core.md:9: spec/features/planned/F001-demo/ → spec/features/active/F001-demo/",

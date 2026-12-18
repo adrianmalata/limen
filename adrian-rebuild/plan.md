@@ -4843,7 +4843,7 @@ Columns:
 | R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | done |
 | R-258 | Limen's own time limits run on a clock a test can drive, the spawn's handshake included | 9 | T-31, D-270, D-276, D-278 | R-257 | L | delegated | night | — | — | — | planned |
 | R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | done |
-| R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | ready (D-280) |
+| R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | done |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -7204,6 +7204,12 @@ changed no reserved path; its one product, the untracked `outcome.md` draft, is 
 rather than trusted. Fresh implementer `DONE`; gate exit 0 (4608/4608, tools 873/873); `fails-before.mjs` exit 0 (7 of
 382 fail at `c2cca8dd`); review round 1 PASS with thirteen notes, three fixed in tests and docs (Decision 5) by a
 fresh implementer; gate exit 0 again (4609/4609); review round 2 PASS, one note fixed in `review.md`. R-082 `done`.
+R-260 `active`, checked again at `49b45e95`. For Adrian: D-280's prose puts R-260 after R-085 and gives it T-18's
+scan, while the rows, `Next` and both tickets put R-260 first and the scan in R-085; the night follows the rows.
+R-260's moves settled as its Decision 2 (`src/project/limen-package.ts`, `src/job/group-registry.ts`); implementer
+`DONE`; gate exit 0 (4614/4614, tools 873/873); `fails-before.mjs` exit 0 (38 of 166 fail at `49b45e95`); review
+PASS in round 1 with seven notes, note 1 fixed in `outcome.md`, notes 3–5 in its Open points. R-260 `done`. Its
+deployment adds `limen migrate` once in each project whose Picture map an older Limen wrote (Open point 3).
 
 Next (for `limen-rebuild-127` and the night of D-279, 2026-12-17, about 19:45; stage 9 goes on, the prompt's stage 5;
 tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left: R-255, R-256, R-258, R-259, R-260

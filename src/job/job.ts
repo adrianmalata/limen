@@ -41,15 +41,15 @@ export const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
  * and the seat sweep finalizes it. It names no time of death, which no record holds (z. 2).
  */
 export const DEAD_WRAPPER = "wrapper dead; limen-sweep will finalize";
-/** A running job's pulse; `unknown` when its record does not say which process runs it (A-056). */
-export type Pulse = "starting" | "queued" | "think" | "tool" | "wait" | "dead" | "unknown";
+/** A running job's activity; `unknown` when its record does not say which process runs it (A-056). */
+export type JobActivity = "starting" | "queued" | "think" | "tool" | "wait" | "dead" | "unknown";
 export type JobView = {
 	readonly elapsedMs: number;
 	readonly silentMs: number;
 	readonly toolCalls?: number;
 	readonly producedNothing?: boolean;
 	readonly lastTool?: string;
-	readonly pulse?: Pulse;
+	readonly activity?: JobActivity;
 	/** For a job in the start queue: its wait and the reason. */
 	readonly queue?: string;
 	readonly processAlive?: boolean;
@@ -107,13 +107,13 @@ export function parseJob(input: JobInput): Job {
 			});
 	}
 }
-export function derivePulse(input: {
+export function deriveActivity(input: {
 	/** The job is created and its wrapper has not run it yet. */
 	readonly starting: boolean;
 	readonly owner: "alive" | "dead" | "unknown";
 	readonly queued?: boolean;
 	readonly activity?: string;
-}): Pulse {
+}): JobActivity {
 	if (input.starting) {
 		return "starting";
 	}
@@ -249,8 +249,8 @@ export function renderJob(job: Job, view: JobView): string {
 		`elapsed ${formatDuration(view.elapsedMs)}`,
 		`silent ${formatDuration(view.silentMs)}`,
 	];
-	if (view.pulse) {
-		facts.push(view.pulse === "dead" ? DEAD_WRAPPER : view.pulse);
+	if (view.activity) {
+		facts.push(view.activity === "dead" ? DEAD_WRAPPER : view.activity);
 	}
 	if (view.queue) {
 		facts.push(view.queue);

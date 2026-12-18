@@ -1626,7 +1626,7 @@ type Grants = {
 };
 
 /**
- * The read rights a run needs, by the narrowest access, along real paths only, so no link an agent planted moves a
+ * The read rights a run needs, by the narrowest access, along real paths only, so no link an agent placed moves a
  * right onto another file: `--x` on every folder above each checkout and each registry, on the checkout and on its
  * `.limen`; read, with default ACLs so new files stay readable, on its `.git`, `.limen/jobs` and `.limen/archive`; and
  * read on each registry (Decision 12 (5), `registryGrants`). A folder a project does not have yet gets nothing, and the

@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { atomicWrite } from "../atomic-write.ts";
 import { testKnob } from "../config.ts";
-import { groupLock } from "../job/group-cabinet.ts";
+import { groupLock } from "../job/group-registry.ts";
 import { formatDuration } from "../job/job.ts";
 import {
 	appendLimenLog,

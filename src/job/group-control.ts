@@ -18,12 +18,14 @@ import { type Checked, cleanedUp, type Operation, runOperation, type StateView, 
 import { type CommandText, type FailureClass, failureOf, LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { commitHasFile, headCommit, repoRoot, worktreeState } from "../project/git.ts";
-import { PLANT_ROUTES, type RoleRoute, teamRoutes } from "../project/routes.ts";
+import { PROJECT_ROUTES, type RoleRoute, teamRoutes } from "../project/routes.ts";
 import { COORDINATOR_START } from "../runtime/coordinator-registration.ts";
 import { engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { bestEffort, type SideFailureSink } from "../side.ts";
-import type { GroupIdentity, GroupMember, GroupRun, TeamRoute } from "./group-cabinet.ts";
+import { shareOperation, syncLifecycle } from "./group-events.ts";
+import { roundNames } from "./group-packet.ts";
+import type { GroupIdentity, GroupMember, GroupRun, TeamRoute } from "./group-registry.ts";
 import {
 	FINAL_ROUND,
 	groupIdentity,
@@ -36,9 +38,7 @@ import {
 	runs,
 	saveJson,
 	startGroupAdvance,
-} from "./group-cabinet.ts";
-import { shareOperation, syncLifecycle } from "./group-events.ts";
-import { roundNames } from "./group-packet.ts";
+} from "./group-registry.ts";
 import { teamJobLabel } from "./group-rounds.ts";
 import { parseDuration } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
@@ -66,7 +66,9 @@ type GroupStartOptions = {
 	readonly teamSelections: Readonly<Record<string, readonly string[]>>;
 };
 /** A start's form; its teams are the entries of the team list of the published routes file, so no flag gives one. */
-const GROUP_START = `run limen group start FEATURE [--rounds draft,critique,final] [--workers N] [--timeout ${DEFAULT_TIMEOUT}], whose teams are the team list of ${PLANT_ROUTES}`;
+const GROUP_START =
+	`run limen group start FEATURE [--rounds draft,critique,final] [--workers N] [--timeout ${DEFAULT_TIMEOUT}],` +
+	` whose teams are the team list of ${PROJECT_ROUTES}`;
 /** The engine every team runs on: Pi is the one engine (R-152), so a run records it beside each team's route. */
 const TEAM_ENGINE = "pi";
 
@@ -143,11 +145,11 @@ export async function startGroup(
 ): Promise<GroupRun> {
 	const plan = await runOperation<GroupStartPlan, GroupStartPlan>({
 		validate: (view) => validateGroupStart(view, request, cwd, out),
-		// The cabinet lock: two starts of one feature never write two runs.
+		// The group lock: two starts of one feature never write two runs.
 		lock: (plan) => ({ folder: `${plan.root}/.limen/groups` }),
 		apply: async (plan) => {
 			if (plan.created) {
-				// The run appears whole: a start that lists the runs outside the cabinet lock, in its validate, sees no
+				// The run appears whole: a start that lists the runs outside the group lock, in its validate, sees no
 				// folder without its run.json, since `runs` skips the hidden folder until the rename.
 				const hidden = `${plan.root}/.limen/groups/.${plan.run.id}`;
 				await mkdir(hidden);
@@ -514,7 +516,7 @@ async function startTeams(plan: GroupStartPlan, again: string | null): Promise<v
 		"wait",
 	);
 }
-/** Writes the start's failed step into run.json under the run's cabinet lock, or removes it once every team started. */
+/** Writes the start's failed step into run.json under the run's group lock, or removes it once every team started. */
 async function recordStartFailure(run: GroupRun, failure: GroupRun["startFailure"]): Promise<void> {
 	await groupLock(groupPath(run), async () => {
 		const { startFailure: _, ...current } = await readRun(run.root, run.id);
@@ -638,7 +640,7 @@ export async function coordinatorGroup(
 }
 /**
  * `limen group stop`, an operation of T-38: its validate refuses a caller that is not the coordinator, and its apply
- * sets the run's stopped flag under the cabinet lock, which blocks new launches. Then its idempotent steps: the launch
+ * sets the run's stopped flag under the group lock, which blocks new launches. Then its idempotent steps: the launch
  * lock drains, each reserved slot ends, each live member stops, and `stop-report.json` names what did not. A member it
  * could not confirm stopped is no refusal: the stop fails with the class of that member's cause (`incompleteStop`).
  * Each member's stop line goes to `out`.
@@ -865,7 +867,7 @@ async function closableMember(view: StateView, run: GroupRun, member: GroupMembe
 }
 
 /**
- * The write of a close, after its re-check under the launch lock: the run closed and stopped under its cabinet lock,
+ * The write of a close, after its re-check under the launch lock: the run closed and stopped under its group lock,
  * which every writer of run.json takes, keeping every other field as the lock finds it. The land job is no member, so it
  * never holds a close back; its line is read before the write, so no failure after the write comes from it (R-205
  * Decision 7). Returns that line, none for a run with no land job.

@@ -1238,7 +1238,7 @@ type Grants = {
  * their own modes through that passage: the sweep and the poll write them anew at every run, so a right on the file
  * would go with the next run (R-060 Decision 6, R-192); a project's `.limen/questions/`, `.limen/checks/` and
  * `.limen/research/`, which a later command may make first, are read so too, through the passage to `.limen` (R-216).
- * Root grants them only along real paths, so that no link an agent planted moves a right onto another file. With no
+ * Root grants them only along real paths, so that no link an agent placed moves a right onto another file. With no
  * registered project the alerts would read nothing and exit 0 every minute (T-01), so the install refuses with
  * NO_PROJECT_TO_READ (exit 1) before any grant.
  */

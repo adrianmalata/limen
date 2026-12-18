@@ -15,8 +15,16 @@ import { branchTip, createBranchOnce } from "../project/git.ts";
 import { createJob, spawnerLine } from "./creation.ts";
 import { copiedCriteria, type TicketCriteria } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
-import { finalJob, type GroupMember, type GroupRun, groupLock, groupPath, readRun, saveJson } from "./group-cabinet.ts";
 import { coordinatorGroup } from "./group-control.ts";
+import {
+	finalJob,
+	type GroupMember,
+	type GroupRun,
+	groupLock,
+	groupPath,
+	readRun,
+	saveJson,
+} from "./group-registry.ts";
 import { repositoryOf } from "./job.ts";
 import { jobLabel } from "./label.ts";
 import { tipReview } from "./land-conditions.ts";
@@ -268,7 +276,7 @@ function landTask(run: GroupRun, final: Final, ticket: string): string {
 	].join("\n");
 }
 
-/** Writes `id` as the `landJob` of `run` under the run's cabinet lock, keeping every other field as the lock finds it. */
+/** Writes `id` as the `landJob` of `run` under the run's group lock, keeping every other field as the lock finds it. */
 async function recordLandJob(run: GroupRun, id: string): Promise<void> {
 	await groupLock(groupPath(run), async () => {
 		const current = await readRun(run.root, run.id);
