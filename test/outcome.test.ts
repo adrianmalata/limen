@@ -67,11 +67,37 @@ test("failureOf keeps a LimenError as it is", () => {
 	assert.equal(failureOf(error), error);
 });
 
-test("failureOf makes a plain Error an untyped refusal with exit code 1 and a null next", () => {
-	const failure = failureOf(new Error('no job matches "x"'));
+// T-02, R-082 Change 2: every refusal of Limen's code is typed where it is thrown, so a plain Error that names no system
+// call, one with no code or with a code of Node's own (ERR_), is a defect, as a child process's non-zero exit is unless
+// its caller names it.
+test("failureOf makes a plain Error with no syscall, with no code or a Node ERR_ code, an internal error with exit code 5", () => {
+	const errors = [
+		new Error("Command failed: git status"),
+		Object.assign(new Error("bad"), { code: "ERR_INVALID_ARG_TYPE" }),
+	];
 	assert.deepEqual(
-		[failure.class, failure.code, failure.message, failure.next, EXIT_CODES[failure.class]],
-		["refused", "UNTYPED", 'no job matches "x"', null, 1],
+		errors.map((error) => {
+			const failure = failureOf(error);
+			return [failure.class, failure.code, failure.message, failure.next, EXIT_CODES[failure.class], failure.cause];
+		}),
+		[
+			["internal", "INTERNAL", "Command failed: git status", null, 5, errors[0]],
+			["internal", "INTERNAL", "bad", null, 5, errors[1]],
+		],
+	);
+});
+
+// T-02, R-082 Decision 1: a system error names the call and the path that failed, the environment's failure.
+test("failureOf makes a Node system error SYSTEM_FAILED of class environment with exit code 4, Node's message and a null next", () => {
+	const error = Object.assign(new Error("EACCES: permission denied, open 'run.json'"), {
+		code: "EACCES",
+		syscall: "open",
+		path: "run.json",
+	});
+	const failure = failureOf(error);
+	assert.deepEqual(
+		[failure.class, failure.code, failure.message, failure.next, EXIT_CODES[failure.class], failure.cause],
+		["environment", "SYSTEM_FAILED", "EACCES: permission denied, open 'run.json'", null, 4, error],
 	);
 });
 
@@ -284,19 +310,17 @@ test("JOB_NOT_FOUND: show of a well-formed id that names no job exits 2 with lim
 	);
 });
 
-test("UNTYPED: a failure that carries no type of its own exits 1 with code UNTYPED", async (t) => {
-	// A read of the file system that fails for another reason than its absence carries no class of its own until R-082
-	// maps such a failure (4(b)3): here the summary's read of a job's recorded Herdr tab, a folder. A port picture serve
-	// cannot take was the example until R-238 typed it, a group member's land until R-103 did, and a ticket's blank
-	// title until R-232 did.
+test("SYSTEM_FAILED: a read of the file system that fails for another reason than its absence exits 4 with Node's message", async (t) => {
+	// The summary's read of a job's recorded Herdr tab, a folder here, fails with EISDIR, a system error no code of Limen
+	// names, so the environment's class keeps Node's words, which name the call and the path (R-082 Decision 1).
 	const own = await testProject();
 	t.after(() => own.cleanup());
 	const dir = jobDir(own, "2026-12-16-tabbed-1a2b3c4d");
 	await writeRecord(dir, { state: "done", label: "tabbed", finishedAt: new Date().toISOString() });
 	mkdirSync(join(dir, "herdr", "tab"), { recursive: true });
 	const run = limen(own, ["status"]);
-	assert.equal(run.status, 1, run.stderr);
-	assert.deepEqual(readChecked(run), { class: "refused", code: "UNTYPED", next: null });
+	assert.equal(run.status, 4, run.stderr);
+	assert.deepEqual(readChecked(run), { class: "environment", code: "SYSTEM_FAILED", next: null });
 	assert.match(textChecked(run), /^EISDIR: illegal operation on a directory, read '\S+\/herdr\/tab'\n$/);
 });
 

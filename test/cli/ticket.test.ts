@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
@@ -322,6 +322,47 @@ test("limen ticket check: a branch that adds a planned ticket with typed criteri
 		'{"class":"ok","code":null,"next":null}',
 		"",
 	]);
+});
+
+/** The path and the text of a planned ticket that a branch adds, for a check that fails before it reads the text. */
+const ADDED = { "spec/features/planned/F002-added/ticket.md": "# F002 · An added ticket\n" } as const;
+
+// T-02, R-082 Change 1: git archive ran through execFileSync, whose plain Error for a non-zero exit ended the check
+// with exit 1; a blob the store lacks is a damaged repository, which git's failure names.
+test("GIT_FAILED: ticket check of a branch whose ticket git cannot read from its store exits 4 with git's words", async (t) => {
+	const p = await testProject();
+	t.after(() => p.cleanup());
+	await ticketBranch(p, "lost", ADDED);
+	const blob = git(p.root, "rev-parse", `lost:${Object.keys(ADDED)[0]}`);
+	await rm(join(p.root, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
+	const run = limen(p, ["ticket", "check", "lost"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(blob)],
+		[4, { class: "environment", code: "GIT_FAILED", next: null }, true],
+		run.stderr,
+	);
+});
+
+// R-082 Decision 4 (a): a tar that cannot unpack the branch's tickets ends land's validate in CHECK_FAILED, so the same
+// gate on demand names it so too, where its plain Error ended the check with exit 1.
+test("CHECK_FAILED: ticket check whose tar fails exits 4 and names tar, the branch and the folder it unpacks into", async (t) => {
+	const p = await testProject();
+	t.after(() => p.cleanup());
+	await ticketBranch(p, "added", ADDED);
+	const bin = join(p.parent, "failing-tar");
+	await mkdir(bin);
+	const script = ["#!/bin/sh", "echo 'tar: Unexpected EOF in archive' >&2", "exit 2"];
+	await writeFile(join(bin, "tar"), `${script.join("\n")}\n`, { mode: 0o755 });
+	const run = limen(p, ["ticket", "check", "added"], { env: { PATH: `${bin}:${p.env.PATH}` } });
+	assert.deepEqual(
+		[run.status, readOutcome(run)],
+		[4, { class: "environment", code: "CHECK_FAILED", next: null }],
+		run.stderr,
+	);
+	assert.match(
+		outputText(run),
+		/^tar cannot unpack the tickets of added into \/\S+: tar: Unexpected EOF in archive\n$/,
+	);
 });
 
 // R-063 Decision 3, R-061 Decision 4: a done ticket is history, which no spawn reads again, so its prose stays.

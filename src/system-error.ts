@@ -1,10 +1,10 @@
 // The one check of the code of a thrown object (T-25 (1)): a scan in test/structure.test.ts bans every other check of
-// an error's code by hand in src/, hook/, bin/ and seat/, beyond the listed lines that R-082 moves onto this one. The
-// rule of a missing path lives here with it (`missingPath`), and so does the one read that gives a missing path as none
-// (`unlessMissing`), which a scan holds the only function of its kind (R-228 review round 1, note 5), and the rule that
-// tells a system's failure from Node's coded defect (`isSystemError`). It lives in a module that imports nothing,
-// because the platform adapter (src/platform/) cannot import src/outcome.ts, the error module: its imports lead back to
-// the adapter through src/lock.ts before the adapter has its value.
+// an error's code by hand in src/, hook/, bin/ and seat/. The rule of a missing path lives here with it (`missingPath`),
+// and so does the one read that gives a missing path as none (`unlessMissing`), which a scan holds the only function of
+// its kind (R-228 review round 1, note 5), and the rule that tells a system's failure from Node's coded defect
+// (`isSystemError`), by which `failureOf` of src/outcome.ts gives a system error the environment's class (T-02). The
+// module imports nothing, so any module of the code imports it with no cycle of imports, src/outcome.ts and the modules
+// that src/outcome.ts loads among them.
 
 /**
  * Whether `error` is an object whose `code` is `code`: a system error, such as `ENOENT` for a missing file, or a tool's

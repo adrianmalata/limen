@@ -5,6 +5,7 @@
 import { at, checkValue, matching, nullOr, object, oneOf, optional, parseJson } from "./boundary.ts";
 import { JOB_ID } from "./job/id.ts";
 import { TICKET_NUMBER } from "./spec/ticket-number.ts";
+import { isSystemError } from "./system-error.ts";
 
 /** The exit code of each class (T-02): the exit code is the class, and the final line carries the detail. */
 export const EXIT_CODES = { ok: 0, refused: 1, usage: 2, transient: 3, environment: 4, internal: 5 } as const;
@@ -38,8 +39,11 @@ export type Outcome =
 /** What a finished CLI process left: its exit status and both streams. */
 export type Output = { readonly status: number | null; readonly stdout: string; readonly stderr: string };
 
-/** The code of a refusal the author threw as a plain `Error`: it has no type and no next command until R-082. */
-export const UNTYPED = "UNTYPED";
+/**
+ * The code of a failure of the system a command runs on that no code of Limen names, such as a read of a folder as a
+ * file (T-02, exit code 4): its message is Node's, which names the call and the path (R-082 Decision 1).
+ */
+export const SYSTEM_FAILED = "SYSTEM_FAILED";
 /**
  * The text line of a command whose success creates exactly one job (D-022); it is text for the coordinator, not a
  * command, so that success's `next` is null (D-046 (3)).
@@ -139,17 +143,19 @@ export function environmentError(code: string, message: string, next: string | n
 }
 
 /**
- * The failure a thrown value stands for: a `LimenError` as it is; a plain `Error` (the author's untyped refusals) a
- * refusal `UNTYPED`, which keeps exit code 1; anything else an internal error. Both keep the value as the cause.
+ * The failure a thrown value stands for (T-02): a `LimenError` as it is; a system error (`isSystemError`) the
+ * environment's SYSTEM_FAILED, with Node's message; anything else an internal error, a defect, since every refusal of
+ * Limen's code is typed where it is thrown and a caller names the failure of a program it runs. Both keep the value as
+ * the cause.
  */
 export function failureOf(error: unknown): LimenError {
 	if (error instanceof LimenError) {
 		return error;
 	}
-	if (error instanceof Error && Object.getPrototypeOf(error) === Error.prototype) {
-		return new LimenError({ class: "refused", code: UNTYPED, message: error.message, next: null, cause: error });
-	}
 	const message = error instanceof Error ? error.message : String(error);
+	if (isSystemError(error)) {
+		return new LimenError({ class: "environment", code: SYSTEM_FAILED, message, next: null, cause: error });
+	}
 	return new LimenError({ class: "internal", code: "INTERNAL", message, next: null, cause: error });
 }
 

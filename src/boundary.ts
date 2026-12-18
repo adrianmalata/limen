@@ -1,7 +1,7 @@
 // The boundary parsing module (T-27 (2)): data from outside Limen's code, such as an owner file, a seat file or the
 // final line of a command, becomes a typed value here through hand-written validators, or a typed error that names
 // the file, the field and the expectation (T-01). It is the one module that parses JSON; a scan in
-// test/structure.test.ts holds every other site to a count that only falls, until R-082 brings it to zero.
+// test/structure.test.ts finds no other site in src/, hook/, bin/ and seat/.
 //
 // src/outcome.ts reads the final line through this module, and this module takes `LimenError` from it. So that either
 // of the two can load first, neither uses the other's exports while it loads: here `LimenError` appears only inside

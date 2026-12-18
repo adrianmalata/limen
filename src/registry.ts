@@ -371,7 +371,6 @@ const SPAWN: Entry = {
 			"BAD_COMMIT",
 			// A --note of no word or of more than note-words words (T-07, R-181).
 			"BAD_NOTE",
-			"BAD_PRIORITY",
 			"BAD_REPO",
 			"BAD_TASK_FILE",
 			"BRANCH_IN_PRIMARY",
@@ -474,7 +473,6 @@ const CONTINUE: Entry = {
 		// A group worker's continue by its group's coordinator, which only the registered one is (R-206 Change 3).
 		COORDINATOR_ONLY,
 		[
-			"BAD_PRIORITY",
 			"BAD_REPO",
 			"ENGINE_UNKNOWN",
 			"GROUP_EXTENSIONS",

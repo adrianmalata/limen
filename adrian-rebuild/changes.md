@@ -2072,3 +2072,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-259
 - Rollback: git revert $(git log --format=%H --grep='^R-259:' adrian-rebuild --)
+
+## 2026-12-18 R-082 Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED`
+- What: `src/outcome.ts` (`failureOf`: a Node system error ends `SYSTEM_FAILED`, class environment; any other value that is no `LimenError` ends `INTERNAL`; `UNTYPED` gone), `src/operation.ts` (`SYSTEM_FAILED` in `SHARED_CODES`), `src/system-error.ts` (header), `src/boundary.ts` (comment); `src/project/git.ts` (`gitText` through `requireGit`, `GIT_FAILED`), `src/spec/ticket-check.ts` (`git archive` gives `GIT_FAILED`, `tar` gives `CHECK_FAILED`); `src/runtime/start-queue.ts` and `src/registry.ts` (`BAD_PRIORITY` gone); `test/structure.test.ts` (every scan at zero an assertion of zero, every exception list final with a reason per entry and a stale check, `JOB_FOLDER_READERS` among them, `Promise<unknown>` exempt only for async functions); `test/outcome.test.ts`, `test/registry.test.ts`, `test/project/git.test.ts`, `test/cli/ticket.test.ts`, `test/operation.test.ts`, `test/job/job.test.ts`; `docs/commands.md` (`SYSTEM_FAILED`, the change commands' shape)
+- Why: T-27, T-01, T-02, T-25, D-269, D-278
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-082.gate` → exit 0 (4609/4609, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-082.fails` → exit 0 (7 of 382 fail at HEAD); review PASS in round 2
+- Measurement: measured
+- Commit: R-082
+- Rollback: git revert $(git log --format=%H --grep='^R-082:' adrian-rebuild --)

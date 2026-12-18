@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { type MainMover, mainMoveEnvironment, transport } from "../config.ts";
@@ -1171,11 +1171,11 @@ export function commitDiffstat(cwd: string, from: string, to: string): string | 
 	return result.status === 0 ? result.stdout.trim() : undefined;
 }
 /**
- * The output of a git command in `cwd`, trimmed, up to 64 MiB; a failed command throws. The land's ticket check and
- * its test-line cap read the branch's diff and tree through it.
+ * The output of a git command in `cwd`, trimmed; a failed command is GIT_FAILED with git's words (`requireGit`). The
+ * land's ticket check, its test-line cap and the renumber's history read the branch's diff, tree and log through it.
  */
 export function gitText(cwd: string, args: readonly string[]): string {
-	return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
+	return requireGit(cwd, args).stdout.trim();
 }
 /** A git call that must succeed; its failure is the environment's (T-02, exit 4), with git's own words. */
 function requireGit(cwd: string, args: readonly string[], input?: string, env?: NodeJS.ProcessEnv): GitResult {

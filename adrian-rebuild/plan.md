@@ -4849,7 +4849,7 @@ Columns:
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258, R-260 | L | pair | day-after | — | — | — | planned |
-| R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | ready (D-278) |
+| R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | done |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279, D-280 | R-080, R-219, R-259, R-260 | M | pair | night | yes | — | — | ready (D-279, D-280) |
@@ -7194,7 +7194,16 @@ ref). Implementer `DONE`; gate exit 0 (4600/4600, tools 873/873); `fails-before.
 fixed by a fresh implementer (Decision 3: 138 comment lines rewrapped, eight test titles left); gate exit 0 again;
 review round 2 PASS with five notes, none to change. R-259 `done`. R-085 takes R-259's kept fixture strings of `test/`
 (its `outcome.md` → "What keeps the word", Open point 1) into Change 6's list or renames them: add that fact to its
-`ticket.md` before it starts.
+`ticket.md` before it starts. R-082 `active`: checked again at `c2cca8dd`, its Decision 3 under D-183 (R-256's Open
+point 3 taken, its Open point 1, member reads, left out with the reason). Its implementer stopped `BLOCKED` after the
+survey (the code of a failed `tar -x` in `limen ticket check`), settled as Decision 4 under D-183 (`CHECK_FAILED`, as
+`land` gives it); a fresh implementer finishes from the working tree. The main session ran that run's `compare --git`
+only after its own edits of `ticket.md` and `plan.md` (protocol step 3 wants it right after the hand-back): exit 1
+naming those two reserved paths alone, and `git diff HEAD` of both holds only the main session's lines, so the run had
+changed no reserved path; its one product, the untracked `outcome.md` draft, is checked again by the fresh implementer
+rather than trusted. Fresh implementer `DONE`; gate exit 0 (4608/4608, tools 873/873); `fails-before.mjs` exit 0 (7 of
+382 fail at `c2cca8dd`); review round 1 PASS with thirteen notes, three fixed in tests and docs (Decision 5) by a
+fresh implementer; gate exit 0 again (4609/4609); review round 2 PASS, one note fixed in `review.md`. R-082 `done`.
 
 Next (for `limen-rebuild-127` and the night of D-279, 2026-12-17, about 19:45; stage 9 goes on, the prompt's stage 5;
 tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left: R-255, R-256, R-258, R-259, R-260

@@ -1,7 +1,8 @@
 <!-- PL: Ticket R-082 (etap 9, ostatnia część po podziałach D-269, D-275 i D-278): koniec kodu `UNTYPED` (błąd
 systemowy Node dostaje klasę środowiska i własny kod, inny zwykły błąd jest wewnętrzny), usunięcie nieosiągalnego
 `BAD_PRIORITY`, każdy skan zapisany jako asercja zera albo ostateczna lista wyjątków, komentarze „until R-082” i nagłówek
-`src/system-error.ts` przepisane. Stan: napisany 17.12, sprawdzony przy `ae60fadf`; `ready (D-278)`, po R-255 i R-256. -->
+`src/system-error.ts` przepisane; skan rzutowań zwalnia `Promise<unknown>` tylko dla funkcji async (Decyzja 3). Stan:
+napisany 17.12, sprawdzony ponownie w nocy przy `c2cca8dd`, `active`. -->
 
 # R-082 Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED`
 Vision: V-1
@@ -41,6 +42,14 @@ Vision: V-1
   - Comments that say "until R-082" or speak of R-082 in the future: `src/boundary.ts` (line 4), `src/operation.ts`
     (lines 10, 27), `src/outcome.ts` (line 41), `src/system-error.ts` (line 2), `test/outcome.test.ts`,
     `test/registry.test.ts` and `test/structure.test.ts` (about nine).
+- Checked again at `c2cca8dd` (after R-255, R-256 and R-259): `UNTYPED_THROWS`, `JSON_PARSE` and `CASTS` (`{ runtime: 0,
+  test: 0 }`) of `test/structure.test.ts` are 0; `HANDLER_EXCEPTIONS` holds a count per entry (R-255). The comments
+  that speak of R-082 in the future are `src/boundary.ts:4`, `src/operation.ts:10` and `:27`, `src/outcome.ts:41`,
+  `src/system-error.ts:2`, `test/outcome.test.ts:288`, `test/registry.test.ts:771` and seven of
+  `test/structure.test.ts` (`git grep -n -i "R-082" -- src hook seat bin test docs`). R-256 `outcome.md` → Open point 3
+  (review round 1 note 2): `claimsType` (`test/structure.test.ts`) takes `Promise<unknown>` as `unknown` on any
+  function's return, async or not, so a non-async `(): Promise<unknown> => JSON.parse(x)` claims a promise the scan
+  does not count; no such site exists.
 - D-269 (5), the inventory's choice §4 (b) 3: a system error maps to the class `environment` (exit 4), any other plain
   `Error` to `INTERNAL` (exit 5); its open point 7: the session names the code. T-01: no error vanishes; T-02: the exit
   code is the failure's class.
@@ -64,7 +73,9 @@ Vision: V-1
 4. **Every scan asserts zero.** Each ratchet of `test/structure.test.ts` whose count is zero becomes an assertion of zero
    whose message lists the sites found, with no baseline constant; each exception list (`HANDLER_EXCEPTIONS` as R-255
    leaves it, `CAST_EXCEPTIONS`, the others) is asserted as it stands, its comment saying it is final and each entry
-   holding its reason. The comments above them speak of what holds, not of R-082.
+   holding its reason. The comments above them speak of what holds, not of R-082. The cast scan's `claimsType` takes
+   `Promise<unknown>` as `unknown` only for an async function's return (Decision 3), and its fixture test shows a
+   non-async function declared `Promise<unknown>` counted.
 5. **Comments and docs.** Every comment that says "until R-082" or speaks of R-082 in the future is rewritten to say what
    holds; `src/system-error.ts`'s header says what the module holds and why it imports nothing, without the false claim
    about `src/platform/` and without "the listed lines that R-082 moves". `docs/commands.md` says what Change 2 makes
@@ -78,6 +89,11 @@ Vision: V-1
   (R-256), the waits of R-257 and R-258.
 - Historical comments in `test/` that say a code was `UNTYPED` before a named ticket: they describe the past.
 - A `check.mjs` line for T-27's stage 6 condition (`## Decisions` 2).
+- Member reads on `JSON.parse` (`JSON.parse(…).field`), the typed returns of one included (R-256 `outcome.md` → Open
+  point 1: `test/test-project.ts` `groupMembers`, `test/cli/group.test.ts:2448`), and the annotated results of the
+  untyped helper `json` of `test/cli/spawn.test.ts`: R-256 Decision 1 keeps member reads and unannotated reads out of
+  the cast scan (its fixture shows `const member: number = JSON.parse(said).length` not counted), and widening the
+  scan is no part of bringing its count to zero (Decision 3).
 
 ## Acceptance
 
@@ -116,3 +132,31 @@ None: no on-disk format, command or hook changes. A caller that read `UNTYPED` f
    inventory's choice §4 (b) 9, adopted by D-269 (5), keeps that scan in `test/structure.test.ts`, which the gate runs on
    every ticket and which Change 4 makes an assertion of zero, so no `check.mjs` line is added (a second copy of one
    check).
+3. (2026-12-18, settled by the night run of D-279 (run 2) under D-183, the scan's mechanism; Adrian's to overturn)
+   R-256's two open points that name R-082: its Open point 3 is taken (Change 4: `Promise<unknown>` is `unknown` only
+   on an async function, one condition and a fixture line, so the scan R-082 finalizes counts what it claims to); its
+   Open point 1 is not (Out of scope): member reads are 28 sites of `test/` that R-256 Decision 1 left out of the
+   scan on purpose, and counting them would reopen that decision and grow R-082 past bringing the scans to zero.
+4. (2026-12-18, the implementer's `BLOCKED` after the survey; settled by the night run under D-183, a mechanism and an
+   internal code choice; Adrian's to overturn)
+   (a) A non-zero exit of `tar -x` in `extractTicketsAtTip` (`src/spec/ticket-check.ts`) ends `CHECK_FAILED`, class
+   `environment`, `next` null, its message naming `tar`, the branch and the folder: `limen land` already gives this
+   failure `CHECK_FAILED` through the runner's validate, so `limen ticket check`, the same gate on demand, names it the
+   same way, with no new code. The other options weighed: unpacking with git alone (`checkout-index`) changes the land
+   gate's mechanism, which no finding asks for; a new code adds a name for one rare failure. `gitText` and the
+   `git archive` call give `GIT_FAILED` through `requireGit`, as Change 1 says.
+   (b) Change 4's "each exception list" is every exception list of `test/structure.test.ts`, `LOCK_NAME_EXCEPTIONS`,
+   `JOB_NAME_EXCEPTIONS`, `MATCHER_EXCEPTIONS`, `JOB_ID_PATTERN_EXCEPTIONS` and `CAST_EXCEPTIONS` among them: each entry
+   holds its reason, an entry whose site is gone fails, and the comment says the list is final.
+   (c) The survey's two reads that drop a git failure without reaching `failureOf` (`src/job/landing.ts:1253`
+   `git grep -c`, `src/spec/series.ts:146` `git for-each-ref`) stay outside Change 1, in `outcome.md` → Open points for
+   the gate's placement (D-092).
+5. (2026-12-18, review round 1, PASS; the notes to fix, for a fresh implementer; settled by the night run under D-183,
+   Adrian's to overturn)
+   (a) Note 8: `JOB_FOLDER_READERS` of `test/structure.test.ts` is held like the other lists of Decision 4 (b): each
+   entry holds its reason as a field, and the comment says the list is final; its stale check stays.
+   (b) Note 9: the comment of `test/job/job.test.ts:30` says what the wrapper does with that failure now
+   (`SYSTEM_FAILED`, exit 4, or `INTERNAL`, whichever the code gives), in the present tense.
+   (c) Note 10: `docs/commands.md:21`'s "Twenty-one change commands share one shape" says what holds: every change
+   command of the registry has that shape, with no count a later command would make false.
+   (d) The main session's paragraph of `outcome.md` → Fails before has a line over 120 columns: rewrapped.

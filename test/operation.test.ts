@@ -187,7 +187,7 @@ test("a cleanup that succeeds after a failed step leaves the step's failure as i
 	assert.equal(await cleanedUp(step, async () => {}), step);
 });
 
-// T-02: a read of validate that git or the file system fails is the environment's failure, never UNTYPED (exit 1).
+// T-02: a read of validate that git or the file system fails is the environment's failure, never a refusal (exit 1).
 test("CHECK_FAILED: an untyped failure in validate, as a failed file read gives one, is an environment failure", async () => {
 	const run = runOperation({
 		validate: async () => {

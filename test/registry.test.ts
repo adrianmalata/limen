@@ -766,21 +766,12 @@ test("T-28 (1): every refusal and usage code of src/ and hook/ is declared by an
 	);
 });
 
-/**
- * The declared codes that no command can end with, each with why: no `CODE: …` test can run the command that refuses
- * with it, so the test below takes it as named here (R-239 → Risk); R-082 asserts zero (D-269 (3)).
- */
-const UNREACHED: readonly { readonly code: string; readonly why: string }[] = [
-	{
-		code: "BAD_PRIORITY",
-		why: "spawn's and continue's schema gives --priority the choices 1, 2 and 3, so the parser refuses any other value with BAD_ARGUMENT before parsePriority (src/runtime/start-queue.ts) reads it, and no other caller passes a priority",
-	},
-];
-
-test("T-28 (1): every declared code has a test named CODE: …, but a code no command can end with", async () => {
+// D-269 (3): a declared code that no command can end with is a check no command line reaches, so none is declared;
+// the last, of a --priority the parser had refused before, left with its check in R-082.
+test("T-28 (1): every declared code has a test named CODE: …", async () => {
 	const { cases } = await coverage();
 	const declared = [...SHARED_CODES, ...DECLARING.flatMap((entry) => entry.refuses)];
-	assert.deepEqual(codesWithoutTest(declared, cases), UNREACHED.map(({ code }) => code).sort());
+	assert.deepEqual(codesWithoutTest(declared, cases), []);
 });
 
 test("T-38: every refusal test that runs a change command through the test project's limen compares the shared snapshot", async () => {

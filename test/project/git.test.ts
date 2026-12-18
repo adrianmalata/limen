@@ -13,6 +13,7 @@ import {
 	commitHasFile,
 	commitList,
 	followCommit,
+	gitText,
 	headCommit,
 	indexFollows,
 	isGitRepository,
@@ -276,6 +277,17 @@ test("GIT_FAILED: a git call in a working folder that does not exist names the f
 		class: "environment",
 		code: "GIT_FAILED",
 		message: `git cannot run in ${missing}: the folder does not exist`,
+	});
+});
+
+// T-02, R-082 Change 1: the git reads of land's ticket check, its test-line cap and the renumber's history ran through
+// execFileSync, whose plain Error for a non-zero exit a command ended with exit 1; they go through the runner now.
+test("GIT_FAILED: gitText of a git call that fails throws an environment error with git's words", async (t) => {
+	const root = await project(t);
+	assert.throws(() => gitText(root, ["rev-parse", "--verify", "gone"]), {
+		class: "environment",
+		code: "GIT_FAILED",
+		message: "fatal: Needed a single revision",
 	});
 });
 

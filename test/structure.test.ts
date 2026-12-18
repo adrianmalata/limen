@@ -180,23 +180,19 @@ function isCode(path: string): boolean {
 	return /\.(?:ts|mts|js|mjs)$/.test(path) || !basename(path).includes(".");
 }
 
-/** How often `literal` occurs in the text of every file below `folders`. */
-async function literalCount(folders: readonly string[], literal: string): Promise<number> {
-	let all = 0;
-	for (const { text } of await knownSources(folders)) {
-		all += text.split(literal).length - 1;
-	}
-	return all;
-}
-
 /**
- * The message of a count ratchet whose `count` of `sites` differs from its `baseline`: both numbers, and what to do. A
- * count below the baseline means the commit removed sites; one above means it added one.
+ * Each place `literal` stands in the text of `files`, as `<path>:<line>`, once for each time it stands on that line: a
+ * scan that asserts none names every site it finds.
  */
-function ratchetMessage(sites: string, count: number, baseline: number): string {
-	const step =
-		count < baseline ? `lower the baseline to ${count} in the commit that removed the sites` : "remove the site added";
-	return `${count} ${sites}, baseline ${baseline}: ${step}`;
+function literalSites(files: readonly Code[], literal: string): string[] {
+	return files.flatMap(({ path, text }) =>
+		text.split("\n").flatMap((line, index) =>
+			line
+				.split(literal)
+				.slice(1)
+				.map(() => `${path}:${index + 1}`),
+		),
+	);
 }
 
 // D-028: a command that sets the exit code and returns would print the success line, and a timer that ends the
@@ -226,46 +222,30 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 	assert.deepEqual(builders, []);
 });
 
-// The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1). The baseline was their count at
-// R-240's commit; the parts of R-082 lowered it by the refusals they typed, and R-251 typed the last one, so it is zero.
-const UNTYPED_THROWS = 0;
-test("T-01: the untyped throw new Error( sites in src/ and hook/ are as many as their baseline count", async () => {
-	const count = await literalCount(["src", "hook"], "throw new Error(");
-	assert.equal(count, UNTYPED_THROWS, ratchetMessage("sites of throw new Error(", count, UNTYPED_THROWS));
+// T-01, T-02: a refusal is a typed error with its class, code and next, so no code of src/ or hook/ throws a plain
+// `Error`; a value that is no `LimenError` ends a command as `failureOf` of src/outcome.ts maps it, a system error the
+// environment's and any other an internal error (D-269 (3), (5)).
+test("T-01: no file of src/ or hook/ throws new Error(", async () => {
+	assert.deepEqual(literalSites(await knownSources(["src", "hook"]), "throw new Error("), []);
 });
 
-/**
- * T-38's ratchet: the change commands whose handler does not go through the runner of src/operation.ts yet. The list
- * may only shrink; R-082 brings it to zero, and a ticket that rewrites one of these commands moves it onto the runner
- * (D-070 (2)). `status` and `show` left it with R-032, which made them read commands (D-045 (6.2)), and `seat sweep`
- * goes through the runner; `land` left it with R-103, `board` with R-066, which made it a read command (T-04),
- * `group status` and `group advance` with R-206, `group share`, `group close` and `steer` with R-231, `init`,
- * `migrate`, `ticket new` and `workspace init` with R-232, and `github connect`, `deliver`, `disconnect` and
- * `resolve` with R-230, which emptied it.
- */
-const OUTSIDE_RUNNER: readonly string[] = [];
-// The mark is read from the code: a handler goes through the runner when `operationHandler` made it, and that handler
-// fails any run that returns without reaching the runner. No command is exempt since the last moved one went (D-039).
-test("T-38: every change command goes through the runner, except the listed ones, and no listed one does", () => {
+// T-38, D-070 (2): every change command goes through the runner of src/operation.ts. The mark is read from the code: a
+// handler goes through the runner when `operationHandler` made it, and that handler fails any run that returns without
+// reaching the runner, so no command is exempt (D-039).
+test("T-38: every change command goes through the runner", () => {
 	const outside = REGISTRY.filter((entry) => entry.kind === "change" && !throughRunner(entry.handler)).map(
 		(entry) => entry.name,
 	);
-	assert.deepEqual(outside.sort(), [...OUTSIDE_RUNNER].sort());
+	assert.deepEqual(outside.sort(), []);
 });
 
 /** The folders whose code runs as Limen. */
 const RUNTIME = ["src", "hook", "bin", "seat"] as const;
 
-// T-27 (2): data from outside becomes a typed value only in src/boundary.ts. The baseline is the count of the sites
-// outside it at R-240's commit; the parts of R-082 lower it by the reads they move onto a validator, and R-082 brings
-// it to zero.
-const JSON_PARSE = 0;
-test("T-27: JSON.parse appears in src/, hook/, bin/ and seat/ outside src/boundary.ts as often as its baseline count", async () => {
-	let all = 0;
-	for (const { path, text } of await knownSources(RUNTIME)) {
-		all += path === "src/boundary.ts" ? 0 : text.split("JSON.parse").length - 1;
-	}
-	assert.equal(all, JSON_PARSE, ratchetMessage("sites of JSON.parse outside src/boundary.ts", all, JSON_PARSE));
+// T-27 (2): data from outside becomes a typed value only in src/boundary.ts, through its validators.
+test("T-27: no file of src/, hook/, bin/ or seat/ but src/boundary.ts holds JSON.parse", async () => {
+	const files = (await knownSources(RUNTIME)).filter(({ path }) => path !== "src/boundary.ts");
+	assert.deepEqual(literalSites(files, "JSON.parse"), []);
 });
 
 /** Finds the part of a regular expression's text that matches a digit: `\d`, or a class with `0-9`. */
@@ -347,15 +327,22 @@ function isJsonParse(node: ts.Expression | undefined): boolean {
 }
 
 /**
- * Whether the declared type `type` claims a type for what `JSON.parse` gives: any type but `unknown`, and for what a
- * function gives, also any but `Promise<unknown>`, an async function's `unknown`.
+ * Whether the declared type `type` claims a type for what `JSON.parse` gives: any type but `unknown`, and for what an
+ * async function gives, also any but `Promise<unknown>`, that function's `unknown`; a function that is not async and
+ * declares `Promise<unknown>` claims a promise (R-082 Decision 3).
  */
-function claimsType(type: ts.TypeNode | undefined, returned: boolean): boolean {
+function claimsType(type: ts.TypeNode | undefined, asyncReturn: boolean): boolean {
 	if (type === undefined || type.kind === ts.SyntaxKind.UnknownKeyword) {
 		return false;
 	}
-	const promised = returned && ts.isTypeReferenceNode(type) && type.typeName.getText() === "Promise";
+	const promised = asyncReturn && ts.isTypeReferenceNode(type) && type.typeName.getText() === "Promise";
 	return !(promised && type.typeArguments?.[0]?.kind === ts.SyntaxKind.UnknownKeyword);
+}
+
+/** Whether the function `giver` is async, so what it returns is the value of the promise it gives. */
+function isAsync(giver: ts.SignatureDeclaration): boolean {
+	const modifiers = ts.canHaveModifiers(giver) ? ts.getModifiers(giver) : undefined;
+	return (modifiers ?? []).some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword);
 }
 
 /**
@@ -370,10 +357,10 @@ function typedParse(node: ts.Node): ts.Node | undefined {
 	}
 	if (ts.isReturnStatement(node) && isJsonParse(node.expression)) {
 		const giver = ts.findAncestor(node.parent, ts.isFunctionLike);
-		return giver !== undefined && claimsType(giver.type, true) ? node : undefined;
+		return giver !== undefined && claimsType(giver.type, isAsync(giver)) ? node : undefined;
 	}
 	const body = ts.isArrowFunction(node) && !ts.isBlock(node.body) && isJsonParse(node.body);
-	return body && claimsType(node.type, true) ? node : undefined;
+	return body && claimsType(node.type, isAsync(node)) ? node : undefined;
 }
 
 /**
@@ -401,11 +388,48 @@ function castsIn(path: string, text: string): Cast[] {
 	return casts;
 }
 
+/** A cast the scan does not count: its file, its text as written and the reason no validator or type guard serves. */
+type CastException = { readonly path: string; readonly cast: string; readonly reason: string };
 /**
- * Casts the scan does not count (T-27 (2)): each entry names its file, the cast's text as written and the reason no
- * validator or type guard serves there. Empty: every cast in the code is debt under the ratchet below.
+ * The casts the scan does not count (T-27 (2)). The list is final and empty: R-254 and R-256 left no cast in the
+ * code, so each cast scan below asserts none, and an entry whose cast its file no longer holds fails the staleness test.
  */
-const CAST_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly cast: string; readonly reason: string }> = [];
+const CAST_EXCEPTIONS: readonly CastException[] = [];
+
+/**
+ * How a scan with a final exception list reads one file of it: `sites`, what the scan finds in the code `text` at
+ * `path` with no exception; `keeps`, whether an entry of that file excuses a site; and `shown`, an entry in a finding.
+ */
+type ExceptionScan<Entry, Site> = {
+	readonly sites: (path: string, text: string) => readonly Site[];
+	readonly keeps: (entry: Entry, site: Site) => boolean;
+	readonly shown: (entry: Entry) => string;
+};
+
+/**
+ * Each entry of a final exception list whose site is gone, as `<path>: <entry>`: its file is not among `files`, the
+ * code of each file by its path, or `scan` finds there no site the entry excuses. Such an entry excuses nothing, so it
+ * would let a new site of its kind in its file pass unseen.
+ */
+function goneExceptions<Entry extends { readonly path: string }, Site>(
+	files: ReadonlyMap<string, string>,
+	exceptions: readonly Entry[],
+	scan: ExceptionScan<Entry, Site>,
+): string[] {
+	return exceptions
+		.filter((entry) => {
+			const text = files.get(entry.path);
+			return text === undefined || !scan.sites(entry.path, text).some((site) => scan.keeps(entry, site));
+		})
+		.map((entry) => `${entry.path}: ${scan.shown(entry)}`);
+}
+
+/** The cast scan as its staleness check reads it: an entry excuses each cast of its file whose text it names. */
+const CAST_SCAN: ExceptionScan<CastException, Cast> = {
+	sites: castsIn,
+	keeps: (entry, cast) => entry.cast === cast.text,
+	shown: (entry) => entry.cast,
+};
 
 /** The casts in the TypeScript files below `folders`. */
 async function castsBelow(folders: readonly string[]): Promise<Cast[]> {
@@ -414,10 +438,23 @@ async function castsBelow(folders: readonly string[]): Promise<Cast[]> {
 		.flatMap(({ path, text }) => castsIn(path, text));
 }
 
-/** The casts a ratchet counts: those outside `CAST_EXCEPTIONS`. */
-function counted(casts: readonly Cast[]): Cast[] {
-	return casts.filter((cast) => !CAST_EXCEPTIONS.some((entry) => entry.path === cast.path && entry.cast === cast.text));
+/** The casts the scan counts, those outside `CAST_EXCEPTIONS`, each as `<path>:<line>: <text>`. */
+function counted(casts: readonly Cast[]): string[] {
+	return casts
+		.filter((cast) => !CAST_EXCEPTIONS.some((entry) => entry.path === cast.path && CAST_SCAN.keeps(entry, cast)))
+		.map(({ path, line, text }) => `${path}:${line}: ${text}`);
 }
+
+test("the staleness check of a final exception list names an entry whose file is gone or holds no site it excuses, and skips one that does", () => {
+	const files = new Map([["src/a.ts", "const n = said as number;\nconst s = said as string;\n"]]);
+	const entry = (path: string, cast: string) => ({ path, cast, reason: "a fixture" });
+	const entries = [
+		entry("src/a.ts", "said as number"),
+		entry("src/a.ts", "said as boolean"),
+		entry("src/b.ts", "x as T"),
+	];
+	assert.deepEqual(goneExceptions(files, entries, CAST_SCAN), ["src/a.ts: said as boolean", "src/b.ts: x as T"]);
+});
 
 test("the cast scan finds as T, an angle-bracket assertion and as unknown as, and skips as const, import aliases and the word as in text", () => {
 	const fixture = [
@@ -442,8 +479,9 @@ test("the cast scan finds as T, an angle-bracket assertion and as unknown as, an
 });
 
 // R-256 Decision 1: a declared type that takes what JSON.parse gives claims it unchecked, as `as` does, whether a
-// declaration or a function's return declares it; a member read and an unannotated read claim no type.
-test("the cast scan counts JSON.parse taken by a declared type, as a value or a return, and skips unknown, a member read and an unannotated read", () => {
+// declaration or a function's return declares it; a member read and an unannotated read claim no type. Promise<unknown>
+// is the unknown of an async function alone: a function that is not async claims a promise (R-082 Decision 3).
+test("the cast scan counts JSON.parse taken by a declared type, as a value or a return, a Promise<unknown> of a function that is not async included, and skips unknown, a member read and an unannotated read", () => {
 	const fixture = [
 		"const said = '[1]';",
 		"const typed: number[] = JSON.parse(said);",
@@ -469,7 +507,12 @@ test("the cast scan counts JSON.parse taken by a declared type, as a value or a 
 		"function outer(): number[][] {",
 		"\treturn [said].map((text) => JSON.parse(text));",
 		"}",
+		"function promised(): Promise<unknown> {",
+		"\treturn JSON.parse(said);",
+		"}",
+		"const pledged = (): Promise<unknown> => JSON.parse(said);",
 		"export { typed, wrapped, Held, listed, arrow, later, open, member, bare, opened, openLater, inferred, outer };",
+		"export { promised, pledged };",
 	].join("\n");
 	assert.deepEqual(
 		castsIn("fixture.ts", fixture).map(({ line, text, unknownAs }) => [line, text, unknownAs]),
@@ -480,26 +523,27 @@ test("the cast scan counts JSON.parse taken by a declared type, as a value or a 
 			[6, "return JSON.parse(said);", false],
 			[8, "(): number[] => JSON.parse(said)", false],
 			[10, "return JSON.parse(said);", false],
+			[26, "return JSON.parse(said);", false],
+			[28, "(): Promise<unknown> => JSON.parse(said)", false],
 		],
 	);
 });
 
 // T-27 (2): only `as const` is free, and a cast is an `as` or `<T>value`, or a type annotation that takes what
 // `JSON.parse` gives, `const x: T = JSON.parse(…)` or a return of it from a function declared to give a `T`, since
-// both claim the same unchecked `any` (R-256 Decision 1). The baselines are the counts of the casts this scan finds
-// outside `CAST_EXCEPTIONS` at R-240's commit, in src/, hook/, bin/ and seat/ and in test/; the parts of R-082 lowered
-// them by the casts they removed: R-239 left test/ no `as`, R-251 left the runtime one, in
-// src/picture/frontmatter.ts, R-254 removed that last one, and R-256 read the 36 annotated reads of test/ through
-// validators. Test fixtures use `satisfies`; R-082 turns both counts into zero assertions.
-const CASTS = { runtime: 0, test: 0 } as const;
-test("T-27: the casts in src/, hook/, bin/ and seat/ other than as const are as many as their baseline count", async () => {
-	const casts = counted(await castsBelow(RUNTIME)).length;
-	assert.equal(casts, CASTS.runtime, ratchetMessage("casts", casts, CASTS.runtime));
+// both claim the same unchecked `any` (R-256 Decision 1). Data from outside goes through the validators of
+// src/boundary.ts and test fixtures use `satisfies`, so the code holds no cast outside `CAST_EXCEPTIONS` (D-269 (3)).
+test("T-27: no file of src/, hook/, bin/ or seat/ casts beyond as const, but the listed exceptions", async () => {
+	assert.deepEqual(counted(await castsBelow(RUNTIME)), []);
 });
 
-test("T-27: the casts in test/ other than as const are as many as their own baseline count", async () => {
-	const casts = counted(await castsBelow(["test"])).length;
-	assert.equal(casts, CASTS.test, ratchetMessage("casts in test/", casts, CASTS.test));
+test("T-27: no file of test/ casts beyond as const, but the listed exceptions", async () => {
+	assert.deepEqual(counted(await castsBelow(["test"])), []);
+});
+
+test("T-27: each listed cast exception names a cast its file still holds", async () => {
+	const files = new Map((await knownSources([...RUNTIME, "test"])).map(({ path, text }) => [path, text] as const));
+	assert.deepEqual(goneExceptions(files, CAST_EXCEPTIONS, CAST_SCAN), []);
 });
 
 // `as unknown as` is never allowed, so the exception list does not apply to it.
@@ -749,10 +793,10 @@ type HandlerException = {
 /**
  * The handlers the scan does not count, each by its file and the function it stands in, with how many that function
  * holds and why each ends without a throw and loses no error: R-240 Decision 1 lists a handler kept on a code that is
- * no absence, or one that gives its error back as a value, with its reason. Each entry is final (R-255): its count is
- * the number of handlers the scan would count in its function, which the staleness test below the scan holds both ways,
- * so a second such handler there fails it as one fewer does, and its reason covers each of them; R-082 asserts the
- * list as it stands and the rest at zero.
+ * no absence, or one that gives its error back as a value, with its reason. The list is final, and so is each entry
+ * (R-255): its count is the number of handlers the scan would count in its function, which the staleness test below
+ * the scan holds both ways, so a second such handler there fails it as one fewer does, and its reason covers each of
+ * them; outside the list the scan finds none.
  */
 const HANDLER_EXCEPTIONS: readonly HandlerException[] = [
 	{
@@ -1273,60 +1317,16 @@ test("R-255: each listed handler exception names a function of its file that hol
 	assert.deepEqual(staleExceptions(files, HANDLER_EXCEPTIONS), []);
 });
 
-/**
- * T-01's ratchet of the handlers that can end without a throw (`throwlessHandlers`): each file of src/, hook/, bin/
- * and seat/ that holds such handlers, with their count at R-240's commit. The scan compares it both ways, so a part of
- * R-082 that removed handlers lowered its files' counts in the same commit; R-251 emptied it, since none of R-082's
- * files holds one.
- */
-const THROWLESS_HANDLERS: Readonly<Record<string, number>> = {};
-
-/**
- * Each file whose count of handlers in `found` (the lines of its handlers, by file) differs from its count in
- * `baseline`, as `<path>: count <n>, baseline <m>, handlers at <path>:<line>, …`. D-269 (3) asks the failure to list
- * the sites by file, so a part of R-082 finds each handler it added or kept without running the scan again.
- */
-function handlerDifferences(
-	found: ReadonlyMap<string, readonly number[]>,
-	baseline: Readonly<Record<string, number>>,
-): string[] {
-	return [...new Set([...Object.keys(baseline), ...found.keys()])]
-		.sort()
-		.filter((path) => (found.get(path)?.length ?? 0) !== (baseline[path] ?? 0))
-		.map((path) => {
-			const lines = found.get(path) ?? [];
-			const sites = lines.length === 0 ? "" : `, handlers at ${lines.map((line) => `${path}:${line}`).join(", ")}`;
-			return `${path}: count ${lines.length}, baseline ${baseline[path] ?? 0}${sites}`;
-		});
-}
-
-test("the handler ratchet names each file whose count differs from its baseline with both numbers and the line of each handler there, and skips a file that equals it", () => {
-	const found = new Map<string, readonly number[]>([
-		["src/added.ts", [3, 9]],
-		["src/equal.ts", [4]],
-		["src/fell.ts", [7]],
-		["src/new.ts", [5]],
-	]);
-	const baseline = { "src/added.ts": 1, "src/equal.ts": 1, "src/fell.ts": 2, "src/gone.ts": 1 };
-	assert.deepEqual(handlerDifferences(found, baseline), [
-		"src/added.ts: count 2, baseline 1, handlers at src/added.ts:3, src/added.ts:9",
-		"src/fell.ts: count 1, baseline 2, handlers at src/fell.ts:7",
-		"src/gone.ts: count 0, baseline 1",
-		"src/new.ts: count 1, baseline 0, handlers at src/new.ts:5",
-	]);
-});
-
 // T-01: an error on the main path propagates, and an expected absence is an explicit condition; a handler that can end
-// without a throw, outside `bestEffort` and outside an absence check, loses the error (D-269 (2)).
-test("T-01: the handlers in src/, hook/, bin/ and seat/ that can end without a throw are, file by file, the baseline's", async () => {
-	const found = new Map<string, number[]>();
-	for (const { path, text } of (await knownSources(RUNTIME)).filter(({ path }) => isCode(path))) {
-		const lines = throwlessHandlers(path, text);
-		if (lines.length > 0) {
-			found.set(path, lines);
-		}
-	}
-	assert.deepEqual(handlerDifferences(found, THROWLESS_HANDLERS), []);
+// without a throw, outside `bestEffort`, an absence check and `HANDLER_EXCEPTIONS`, loses the error (D-269 (2)). The
+// failure names each handler by its file, its line and its function (D-269 (3)).
+test("T-01: no handler in src/, hook/, bin/ or seat/ can end without a throw, but those of the listed exceptions", async () => {
+	const found = (await knownSources(RUNTIME))
+		.filter(({ path }) => isCode(path))
+		.flatMap(({ path, text }) =>
+			throwlessSites(path, text, HANDLER_EXCEPTIONS).map((site) => `${path}:${site.line}: ${site.function}`),
+		);
+	assert.deepEqual(found, []);
 });
 
 /** The codes of a missing path, the ones `missingPath` of src/system-error.ts reads (T-25 (2)). */
@@ -1544,7 +1544,7 @@ type WriteSite = {
 
 /**
  * Kept uses of primitives: the file, the named function they are in, the primitives it keeps (once per kept call), what
- * they write, and why they stay: the ticket that removes them, or the reason they stay.
+ * they write, and why they stay.
  */
 type WriteException = {
 	readonly path: string;
@@ -1560,7 +1560,8 @@ const JOB_LOG_APPEND =
 
 /**
  * The write sites the scan does not count: the appends that stay (R-240 Decision 2). An append is the one write that
- * keeps the line another process writes at the same time, which a whole-file rename would lose.
+ * keeps the line another process writes at the same time, which a whole-file rename would lose. The list is final, and
+ * a kept call that its function no longer makes fails the test below the scan.
  */
 const WRITE_EXCEPTIONS: readonly WriteException[] = [
 	{
@@ -1846,29 +1847,59 @@ test("T-25: every primitive of the write exception list keeps a call in its file
 
 /** The one lock module (T-25 (1), A-018): the only file whose code names a lock file. */
 const LOCK_MODULE = "src/lock.ts";
-/** Lock file names outside the module that stay: the locks cut features left, which only the leftover list names. */
-const LOCK_NAME_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly text: string }> = [
-	{ path: "src/project/leftovers.ts", text: ".limen/picture/tick.lock" },
-	{ path: "src/project/leftovers.ts", text: ".limen/github/poll.lock" },
+/** A lock file name outside the module that stays: its file, the literal's text and why it stays. */
+type LockNameException = { readonly path: string; readonly text: string; readonly reason: string };
+/**
+ * The lock file names outside the module that stay: the locks cut features left, which only the leftover list names so
+ * that `limen migrate` removes them. The list is final, and an entry whose literal its file no longer holds fails.
+ */
+const LOCK_NAME_EXCEPTIONS: readonly LockNameException[] = [
+	{
+		path: "src/project/leftovers.ts",
+		text: ".limen/picture/tick.lock",
+		reason: "the lock of one pass of the map jobs (R-007), a file left in a project that the migration removes",
+	},
+	{
+		path: "src/project/leftovers.ts",
+		text: ".limen/github/poll.lock",
+		reason: "the poll lock of the claim mirror (R-057), a file left in a project that the migration removes",
+	},
 ];
 
-/** Each string or template literal of the code `text` at `path` whose text ends in `.lock`, as `<path>:<line>: <code>`. */
-function lockNames(path: string, text: string): string[] {
+/** A literal of code whose text ends in `.lock`: its line, its text and the code that writes it. */
+type LockName = { readonly line: number; readonly literal: string; readonly code: string };
+
+/** Each string or template literal of the code `text` at `path` whose text ends in `.lock`, with no exception. */
+function lockNameSites(path: string, text: string): LockName[] {
 	const kind = path.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS;
 	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
-	const found: string[] = [];
+	const found: LockName[] = [];
 	const visit = (node: ts.Node): void => {
 		const plain = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
 		const literal = plain ? node.text : ts.isTemplateExpression(node) ? node.templateSpans.at(-1)?.literal.text : "";
-		const kept = LOCK_NAME_EXCEPTIONS.some((entry) => entry.path === path && entry.text === literal);
-		if (literal?.endsWith(".lock") && !kept) {
+		if (literal?.endsWith(".lock")) {
 			const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-			found.push(`${path}:${line}: ${node.getText(source)}`);
+			found.push({ line, literal, code: node.getText(source) });
 		}
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
 	return found;
+}
+
+/** The lock-name scan as its staleness check reads it: an entry excuses each literal of its file with its text. */
+const LOCK_NAME_SCAN: ExceptionScan<LockNameException, LockName> = {
+	sites: lockNameSites,
+	keeps: (entry, site) => entry.text === site.literal,
+	shown: (entry) => entry.text,
+};
+
+/** Each lock file name of the code `text` at `path` that no listed exception keeps, as `<path>:<line>: <code>`. */
+function lockNames(path: string, text: string): string[] {
+	const listed = LOCK_NAME_EXCEPTIONS.filter((entry) => entry.path === path);
+	return lockNameSites(path, text)
+		.filter((site) => !listed.some((entry) => LOCK_NAME_SCAN.keeps(entry, site)))
+		.map((site) => `${path}:${site.line}: ${site.code}`);
 }
 
 /** Each lock file name outside the lock module, in the files git knows below `WRITERS` of the repository at `repo`. */
@@ -1888,6 +1919,11 @@ async function lockNameScan(repo: string): Promise<string[]> {
 // pid held for ever, a takeover keyed by an inode). One module names every lock file, so the scan bans the name elsewhere.
 test("T-25: outside src/lock.ts no file of src/, hook/ or seat/ names a lock file, except the leftovers of cut features", async () => {
 	assert.deepEqual(await lockNameScan(root), []);
+});
+
+test("T-25: each listed lock name exception names a literal its file still holds", async () => {
+	const files = new Map((await knownSources(WRITERS)).map(({ path, text }) => [path, text] as const));
+	assert.deepEqual(goneExceptions(files, LOCK_NAME_EXCEPTIONS, LOCK_NAME_SCAN), []);
 });
 
 test("the lock-name scan finds a string and template literals ending in .lock, and skips the module, the leftover, other text, an ignored file and other folders", async (t) => {
@@ -2015,18 +2051,27 @@ const JOB_FILE_NAMES: ReadonlySet<string> = new Set([
 	"engine-binding",
 	"ownership-uncertainty",
 ]);
+/** A name of a job file outside the record modules that stays: its file, the name and why it names no job's file. */
+type JobNameException = { readonly path: string; readonly name: string; readonly reason: string };
 /**
- * Names of a job file outside the record modules that stay, each with its file, its literal and the reason it names
- * no job's file.
+ * The names of a job file outside the record modules that stay, each naming another thing that bears the name. The
+ * list is final, and an entry whose name its file no longer holds in a path fails.
  */
-const JOB_NAME_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly name: string; readonly reason: string }> = [
+const JOB_NAME_EXCEPTIONS: readonly JobNameException[] = [
 	{ path: "src/integrations/github-settings.ts", name: "state", reason: "the GitHub poller's state folder" },
 	{ path: "src/integrations/github-review.ts", name: "repo", reason: "root's pin of a project in the poller's state" },
 	{ path: "seat/github-setup.ts", name: "group", reason: "the system's group file, which names the poller's group" },
 ];
-/** Whether `JOB_NAME_EXCEPTIONS` keeps the name `name` in the file `path`. */
-const keptJobName = (path: string, name: string) =>
-	JOB_NAME_EXCEPTIONS.some((entry) => entry.path === path && entry.name === name);
+
+/** A name of a job file in a path of code: its line and the name. */
+type JobFileName = { readonly line: number; readonly name: string };
+
+/** The job-file scan as its staleness check reads it: an entry excuses each path of its file that ends in its name. */
+const JOB_NAME_SCAN: ExceptionScan<JobNameException, JobFileName> = {
+	sites: jobFileSites,
+	keeps: (entry, site) => entry.name === site.name,
+	shown: (entry) => entry.name,
+};
 
 /** The job file a path literal ends in: the name after its last slash, when it is one of `JOB_FILE_NAMES`. */
 function namedJobFile(literal: string): string | undefined {
@@ -2035,28 +2080,37 @@ function namedJobFile(literal: string): string | undefined {
 }
 
 /**
- * Each place the code `text` at `path` names a job file in a path, as `<path>:<line>: <name>`: a string or template
- * literal that ends in `/<name>`, and a `join` or `resolve` call whose last argument is the literal `<name>`. A shell
- * script is read as text: `/<name>` before a quote, a space or the end of a line.
+ * Each place the code `text` at `path` names a job file in a path that `JOB_NAME_EXCEPTIONS` does not keep, as
+ * `<path>:<line>: <name>` (`jobFileSites`).
  */
 function jobFileNames(path: string, text: string): string[] {
+	const listed = JOB_NAME_EXCEPTIONS.filter((entry) => entry.path === path);
+	return jobFileSites(path, text)
+		.filter((site) => !listed.some((entry) => JOB_NAME_SCAN.keeps(entry, site)))
+		.map((site) => `${path}:${site.line}: ${site.name}`);
+}
+
+/**
+ * Each place the code `text` at `path` names a job file in a path, with no exception: a string or template literal
+ * that ends in `/<name>`, and a `join` or `resolve` call whose last argument is the literal `<name>`. A shell script is
+ * read as text: `/<name>` before a quote, a space or the end of a line.
+ */
+function jobFileSites(path: string, text: string): JobFileName[] {
 	if (!/\.(?:ts|mts|js|mjs)$/.test(path)) {
 		return text
 			.split("\n")
 			.flatMap((line, index) =>
 				[...line.matchAll(/\/([a-z][a-z.-]*)(?=["'\s]|$)/g)].flatMap((match) =>
-					match[1] && JOB_FILE_NAMES.has(match[1]) && !keptJobName(path, match[1])
-						? [`${path}:${index + 1}: ${match[1]}`]
-						: [],
+					match[1] && JOB_FILE_NAMES.has(match[1]) ? [{ line: index + 1, name: match[1] }] : [],
 				),
 			);
 	}
 	const kind = path.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS;
 	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
-	const found: string[] = [];
+	const found: JobFileName[] = [];
 	const add = (node: ts.Node, name: string | undefined) => {
-		if (name && !keptJobName(path, name)) {
-			found.push(`${path}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: ${name}`);
+		if (name) {
+			found.push({ line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, name });
 		}
 	};
 	const visit = (node: ts.Node): void => {
@@ -2093,6 +2147,11 @@ async function jobFileScan(repo: string): Promise<string[]> {
 // so outside the record module and the migration no code names a file of the job record.
 test("T-25: outside the record module and the migration no file of src/, hook/, seat/ or docs/seat/ names a job record file", async () => {
 	assert.deepEqual(await jobFileScan(root), []);
+});
+
+test("T-25: each listed job file name exception names a name its file still holds in a path", async () => {
+	const files = new Map((await knownSources(RECORD_READERS)).map(({ path, text }) => [path, text] as const));
+	assert.deepEqual(goneExceptions(files, JOB_NAME_EXCEPTIONS, JOB_NAME_SCAN), []);
 });
 
 test("the job-file scan finds a path literal, a template and a join that end in a job file, and skips other names, the record modules and other folders", async (t) => {
@@ -2373,20 +2432,31 @@ const MATCHERS: ReadonlyArray<{ readonly pattern: RegExp; readonly allowed: read
 	{ pattern: /\blabels\[/g, allowed: [] },
 	{ pattern: /\bmakeJobId\(/g, allowed: ["src/job/job.ts"] },
 ];
-/** Label comparisons outside the resolver that name no job. */
-const MATCHER_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly text: string }> = [
-	// The spawn's warning that a live job already holds the label it was given.
-	{ path: "src/job/spawning.ts", text: "record?.label === label" },
-	// Herdr tabs' labels, not jobs'.
-	{ path: "src/integrations/herdr.ts", text: "row.label !== name" },
-	// Whether a recorded tab still carries the label Limen gave the job's tab, so a tab id Herdr gave again stays (R-101;
-	// the one close of a job's tabs since R-103).
-	{ path: "src/integrations/herdr.ts", text: "listed.label === recorded.label || listed.label.startsWith(" },
-	{ path: "src/project/summary.ts", text: "label !== String(tab.number)" },
+/** A line a line scan lets stay: its file, a text of the line that names it and why it stays. */
+type LineException = { readonly path: string; readonly text: string; readonly reason: string };
+/** A finding of a line scan: its line, the line's text and what matched in it. */
+type LineSite = { readonly line: number; readonly text: string; readonly match: string };
+
+/**
+ * The label comparisons outside the resolver that stay, each of a label that names no job. The list is final, and an
+ * entry whose line its file no longer holds fails.
+ */
+const MATCHER_EXCEPTIONS: readonly LineException[] = [
+	{
+		path: "src/integrations/herdr.ts",
+		text: "listed.label === recorded.label || listed.label.startsWith(",
+		reason:
+			"a tab's label, not a job's: whether a recorded tab still carries the label Limen gave the job's tab, so a tab id Herdr gave again stays (R-101; the one close of a job's tabs since R-103)",
+	},
+	{
+		path: "src/project/summary.ts",
+		text: "label !== String(tab.number)",
+		reason: "a tab's label, not a job's: Herdr's default label of a tab is its number, which names nothing",
+	},
 ];
 
-/** Each approximate matcher of a job in the code `text` at `path`, as `<path>:<line>: <match>`. */
-function jobMatchers(path: string, text: string): string[] {
+/** Each approximate matcher of a job in the code `text` at `path`, with no exception; the resolver holds none. */
+function matcherSites(path: string, text: string): LineSite[] {
 	if (path === RESOLVER) {
 		return [];
 	}
@@ -2394,11 +2464,24 @@ function jobMatchers(path: string, text: string): string[] {
 		.split("\n")
 		.flatMap((line, index) =>
 			MATCHERS.filter(({ allowed }) => !allowed.includes(path)).flatMap(({ pattern }) =>
-				[...line.matchAll(pattern)]
-					.filter(() => !MATCHER_EXCEPTIONS.some((entry) => entry.path === path && line.includes(entry.text)))
-					.map((match) => `${path}:${index + 1}: ${match[0]}`),
+				[...line.matchAll(pattern)].map((match) => ({ line: index + 1, text: line, match: match[0] })),
 			),
 		);
+}
+
+/** The job-matcher scan as its staleness check reads it: an entry excuses each finding on a line that holds its text. */
+const MATCHER_SCAN: ExceptionScan<LineException, LineSite> = {
+	sites: matcherSites,
+	keeps: (entry, site) => site.text.includes(entry.text),
+	shown: (entry) => entry.text,
+};
+
+/** Each approximate matcher of a job in the code `text` at `path` that `exceptions` do not keep, as `<path>:<line>: …`. */
+function jobMatchers(path: string, text: string, exceptions = MATCHER_EXCEPTIONS): string[] {
+	const listed = exceptions.filter((entry) => entry.path === path);
+	return matcherSites(path, text)
+		.filter((site) => !listed.some((entry) => MATCHER_SCAN.keeps(entry, site)))
+		.map((site) => `${path}:${site.line}: ${site.match}`);
 }
 
 test("the job-matcher scan finds an id suffix, a label prefix, a label comparison, a label map and a new id, and skips the resolver, literals, absent values and the exceptions", () => {
@@ -2414,7 +2497,8 @@ test("the job-matcher scan finds an id suffix, a label prefix, a label compariso
 		"const label = request.label === undefined ? undefined : request.label;",
 		"if (record?.label === label) {}",
 	].join("\n");
-	assert.deepEqual(jobMatchers("src/job/spawning.ts", fixture), [
+	const kept = [{ path: "src/job/spawning.ts", text: "record?.label === label", reason: "a fixture" }];
+	assert.deepEqual(jobMatchers("src/job/spawning.ts", fixture, kept), [
 		"src/job/spawning.ts:1: id.endsWith(",
 		"src/job/spawning.ts:2: label.toLowerCase(",
 		"src/job/spawning.ts:3: label === needle",
@@ -2422,7 +2506,7 @@ test("the job-matcher scan finds an id suffix, a label prefix, a label compariso
 		"src/job/spawning.ts:6: labels[",
 		"src/job/spawning.ts:7: makeJobId(",
 	]);
-	assert.deepEqual(jobMatchers(RESOLVER, fixture), []);
+	assert.deepEqual(jobMatchers(RESOLVER, fixture, kept), []);
 	assert.deepEqual(jobMatchers("src/job/job.ts", "export function makeJobId(label: string) {}"), []);
 });
 
@@ -2430,6 +2514,11 @@ test("the job-matcher scan finds an id suffix, a label prefix, a label compariso
 test("T-20: outside src/job/reference.ts no file of src/ or hook/ matches a job by an id suffix or a label, or makes a new job id", async () => {
 	const found = (await knownSources(["src", "hook"])).flatMap(({ path, text }) => jobMatchers(path, text));
 	assert.deepEqual(found, []);
+});
+
+test("T-20: each listed label comparison exception names a line its file still holds", async () => {
+	const files = new Map((await knownSources(["src", "hook"])).map(({ path, text }) => [path, text] as const));
+	assert.deepEqual(goneExceptions(files, MATCHER_EXCEPTIONS, MATCHER_SCAN), []);
 });
 
 /** Whether the code `text` of the file `path` imports the one resolver and calls it. */
@@ -2622,18 +2711,11 @@ function readReach(reads: readonly ReadCommand[], sources: ReadonlyMap<string, s
 }
 
 /**
- * The command files that hold read and change commands, whose read commands reach a state-transition function through
- * the modules of the change commands, each with the ticket that ends it (D-116 (2)): a ratchet that may only shrink. An
- * entry covers what the read commands of its file reach, transitions and waits alike, until its ticket splits the file.
- * R-065 split src/commands/ticket.ts, whose read command is in src/commands/ticket-read.ts, so none is left.
- */
-const MIXED_COMMAND_FILES: ReadonlyMap<string, string> = new Map();
-/**
- * The modules with a wait that a read command outside `MIXED_COMMAND_FILES` reaches (D-116 (1)), each with its reason:
- * a bounded reading of an outside system that T-04 names (D-107 (3)), or a wait that only a change operation of the
- * module runs, named with that operation. A walk over modules cannot tell which function of a module a read calls, so
- * a lock's entry is backed at run time by the T-04 read test of test/registry.test.ts, whose read-only .limen/ and
- * seat folder refuse any lock a read takes.
+ * The modules with a wait that a read command reaches (D-116 (1)), each with its reason: a bounded reading of an
+ * outside system that T-04 names (D-107 (3)), or a wait that only a change operation of the module runs, named with
+ * that operation. A walk over modules cannot tell which function of a module a read calls, so a lock's entry is backed
+ * at run time by the T-04 read test of test/registry.test.ts, whose read-only .limen/ and seat folder refuse any lock a
+ * read takes. The list is final, and an entry that no read command reaches fails.
  */
 const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	[
@@ -2667,39 +2749,24 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 /** A finding of the walk as `<command>: <module> <what>`. */
 const reachedText = ({ read, module, what }: Reached): string => `${read.command}: ${module} ${what}`;
 
-/**
- * The findings of `reached` other than waits that `mixed` does not cover, `unlisted`, and each entry of `mixed` whose
- * read commands reach no state-transition function, `stale`.
- */
-function unlistedTransitions(
-	reached: readonly Reached[],
-	mixed: ReadonlyMap<string, string>,
-): { readonly unlisted: string[]; readonly stale: string[] } {
-	const unlisted = reached.filter(
-		({ read, kind }) => kind === "hidden" || (kind === "transition" && !mixed.has(read.file)),
-	);
-	const stale = [...mixed].filter(
-		([file]) => !reached.some(({ read, kind }) => kind === "transition" && read.file === file),
-	);
-	return {
-		unlisted: [...new Set(unlisted.map(reachedText))].sort(),
-		stale: stale.map(([file, ticket]) => `${file} (${ticket})`),
-	};
+/** The state-transition functions and hidden imports among the findings `reached`, each once, in order. */
+function reachedTransitions(reached: readonly Reached[]): string[] {
+	const found = reached.filter(({ kind }) => kind === "transition" || kind === "hidden");
+	return [...new Set(found.map(reachedText))].sort();
 }
 
 /**
- * The waits of `reached` that neither `mixed` nor `waits` covers, `unlisted`, and each entry of `waits` that no read
- * command outside `mixed` reaches, `stale`.
+ * The waits of `reached` that `waits` does not cover, `unlisted`, and each entry of `waits` that no read command
+ * reaches, `stale`.
  */
 function unlistedWaits(
 	reached: readonly Reached[],
-	mixed: ReadonlyMap<string, string>,
 	waits: ReadonlyMap<string, string>,
 ): { readonly unlisted: string[]; readonly stale: string[] } {
-	const outside = reached.filter(({ read, kind }) => kind === "wait" && !mixed.has(read.file));
+	const found = reached.filter(({ kind }) => kind === "wait");
 	return {
-		unlisted: [...new Set(outside.filter(({ module }) => !waits.has(module)).map(reachedText))].sort(),
-		stale: [...waits.keys()].filter((module) => !outside.some((found) => found.module === module)),
+		unlisted: [...new Set(found.filter(({ module }) => !waits.has(module)).map(reachedText))].sort(),
+		stale: [...waits.keys()].filter((module) => !found.some((each) => each.module === module)),
 	};
 }
 
@@ -2728,13 +2795,14 @@ async function registryReach(): Promise<Reached[]> {
 // T-04 → Check, R-032 Decision 16: a read command whose modules import nothing that writes a job's state cannot write
 // it from its own code; the T-04 read test of test/registry.test.ts holds the rest. The walk proves the modules a read
 // command's handler loads, not its process, which loads every command's module through src/main.ts's registry.
-test("T-04: no read command's handler reaches a state-transition function through its imports, but those of the mixed command files", async () => {
-	assert.deepEqual(unlistedTransitions(await registryReach(), MIXED_COMMAND_FILES), { unlisted: [], stale: [] });
+// R-065 split the last command file that held a read and a change command (D-116 (2)), so the walk excuses none.
+test("T-04: no read command's handler reaches a state-transition function through its imports", async () => {
+	assert.deepEqual(reachedTransitions(await registryReach()), []);
 });
 
 // T-04, D-116 (1): a read never waits without a bound, and each bound is named; no wall-clock test.
 test("T-04: no read command's handler reaches a wait through its imports, but the named bounded readings and waits of change operations", async () => {
-	assert.deepEqual(unlistedWaits(await registryReach(), MIXED_COMMAND_FILES, READ_WAITS), { unlisted: [], stale: [] });
+	assert.deepEqual(unlistedWaits(await registryReach(), READ_WAITS), { unlisted: [], stale: [] });
 });
 
 /** What the walk finds from the handler file src/commands/read.ts of the read command `read` over the files `files`. */
@@ -2871,72 +2939,91 @@ function finding(command: string, file: string, module: string, kind: Reached["k
 	return { read: { command, file: `src/commands/${file}.ts` }, module, kind, what };
 }
 
-/** The mixed command file of the comparison's tests, which holds `ticket check`. */
-const COMPARED_MIXED: ReadonlyMap<string, string> = new Map([["src/commands/ticket.ts", "R-065"]]);
 /**
- * Findings of each kind for the comparison's tests of unlisted findings: of `show` and `status`, and of `ticket check`,
- * whose file `COMPARED_MIXED` lists; the wait in src/job/e.ts is the one the wait test lists as an exception.
+ * Findings of each kind for the comparison's tests of the walk's findings, of `show`, `status` and `ticket check`; the
+ * wait in src/job/e.ts is the one the wait test lists as an exception.
  */
 const COMPARED: readonly Reached[] = [
 	finding("show", "show", "src/job/a.ts", "transition", "imports transition"),
-	finding("ticket check", "ticket", "src/job/b.ts", "transition", "imports writeMarker"),
+	finding("ticket check", "ticket-read", "src/job/b.ts", "transition", "imports writeMarker"),
 	finding("status", "status", "src/job/c.ts", "wait", "imports withLock from src/lock.ts"),
-	finding("ticket check", "ticket", "src/job/d.ts", "wait", "calls setTimeout in a promise"),
+	finding("ticket check", "ticket-read", "src/job/d.ts", "wait", "calls setTimeout in a promise"),
 	finding("status", "status", "src/job/e.ts", "wait", "calls setTimeout in a promise"),
-	finding("ticket check", "ticket", "src/job/f.ts", "hidden", "imports every name of src/job/g.ts"),
+	finding("ticket check", "ticket-read", "src/job/f.ts", "hidden", "imports every name of src/job/g.ts"),
 ];
 
-test("the comparison with the mixed command files finds each transition and hidden import that no entry covers", () => {
-	assert.deepEqual(unlistedTransitions(COMPARED, COMPARED_MIXED).unlisted, [
+test("the comparison of the walk's findings names each transition and hidden import, and no wait", () => {
+	assert.deepEqual(reachedTransitions(COMPARED), [
 		"show: src/job/a.ts imports transition",
+		"ticket check: src/job/b.ts imports writeMarker",
 		"ticket check: src/job/f.ts imports every name of src/job/g.ts",
 	]);
 });
 
-test("the comparison with the wait exceptions finds each wait that neither a mixed command file nor an exception covers", () => {
+test("the comparison with the wait exceptions finds each wait that no exception covers", () => {
 	const waits = new Map([["src/job/e.ts", "a reason"]]);
-	assert.deepEqual(unlistedWaits(COMPARED, COMPARED_MIXED, waits).unlisted, [
+	assert.deepEqual(unlistedWaits(COMPARED, waits).unlisted, [
 		"status: src/job/c.ts imports withLock from src/lock.ts",
+		"ticket check: src/job/d.ts calls setTimeout in a promise",
 	]);
 });
 
-test("the comparison with the mixed command files finds an entry whose read commands reach no transition", () => {
-	const reached = [finding("ticket check", "ticket", "src/job/d.ts", "wait", "calls setTimeout in a promise")];
-	assert.deepEqual(unlistedTransitions(reached, COMPARED_MIXED).stale, ["src/commands/ticket.ts (R-065)"]);
-});
-
-test("the comparison with the wait exceptions finds an entry that no read command outside the mixed command files reaches", () => {
-	const reached = [finding("ticket check", "ticket", "src/job/d.ts", "wait", "calls setTimeout in a promise")];
+test("the comparison with the wait exceptions finds an entry that no read command reaches", () => {
+	const reached = [finding("status", "status", "src/job/c.ts", "wait", "imports withLock from src/lock.ts")];
 	const waits = new Map([["src/job/d.ts", "a reason"]]);
-	assert.deepEqual(unlistedWaits(reached, COMPARED_MIXED, waits).stale, ["src/job/d.ts"]);
+	assert.deepEqual(unlistedWaits(reached, waits).stale, ["src/job/d.ts"]);
 });
 
 /** The one module of the job id's form (T-25 (2), T-20 (1), (6)): its date and slug, its token, its older 4-hex end. */
 const JOB_ID_MODULE = "src/job/id.ts";
 /** A pattern of the job id's form as source text: its date and slug, or a run of 8 or 4 hex characters. */
 const JOB_ID_PATTERN = /\\d\{4\}-\\d\{2\}-\\d\{2\}-|\[0-9a-f\]\{[48]\}/g;
-/** Hex runs outside the job id's module that are not a job's. */
-const JOB_ID_PATTERN_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly text: string }> = [
-	// The kernel's boot id, a UUID.
-	{ path: "src/platform/linux.ts", text: "export const BOOT_ID =" },
-	// The id `limen group start` gives a run, a UUID, which keys the group's project wake (R-206 Change 1).
-	{ path: "src/job/group-cabinet.ts", text: "export const RUN_ID =" },
+/**
+ * The hex runs outside the job id's module that stay, each of a UUID, which is no job's id. The list is final, and an
+ * entry whose line its file no longer holds fails.
+ */
+const JOB_ID_PATTERN_EXCEPTIONS: readonly LineException[] = [
+	{ path: "src/platform/linux.ts", text: "export const BOOT_ID =", reason: "the kernel's boot id, a UUID" },
+	{
+		path: "src/job/group-cabinet.ts",
+		text: "export const RUN_ID =",
+		reason: "the id `limen group start` gives a run, a UUID, which keys the group's project wake (R-206 Change 1)",
+	},
 ];
+
+/** Each run of the job id's form in the code `text` at `path`, with no exception; its module holds none. */
+function jobIdPatternSites(path: string, text: string): LineSite[] {
+	if (path === JOB_ID_MODULE) {
+		return [];
+	}
+	return text
+		.split("\n")
+		.flatMap((line, index) =>
+			[...line.matchAll(JOB_ID_PATTERN)].map((match) => ({ line: index + 1, text: line, match: match[0] })),
+		);
+}
+
+/** The job-id pattern scan as its staleness check reads it: an entry excuses each run on a line that holds its text. */
+const JOB_ID_PATTERN_SCAN: ExceptionScan<LineException, LineSite> = {
+	sites: jobIdPatternSites,
+	keeps: (entry, site) => site.text.includes(entry.text),
+	shown: (entry) => entry.text,
+};
 
 // T-25 (2): a copy of the id's form can drift from the ids Limen writes, so one module holds it.
 test("T-25: outside src/job/id.ts no file of src/, hook/, bin/ or seat/ writes a pattern of a job id or its token, except the UUIDs of a boot and a group's run", async () => {
-	const found = (await knownSources(RUNTIME))
-		.filter(({ path }) => path !== JOB_ID_MODULE)
-		.flatMap(({ path, text }) =>
-			text
-				.split("\n")
-				.flatMap((line, index) =>
-					JOB_ID_PATTERN_EXCEPTIONS.some((entry) => entry.path === path && line.includes(entry.text))
-						? []
-						: [...line.matchAll(JOB_ID_PATTERN)].map((match) => `${path}:${index + 1}: ${match[0]}`),
-				),
-		);
+	const found = (await knownSources(RUNTIME)).flatMap(({ path, text }) => {
+		const listed = JOB_ID_PATTERN_EXCEPTIONS.filter((entry) => entry.path === path);
+		return jobIdPatternSites(path, text)
+			.filter((site) => !listed.some((entry) => JOB_ID_PATTERN_SCAN.keeps(entry, site)))
+			.map((site) => `${path}:${site.line}: ${site.match}`);
+	});
 	assert.deepEqual(found, []);
+});
+
+test("T-25: each listed job id pattern exception names a line its file still holds", async () => {
+	const files = new Map((await knownSources(RUNTIME)).map(({ path, text }) => [path, text] as const));
+	assert.deepEqual(goneExceptions(files, JOB_ID_PATTERN_EXCEPTIONS, JOB_ID_PATTERN_SCAN), []);
 });
 
 /** A line of code that holds a text a scan looks for: its file, its number and its text without the indentation. */
@@ -3028,7 +3115,7 @@ const GIT_NAME_FORMS: ReadonlyArray<{ readonly form: RegExp; readonly module: st
 ];
 /** A literal of a form of `GIT_NAME_FORMS` that stays outside its module: its file, its text, and why it stays. */
 type GitNameException = { readonly path: string; readonly literal: string; readonly reason: string };
-/** The literals that stay outside their module, each with why; the scan compares the list both ways. */
+/** The literals that stay outside their module, each with why; the list is final, and the scan reads it both ways. */
 const GIT_NAME_EXCEPTIONS: readonly GitNameException[] = [
 	{
 		path: "seat/owner-channel.ts",
@@ -3131,7 +3218,7 @@ const SHARED_WRITE_MASK = 0o022;
 type MaskException = { readonly path: string; readonly test: string; readonly reason: string };
 /**
  * The mode tests against the shared-write mask that stay outside the walk's module, each a single file's own rule
- * beside a walk or in place of one; the scan compares the list both ways (R-228 Change 6).
+ * beside a walk or in place of one; the list is final, and the scan compares it both ways (R-228 Change 6).
  */
 const SHARED_WRITE_EXCEPTIONS: readonly MaskException[] = [
 	{
@@ -3281,35 +3368,58 @@ test("the code-check scan finds a check by hand and a typed error outside its mo
 	]);
 });
 
+/** A reader of job folders or of the job archive: its file, the listings of the record module it imports, and why. */
+type FolderReader = { readonly path: string; readonly listings: readonly string[]; readonly reason: string };
 /**
- * The modules that take job ids from folder names, besides the record module that lists them (T-25 (1)), with the
- * listings of it each one imports: the folders by name, and the job archive (A-002), which the token draw (T-20 (1)),
- * `limen stats` (gate 2 §2) and the GitHub claim's job lookup (R-099's open point 2) read. The running-job predicate
- * of the migration's module, which the seat's running-job check of the deployment and the engine's install and the
- * sweep's hold step share (R-134 Decision 8), and the seat's alerts read the job folders of every registered project;
- * the coordinator's wake hook reads its project's (R-022 Open point 1, R-051 Change 4).
+ * The modules that take job ids from folder names, besides the record module that lists them (T-25 (1)), each with the
+ * listings of it that the module imports: the job folders by name, and the job archive (A-002). The list is final, and
+ * an entry whose file is gone, or whose file no longer imports a listing the entry names, fails the scan.
  */
-const JOB_FOLDER_READERS: Readonly<Record<string, readonly string[]>> = {
-	"hook/wake.ts": ["jobFoldersSync", "migrationRefusalSync"],
-	"src/job/reference.ts": ["jobFolderNames", "archivedJobs"],
-	"src/job/migration.ts": ["jobFolderNames"],
-	"src/job/statistics.ts": ["jobFolderNames", "archivedJobs"],
-	"src/integrations/github-review.ts": ["archivedJobs"],
-	"seat/alerts.ts": ["jobFolderNames"],
-};
+const JOB_FOLDER_READERS: readonly FolderReader[] = [
+	{
+		path: "hook/wake.ts",
+		listings: ["jobFoldersSync", "migrationRefusalSync"],
+		reason: "the coordinator's wake hook reads its project's job folders (R-022 Open point 1, R-051 Change 4)",
+	},
+	{
+		path: "src/job/reference.ts",
+		listings: ["jobFolderNames", "archivedJobs"],
+		reason: "the token draw, which takes no token that a job folder or a job of the archive ends in (T-20 (1))",
+	},
+	{
+		path: "src/job/migration.ts",
+		listings: ["jobFolderNames"],
+		reason: "the running-job predicate of the seat's running-job check and the sweep's hold step (R-134 Decision 8)",
+	},
+	{
+		path: "src/job/statistics.ts",
+		listings: ["jobFolderNames", "archivedJobs"],
+		reason: "`limen stats`, which counts the jobs of the job folders and of the archive (gate 2 §2)",
+	},
+	{
+		path: "src/integrations/github-review.ts",
+		listings: ["archivedJobs"],
+		reason: "the GitHub claim's job lookup, which reads the job archive too (R-099's open point 2)",
+	},
+	{
+		path: "seat/alerts.ts",
+		listings: ["jobFolderNames"],
+		reason: "the seat's alerts, which read the job folders of every registered project",
+	},
+];
 /** An import of the record module: from src/job/, from another folder of src/, or from seat/. */
 const RECORD_IMPORT = /import \{([^}]*)\} from "(?:\.\/|\.\.\/job\/|\.\.\/src\/job\/)record\.ts"/;
 
 /**
  * Each reader of `readers` among `files` that lists a folder itself (`readdir`) or does not import from the record
- * module every listing it names, as `<path>: <what>`; a reader that `files` lacks imports none.
+ * module every listing it names, as `<path>: <what>`; a reader that `files` lacks imports none, so it is named too.
  */
-function ownListings(files: readonly Code[], readers: Readonly<Record<string, readonly string[]>>): string[] {
+function ownListings(files: readonly Code[], readers: readonly FolderReader[]): string[] {
 	const listing: string[] = [];
-	for (const [path, names] of Object.entries(readers)) {
+	for (const { path, listings } of readers) {
 		const text = files.find((file) => file.path === path)?.text ?? "";
 		const imports = RECORD_IMPORT.exec(text)?.[1] ?? "";
-		const missing = names.filter((name) => !new RegExp(`\\b${name}\\b`).test(imports));
+		const missing = listings.filter((name) => !new RegExp(`\\b${name}\\b`).test(imports));
 		if (/\breaddir(?:Sync)?\b/.test(text) || missing.length > 0) {
 			listing.push(`${path}: ${missing.join(", ") || "readdir"}`);
 		}
@@ -3323,14 +3433,19 @@ test("T-25: the readers of job folders and of the job archive list them only thr
 	assert.deepEqual(ownListings(await knownSources(RUNTIME), JOB_FOLDER_READERS), []);
 });
 
+/** A fixture entry of the listing scan: the reader at `path` and the listings of the record module it names. */
+function fixtureReader(path: string, ...listings: string[]): FolderReader {
+	return { path, listings, reason: "a fixture" };
+}
+
 test("the listing scan finds a reader that lists job folders itself, and takes the record module's import from src/ and seat/", () => {
-	const readers = {
-		"src/job/reference.ts": ["jobFolderNames", "archivedJobs"],
-		"src/integrations/github-review.ts": ["archivedJobs"],
-		"seat/alerts.ts": ["jobFolderNames"],
-		"seat/deploy.ts": ["jobFolderNames"],
-		"seat/sync.ts": ["jobFolderNames"],
-	};
+	const readers = [
+		fixtureReader("src/job/reference.ts", "jobFolderNames", "archivedJobs"),
+		fixtureReader("src/integrations/github-review.ts", "archivedJobs"),
+		fixtureReader("seat/alerts.ts", "jobFolderNames"),
+		fixtureReader("seat/deploy.ts", "jobFolderNames"),
+		fixtureReader("seat/sync.ts", "jobFolderNames"),
+	];
 	const files = [
 		{ path: "src/job/reference.ts", text: 'import { archivedJobs, jobFolderNames } from "./record.ts";' },
 		{ path: "src/integrations/github-review.ts", text: 'import { archivedJobs } from "../job/record.ts";' },
@@ -3345,6 +3460,12 @@ test("the listing scan finds a reader that lists job folders itself, and takes t
 		},
 	];
 	assert.deepEqual(ownListings(files, readers), ["seat/deploy.ts: jobFolderNames", "seat/sync.ts: readdir"]);
+});
+
+test("the listing scan names a listed reader whose file is gone, and skips one whose file imports its listings", () => {
+	const files = [{ path: "seat/alerts.ts", text: 'import { jobFolderNames } from "../src/job/record.ts";' }];
+	const readers = [fixtureReader("seat/alerts.ts", "jobFolderNames"), fixtureReader("seat/gone.ts", "jobFolderNames")];
+	assert.deepEqual(ownListings(files, readers), ["seat/gone.ts: jobFolderNames"]);
 });
 
 /** A file of code by its path from the repository root, for the scans of T-26 that also run on fixtures. */
@@ -3739,7 +3860,7 @@ test("the publish scan finds the word in an identifier of any case, and skips th
 
 /**
  * T-29 (1), D-270 (2) (e): the test files that test the repository rather than a module, so no path of a subject names
- * them, each with why.
+ * them, each with why. The list is final, and the placement test compares it both ways.
  */
 const REPOSITORY_TESTS: Readonly<Record<string, string>> = {
 	"test/structure.test.ts": "it scans the code and the layout of the whole repository, not one module",
@@ -3921,7 +4042,10 @@ const PEOPLE = ["Adam", "Gospodarczyk", "overment", "Adrian", "Malata"] as const
 const PERSON = new RegExp(String.raw`\b(?:${PEOPLE.join("|")})\b`, "gi");
 /** A word that holds a name of `PEOPLE` by need, with why: a name that stands inside it names no person. */
 type Attribution = { readonly token: string; readonly reason: string };
-/** T-21's attribution exceptions, the one list that the names scan and the comment scan read (R-084 Decision 4). */
+/**
+ * T-21's attribution exceptions, the one list that the names scan and the comment scan read (R-084 Decision 4). The list
+ * is final, and a token no file holds fails the names scan.
+ */
 const ATTRIBUTION: readonly Attribution[] = [
 	{
 		token: "adrian-rebuild",
@@ -4086,14 +4210,6 @@ function suppressionsOf(path: string, text: string): { readonly unreasoned: stri
 	return { unreasoned, debts };
 }
 
-/**
- * T-27 (1)'s ratchet: the suppressions whose reason holds a debt word, as `<path>: <rule>`, once per comment. The scan
- * compares the list both ways, so a commit that adds a debt suppression fails it. R-254 removed the last three, in
- * src/picture/frontmatter.ts, by splitting its parser into named steps, and R-082 turns the list into a zero assertion
- * (T-27 (1)'s stage 6 condition).
- */
-const DEBT_SUPPRESSIONS: readonly string[] = [];
-
 test("the suppression scan finds a suppression with no reason and one whose reason holds a debt word in any case, and skips a reason, a longer word, a string and other comments", () => {
 	const code = [
 		"// biome-ignore lint/style/noNonNullAssertion: the map was filled two lines above",
@@ -4139,9 +4255,10 @@ test("T-27: every biome-ignore in src/, hook/, bin/, seat/ and test/ gives its r
 	assert.deepEqual((await knownSuppressions()).unreasoned, []);
 });
 
-// T-27 (1): a reason that names a postponed change is a debt, which the stage 6 condition ends.
-test("T-27: the biome-ignore comments in src/, hook/, bin/, seat/ and test/ whose reason holds a debt word are the listed ones", async () => {
-	assert.deepEqual((await knownSuppressions()).debts.sort(), [...DEBT_SUPPRESSIONS].sort());
+// T-27 (1): a reason that names a postponed change is a debt, which the stage 6 condition ends; R-254 removed the last
+// ones (D-269 (3), R-082 Decision 2).
+test("T-27: no biome-ignore in src/, hook/, bin/, seat/ and test/ gives a reason that holds a debt word", async () => {
+	assert.deepEqual((await knownSuppressions()).debts, []);
 });
 
 /** The folders whose files the names scan reads whole: T-21's but `docs/` (R-081), and the other folders of code. */
@@ -4204,7 +4321,8 @@ const WAIT_SCANNED = /\.(?:[cm]?ts|[cm]?js)$/;
 
 /**
  * The kept helpers of test/test-project.ts, the only places of test/ that wait in real time, each with its reason: the
- * waits on real processes of the author's suite, which T-31 keeps (N2 of R-083, R-246 Decision 1).
+ * waits on real processes of the author's suite, which T-31 keeps (N2 of R-083, R-246 Decision 1). The list is final,
+ * and a helper that no longer waits fails the scan.
  */
 const KEPT_WAITS: ReadonlyArray<{ readonly path: string; readonly holder: string; readonly reason: string }> = [
 	{

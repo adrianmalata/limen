@@ -27,8 +27,9 @@ const RUNNING_JOB = {
 	detail: "",
 } satisfies JobInput;
 
-// R-237 (D-269 (5), open point 7): parseJob threw a plain Error, which the wrapper reads as UNTYPED, a refusal (exit 1),
-// while the view gives it a record's fields that the record's validator already took.
+// R-237 (D-269 (5), open point 7): parseJob threw a plain Error, though the view gives it a record's fields that the
+// record's validator already took. The wrapper ends a plain Error that is no Node system error as INTERNAL (exit 5),
+// and parseJob throws an internal error of its own, which names the fault.
 test("JOB_FIELD_EMPTY: parseJob of a job with an empty id, label or branch throws an internal error with no next", () => {
 	const codes = (["id", "label", "branch"] as const).map((field) => {
 		try {

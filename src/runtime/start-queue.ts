@@ -17,7 +17,7 @@ import {
 	transition,
 	waitOf,
 } from "../job/record.ts";
-import { LimenError, usageError } from "../outcome.ts";
+import { LimenError } from "../outcome.ts";
 import { bestEffort, listSink } from "../side.ts";
 import { hasCode } from "../system-error.ts";
 import { queueDiagnosis } from "./queue-diagnosis.ts";
@@ -408,15 +408,13 @@ export async function removeDeadEntries(): Promise<number> {
 export function jobPriority(record: JobRecord | undefined): number {
 	return PRIORITIES.find((priority) => priority === record?.priority) ?? DEFAULT_PRIORITY;
 }
-export function parsePriority(value: string | undefined): number | undefined {
-	if (value === undefined) {
-		return undefined;
-	}
-	const priority = PRIORITIES.find((candidate) => String(candidate) === value.trim());
-	if (!priority) {
-		throw usageError("BAD_PRIORITY", "--priority must be 1, 2 or 3; 1 is the most urgent");
-	}
-	return priority;
+/**
+ * The start-queue priority that `--priority` gives, read as the choice it is: spawn's and continue's schema gives the
+ * flag the choices 1, 2 and 3, and the shared parser refuses any other value (BAD_ARGUMENT) before this reads it; none
+ * when the flag is not given.
+ */
+export function parsePriority(value: string | undefined): (typeof PRIORITIES)[number] | undefined {
+	return PRIORITIES.find((priority) => String(priority) === value);
 }
 
 /**

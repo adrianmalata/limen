@@ -5,9 +5,9 @@
 // between ends the command in STATE_CHANGED (exit code 3) before its first write, the compare-and-swap of A-019 over
 // what the plan relied on, with the command's own call as `next`. What follows the first write is T-38 (3): one atomic
 // effect (src/atomic-write.ts), or steps a record names and a rerun continues; a failure there never exits 1
-// (`stepFailure`), and a plain `Error` of a read in validate is the environment's (`CHECK_FAILED`), never
-// `UNTYPED` (T-02). A registry handler made by `operationHandler` must reach the runner;
-// the shape ratchet of test/structure.test.ts reads that mark (R-082 brings the rest of the change commands here).
+// (`stepFailure`), and a plain `Error` of a read in validate is the environment's (`CHECK_FAILED`), never a refusal
+// (T-02). A registry handler made by `operationHandler` must reach the runner; test/structure.test.ts reads that mark
+// and finds it on every change command.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -22,9 +22,9 @@ export const STATE_CHANGED = "STATE_CHANGED";
 /**
  * The codes every command can end with, declared once here and in no registry entry (D-075, T-28 (1)): the runner's,
  * for a fact that changed since `validate`, a lock `apply` waited for too long (A-018), a step that failed after the
- * first write and a refusal made too late; and those of the path every command line takes before its own code runs:
- * the shared parser's usage error, an unknown command, the line of a removed name (src/old-names.ts), and the plain
- * `Error` of an untyped refusal (src/outcome.ts), until R-082 types every one.
+ * first write and a refusal made too late; those of the path every command line takes before its own code runs: the
+ * shared parser's usage error, an unknown command and the line of a removed name (src/old-names.ts); and that of a
+ * system error no code of Limen names, wherever a command meets it (`failureOf`, src/outcome.ts).
  */
 export const SHARED_CODES: readonly string[] = [
 	STATE_CHANGED,
@@ -34,7 +34,7 @@ export const SHARED_CODES: readonly string[] = [
 	"BAD_ARGUMENT",
 	"UNKNOWN_COMMAND",
 	"REMOVED",
-	"UNTYPED",
+	"SYSTEM_FAILED",
 ];
 
 /**
@@ -146,8 +146,8 @@ function withAgain(error: unknown, again: string | null): unknown {
 
 /**
  * A failure of a read in validate or in the re-check (T-02): git or the file system gives a plain `Error`, which is
- * the environment's failure, `CHECK_FAILED`, never `UNTYPED`; a typed failure keeps what it is. Every refusal on the
- * nine commands' paths is typed where it is thrown, so a plain `Error` here is a failed read, not a check.
+ * the environment's failure, `CHECK_FAILED`, never a refusal; a typed failure keeps what it is. Every refusal of
+ * Limen's code is typed where it is thrown, so a plain `Error` here is a failed read, not a check.
  */
 function checkFailure(error: unknown): unknown {
 	if (!isPlainError(error)) {
@@ -162,7 +162,7 @@ function checkFailure(error: unknown): unknown {
 	});
 }
 
-/** Whether `error` is a plain `Error`, as Node's file system, child processes and the author's untyped throws give. */
+/** Whether `error` is a plain `Error`, as Node's file system and child processes give. */
 function isPlainError(error: unknown): error is Error {
 	return error instanceof Error && !(error instanceof LimenError) && Object.getPrototypeOf(error) === Error.prototype;
 }

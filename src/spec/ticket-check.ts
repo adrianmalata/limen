@@ -2,7 +2,7 @@
 // runs on demand, so that main takes no board, map source or ticket that code refuses (T-26 (2), A-072). T-22's rules
 // of a ticket's body run only where a command commits or moves its content, so an older ticket holds back no work
 // until it changes (R-155 Decisions 1, 5 and 6).
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -385,13 +385,27 @@ function changedTickets(repository: string, branch: string, target: string): Map
 	}
 	return changed;
 }
-/** Writes the branch's tickets into `tip`. */
+/**
+ * Writes the branch's tickets into `tip`, a folder of this process's own: git writes their archive there, so a branch
+ * git cannot read is GIT_FAILED with git's words, and tar unpacks it in place. A tar that cannot is the environment's
+ * failure of the check, CHECK_FAILED, as land's validate names it, with tar's words (R-082 Decision 4 (a)).
+ */
 function extractTicketsAtTip(repository: string, branch: string, tip: string): void {
-	const archive = execFileSync("git", ["archive", branch, "--", ":(glob)spec/features/**/ticket.md"], {
-		cwd: repository,
-		maxBuffer: 256 * 1024 * 1024,
-	});
-	execFileSync("tar", ["-x", "-C", tip], { input: archive });
+	const archive = join(tip, "tickets.tar");
+	const tickets = ":(glob)spec/features/**/ticket.md";
+	gitText(repository, ["archive", "--format=tar", `--output=${archive}`, branch, "--", tickets]);
+	const unpacked = spawnSync("tar", ["-x", "-f", archive, "-C", tip], { encoding: "utf8" });
+	if (unpacked.error !== undefined || unpacked.status !== 0) {
+		const end = `tar exited ${unpacked.status ?? unpacked.signal}`;
+		const words = unpacked.error?.message ?? (unpacked.stderr.trim() || end);
+		throw new LimenError({
+			class: "environment",
+			code: "CHECK_FAILED",
+			message: `tar cannot unpack the tickets of ${branch} into ${tip}: ${words}`,
+			next: null,
+			cause: unpacked.error,
+		});
+	}
 }
 /**
  * The error line of each added ticket whose F number another ticket of the merge or the plant's archive already uses,
