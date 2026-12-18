@@ -10,7 +10,6 @@
 // (`jobAudience`), so spawn, continue and the communication hook build the same parts (T-25 (2)).
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type NameSource, refuseRemovedRole } from "../old-names.ts";
 import { type Refusal, refused, usageError } from "../outcome.ts";
 import { type Module, requireModule } from "../project/modules.ts";
 import type { ContextAudience } from "./context-message.ts";
@@ -39,6 +38,12 @@ export type JobRole = SessionTools & {
 	readonly engine?: false;
 	readonly startedBy?: "runner";
 };
+
+/**
+ * Where a role comes from, which words its refusal: a caller gave it on the command line (a usage error, exit code 2),
+ * or Limen read it from a job record, which an older version may have written (a refusal, exit code 1).
+ */
+export type NameSource = "argument" | "record";
 
 /**
  * A role that only reads: Pi's defaults less `edit` and `write`, so `bash` stays for a reviewer's checks (R-045
@@ -103,8 +108,8 @@ const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
  * replaces or adds one (A-042). Only a role of the role table that an engine runs has one, so a part file of
  * `templates/` such as the manual is no role, and no job runs without its role's tools (R-045 Change 1). A role no
  * engine runs refuses with ROLE_NO_ENGINE, so no spawn or continue starts an engine for its job (R-205); any other role
- * refuses as well: a role a cut removed with its line from `src/old-names.ts`, by `source`: spawn's `--role`, or
- * continue's parent record. Spawn and continue call this in their validate, through `jobAudience`.
+ * refuses as unknown, one a cut removed included (T-18, R-085), by `source`: spawn's first word, or continue's parent
+ * record. Spawn and continue call this in their validate, through `jobAudience`.
  */
 export function resolvePreamble(_root: string, role: string, source: NameSource = "argument"): string {
 	const entry = jobRole(role);
@@ -115,7 +120,6 @@ export function resolvePreamble(_root: string, role: string, source: NameSource 
 	if (entry) {
 		return resolve(PACKAGE_ROOT, "templates", `${role}.md`);
 	}
-	refuseRemovedRole(role, source);
 	const roles = ENGINE_ROLES.map((one) => one.name);
 	const message = `${role} is no job role; a job runs as ${roles.slice(0, -1).join(", ")} or ${roles.at(-1)}`;
 	throw source === "argument" ? usageError("ROLE_UNKNOWN", message) : refused("ROLE_UNKNOWN", message);

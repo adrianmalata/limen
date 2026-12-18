@@ -107,7 +107,7 @@ const READER = [
 // D-063 (1): a test that rewrites a record while a Limen process reads it, as the race test of test/cli/stop.test.ts
 // does, must meet only whole records, as production writes them (src/atomic-write.ts).
 test("a reader running while the project writes record.json reads only whole records", async (t) => {
-	const root = mkdtempSync(join(tmpdir(), "limen-plant-write-"));
+	const root = mkdtempSync(join(tmpdir(), "lim-project-write-"));
 	const dir = join(root, ".limen", "jobs", JOB);
 	const stop = join(root, "stop");
 	await writeRecord(dir, { label: "first" });
@@ -329,7 +329,7 @@ test("landable: its reviewer is done on the job's branch, started after the job,
 				verdict: "PASS",
 				sha: tip.slice(0, 12),
 				reason: null,
-				answers: [{ id: "AC-tests", answer: "met", evidence: "the plant's landable job" }],
+				answers: [{ id: "AC-tests", answer: "met", evidence: "the project's landable job" }],
 				findings: [],
 			},
 			after: true,

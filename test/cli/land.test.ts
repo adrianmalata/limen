@@ -401,7 +401,7 @@ test("land writes the closed ticket's outcome.md in its closing commit: the titl
 			lines.every((line) => line.length <= 100),
 		],
 		[
-			["# F001 · The demo plant has one ticket", "", `Landed: ${day}, merge ${merge.slice(0, 12)}, job ${id}`],
+			["# F001 · The demo project has one ticket", "", `Landed: ${day}, merge ${merge.slice(0, 12)}, job ${id}`],
 			landFacts(p, id, reviewer, tip),
 			`Commits: ${commitItems(jobRecord(p, id)?.commits ?? [])}`,
 			true,
@@ -1634,7 +1634,7 @@ test("NOTE_WITHOUT_CLOSE: land --note with --keep-open exits 1 before its merge,
 });
 
 // The ticket fails on a place id the map lacks, which land checks only with the picture module on (A-048). The fix line
-// names the job's continuation, the job's own way to change its branch, since R-165 cut the keeper it named before.
+// names the job's continuation, the job's own way to change its branch, since R-165 cut the spec role it named before.
 test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check exits 1 with the job's continuation and leaves the snapshot identical", async (t) => {
 	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
@@ -2124,17 +2124,94 @@ test("RUN_NOT_PASSED: land of a job whose run recorded AC-gate not run for a gat
 	const tip = git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "");
 	const { run, before, after } = refusedLand(p, [id]);
 	const short = tip.slice(0, 12);
-	const reason = "the command sets PATH; a criteria run runs only root's tools, on the declared PATH of root's folders";
+	const reason = `the command sets PATH; ${ROOT_TOOLS}`;
+	// R-085 Change 5 (R-188 open point 3): a continue runs the same gate command again, so the step is the owner's.
+	const step = `the owner changes gateCommand in ${LIMITS} so that it sets no PATH and names no home, ${CHANNEL}`;
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after],
 		[
 			1,
-			{ class: "refused", code: "RUN_NOT_PASSED", next: `limen show ${id}` },
+			{ class: "refused", code: "RUN_NOT_PASSED", next: GATE_REFUSED_REQUEST },
 			[
-				`land refused: Limen's run of the criteria of job ${id} at ${short}, the commit this land merges, is not run, and land merges only a tip whose run passed; limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs:`,
+				`${notRunHead(id, short)}; ${step}; ${OWN_RERUN(id)}:`,
 				`Criteria at ${short}: not run: AC-gate not run: ${reason}`,
 				"",
 			].join("\n"),
+			before,
+		],
+		run.stderr,
+	);
+});
+
+/** The words that end the reason of a command a criteria run refuses (A-025, R-188). */
+const ROOT_TOOLS = "a criteria run runs only root's tools, on the declared PATH of root's folders";
+/** The project's limits file, an owner file, and the owner channel's step that changes it. */
+const LIMITS = ".agents/limen/limits.json";
+const CHANNEL = "through the owner channel's land-owner";
+/** The head of land's refusal of the run at `short` of the job `id` that is not run, up to the step it names. */
+const notRunHead = (id: string, short: string) =>
+	`land refused: Limen's run of the criteria of job ${id} at ${short}, the commit this land merges, is not run, ` +
+	"and land merges only a tip whose run passed";
+/** What follows the step: the continuation that ends the job done again, once the copy holds the step. */
+const OWN_RERUN = (id: string) =>
+	`once the published copy holds it, limen continue ${id} "instruction" ends the job done at its tip, ` +
+	"which Limen then runs";
+/** The owner's request of a gate command that sets no PATH and names no home (R-085 Change 5). */
+const GATE_REFUSED_REQUEST = ownerRequest({
+	need: `a gateCommand in ${LIMITS} that sets no PATH and names no home`,
+	without: "no land of this project merges, since every criteria run records AC-gate not run",
+	question: "Do you change gateCommand so that it sets no PATH and names no home?",
+});
+
+// R-085 Change 5 (R-188 open point 3): a continue runs the ticket's Check again as it stands, so the step a Check the
+// run refused gives is its change in the ticket, committed, which a continuation then reads from the published copy.
+test("RUN_NOT_PASSED: a run whose Check names the home refuses land with the ticket's commit in next", async (t) => {
+	const p = await fresh(t);
+	const text = await readFile(join(p.root, TICKET), "utf8");
+	await writeFile(join(p.root, TICKET), `${text}- AC-2 Check: \`test -d "$HOME"\`\n`);
+	git(p.root, "commit", "-qam", "a Check that names the home");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = done(p);
+	const short = git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "").slice(0, 12);
+	const { run, before, after } = refusedLand(p, [id]);
+	const reason = `the command names the account's home ($HOME); ${ROOT_TOOLS}`;
+	const step =
+		"change the Check of AC-2 in ticket F001 so that it sets no PATH and names no home, and commit the ticket with " +
+		"limen ticket commit F001";
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "RUN_NOT_PASSED", next: "limen ticket commit F001" },
+			`${notRunHead(id, short)}; ${step}; ${OWN_RERUN(id)}:\nCriteria at ${short}: not run: AC-2 not run: ${reason}\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// R-085 Change 5: a project whose limits file sets no gateCommand leaves every run's gate not run, which no continue
+// mends, so the step is the owner's setting through the owner channel, with the ready request for it.
+test("RUN_NOT_PASSED: a run whose gate had no command refuses land with the owner's request in next", async (t) => {
+	const p = await fresh(t);
+	await writeLimits(p.root, { gateCommand: undefined });
+	git(p.root, "commit", "-qam", "a limits file with no gate command");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = done(p);
+	const short = git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "").slice(0, 12);
+	const { run, before, after } = refusedLand(p, [id]);
+	const step = `the owner sets gateCommand, a shell command that is not empty, in ${LIMITS} ${CHANNEL}`;
+	const next = ownerRequest({
+		need: `gateCommand, a shell command that is not empty, set in ${LIMITS}`,
+		without: "no land of this project merges, since every criteria run records AC-gate not run",
+		question: "Which command is this project's gate (gateCommand)?",
+	});
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).split("\n")[0], after],
+		[
+			1,
+			{ class: "refused", code: "RUN_NOT_PASSED", next },
+			`${notRunHead(id, short)}; ${step}; ${OWN_RERUN(id)}:`,
 			before,
 		],
 		run.stderr,
@@ -2352,10 +2429,8 @@ test("limen land: a done job fast-forwards with no question, a landed branch is 
 		["", [tipA, tipB], status],
 	);
 	const board = git(p.root, "show", "main:spec/build.md");
-	assert.match(
-		board,
-		/\n## Now\n\n- none\n[\s\S]*\n## Proven\n\n[^\n]*\n\n- The demo plant has one ticket \(F001\) · \d{4}-\d\d-\d\d\n/,
-	);
+	const proven = String.raw`\n## Proven\n\n[^\n]*\n\n- The demo project has one ticket \(F001\) · \d{4}-\d\d-\d\d\n`;
+	assert.match(board, new RegExp(String.raw`\n## Now\n\n- none\n[\s\S]*${proven}`));
 });
 
 /** A planned ticket's text numbered `code` that passes the strict check of a changed ticket. */

@@ -1,16 +1,15 @@
 // The one declaration of the Pi API that Limen's hooks use (T-32 (1)): the members of `pi` they call, the payload of
 // each event whose fields they read, the fields of the context, what the status line that a hook sets through Pi's
 // `setFooter` reads, what an entry renderer that draws the footer or a question's block reads (R-073), and what a
-// handler of a run's end gives Pi to append (R-207). A handler,
-// the status line's factory and an entry renderer get Pi's values unchecked and read them only through a guard here,
-// which returns the value itself or throws BAD_DATA naming the place and the field (T-27 (2), D-055 (2)). Pi reports a
-// handler's error as an
-// extension error, except at `tool_call`, where it rethrows the error and blocks the tool call, and in a tool, whose
-// error becomes an error tool result; both reach only the model. So every hook registers each handler, tool and
-// command through `recorded`, which writes a guard's refusal where Limen reads it before the error reaches Pi
-// (T-32 (4)): in a job, its record, whose end it makes `failed`, kind `engine-error`; in a coordinator's session, the
-// refusal file of its process, which `limen status` names. The contract of test/runtime/pi-contract.test.ts compiles
-// these declarations against Pi 1.5.1's own types (D-055 (1)), so that they cannot drift from Pi unseen.
+// handler of a run's end gives Pi to append (R-207). A handler, the status line's factory and an entry renderer get
+// Pi's values unchecked and read them only through a guard here, which returns the value itself or throws BAD_DATA
+// naming the place and the field (T-27 (2), D-055 (2)). Pi reports a handler's error as an extension error, except at
+// `tool_call`, where it rethrows the error and blocks the tool call, and in a tool, whose error becomes an error tool
+// result; both reach only the model. So every hook registers each handler, tool and command through `recorded`, which
+// writes a guard's refusal where Limen reads it before the error reaches Pi (T-32 (4)): in a job, its record, whose end
+// it makes `failed`, kind `engine-error`; in a coordinator's session, the refusal file of its process, which
+// `limen status` names. The contract of test/runtime/pi-contract.test.ts compiles these declarations against Pi 1.5.1's
+// own types (D-055 (1)), so that they cannot drift from Pi unseen.
 import { join } from "node:path";
 import { at, refusedValue } from "../boundary.ts";
 import { transport } from "../config.ts";
@@ -195,7 +194,9 @@ export type PiTheme = { fg(color: "dim", text: string): string };
 export type PiFooterData = { getExtensionStatuses(): ReadonlyMap<string, string> };
 /** The three values Pi gives the status line's factory, as `piFooterParts` checks them. */
 export type PiFooterParts = { readonly tui: PiTui; readonly theme: PiTheme; readonly footerData: PiFooterData };
-/** The status line as Pi draws it (pi-tui `Component`, with `dispose`): its lines at a width, a cache reset, its end. */
+/**
+ * The status line as Pi draws it (pi-tui `Component`, with `dispose`): its lines at a width, a cache reset, its end.
+ */
 export type PiFooter = { render(width: number): string[]; invalidate(): void; dispose(): void };
 /**
  * What makes the status line: Pi calls it at once, inside `setFooter`, with its terminal UI, its theme and the status
@@ -636,7 +637,9 @@ const CONTEXT: { readonly [K in keyof PiContext]-?: Check } = {
 	getContextUsage: callable,
 };
 
-/** The checks of what the status line reads: the UI's setter, the three values its factory gets, the session's branch. */
+/**
+ * The checks of what the status line reads: the UI's setter, the three values its factory gets, the session's branch.
+ */
 const FOOTER_UI = shape<PiFooterUi>({ setFooter: callable });
 const TUI = shape<PiTui>({ requestRender: callable });
 const THEME = shape<PiTheme>({ fg: callable });
@@ -836,7 +839,9 @@ function assertFooterUi(place: PiPlace, ui: PiUi): asserts ui is PiUi & PiFooter
 	refuse(place, FOOTER_UI(ui, "context.ui"));
 }
 
-/** The context's UI itself, as a hook sets the status line, when its `setFooter` is a function; else BAD_DATA names it. */
+/**
+ * The context's UI itself, as a hook sets the status line, when its `setFooter` is a function; else BAD_DATA names it.
+ */
 export function piFooterUi(place: PiPlace, context: Pick<PiContext, "ui">): PiUi & PiFooterUi {
 	const { ui } = context;
 	assertFooterUi(place, ui);

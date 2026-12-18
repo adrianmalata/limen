@@ -18,7 +18,7 @@ import { limitValue } from "../src/limit-registry.ts";
 import { LimenError, usageError } from "../src/outcome.ts";
 import { bestEffort, type SideFailureSink } from "../src/side.ts";
 import { hasCode } from "../src/system-error.ts";
-import { EGRESS_HOST_PATTERNS, EGRESS_HOSTS, EGRESS_PORT, listedHost } from "./egress.ts";
+import { EGRESS_PORT, listedHost, listedHosts } from "./egress.ts";
 import { printable, reason, type SeatOutcome, toolOutcome } from "./tool-outcome.ts";
 
 const SCRIPT = "/opt/limen/seat/egress-proxy.ts";
@@ -438,10 +438,10 @@ export async function startProxy(
 			await listen().catch((error: unknown) => {
 				throw unlistened(port, error);
 			});
-			const listed = `the listed hosts (names: ${EGRESS_HOSTS.length}, patterns: ${EGRESS_HOST_PATTERNS.length})`;
+			// T-10, R-085 Change 4: the line, which the journal keeps, fits 100 characters at the widest port.
 			return {
 				code: 0,
-				stdout: `listening on 127.0.0.1:${port}; tunnels CONNECT to port 443 of ${listed}\n`,
+				stdout: `listening on 127.0.0.1:${port}; tunnels CONNECT to port 443 of listed hosts (${listedHosts()})\n`,
 				stderr: "",
 			};
 		},

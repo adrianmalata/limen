@@ -495,6 +495,15 @@ function indexGitlinks(cwd: string): ReadonlyMap<string, string> {
 	return links;
 }
 /**
+ * The files that the index of the checkout at `cwd` tracks below `paths`, each a path from its root (`ls-files -z`), in
+ * git's order; a failed listing is the environment's (GIT_FAILED, exit 4).
+ */
+export function trackedFiles(cwd: string, paths: readonly string[]): readonly string[] {
+	return requireGit(cwd, ["ls-files", "-z", "--", ...paths])
+		.stdout.split("\0")
+		.filter((path) => path !== "");
+}
+/**
  * The nested repositories that `treeish` records in the checkout at `cwd` (gitlinks, mode 160000), each path with the
  * commit it records: a registered submodule, or a folder with its own `.git` that `add -A` took as one.
  */

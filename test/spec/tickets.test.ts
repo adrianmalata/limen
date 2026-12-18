@@ -9,10 +9,11 @@ import { readTickets } from "../../src/spec/tickets.ts";
 
 const tickets: Record<string, string> = {
 	"active/F780-place":
-		"---\ntouches:\n  - plant.viewer\n  - plant.misspelled\nopened: 2026-10-06\n---\n# F780 · Place\n\n## Outcome\n\nAdam reads **one** page. It stays current.\n",
+		"---\ntouches:\n  - project.viewer\n  - project.misspelled\nopened: 2026-10-06\n---\n# F780 · Place\n\n" +
+		"## Outcome\n\nAdam reads **one** page. It stays current.\n",
 	"active/F781-fields": `---
-touch: plant.viewer
-touches: plant.viewer
+touch: project.viewer
+touches: project.viewer
 opened: 2026-02-30
 wrong: "First line\\nsecond line"
 wrong: This is wrong.
@@ -25,16 +26,16 @@ wrong-on: 2026-10-06
 	"active/F783-legacy": "# F783 Legacy ticket\n",
 	"active/F785-duplicate": `---
 touches:
-  - plant.viewer
-  - plant.viewer
+  - project.viewer
+  - project.viewer
 opened: 2026-10-06
 wrong: The context is lost.
 wrong-on: 2026-10-04
 ---
 # F785 · Duplicate place
 `,
-	"active/F786-unclosed": "---\ntouches:\n  - plant.viewer\n",
-	"active/F778-finish-signal": "---\ntouches:\n  - plant.viewer\nopened: 2026-10-06\n---\n# F778 · Finish signal\n",
+	"active/F786-unclosed": "---\ntouches:\n  - project.viewer\n",
+	"active/F778-finish-signal": "---\ntouches:\n  - project.viewer\nopened: 2026-10-06\n---\n# F778 · Finish signal\n",
 	"active/F778-job-done": "# F778 · Job done\n",
 	"done/2026-10/F778-older": "# F778 · Older\n",
 	// R-140 Change 4: planned/ needs front matter as active/ does; dropped/, as done/, is history and needs none.
@@ -87,7 +88,7 @@ test("each ticket fault is reported at its own file and line with a fix, and the
 	// R-061 Decision 11: Picture computes the purpose from the ticket's `## Outcome` itself.
 	const f780 = byId.get("f780");
 	assert.equal(f780 && withOutcome(f780).purpose, "Adam reads one page.");
-	assert.deepEqual(byId.get("f780")?.touches, ["plant.viewer", "plant.misspelled"]);
+	assert.deepEqual(byId.get("f780")?.touches, ["project.viewer", "project.misspelled"]);
 	assert.deepEqual(byId.get("f781")?.wrong, { problem: "This is wrong.", on: "2026-10-06" });
 	assert.deepEqual([byId.get("f782")?.wrong, byId.get("f783")?.title], [null, "Legacy ticket"]);
 	assert.deepEqual(byId.get("f785")?.wrong, { problem: "The context is lost.", on: "2026-10-04" });

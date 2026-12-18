@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import test, { type TestContext } from "node:test";
+import { EGRESS_HOST_PATTERNS, EGRESS_HOSTS } from "../../seat/egress.ts";
 // The namespace import names `startProxy` (R-249) only where a test calls it, so the file loads at a commit before it.
 import * as proxyTool from "../../seat/egress-proxy.ts";
 import { egressProxy, listenProxy, nonPublicAddress, type ProxyClock } from "../../seat/egress-proxy.ts";
@@ -451,6 +452,15 @@ test("STEP_FAILED: a proxy whose listen fails for another reason than a port ano
 		},
 		run.stderr,
 	);
+});
+
+// T-10, R-085 Change 4 (R-173 open point 4): the start line, which the journal keeps, counts the names and the patterns
+// the proxy tunnels to within 100 characters, at the widest port.
+test("T-10: the proxy's start line counts its hosts within 100 characters, at the widest port", async () => {
+	const run = await proxyTool.startProxy(["run"], 65_535, async () => undefined);
+	const listed = `names: ${EGRESS_HOSTS.length}, patterns: ${EGRESS_HOST_PATTERNS.length}`;
+	const line = `listening on 127.0.0.1:65535; tunnels CONNECT to port 443 of listed hosts (${listed})`;
+	assert.deepEqual([run.code, run.stdout, [...line].length <= 100], [0, `${line}\n`, true], run.stderr);
 });
 
 test("the proxy's start with other words than run exits 2 with its usage and the final line, and listens nowhere", async () => {

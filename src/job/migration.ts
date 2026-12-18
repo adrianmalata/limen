@@ -31,7 +31,8 @@
 // for each file (src/spec/map-check.ts, R-260 Decision 1). After the module lines the report names what the groups of
 // an older Limen left, which it changes not: the registrations `.limen/group-leads/` of the hook an older Limen ran in
 // a group's coordinator session, for removal, and each run neither stopped nor closed, to stop or close before the
-// deployment (R-206 Change 9).
+// deployment (R-206 Change 9). After the map's lines it names each line of the project's own tracked text that names a
+// removed command or flag, with what to use now, which it changes not either (src/project/removed-names.ts, R-085).
 import { existsSync, lstatSync, type Stats } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -47,6 +48,7 @@ import { PROJECT_LIMITS } from "../project/limits.ts";
 import { guardRefusal, installMainGuard, type MainGuard, mainGuardState } from "../project/main-guard.ts";
 import { MODULES, type Module } from "../project/modules.ts";
 import { driftLines, type OwnerDrift, ownerDrift, settingLines } from "../project/owner-drift.ts";
+import { removedNameLines } from "../project/removed-names.ts";
 import { startingJob } from "../runtime/liveness.ts";
 import { holdsProcesses, STARTUP_GRACE_MS } from "../runtime/reap.ts";
 import { JOB_ROLES } from "../runtime/roles.ts";
@@ -230,6 +232,11 @@ export type MigrationReport = {
 	 * which the run rewrites, or with a dry run would (R-260 Decision 1).
 	 */
 	readonly map: readonly string[];
+	/**
+	 * The lines of the project's own tracked text that name a removed command or flag, each with what to use now, which
+	 * the run changes not (R-085 Change 2); a run reads them as it leaves the files.
+	 */
+	readonly removedNames: readonly string[];
 	readonly olderIds: readonly string[];
 	readonly collisions: ReadonlyArray<{ readonly token: string; readonly ids: readonly string[] }>;
 	readonly unmigratedShares: ReadonlyArray<{
@@ -369,6 +376,7 @@ export function migrationOperation(
 				boardWritten: undefined,
 				guard,
 				map,
+				removedNames: removedNameLines(root),
 			};
 			return { root, ids: folders.ids, report };
 		},
@@ -384,7 +392,10 @@ export function migrationOperation(
 				await installMainGuard(root, MIGRATE);
 			}
 			const map = await rewriteMapKinds(root, false);
-			return { ...report, ...(await jobSteps(root, ids, false)), dryRun: false, ticketRun, boardWritten, map };
+			const jobs = await jobSteps(root, ids, false);
+			// Read again once the tickets step has rewritten front matter, so each line is the file's as the run leaves it.
+			const removedNames = removedNameLines(root);
+			return { ...report, ...jobs, dryRun: false, ticketRun, boardWritten, map, removedNames };
 		},
 	};
 }
@@ -1068,9 +1079,10 @@ function tokenReport(
 /**
  * The report as lines for the owner: the modules, what the groups of an older Limen left (`groupLines`), each owner file
  * and switch in which the checkout differs from what the readers take, each owner setting they lack or no longer read,
- * the tickets step's lines (R-140), the board step's (R-164), each folder the run migrates, moves or finishes, each
- * removed file, each older id and each shared token, the marker step's lines, and last the folder counts. A folder that
- * is already a record needs nothing, so only the last line counts it (R-195 Decision 1).
+ * the tickets step's lines (R-140), the board step's (R-164), the hook's and the map's, each line of the project's text
+ * that names a removed command or flag (R-085), each folder the run migrates, moves or finishes, each removed file,
+ * each older id and each shared token, the marker step's lines, and last the folder counts. A folder that is already a
+ * record needs nothing, so only the last line counts it (R-195 Decision 1).
  */
 export function reportLines(report: MigrationReport): string[] {
 	const lines = [
@@ -1085,6 +1097,7 @@ export function reportLines(report: MigrationReport): string[] {
 		...boardStepLines(report.board, report.dryRun, report.boardWritten),
 		guardReportLine(dirname(dirname(report.jobsRoot)), report.guard, report.dryRun),
 		...report.map,
+		...report.removedNames,
 	];
 	const would = report.dryRun ? "would " : "";
 	for (const step of report.steps) {

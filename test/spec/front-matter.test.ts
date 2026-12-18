@@ -22,8 +22,8 @@ test("T-12: the parser reads each known key's literal value, an empty value and 
 		[
 			"---",
 			"touches:",
-			"  - plant.viewer",
-			"  - plant.cli",
+			"  - project.viewer",
+			"  - project.cli",
 			"opened: 2026-10-06",
 			"landed:",
 			"wrong: It shows the old map #12. Keep it? Yes, or (a) the old one in ~/maps, as before: a: b",
@@ -41,7 +41,7 @@ test("T-12: the parser reads each known key's literal value, an empty value and 
 			[],
 			{
 				fields: {
-					touches: ["plant.viewer", "plant.cli"],
+					touches: ["project.viewer", "project.cli"],
 					opened: "2026-10-06",
 					landed: "",
 					wrong: "It shows the old map #12. Keep it? Yes, or (a) the old one in ~/maps, as before: a: b",
@@ -130,18 +130,18 @@ const REFUSALS: ReadonlyArray<readonly [string, string, number]> = [
 	["a duplicate key", "---\nopened: 2026-10-06\nwrong: x\nopened: 2026-10-07\n---\n", 4],
 	["a value that starts with a double quote", '---\nwrong: "First line\\nsecond line"\n---\n', 2],
 	["a value that starts with a single quote", "---\nwrong: 'quoted'\n---\n", 2],
-	["an inline list", "---\nopened: 2026-10-06\ntouches: [plant.viewer, plant.cli]\n---\n", 3],
+	["an inline list", "---\nopened: 2026-10-06\ntouches: [project.viewer, project.cli]\n---\n", 3],
 	["an inline map", "---\nwrong: {problem: x}\n---\n", 2],
-	["a list item that starts with a quote", '---\ntouches:\n  - "plant.viewer"\n---\n', 3],
+	["a list item that starts with a quote", '---\ntouches:\n  - "project.viewer"\n---\n', 3],
 	["a comment line", "---\n# a comment\nopened: 2026-10-06\n---\n", 2],
-	["a list item indented by three spaces", "---\ntouches:\n  - plant.viewer\n   - plant.cli\n---\n", 4],
-	["a list item indented by a tab", "---\ntouches:\n\t- plant.viewer\n---\n", 3],
+	["a list item indented by three spaces", "---\ntouches:\n  - project.viewer\n   - project.cli\n---\n", 4],
+	["a list item indented by a tab", "---\ntouches:\n\t- project.viewer\n---\n", 3],
 	["an indented key", "---\n opened: 2026-10-06\n---\n", 2],
 	["a list item under a key with a value", "---\nopened: 2026-10-06\n  - 2026-10-07\n---\n", 3],
 	["a blank line", "---\nopened: 2026-10-06\n\nwrong: x\n---\n", 3],
 	["a key with no space after its colon", "---\nopened:2026-10-06\n---\n", 2],
-	["an unclosed fence", "---\ntouches:\n  - plant.viewer\n", 1],
-	["a key outside the known list", "---\ntouch: plant.viewer\nopened: 2026-10-06\n---\n", 2],
+	["an unclosed fence", "---\ntouches:\n  - project.viewer\n", 1],
+	["a key outside the known list", "---\ntouch: project.viewer\nopened: 2026-10-06\n---\n", 2],
 ];
 
 for (const [what, text, line] of REFUSALS) {
@@ -173,7 +173,7 @@ test("T-21: the parser refuses needs-adam and needs-adam-on as unknown ticket fi
 
 test("T-12: a refused line leaves the keys around it read, and keeps no value of its own", () => {
 	const parsed = parseFrontMatter(
-		'---\ntouch: plant.viewer\nwrong: "quoted"\nwrong-on: 2026-10-06\nopened: 2026-10-05\n---\n',
+		'---\ntouch: project.viewer\nwrong: "quoted"\nwrong-on: 2026-10-06\nopened: 2026-10-05\n---\n',
 	);
 	assert.deepEqual(
 		[refusedLines(parsed), readOf(parsed).fields],
@@ -182,14 +182,14 @@ test("T-12: a refused line leaves the keys around it read, and keeps no value of
 });
 
 test("T-12: an unclosed fence reads no field, refuses no line inside it, and leaves the whole text as the body", () => {
-	const text = "---\ntouches:\n  - plant.viewer\n# F786 · Unclosed\n";
+	const text = "---\ntouches:\n  - project.viewer\n# F786 · Unclosed\n";
 	const parsed = parseFrontMatter(text);
 	assert.deepEqual([parsed.present, refusedLines(parsed), readOf(parsed).fields, parsed.body], [true, [1], {}, text]);
 });
 
 test("T-12: what the writer renders, the parser reads back equal, with no refusal", () => {
 	const fields = [
-		["touches", ["plant.viewer", "plant.cli"]],
+		["touches", ["project.viewer", "project.cli"]],
 		["opened", "2026-10-06"],
 		["wrong", "Keep the atlas? Yes, or (a) the old one in ~/maps"],
 		["wrong-on", "2026-10-05"],
@@ -206,13 +206,13 @@ test("T-12: what the writer renders, the parser reads back equal, with no refusa
 
 /** Each field the parser would refuse or read back otherwise, which the writer therefore never writes. */
 const UNWRITABLE: ReadonlyArray<readonly [string, string, string | readonly string[]]> = [
-	["a key outside the known list", "touch", "plant.viewer"],
+	["a key outside the known list", "touch", "project.viewer"],
 	["the cut key needs-adam", "needs-adam", "Keep the atlas?"],
 	["a value that starts with a quote", "wrong", '"quoted"'],
-	["a value that starts with a bracket", "touches", "[plant.viewer]"],
+	["a value that starts with a bracket", "touches", "[project.viewer]"],
 	["a value with a line break", "wrong", "First line\nsecond line"],
 	["a value with a carriage return", "wrong", "x\r"],
-	["a list item that starts with a brace", "touches", ["{plant.viewer}"]],
+	["a list item that starts with a brace", "touches", ["{project.viewer}"]],
 	["an empty list, which reads back as an empty value", "touches", []],
 ];
 

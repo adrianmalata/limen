@@ -87,11 +87,37 @@ test("a separate value that starts with -- is the value of a flag that allows it
 	);
 });
 
-test("REMOVED: a removed flag in the schema refuses as a flag and reads as a value after a flag that takes one", () => {
-	const spawnLike: Command = { name: "spawn", schema: [...NOTE.schema, { removed: "tab" }] };
-	const removed = refusal(spawnLike, ["--tab", "words"]);
-	assert.deepEqual([removed.class, removed.code], ["usage", "REMOVED"]);
-	assert.equal(parse(spawnLike, ["--label", "--tab", "words"]).get("label"), "--tab");
+// T-18's migration, R-085 Change 1: the table of old names left the parser at the end of the rebuild, so a former
+// command is an unknown command and a former flag an unknown flag, each with no pointer to what replaced it.
+test("UNKNOWN_COMMAND: the former command limen jobs exits 2, with limen --help in next", () => {
+	const run = limen(["jobs"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).split("\n")[0]],
+		[2, { class: "usage", code: "UNKNOWN_COMMAND", next: "limen --help" }, 'unknown command "jobs"'],
+		run.stderr,
+	);
+});
+
+test("BAD_ARGUMENT: the former flag of limen spawn --role worker exits 2, with spawn's help in next", () => {
+	const run = limen(["spawn", "--role", "worker", "work"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).split("\n")[0]],
+		[2, { class: "usage", code: "BAD_ARGUMENT", next: "limen spawn --help" }, "limen spawn: unknown flag --role"],
+		run.stderr,
+	);
+});
+
+test("BAD_ARGUMENT: the former flag of limen land --yes exits 2, with land's help in next", () => {
+	const run = limen(["land", "a1b2c3d4", "--yes"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run)],
+		[
+			2,
+			{ class: "usage", code: "BAD_ARGUMENT", next: "limen land --help" },
+			`limen land: unknown flag --yes\n${LAND_USAGE}\n`,
+		],
+		run.stderr,
+	);
 });
 
 const SPAWN_LIKE: Command = {

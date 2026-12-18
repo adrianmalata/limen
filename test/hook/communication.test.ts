@@ -1173,6 +1173,9 @@ test("A-041: with the picture module on, a picture specs file that holds only it
 	assert.deepEqual([text.endsWith(end), text.includes("Picture module")], [true, false], text);
 });
 
+/** The role an older Limen gave the spec role that R-165 cut, which a record of that time names. */
+const CUT_ROLE = "keeper";
+
 // A-038: only the coordinator, the one role that writes tickets since R-165 cut the spec role, holds the specs register
 // in its message, so only it gets it again; a job gets none, whatever role its record names, the role an older Limen
 // gave the cut spec role included.
@@ -1182,7 +1185,7 @@ test("A-038: the specs reminder reaches a coordinator, whose context message hol
 	const coordinator = specsWrite(project);
 	// The job's variables name the same variables as the coordinator's, which the test gives back after it.
 	assign(jobSession(project, home));
-	await writeRecord(job, { role: "keeper" });
+	await writeRecord(job, { role: CUT_ROLE });
 	const cut = specsWrite(project);
 	await writeRecord(job, { role: "worker" });
 	const worker = specsWrite(project);

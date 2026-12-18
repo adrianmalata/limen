@@ -1254,7 +1254,7 @@ test("limen ticket done: moves the ticket to its month with its landed date and 
 	const text = await readFile(board, "utf8");
 	assert.deepEqual(
 		[section(text, "Now"), section(text, "Proven").slice(1)],
-		[["- none"], ["- The demo plant has one ticket (F001) · 2026-11-21"]],
+		[["- none"], ["- The demo project has one ticket (F001) · 2026-11-21"]],
 	);
 	assert.match(await readFile(join(p.root, done), "utf8"), /^---\n[\s\S]*\nlanded: 2026-11-21\n---\n/);
 	assert.deepEqual(
@@ -1520,20 +1520,16 @@ test("ticket new takes the number after the highest ticket folder, though a job'
 	assert.deepEqual([run.status, readOutcome(run).ids], [0, { ticket: "F002" }], run.stderr);
 });
 
-// R-065 Change 9, T-18: a ticket starts in planned/, and `ticket start` moves it, so the lane flag goes with a line.
-test("REMOVED: ticket new --lane active exits 2, says the flag was removed, names ticket new with its title in next, and writes no ticket", async (t) => {
+// R-065 Change 9, T-18: a ticket starts in planned/, and `ticket start` moves it, so the lane flag went; since R-085 it
+// is an unknown flag.
+test("BAD_ARGUMENT: ticket new --lane active exits 2 as an unknown flag and writes no ticket", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["ticket", "new", "Spawn names every missing route flag", "--lane", "active"]);
 	assert.deepEqual(
-		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
-		[
-			2,
-			{ class: "usage", code: "REMOVED", next: "limen ticket new 'Spawn names every missing route flag'" },
-			"limen ticket new --lane was removed with tickets written straight into active/ (R-065); limen ticket new writes a ticket in planned/, and limen ticket start with its number moves it to active/ in one commit\n",
-			before,
-		],
+		[run.status, readOutcome(run), outputText(run).split("\n")[0], snapshot(p.root)],
+		[2, newUsage("BAD_ARGUMENT"), "limen ticket new: unknown flag --lane", before],
 		run.stderr,
 	);
 });
@@ -1746,9 +1742,9 @@ test("limen ticket drop: moves the ticket to its month in dropped/ with its drop
 			"Drop F001: the owner chose another way\n\nLimen-Command: ticket drop F001",
 			["M\tspec/build.md", `D\t${TICKET}`, `A\t${folder}/outcome.md`, `A\t${folder}/ticket.md`].join("\n"),
 			true,
-			`# F001 · The demo plant has one ticket\n\nDropped: ${localDay()}\nWhy: the owner chose another way\n`,
+			`# F001 · The demo project has one ticket\n\nDropped: ${localDay()}\nWhy: the owner chose another way\n`,
 			["- none"],
-			[`- The demo plant has one ticket (F001) · ${localDay()}`],
+			[`- The demo project has one ticket (F001) · ${localDay()}`],
 			"",
 		],
 		run.stderr,
@@ -2384,7 +2380,7 @@ test("ticket done writes the closed ticket's outcome.md, its title and its Lande
 	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
 	assert.equal(
 		git(p.root, "show", "HEAD:spec/features/done/2026-11/F001-demo/outcome.md"),
-		"# F001 · The demo plant has one ticket\n\nLanded: 2026-11-21",
+		"# F001 · The demo project has one ticket\n\nLanded: 2026-11-21",
 	);
 });
 

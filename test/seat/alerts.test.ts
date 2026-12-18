@@ -848,7 +848,7 @@ function escalation(id: string, asked: string, fields: Record<string, unknown> =
 	};
 }
 
-// T-05 3a, A-066, R-178 Decision (10): the bell sends escalation for an escalation until the owner resolved it.
+// T-05 3a, A-066, R-178 Decision (10): alerts send escalation for an escalation until the owner resolved it.
 test("escalation: an open escalation past the grace rings once by its number, and one the owner resolved rings nothing", async (t) => {
 	const [f, server] = [await fixture(t), await ntfy(t)];
 	await published(t, f.synchronizer);

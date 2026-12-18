@@ -500,6 +500,7 @@ async function mergeStep(plan: LandPlan, land: LandRequest, out: CommandText, in
 	} else {
 		await moveMain({
 			root: repository,
+			branch: target,
 			from: before,
 			to,
 			reflog: `limen land ${plan.id}`,

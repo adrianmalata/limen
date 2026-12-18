@@ -33,7 +33,7 @@ import { jobRole } from "../runtime/roles.ts";
 import { bestEffort, type SideFailureSink, sideFailure } from "../side.ts";
 import { CHECK_TIMEOUT_MINUTES, type Criterion, GATE_ID } from "../spec/acceptance.ts";
 import { worktreeLock } from "./creation.ts";
-import { freshOutputFolder, openOutput, outputTail, ranMark, resultFailed } from "./criteria-output.ts";
+import { freshOutputFolder, openOutput, outputTail, ROOT_TOOLS, ranMark, resultFailed } from "./criteria-output.ts";
 import { isTerminal, repositoryOf } from "./job.ts";
 import {
 	appendLimenLog,
@@ -341,8 +341,6 @@ function gateOf(plan: RunPlan): { readonly command: string } | { readonly missin
 	}
 }
 
-/** The words that end the reason of each command a run refuses (`commandRefusal`). */
-const ROOT_TOOLS = "a criteria run runs only root's tools, on the declared PATH of root's folders";
 /** An assignment of PATH, alone or after `export` or `env`; a longer name that ends in PATH, as MANPATH, is not one. */
 const SETS_PATH = /(?<!\w)PATH\+?=/;
 /**

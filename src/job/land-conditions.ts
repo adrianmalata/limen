@@ -6,10 +6,13 @@
 import { join } from "node:path";
 import { shownField } from "../boundary.ts";
 import { LimenError, type Refusal, refused } from "../outcome.ts";
+import { ownerRequest } from "../owner/request.ts";
 import { limenCommand } from "../parser.ts";
 import { branchTipOrFailure, changedPaths, holdsCommit } from "../project/git.ts";
+import { GATE_EXPECTED, PROJECT_LIMITS } from "../project/limits.ts";
 import { jobRole } from "../runtime/roles.ts";
-import { failedRunNote, failedRunText } from "./criteria-output.ts";
+import { GATE_ID } from "../spec/acceptance.ts";
+import { failedRunNote, failedRunText, notRunCauses } from "./criteria-output.ts";
 import { isTerminal, repositoryOf } from "./job.ts";
 import { filedOnMain } from "./prior-findings.ts";
 import { type CriteriaRun, type JobRecord, jobFoldersSync, recordOrDamageSync, startOrder } from "./record.ts";
@@ -215,7 +218,8 @@ function short(sha: string): string {
  * instruction code builds from those IDs, in the words a review's spawn refuses it with (`failedRunText`,
  * `repairCommand`), cut to the lead's word limit for a worker's spawn (`failedRunNote`); a run that has not ended, and
  * a writing job that has not ended, name the land again, whose wake comes; a run not run, and none at the tip of a
- * finished job, show the job, and say what ends it done at its tip again, which Limen then runs (`runRepair`).
+ * finished job, show the job, and say what ends it done at its tip again, which Limen then runs (`runRepair`), a run
+ * not run after the step its reason gives first, which `next` names then (`notRunStep`, R-085 Change 5).
  */
 function runRefusal(at: At): Refusal | undefined {
 	const { id, jobDir, record } = at.writer;
@@ -243,8 +247,9 @@ function runRefusal(at: At): Refusal | undefined {
 		return refused("RUN_NOT_PASSED", `land refused: ${of} has not ended, and ${ONLY_PASSED}; ${wait}`, at.again);
 	}
 	if (run !== undefined) {
-		const head = `land refused: ${of} is not run, and ${ONLY_PASSED}; ${rerun}:`;
-		return refused("RUN_NOT_PASSED", [head, criteriaLineWithReason(run)].join("\n"), show);
+		const step = notRunStep(at, run, rerun);
+		const head = `land refused: ${of} is not run, and ${ONLY_PASSED}; ${step?.text ?? rerun}:`;
+		return refused("RUN_NOT_PASSED", [head, criteriaLineWithReason(run)].join("\n"), step?.next ?? show);
 	}
 	if (!isTerminal(record.state)) {
 		const wait = "its wake comes once it ends, so run this land again then";
@@ -260,6 +265,77 @@ function runRefusal(at: At): Refusal | undefined {
 		`land refused: job ${id} has no passed run, since ${why}; ${ONLY_PASSED}, and ${rerun}`,
 		show,
 	);
+}
+
+/** A step a refusal names before the run again, and the command of it that the refusal's `next` names. */
+type Step = { readonly text: string; readonly next: string };
+
+/**
+ * The step the reason of the run `run` at the tip of `at`, not run, gives before `rerun` ends the writing job done at
+ * its tip again (R-085 Change 5, R-188 open point 3), since a continuation runs the same commands again: a Check whose
+ * command the run refused, which sets PATH or names the account's home, is changed in the ticket and committed with
+ * `limen ticket commit`, its `next`; the gate's command, refused or unset, the owner changes or sets in the limits file
+ * through the owner channel, with the ready request for it in `next` when no Check needs a change (T-21 (1)). Undefined
+ * for any other reason, whose step is `rerun` alone.
+ */
+function notRunStep(at: At, run: CriteriaRun, rerun: string): Step | undefined {
+	const { refused: ids, noGate } = notRunCauses(run);
+	const steps = [checkStep(at.writer.record, ids), gateStep(ids.includes(GATE_ID), noGate)].flatMap((step) =>
+		step === undefined ? [] : [step],
+	);
+	const [first] = steps;
+	if (first === undefined) {
+		return undefined;
+	}
+	const text = steps.map((step) => step.text).join("; and ");
+	const held = steps.length === 1 ? "it" : "both";
+	return { text: `${text}; once the published copy holds ${held}, ${rerun}`, next: first.next };
+}
+
+/**
+ * What the Checks of the ticket of `record` whose commands a run refused, of `ids`, take before a run again: their
+ * change in the ticket, which `limen ticket commit` commits; none when no Check of the ticket was refused.
+ */
+function checkStep(record: JobRecord, ids: readonly string[]): Step | undefined {
+	const checks = ids.filter((id) => id !== GATE_ID);
+	const code = record.ticket === undefined ? undefined : ticketNumberOf(record.ticket);
+	if (checks.length === 0 || code === undefined) {
+		return undefined;
+	}
+	const commit = limenCommand("ticket commit", { positionals: [code] });
+	const [which, rule] =
+		checks.length === 1 ? ["Check", "it sets no PATH and names"] : ["Checks", "they set no PATH and name"];
+	const change = `change the ${which} of ${checks.join(", ")} in ticket ${code} so that ${rule} no home`;
+	return { text: `${change}, and commit the ticket with ${commit}`, next: commit };
+}
+
+/** Why a land waits for the owner's gate command, the part of the owner's request that says what goes on without it. */
+const GATE_WITHOUT = `no land of this project merges, since every criteria run records ${GATE_ID} not run`;
+
+/**
+ * What the gate's command takes before a run again, the owner's step through the owner channel with the ready request
+ * for it (T-21 (1)): the change of a command the run refused, `refusedGate`, or the setting of one the limits file does
+ * not set, `noGate`; none for any other reason.
+ */
+function gateStep(refusedGate: boolean, noGate: boolean): Step | undefined {
+	const channel = "through the owner channel's land-owner";
+	if (refusedGate) {
+		const need = `a gateCommand in ${PROJECT_LIMITS} that sets no PATH and names no home`;
+		const question = "Do you change gateCommand so that it sets no PATH and names no home?";
+		return {
+			text: `the owner changes gateCommand in ${PROJECT_LIMITS} so that it sets no PATH and names no home, ${channel}`,
+			next: ownerRequest({ need, without: GATE_WITHOUT, question }),
+		};
+	}
+	if (noGate) {
+		const need = `gateCommand, ${GATE_EXPECTED}, set in ${PROJECT_LIMITS}`;
+		const question = "Which command is this project's gate (gateCommand)?";
+		return {
+			text: `the owner sets gateCommand, ${GATE_EXPECTED}, in ${PROJECT_LIMITS} ${channel}`,
+			next: ownerRequest({ need, without: GATE_WITHOUT, question }),
+		};
+	}
+	return undefined;
 }
 
 /**

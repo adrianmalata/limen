@@ -238,21 +238,21 @@ test("limen stats counts a job of the job archive as a record of its route and r
 	]);
 });
 
+/** The role an older Limen wrote in the records of the spec role R-165 cut, which `limen stats` reads as any role's. */
+const CUT_ROLE = "keeper";
+
 // R-165 Change 3: the spec role is cut, and the records of its jobs that ran stay history in the job archive, under the
 // role an older Limen wrote, read like any other role, as a scout's are (T-33).
 test("limen stats reads an archived record of a job of the cut spec role as a row of its role", async (t) => {
 	const p = await project(t);
 	const times = ["2026-10-02T08:00:00.000Z", "2026-10-02T08:01:00.000Z", "2026-10-02T08:15:00.000Z"];
-	const archived = join(p.root, ".limen", "archive", "2026-10", "2026-10-02-keeper-5e6f7a8b");
-	await writeRecord(archived, { role: "keeper", route: HIGH, ...ran("done", times) });
+	const archived = join(p.root, ".limen", "archive", "2026-10", `2026-10-02-${CUT_ROLE}-5e6f7a8b`);
+	await writeRecord(archived, { role: CUT_ROLE, route: HIGH, ...ran("done", times) });
 	const run = limen(p, ["stats"]);
 	const lines = outputText(run).split("\n");
+	const row = new RegExp(`^ {2}anthropic/claude-opus-5-5 high {2}${CUT_ROLE} +1 +1 +0 `);
 	assert.deepEqual(
-		[
-			run.status,
-			lines[0],
-			lines.filter((line) => /^ {2}anthropic\/claude-opus-5-5 high {2}keeper +1 +1 +0 /.test(line)),
-		],
+		[run.status, lines[0], lines.filter((line) => row.test(line))],
 		[0, "Jobs by route and role (1 record, 2026-10-02 to 2026-10-02)", [lines[2]]],
 		run.stderr,
 	);

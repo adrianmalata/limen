@@ -1,8 +1,8 @@
 <!-- PL: Ticket R-085 (etap 9, pair z arkuszem wariantów D-054 (3), odpowiedzi w D-279): tabela starych nazw poleceń
 znika, pomoc dostaje ostateczne podsumowania (seat sweep, migrate, github connect), linie narzędzi seata mieszczą się w
 100 znakach, a odmowy CHECKOUT_BEHIND i RUN_NOT_PASSED nazywają właściwy krok; `limen migrate` raportuje stare nazwy w
-plikach projektu; na końcu skan T-18 i test słownika, po zmianie nazw w R-260 (D-280). Stan: napisany 17.12,
-sprawdzony przy `ae60fadf`; `ready (D-279, D-280)`, po R-259 i R-260. -->
+plikach projektu; na końcu skan T-18 i test słownika, po zmianie nazw w R-260 (D-280); wartości fikstur testów z
+plant dostają słowo T-18 (Decyzja 2). Stan: napisany 17.12, sprawdzony ponownie w nocy przy `f3e37a0c`, `active`. -->
 
 # R-085 The table of old command names leaves; the final help
 Vision: V-7
@@ -29,6 +29,16 @@ Vision: V-7
     of a run `not run` (`runRefusal`, `src/job/land-conditions.ts`) gives `limen continue <id> "instruction"`, "which
     cannot help when the run's reason is a refused command (a `Check` or `gateCommand` that names the account's home,
     R-188) or a project with no `gateCommand`; R-085 makes that refusal name the step its reason gives".
+- Checked again at `f3e37a0c` (after R-259, R-082 and R-260): R-260 `outcome.md` → "Old words left in the code" lists
+  the old-word constants of data an older Limen wrote (`OLDER_GITHUB_MARKER`, `OLDER_PROJECT_KIND`, `CUT_ROUTE`, the
+  `keeper` entry of `ROLE_COPIES`, `OLDER_RUN_FIELDS`, `OLDER_COORDINATOR_ROLE`, `OLDER_GROUP_REGISTRATIONS`), and its
+  Open point 2 notes that `planTicketClose` and `planTicketMigration` hold "plant" to a case-blind match. R-259
+  `outcome.md` → "What keeps the word in `test/`", item 4, lists the fixture values of `test/` that still say plant
+  (the demo ticket's text and the texts that compare it, the reviewer fixtures, the README text `plant\n`, the older
+  board of `test/cli/migrate.test.ts`, a synthetic test name of `test/registry.test.ts`, the folder prefixes
+  `limen-plant-` and `limen-plant-write-`), and item 2 the place ids `plant.*` of `test/spec/`. "bell" stands once, in
+  a comment of `test/seat/alerts.test.ts:851`. `git grep -c -i -E 'plant|pulse|cabinet|doorbell|keeper' -- src hook
+  seat bin templates test` → 35 files, `src/old-names.ts` and `test/old-names.test.ts` among them.
 - The code at `a1d69592`: `src/old-names.ts` (the table, `removedCommand`, `removedFlag`, `removedRefusal`), read by
   `src/parser.ts`; `REMOVED` in `SHARED_CODES` (`src/operation.ts`) and in `docs/commands.md` (the `next` bullet lists
   each removed name); `test/old-names.test.ts`. `limen jobs` ends `{"class":"usage","code":"REMOVED","next":"limen status
@@ -57,7 +67,9 @@ Vision: V-7
    cabinet, doorbell, bell and keeper as words of identifiers, strings and comments in `src/`, `hook/`, `seat/`, `bin/`,
    `templates/` and `test/`, and in the generated `limen --help`, but on a list of old-word constants, each with its
    reason (those R-260's `outcome.md` lists, and Change 2's list of removed names); its fixture test fails before the
-   change. A test reads the glossary (`templates/registers/glossary.md`) for seat, land and wake.
+   change. A test reads the glossary (`templates/registers/glossary.md`) for seat, land and wake. The scan splits
+   identifiers into words (camelCase and `_`), so `planTicketMigration` is no hit; the fixture values of `test/` that
+   still say plant are handled as `## Decisions` 2 says.
 7. The comments of `hook/statusline.ts` and `src/runtime/pi-api.ts` that R-073 reflowed break evenly; `PiFooter*` and
    `footer statusline` keep Pi's word.
 
@@ -102,3 +114,18 @@ and writes nothing; its fixture test is the migration's test. No on-disk format 
   `CHECKOUT_BEHIND` naming the target branch and `RUN_NOT_PASSED` for a run `not run` naming its reason's step;
   `PiFooter*` kept; T-18's scan and the glossary test. The sheet's items on T-18's words and the data an older Limen
   wrote went to R-260 by D-280.
+- 2026-12-18 Decision 2 (settled by the night run of D-279 (run 2) under D-183 and D-054 (2) (b), a test-data choice
+  inside Change 6; Adrian's to overturn): a value of `test/` that is the tests' own example (the demo ticket's text,
+  the reviewer fixtures, the README text, the synthetic test name, the place ids `plant.*`, the folder prefixes, the
+  comment that says bell) is renamed to T-18's word together with every text that compares it, so the scan's list
+  holds only data an older Limen wrote; a value that stands for such data (the older board of
+  `test/cli/migrate.test.ts`, the fixtures of R-260's older-data tests) stays and is read through, or listed beside,
+  the named constant of that data with its reason. A renamed folder prefix keeps its length (`limen-plant-` is 12
+  characters), since a test output that wraps on a temporary path, as A-066's does (R-202 open point 4), would move.
+- 2026-12-18 Decision 3 (settled by `limen-rebuild-127` under D-183 and D-186, as R-253 Decision 1 was; Adrian's to
+  overturn): the main session's gate (`node_modules/.rebuild-review/R-085.gate`, exit 2) stopped at `tsc`:
+  `src/registry.ts(1399,23): error TS2322: Type 'boolean' is not assignable to type 'true'`, in the `github ensure` entry
+  that the resumed implementer put back as at HEAD (its `ENSURE_ROOT` revert) after this ticket changed the parser's
+  types. The ticket causes it, so a fresh implementer fixes it in the smallest form that keeps the entry's behaviour, then
+  runs `npx tsc --noEmit` last; the gate runs again on its tree. `fails-before.mjs` ran on the same tests
+  (`node_modules/.rebuild-review/R-085.fails`, exit 0, 29 test files fail at HEAD).

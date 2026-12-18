@@ -56,7 +56,6 @@ import {
 	wakeLand,
 } from "../src/job/wake-text.ts";
 import { limitValue } from "../src/limit-registry.ts";
-import { removedCommand } from "../src/old-names.ts";
 import { LimenError } from "../src/outcome.ts";
 import { unlandedBranches } from "../src/project/git.ts";
 import { type ProjectWake, projectWakeGone, projectWakeHeader, projectWakes } from "../src/project/project-wake.ts";
@@ -830,12 +829,6 @@ function registerLimenCommand(pi: Pick<PiApi, "registerCommand">, hook: WakeSess
 		handler: recorded(async (rawArgs: unknown, rawContext: unknown) => {
 			const request = piCommandArgs("limen", rawArgs).trim();
 			const commandContext = piContext("command limen", rawContext, ["ui"]);
-			// A removed command typed here gets its removal line; any other word would toggle the mute state below.
-			const removed = removedCommand(request.split(/\s+/)[0] ?? "");
-			if (removed) {
-				commandContext.ui.notify(removed, "info");
-				return;
-			}
 			if (request === "on") {
 				hook.muted = false;
 			} else if (request === "off") {

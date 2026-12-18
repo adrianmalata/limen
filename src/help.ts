@@ -33,7 +33,7 @@ const visible = (registry: readonly Entry[]) => registry.filter((entry) => entry
 /** A module's one line: its public subcommands joined by `|`, and ` …` when any of them takes a word. */
 function moduleRow(registry: readonly Entry[], object: string): string {
 	const entries = visible(registry).filter((entry) => entry.object === object);
-	const takesWords = entries.some((entry) => entry.schema.some((part) => !("removed" in part)));
+	const takesWords = entries.some((entry) => entry.schema.length > 0);
 	const subcommands = entries.map((entry) => entry.name.split(" ").slice(1).join(" "));
 	return `${object} ${subcommands.join("|")}${takesWords ? " …" : ""}`;
 }

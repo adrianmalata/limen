@@ -13,6 +13,7 @@ import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
 import { GUARD_MARKER, mainGuardState, mainGuardText } from "../../src/project/main-guard.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
+import { CUT_ROUTE } from "../../src/project/routes.ts";
 import { generateBoard, treeBoard } from "../../src/spec/board.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { snapshot } from "../snapshot.ts";
@@ -1042,11 +1043,13 @@ test("the report names each of the coordinator's, the worker's and the reviewer'
 	);
 });
 
+/** The routes file of a project, an owner file, from its root. */
+const ROUTES_FILE = ".agents/limen/routes.json";
 /**
  * The report's line of a published routes file that still holds the route of the cut spec role, by the key an older
  * Limen wrote (R-165 Change 4).
  */
-const CUT_ROUTE_LINE = "keeper route in .agents/limen/routes.json: no longer read; remove it through the owner channel";
+const CUT_ROUTE_LINE = `${CUT_ROUTE} route in ${ROUTES_FILE}: no longer read; remove it through the owner channel`;
 
 // R-165 Change 4, step 6.4: no start reads the cut spec role's route, and the routes file is an owner file, so both
 // runs name the key for the owner channel's removal and write no owner file (D-182 (2), (3)).
@@ -1054,7 +1057,7 @@ test("the report of both runs names the route of the cut spec role the published
 	const p = await project(t);
 	const routes = join(p.root, ".agents/limen/routes.json");
 	const cut = { provider: "p", model: "m", thinking: "medium", timeout: "15m" };
-	await writeFile(routes, `${JSON.stringify({ ...JSON.parse(await readFile(routes, "utf8")), keeper: cut })}\n`);
+	await writeFile(routes, `${JSON.stringify({ ...JSON.parse(await readFile(routes, "utf8")), [CUT_ROUTE]: cut })}\n`);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = await readFile(routes, "utf8");
 	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
@@ -1064,7 +1067,7 @@ test("the report of both runs names the route of the cut spec role the published
 				run.status,
 				outputText(run)
 					.split("\n")
-					.filter((line) => line.startsWith("keeper route")),
+					.filter((line) => line.startsWith(`${CUT_ROUTE} route`)),
 			]),
 			await readFile(routes, "utf8"),
 		],
@@ -1083,6 +1086,58 @@ test("the report names no route of the cut spec role when the published routes f
 	const p = await project(t);
 	const run = limen(p, ["migrate", "--dry-run"]);
 	assert.deepEqual([run.status, outputText(run).includes(CUT_ROUTE_LINE)], [0, false], run.stderr);
+});
+
+/** The report's lines of the removed command names and flags it finds in the project's own text (R-085 Change 2). */
+const removedNames = (report: string) => report.split("\n").filter((line) => line.startsWith("removed name: "));
+
+/**
+ * The project's own text of the test below, by its path: the context files, a project file below `.agents/limen/`,
+ * `docs/` and a file of the tickets' history, each with a word that is no command beside the removed names.
+ */
+const OWN_TEXT = {
+	"CLAUDE.md":
+		"# Notes\n\nList them with `limen jobs`; Limen jobs run detached.\nLand with limen land a1b2c3d4 --yes.\n",
+	"docs/guide.md":
+		"The queue of jobs: limen seat queue, then limen seat sweep.\nBefore: limen sweep, then limen queue.\n",
+	".agents/limen/notes.md": "Clean up with limen prune --dry-run.\n",
+	"spec/features/dropped/notes.md": "limen jobs, in the history of the tickets.\n",
+};
+
+// T-18's migration, R-085 Change 2: the parser keeps no table of old names, so a removed name is an unknown command or
+// flag; the migration names each line of the project's own tracked text that still names one, with what to use now,
+// in a dry run and a run alike. It skips a word that is no command, the tickets' history and a file Git does not track,
+// and changes no file.
+test("limen migrate names each tracked line that names a removed command or flag, and changes none", async (t) => {
+	const p = await project(t);
+	for (const [path, text] of Object.entries(OWN_TEXT)) {
+		await mkdir(dirname(join(p.root, path)), { recursive: true });
+		await writeFile(join(p.root, path), text);
+	}
+	git(p.root, "add", ...Object.keys(OWN_TEXT));
+	git(p.root, "commit", "-q", "-m", "the project's own text");
+	await writeFile(join(p.root, "docs/draft.md"), "limen jobs, in a file Git does not track.\n");
+	const paths = [...Object.keys(OWN_TEXT), "docs/draft.md"];
+	const texts = () => Promise.all(paths.map((path) => readFile(join(p.root, path), "utf8")));
+	const before = await texts();
+	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
+	const named = [
+		"removed name: .agents/limen/notes.md:1: limen prune (use limen seat sweep)",
+		"removed name: CLAUDE.md:3: limen jobs (use limen status --all, or limen show <job> for one job)",
+		"removed name: CLAUDE.md:4: limen land --yes (use the same limen land without --yes)",
+		"removed name: docs/guide.md:2: limen sweep (use limen seat sweep), limen queue (use limen seat queue)",
+	];
+	assert.deepEqual(
+		[runs.map((run) => [run.status, removedNames(outputText(run))]), await texts()],
+		[
+			[
+				[0, named],
+				[0, named],
+			],
+			before,
+		],
+		runs.map((run) => run.stderr).join(""),
+	);
 });
 
 // R-062 Change 5, step 6.1: a copy whose limits file sets no maxJobs refuses every start, and the published vision's

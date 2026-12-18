@@ -204,6 +204,28 @@ test("a hold step's move of the target off a commit after land built its merge e
 	assert.equal(jobRecord(p, id)?.landed, undefined);
 });
 
+// R-085 Change 5 (R-187 open point 4 (b)): CHECKOUT_BEHIND said "main of <root> moved" whatever branch the land moved,
+// so a land onto another checked-out branch named the wrong one.
+test("CHECKOUT_BEHIND: a land onto another checked-out branch that the checkout cannot follow names it", async (t) => {
+	const p = await testProject();
+	t.after(() => p.cleanup());
+	const id = await landableJob(p, t);
+	git(p.root, "checkout", "-q", "-b", "feature");
+	const branch = jobRecord(p, id)?.branch ?? "";
+	// Another session writes a file the merge brings after the land's checks and before the branch moves.
+	const beforeMove = async (): Promise<void> => {
+		const [path = ""] = git(p.root, "diff", "--name-only", "HEAD", branch).split("\n");
+		await writeFile(join(p.root, path), "another session's text\n");
+	};
+	const failed = await failedLand(p, id, { beforeMove });
+	const message = failed instanceof LimenError ? failed.message : String(failed);
+	assert.deepEqual(
+		[outcomeOf(failed), message.startsWith(`feature of ${p.root} moved from `)],
+		[["environment", "CHECKOUT_BEHIND", `limen land ${id}`], true],
+		message,
+	);
+});
+
 // R-187 Change 4, R-140 open point 3 (b), R-156 open point 2: a STATE_CHANGED of the close's re-read says "so it wrote
 // nothing; run it again", which land put after "merged onto main, but its tickets stay active:", so the land said it
 // wrote nothing though its merge was written.

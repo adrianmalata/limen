@@ -2,7 +2,6 @@ import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JobRecord } from "../job/record.ts";
-import { refuseRemovedEngine } from "../old-names.ts";
 import { environmentError, LimenError, refused } from "../outcome.ts";
 import { BRIDGE, ENGINE_SETUP, type EngineInstall, engineInstall, PI, ROOT_NODE } from "../platform/engine-install.ts";
 import { checkJobAgentFolder } from "../platform/job-agent-folder.ts";
@@ -52,12 +51,11 @@ export const ENGINES: { readonly [K in EngineId]: EngineProfile } = {
 export function engineCommand(profile: EngineProfile): readonly [string, string] {
 	return [process.execPath, profile.cli()];
 }
-/** The engine a job record names; a removed one refuses with its line (exit code 1, T-18). */
+/** The engine a job record names; any other than Pi, one a cut removed included, is unknown (exit code 1, T-18). */
 export function engineProfile(id: string): EngineProfile {
 	if (id === "pi") {
 		return ENGINES[id];
 	}
-	refuseRemovedEngine(id);
 	throw refused("ENGINE_UNKNOWN", `unknown engine ${id}`);
 }
 /** The engine of the job's recorded route; a record without one ran on pi. */

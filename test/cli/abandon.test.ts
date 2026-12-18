@@ -39,7 +39,7 @@ function doneJob(p: TestProject): { id: string; branch: string; worktree: string
  * untracked file in a new folder, and an ignored file (the project ignores `.limen/`).
  */
 async function leaveWork(worktree: string): Promise<void> {
-	await writeFile(join(worktree, "README.md"), "plant, edited\n");
+	await writeFile(join(worktree, "README.md"), "project, edited\n");
 	await rm(join(worktree, TICKET));
 	await mkdir(join(worktree, "new"));
 	await writeFile(join(worktree, "new/notes.txt"), "a note the job left\n");
@@ -373,7 +373,7 @@ test("abandon keeps a worktree whose nested repository has a stash the project l
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { id, worktree, run } = await abandonWithNestedRef(p, async (nested) => {
-		await writeFile(join(nested, "README.md"), "plant, edited in the nested repository\n");
+		await writeFile(join(nested, "README.md"), "project, edited in the nested repository\n");
 		nestedGit(nested, "stash", "-q");
 	});
 	assert.equal(run.status, 0, run.stderr);

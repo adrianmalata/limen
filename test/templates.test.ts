@@ -90,8 +90,19 @@ test("T-08: no package text holds the retired certainty words plausible or unver
 	assert.deepEqual(matches(/\b(?:plausible|unverified)\b/i), []);
 });
 
-test("T-18: no package text names the owner human, the project plant or the seat machine", () => {
-	assert.deepEqual(matches(/\b(?:humans?|plants?|machines?)\b/i), []);
+// R-085 Change 6: the old-word scan of test/structure.test.ts covers T-18's banned words in every package text.
+test("T-18: no package text names the owner human or the seat machine", () => {
+	assert.deepEqual(matches(/\b(?:humans?|machines?)\b/i), []);
+});
+
+// T-18 (R-085 Change 6): seat, land and wake stay, each a term the glossary defines once (T-14).
+test("T-18: the glossary defines seat, land and wake", () => {
+	const lines = packageFile("templates/registers/glossary.md").split("\n");
+	const terms = lines.flatMap((line) => /^- ([^:]+): \S/.exec(line)?.[1] ?? []);
+	assert.deepEqual(
+		["seat", "land", "wake"].filter((term) => !terms.includes(term)),
+		[],
+	);
 });
 
 /** A source comment line (T-09), whose capture is its list of sources. */

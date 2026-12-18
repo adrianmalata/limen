@@ -196,8 +196,8 @@ test("a team job's worker spawn runs on its team's recorded route, not the worke
 	);
 });
 
-// T-18, Decision 4: a route flag sets no route any more, so it refuses with its line, which names the routes file.
-test("REMOVED: spawn --model and spawn --timeout exit 2 with their lines, which name the routes file, and leave the snapshot identical", async (t) => {
+// T-18, Decision 4: a route flag sets no route any more, so since R-085 it is an unknown flag of spawn.
+test("BAD_ARGUMENT: spawn --model and --timeout exit 2 as unknown flags and change nothing", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
@@ -205,15 +205,17 @@ test("REMOVED: spawn --model and spawn --timeout exit 2 with their lines, which 
 		["--model", "m"],
 		["--timeout", "20m"],
 	].map((flag) => limen(p, ["spawn", "worker", "F001", ...flag]));
-	const instead =
-		"a job takes its role's provider, model, reasoning level and time limit from .agents/limen/routes.json of the published copy, a continuation its parent's and a group's job its team's; Pi is the only engine, and the owner changes the file through the owner channel's land-owner";
 	assert.deepEqual(
-		[runs.map((run) => [run.status, readOutcome(run), outputText(run)]), snapshot(p.root), jobFolders(p)],
+		[
+			runs.map((run) => [run.status, readOutcome(run), outputText(run).split("\n")[0]]),
+			snapshot(p.root),
+			jobFolders(p),
+		],
 		[
 			["--model", "--timeout"].map((flag) => [
 				2,
-				{ class: "usage", code: "REMOVED", next: null },
-				`limen spawn ${flag} was removed with routes from the owner's routes file (R-152); ${instead}\n`,
+				{ class: "usage", code: "BAD_ARGUMENT", next: "limen spawn --help" },
+				`limen spawn: unknown flag ${flag}`,
 			]),
 			before,
 			[],
@@ -2263,21 +2265,15 @@ test("a team's worker spawn whose task names no ticket starts its job and record
 	);
 });
 
-// T-24: Limen builds a job's label from its record, so no flag names one, and the refusal names the form (R-067).
-test("REMOVED: spawn --label exits 2, names the removal and the label Limen builds, and leaves the snapshot identical", async (t) => {
+// T-24: Limen builds a job's label from its record, so no flag names one (R-067); since R-085 the flag is unknown.
+test("BAD_ARGUMENT: spawn --label exits 2 as an unknown flag and leaves the snapshot identical", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", "--label", "my label", "say done"]);
 	assert.deepEqual(
-		[
-			run.status,
-			readOutcome(run).code,
-			outputText(run).startsWith("limen spawn --label was removed with "),
-			outputText(run).includes("<title> · <role> r<round> · FNNN"),
-			snapshot(p.root),
-		],
-		[2, "REMOVED", true, true, before],
+		[run.status, readOutcome(run).code, outputText(run).split("\n")[0], snapshot(p.root)],
+		[2, "BAD_ARGUMENT", "limen spawn: unknown flag --label", before],
 		run.stderr,
 	);
 });
@@ -2479,7 +2475,7 @@ test("a review spawn adds the fixed judgment AC-docs, scoped to docs/, when the 
 		paths: ["docs/"],
 	};
 	assert.deepEqual(jobRecord(p, review)?.criteria, [
-		{ id: "AC-1", kind: "judgment", text: "The plant holds this one ticket." },
+		{ id: "AC-1", kind: "judgment", text: "The project holds this one ticket." },
 		{ id: "AC-tests", kind: "judgment", text: TESTS_TEXT },
 		docs,
 	]);
@@ -2551,7 +2547,7 @@ test("a review job that finishes PASS at its candidate with every asked judgment
 	t.after(() => p.cleanup());
 	const candidate = candidateWorker(p);
 	const sha = git(p.root, "rev-parse", jobRecord(p, candidate)?.branch ?? "").slice(0, 12);
-	const met = "AC-1: met: the plant holds it\\nAC-tests: met: no test file changed";
+	const met = "AC-1: met: the project holds it\\nAC-tests: met: no test file changed";
 	const review = spawnJob(p, `finish PASS ${sha}\\n${met}`, ["--review"]);
 	assert.equal(waitJob(p, review), "done");
 	assert.deepEqual(jobRecord(p, review)?.review, {
@@ -2559,7 +2555,7 @@ test("a review job that finishes PASS at its candidate with every asked judgment
 		sha,
 		reason: null,
 		answers: [
-			{ id: "AC-1", answer: "met", evidence: "the plant holds it" },
+			{ id: "AC-1", answer: "met", evidence: "the project holds it" },
 			{ id: "AC-tests", answer: "met", evidence: "no test file changed" },
 		],
 		findings: [],

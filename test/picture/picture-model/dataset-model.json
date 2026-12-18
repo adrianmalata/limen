@@ -449,8 +449,8 @@
 				"level": "info",
 				"code": "edge.project",
 				"message": "edge touches the project node \"demo\"; edge dropped",
-				"source": "edges/demo.to-plant.md",
-				"id": "demo.to-plant",
+				"source": "edges/demo.to-project.md",
+				"id": "demo.to-project",
 				"line": 9
 			},
 			{
@@ -657,40 +657,40 @@
 				"level": "error",
 				"code": "project.multiple",
 				"message": "a second project node; \"demo\" (nodes/demo.md) is the project root; this file is ignored",
-				"source": "nodes/demo.plant2.md",
-				"id": "demo.plant2",
+				"source": "nodes/demo.project2.md",
+				"id": "demo.project2",
 				"line": 3
 			},
 			{
 				"level": "error",
 				"code": "node.bad-field",
 				"message": "\"parent\" of the project node must be null",
-				"source": "nodes/demo.plant2.md",
-				"id": "demo.plant2",
+				"source": "nodes/demo.project2.md",
+				"id": "demo.project2",
 				"line": 8
 			},
 			{
 				"level": "error",
 				"code": "project.bad-revision",
 				"message": "\"revision\" must be a full 40-character hexadecimal commit SHA; ignored",
-				"source": "nodes/demo.plant2.md",
-				"id": "demo.plant2",
+				"source": "nodes/demo.project2.md",
+				"id": "demo.project2",
 				"line": 9
 			},
 			{
 				"level": "error",
 				"code": "node.missing-field",
 				"message": "missing required field \"parent\"",
-				"source": "nodes/demo.plant3.md",
-				"id": "demo.plant3",
+				"source": "nodes/demo.project3.md",
+				"id": "demo.project3",
 				"line": null
 			},
 			{
 				"level": "error",
 				"code": "project.multiple",
 				"message": "a second project node; \"demo\" (nodes/demo.md) is the project root; this file is ignored",
-				"source": "nodes/demo.plant3.md",
-				"id": "demo.plant3",
+				"source": "nodes/demo.project3.md",
+				"id": "demo.project3",
 				"line": 3
 			},
 			{

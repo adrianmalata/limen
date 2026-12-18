@@ -4,13 +4,15 @@
 // lines and bytes it leaves out, so a reader of the record knows what is cut and where the whole is (T-10, A-008). The
 // folder is not named `checks`, which R-122's check runs of GitHub use (T-18). It reads the file through the
 // descriptor its runner holds, never by its path. How an ID ended, and its tail as lines, are said here once for
-// `limen show` and for the refusals of a review and of a land whose commit's run failed (R-162, R-071, T-25).
+// `limen show` and for the refusals of a review and of a land whose commit's run failed (R-162, R-071, T-25), and so
+// are the words of a refused command's reason, which a land's refusal of a run not run reads back (R-085 Change 5).
 import { fstatSync, readSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { openOutputSync } from "../atomic-write.ts";
 import { limitValue } from "../limit-registry.ts";
-import { CHECK_TIMEOUT_MINUTES, type Criterion } from "../spec/acceptance.ts";
+import { GATE_SETTING } from "../project/limits.ts";
+import { CHECK_TIMEOUT_MINUTES, type Criterion, GATE_ID } from "../spec/acceptance.ts";
 import type { CriteriaRun, CriterionResult, OutputCut } from "./record.ts";
 
 /** The folder of a job folder that holds the output of each run, one folder per tip. */
@@ -189,6 +191,27 @@ function failedEnds(run: CriteriaRun, criteria: readonly Criterion[] | undefined
 /** The instruction that makes the failed run `run` pass, naming its failed IDs as `failed` says them. */
 function runInstruction(run: CriteriaRun, failed: string): string {
 	return `The criteria run at ${run.tip.slice(0, 12)} failed: ${failed}. Make each pass, then commit.`;
+}
+
+/**
+ * The words that end the reason of each command a criteria run refuses (`commandRefusal`, src/job/criteria-runs.ts):
+ * the runner writes them, and a land's refusal reads them back (`notRunCauses`).
+ */
+export const ROOT_TOOLS = "a criteria run runs only root's tools, on the declared PATH of root's folders";
+/** The reason of an ID whose command a run refused, `<ID> not run: the command …; <ROOT_TOOLS>`, its ID captured. */
+const REFUSED_COMMAND = new RegExp(String.raw`(?:^|; )(\S+) not run: the command [^;]*; ${ROOT_TOOLS}`, "g");
+
+/**
+ * What the reason of the run `run`, not run, says stands in the way of a run again (R-085 Change 5), by the forms its
+ * runner writes it in: the IDs whose command it refused (`ROOT_TOOLS`), AC-gate's among them when the gate command was
+ * refused, and whether the gate had no command, since the limits file sets none (`GATE_SETTING`). Any other reason, as
+ * a worktree git could not make or a lost runner, gives neither.
+ */
+export function notRunCauses(run: CriteriaRun): { readonly refused: readonly string[]; readonly noGate: boolean } {
+	const reason = run.reason ?? "";
+	const refused = [...reason.matchAll(REFUSED_COMMAND)].flatMap(([, id]) => (id === undefined ? [] : [id]));
+	const gate = reason.indexOf(`${GATE_ID} not run: `);
+	return { refused, noGate: gate >= 0 && reason.includes(GATE_SETTING, gate) };
 }
 
 /** What a tail leaves out, as its cut line says it: its lines and bytes, with commas between thousands. */

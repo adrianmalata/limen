@@ -402,39 +402,43 @@ test("install's last lines say that the agents' account reaches only loopback an
 	const run = await runEgress(input(f, INSTALL, { run: runner().run }));
 	assert.equal(run.code, 0, run.stderr);
 	const said = run.stdout.trimEnd().split("\n");
-	assert.deepEqual(said.slice(-4, -2), [
+	// R-085 Change 4: the proxy's line counts the names and the patterns as the proxy's start line does (R-173 open point
+	// 1), and it and the next: step each take two lines, which fit 100 characters (T-10).
+	const listed = `names: ${EGRESS_HOSTS.length}, patterns: ${egress.EGRESS_HOST_PATTERNS.length}`;
+	assert.deepEqual(said.slice(-6), [
 		`enabled ${EGRESS_RULES_SERVICE}: ${AGENTS} reaches only loopback`,
 		`enabled ${EGRESS_RESOLVER_SERVICE}: ${AGENTS} reaches no local resolver`,
+		`enabled ${EGRESS_SERVICE}: the proxy runs as ${PROXY_ACCOUNT} on 127.0.0.1:${EGRESS_PORT}`,
+		`the proxy tunnels port 443 of listed hosts (${listed})`,
+		`next: export the proxy names in the profile of ${AGENTS},`,
+		"then run limen seat sweep --install there from a new login shell (docs/seat/README.md, Egress)",
 	]);
-	assert.match(said.at(-1) ?? "", /^next: /);
 });
 
-// T-10, R-172 (review round 1, note 4, and round 2's answer, option (c)): each line the install says that R-172 wrote
-// or lengthened fits 100 characters for the widest input; the proxy's line and the next: line are as at HEAD and stay
-// out of it (outcome.md, Open points).
-test("T-10: every line install says, run once and again, is at most 100 characters for a 32-character account of the highest uid at the seat's paths, the proxy's line and the next: line aside", async (t) => {
+// T-10, R-172 (review round 1, note 4), R-085 Change 4 (R-172 open point 5): each line install and uninstall say fits
+// 100 characters for the widest input, two 32-character accounts, the agents' of the highest uid, at the seat's paths.
+test("T-10: each line of install and uninstall, run once and again, fits 100 characters at the widest", async (t) => {
 	const f = await fixture(t);
-	const wide = "a".repeat(32);
-	await appendFile(f.passwd, `${wide}:x:${MAX_UID}:${MAX_UID}::/nonexistent:/bin/bash\n`);
+	const [agents, proxy] = ["a".repeat(32), "b".repeat(32)];
+	const entry = (name: string, uid: number) => `${name}:x:${uid}:${uid}::/nonexistent:/bin/bash\n`;
+	await appendFile(f.passwd, `${entry(agents, MAX_UID)}${entry(proxy, MAX_UID - 1)}`);
 	const seatPaths: readonly (readonly [string, string])[] = [
 		[f.units, "/etc/systemd/system"],
 		[f.rulesFile, EGRESS_RULES_FILE],
 		[f.policyFile, EGRESS_BUS_POLICY_FILE],
 		[f.socket, RESOLVE_SOCKET],
 	];
+	const install = ["install", "--account", agents, "--proxy-account", proxy];
 	const lines: string[] = [];
-	for (const _ of ["once", "again"]) {
-		const run = await runEgress(
-			input(f, ["install", "--account", wide, "--proxy-account", PROXY_ACCOUNT], { run: runner().run }),
-		);
+	for (const args of [install, install, ["uninstall"], ["uninstall"]]) {
+		const run = await runEgress(input(f, args, { run: runner().run }));
 		assert.equal(run.code, 0, run.stderr);
 		const said = run.stdout.split("\n").filter((line) => line !== "");
 		lines.push(...said.map((line) => seatPaths.reduce((text, [path, seat]) => text.replaceAll(path, seat), line)));
 	}
-	const asAtHead = (line: string) => line.startsWith(`enabled ${EGRESS_SERVICE}: `) || line.startsWith("next: ");
 	assert.deepEqual(
-		[lines.filter(asAtHead).length, lines.filter((line) => !asAtHead(line) && [...line].length > 100)],
-		[4, []],
+		lines.filter((line) => [...line].length > 100),
+		[],
 	);
 });
 
@@ -639,18 +643,28 @@ test("uninstall disables the three units, removes the resolver's ACL entry, the 
 	const fake = runner();
 	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
 	assert.equal(run.code, 0, run.stderr);
+	const units = [EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE, EGRESS_RULES_SERVICE];
 	assert.deepEqual(
 		{
 			steps: shown(fake.calls, f),
 			deleted: fake.calls.find((call) => call.argv.startsWith("nft -f"))?.file,
 			left: await left(f),
 			temporary: await readdir(f.temporary),
+			said: run.stdout.split("\n"),
 		},
 		{
 			steps: [...DISABLE_STEPS, REMOVE_ENTRY(f), ...AFTER_ENTRY],
 			deleted: "table inet limen_egress\ndelete table inet limen_egress\n",
 			left: [false, false, []],
 			temporary: [],
+			// R-085 Change 4 (R-172 open point 5): one removed path per line, and the summary on two lines (T-10).
+			said: [
+				`removed the entry of uid ${AGENTS_UID} from ${f.socket}`,
+				...[...UNITS.map((unit) => join(f.units, unit)), f.rulesFile, f.policyFile].map((path) => `removed ${path}`),
+				`${units[0]}, ${units[1]} and ${units[2]} are disabled`,
+				"the bus is reloaded; the table inet limen_egress is deleted; systemd is reloaded",
+				"",
+			],
 		},
 	);
 });
@@ -678,7 +692,7 @@ test("uninstall run again with nothing in place runs every step but the ACL's, s
 		`systemctl is-active ${EGRESS_RULES_SERVICE}`,
 		...AFTER_ENTRY,
 	]);
-	assert.match(run.stdout, new RegExp(`^no ${EGRESS_RESOLVER_SERVICE} was in place, so no entry of it is on `, "m"));
+	assert.match(run.stdout, new RegExp(`^no entry on ${f.socket}: no ${EGRESS_RESOLVER_SERVICE} was in place$`, "m"));
 });
 
 test("uninstall takes a failed setfacl -x on a socket that is not there as nothing to remove, and finishes", async (t) => {

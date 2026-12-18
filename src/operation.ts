@@ -23,8 +23,8 @@ export const STATE_CHANGED = "STATE_CHANGED";
  * The codes every command can end with, declared once here and in no registry entry (D-075, T-28 (1)): the runner's,
  * for a fact that changed since `validate`, a lock `apply` waited for too long (A-018), a step that failed after the
  * first write and a refusal made too late; those of the path every command line takes before its own code runs: the
- * shared parser's usage error, an unknown command and the line of a removed name (src/old-names.ts); and that of a
- * system error no code of Limen names, wherever a command meets it (`failureOf`, src/outcome.ts).
+ * shared parser's usage error and an unknown command, a removed one included (T-18, R-085); and that of a system error
+ * no code of Limen names, wherever a command meets it (`failureOf`, src/outcome.ts).
  */
 export const SHARED_CODES: readonly string[] = [
 	STATE_CHANGED,
@@ -33,7 +33,6 @@ export const SHARED_CODES: readonly string[] = [
 	"REFUSED_AFTER_VALIDATE",
 	"BAD_ARGUMENT",
 	"UNKNOWN_COMMAND",
-	"REMOVED",
 	"SYSTEM_FAILED",
 ];
 

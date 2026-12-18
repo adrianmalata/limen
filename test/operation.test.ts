@@ -277,7 +277,7 @@ test("STATE_CHANGED: a ticket done whose ticket moved between validate and apply
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const checked = await validated(ticketDoneOperation(["F001"], undefined, p.root, "limen ticket done F001"));
-	await writeFile(join(p.root, TICKET), "# F001 · The demo plant has one ticket, edited\n");
+	await writeFile(join(p.root, TICKET), "# F001 · The demo project has one ticket, edited\n");
 	git(p.root, "commit", "-qam", "the ticket changed");
 	const changed = snapshot(p.root);
 	await assert.rejects(checked.apply(), { class: "transient", code: STATE_CHANGED, next: "limen ticket done F001" });

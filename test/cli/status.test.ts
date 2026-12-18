@@ -1522,7 +1522,7 @@ test("T-15: limen status opens with Project <root> and the owner parts of status
 	);
 });
 
-// T-18: plant → project, in the coordinator part's line too (D-244 (15)).
+// T-18: the line says project, the coordinator part's line too (D-244 (15)).
 test("limen status says none found (not proof of an idle project) when Herdr lists no agent of the project", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());

@@ -59,18 +59,17 @@ type PiView = {
 
 /**
  * The owner's Polish status line, which Pi's `setFooter` sets in the coordinator's session (A-047): only a coordinator
- * loads it, since
- * only the coordinator's set holds it (src/runtime/hook-set.ts), and a job's factory returns before it registers a
- * handler. Its first line is the seat's old line without the cost (D-178 (5)): the model and its thinking level, the
- * session's time, the context's share of the window, and the 5-hour limit with its reset and the 7-day limit, which
- * come from the seat's `usage.json` alone (D-165): it reads no login and sends no request, and a reading that is
- * missing, does not read or does not hold by the quota resume's age rule shows each limit as `?`; a file that does not
- * read is also named in one warning until it reads again (T-01). A second line holds the status texts that the
+ * loads it, since only the coordinator's set holds it (src/runtime/hook-set.ts), and a job's factory returns before it
+ * registers a handler. Its first line is the seat's old line without the cost (D-178 (5)): the model and its thinking
+ * level, the session's time, the context's share of the window, and the 5-hour limit with its reset and the 7-day
+ * limit, which come from the seat's `usage.json` alone (D-165): it reads no login and sends no request, and a reading
+ * that is missing, does not read or does not hold by the quota resume's age rule shows each limit as `?`; a file that
+ * does not read is also named in one warning until it reads again (T-01). A second line holds the status texts that the
  * session's hooks set, as Pi's own status line shows them, when any is set (D-178 (6)). Pi draws the status line from
  * its terminal's timers, where an error would end the terminal UI and reach no record, so the status line reads Pi's
- * values
- * through the adapter's guards when it is made, inside `session_start`, and then every second in a recorded function,
- * which writes a refusal where `limen status` reads it (T-32 (4)); the drawing reads only what those reads kept.
+ * values through the adapter's guards when it is made, inside `session_start`, and then every second in a recorded
+ * function, which writes a refusal where `limen status` reads it (T-32 (4)); the drawing reads only what those reads
+ * kept.
  */
 export default function limenStatusline(pi: Pick<PiApi, "on">): void {
 	markHookStart("statusline");
@@ -176,7 +175,9 @@ function piView(rawContext: unknown, footerData: PiFooterData): PiView {
 	};
 }
 
-/** The status line's lines at `width` and the epoch time `now`: the first always, the statuses' only when any is set. */
+/**
+ * The status line's lines at `width` and the epoch time `now`: the first always, the statuses' only when any is set.
+ */
 function statusLines(
 	view: PiView,
 	reading: UsageReading | undefined,
@@ -231,8 +232,8 @@ function elapsed(ms: number): string {
 }
 
 /**
- * The statuses' line as Pi's own status line makes it (`modes/interactive/components/footer.js:253-260`): sorted by key,
- * each text on one line with its runs of spaces made one, joined by a space.
+ * The statuses' line as Pi's own status line makes it (`modes/interactive/components/footer.js:253-260`): sorted by
+ * key, each text on one line with its runs of spaces made one, joined by a space.
  */
 function statusText(statuses: ReadonlyMap<string, string>): string {
 	return [...statuses]

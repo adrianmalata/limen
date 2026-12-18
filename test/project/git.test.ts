@@ -129,11 +129,11 @@ for (const format of ["sha1", "sha256"]) {
 		git(root, "init", "-q", "-b", "main", `--object-format=${format}`);
 		git(root, "config", "user.email", "limen@example.test");
 		git(root, "config", "user.name", "Limen Test");
-		await writeFile(join(root, "README.md"), "plant\n");
+		await writeFile(join(root, "README.md"), "project\n");
 		await writeFile(join(root, "notes.txt"), "a file the next commit removes\n");
 		git(root, "add", ".");
 		git(root, "commit", "-q", "-m", "initial");
-		const next = nextCommit(root, "plant\n");
+		const next = nextCommit(root, "project\n");
 		git(root, "update-ref", "HEAD", next);
 		await rm(join(root, "notes.txt"));
 		indexFollows(root, next, ["notes.txt"]);

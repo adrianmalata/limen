@@ -10,6 +10,7 @@ import { LimenError } from "../../src/outcome.ts";
 import { ownerRequest } from "../../src/owner/request.ts";
 import { copyLayout, promptRoot } from "../../src/project/published-copy.ts";
 import {
+	CUT_ROUTE,
 	coordinatorRoute,
 	copyResearchRoutes,
 	ignoredRoutes,
@@ -203,22 +204,23 @@ test("ROUTE_MISSING: a field of a job role that is not one word, or a time limit
 	);
 });
 
-// R-165 Change 4: no start reads the keeper's route since its cut, so a project's routes file that still holds it
-// names it to the coordinator as an ignored entry until the owner removes it through the owner channel.
-test("a keeper route is no role of the file: it is ignored and named, and the role has no route of its own", async (t) => {
+// R-165 Change 4: no start reads the cut spec role's route, so a project's routes file that still holds it names it
+// to the coordinator as an ignored entry until the owner removes it through the owner channel. Its key is the one an
+// older Limen wrote (`CUT_ROUTE`).
+test("the cut spec role's route is ignored and named, and that role has no route of its own", async (t) => {
 	const root = await project(
 		t,
 		fullWith((routes) => {
-			routes.keeper = { provider: "pi-claude", model: "claude-opus-5-5", thinking: "medium", timeout: "15m" };
+			routes[CUT_ROUTE] = { provider: "pi-claude", model: "claude-opus-5-5", thinking: "medium", timeout: "15m" };
 		}),
 	);
 	assert.deepEqual(
 		{
-			roles: ROUTE_ROLES.map(String).includes("keeper"),
+			roles: ROUTE_ROLES.map(String).includes(CUT_ROUTE),
 			ignored: ignoredRoutes(root).map(({ field }) => field),
-			keeper: thrown(() => jobRoute(root, "keeper")).code,
+			cut: thrown(() => jobRoute(root, CUT_ROUTE)).code,
 		},
-		{ roles: false, ignored: ["keeper"], keeper: "ROUTE_MISSING" },
+		{ roles: false, ignored: [CUT_ROUTE], cut: "ROUTE_MISSING" },
 	);
 });
 

@@ -1876,19 +1876,16 @@ test("BAD_DATA: --status with a report that does not read prints the timers' lin
 	);
 });
 
-// T-18: the seat's commands are a group, and an old name names its new form (the `queue` pattern).
-test("REMOVED: limen sweep exits 2, says it was renamed and names limen seat sweep", async (t) => {
+// T-18: the seat's commands are a group, and since R-085 the name before it is an unknown command, which sweeps
+// nothing.
+test("UNKNOWN_COMMAND: limen sweep, the name before limen seat sweep, exits 2 and sweeps nothing", async (t) => {
 	const p = await fresh(t);
 	await deadJob(join(p.root, ".limen", "jobs"), "2026-11-24-dead-1a2b3c4d");
 	const before = snapshot(p.root, SEAT);
 	const run = limen(p, ["sweep", "--install"]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).split("\n")[0]],
-		[
-			2,
-			{ class: "usage", code: "REMOVED", next: "limen seat sweep" },
-			"limen sweep was renamed to limen seat sweep (R-032)",
-		],
+		[2, { class: "usage", code: "UNKNOWN_COMMAND", next: "limen --help" }, 'unknown command "sweep"'],
 	);
 	assert.deepEqual(snapshot(p.root, SEAT), before);
 });

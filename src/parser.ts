@@ -1,9 +1,9 @@
 // The one parser of command words (T-19, T-25): every command declares its positionals and flags in its registry
 // entry, and this module alone turns words into values. Every error it finds is a usage error (T-02: exit code 2)
 // whose message ends with the command's usage line, built from the same schema as the help. It also reads which
-// command, removed name or help the first words name (D-044), so no other module reads the words of a command line.
+// command or help the first words name (D-044), so no other module reads the words of a command line. A name or a flag
+// a cut removed is an unknown command or flag like any other (T-18, R-085).
 import { limitValue } from "./limit-registry.ts";
-import { OLD_FLAGS, OLD_NAMES, type OldName, removedCommand, removedFlag, removedRefusal } from "./old-names.ts";
 import { LimenError } from "./outcome.ts";
 import { TICKET_FORM } from "./spec/ticket-number.ts";
 
@@ -40,9 +40,7 @@ export type Flag = {
 	readonly dashValue?: true;
 	readonly about: string;
 };
-/** A flag a cut removed (`OLD_FLAGS`): never shown, refused with its line when it stands as a flag. */
-export type Removed = { readonly removed: string };
-export type Part = Positional | Flag | Removed;
+export type Part = Positional | Flag;
 export type Schema = readonly Part[];
 /** What the parser needs of a registry entry: its name, its schema, and whether its line drops its optional flags. */
 export type Command = { readonly name: string; readonly schema: Schema; readonly abbreviated?: true };
@@ -85,9 +83,9 @@ export class Parsed {
 		const positionals: string[] = [];
 		const flags: string[] = [];
 		for (const part of this.command.schema) {
-			const key = isPositional(part) ? part.positional : isFlag(part) ? part.flag : undefined;
-			const value = key === undefined ? undefined : this.values.get(key);
-			if (key === undefined || value === undefined || !keep(key)) {
+			const key = isPositional(part) ? part.positional : part.flag;
+			const value = this.values.get(key);
+			if (value === undefined || !keep(key)) {
 				continue;
 			}
 			const words = (typeof value === "string" ? [value] : value === true ? [] : value).map((each) => word(key, each));
@@ -197,7 +195,7 @@ function usageTerms(command: Command): string[] {
 			const term = part.repeated ? `${base} …` : base;
 			return [part.optional ? `[${term}]` : term];
 		}
-		if (!isFlag(part) || replacing.has(part.flag) || (command.abbreviated && !part.required)) {
+		if (replacing.has(part.flag) || (command.abbreviated && !part.required)) {
 			return [];
 		}
 		const term = flagTerm(part);
@@ -267,12 +265,6 @@ function readFlag(command: Command, args: readonly string[], index: number, flag
 	const word = args[index] ?? "";
 	const equals = word.indexOf("=");
 	const name = word.slice(2, equals === -1 ? undefined : equals);
-	const removed = command.schema.some((part) => "removed" in part && part.removed === name);
-	// The command's other words, from which the refusal of a removed flag may build its `next`.
-	const refusal = removed ? removedFlagRefusal(command.name, `--${name}`, args, index) : undefined;
-	if (refusal) {
-		throw refusal;
-	}
 	const flag = command.schema.filter(isFlag).find((part) => part.flag === name);
 	if (!flag) {
 		throw bad(command, `unknown flag --${name}`);
@@ -376,42 +368,6 @@ export function asksHelp(command: Command, args: readonly string[]): boolean {
 	return false;
 }
 
-/**
- * The `next` of the refusal of `old` when `words` follow its name: its fixed command, the one it builds from the words
- * as this parser reads them and from `removed`, the value a removed flag took, written as a shell reads it back, or
- * null (D-046 (1)).
- */
-export function oldNext(old: OldName, words: readonly string[], removed?: string): string | null {
-	const { next } = old;
-	if (next === null || typeof next === "string") {
-		return next;
-	}
-	const command = next.of(tryParse({ name: old.name, schema: next.words }, words), removed);
-	return limenCommand(command.name, command);
-}
-
-/**
- * The refusal of a removed flag of a command, the word `args[index]`, or `undefined`; the command's other words, from
- * which a `next` such as the group id of `group status` is built, leave out the flag and, for one that took a value
- * apart from it, the word after it, which the `next` gets apart, as spawn's `--role` gives its role (R-181). The
- * parser refuses with it when the flag stands as a flag, so a value that looks like it, as in `--task-file --tab`,
- * still reads as a value.
- */
-function removedFlagRefusal(
-	command: string,
-	flag: string,
-	args: readonly string[],
-	index: number,
-): LimenError | undefined {
-	const old = OLD_FLAGS.find((entry) => entry.command === command && entry.name === flag);
-	const word = args[index] ?? "";
-	const inline = word.includes("=") ? word.slice(word.indexOf("=") + 1) : undefined;
-	const valued = old?.value === true && inline === undefined;
-	const words = args.filter((_, at) => at !== index && !(valued && at === index + 1));
-	const removed = inline ?? (valued ? args[index + 1] : undefined);
-	return old && removedRefusal(removedFlag(command, flag) ?? flag, oldNext(old, words, removed), "argument");
-}
-
 /** The named thing of `named` whose name the first words are, the longest when a name and a longer one both are. */
 function firstNamed<T extends { readonly name: string }>(
 	words: readonly string[],
@@ -434,18 +390,12 @@ export type CommandLine<C extends Command> =
 
 /**
  * Reads which of `commands` the first words of `args` name. No word, `--help`, `-h` or `help` asks for the general
- * help. A removed name refuses with its line from src/old-names.ts (a usage error) before any command is looked up,
- * so it writes nothing.
+ * help.
  */
 export function readCommandLine<C extends Command>(args: readonly string[], commands: readonly C[]): CommandLine<C> {
 	const [word] = args;
 	if (!word || word === "--help" || word === "-h" || word === "help") {
 		return { kind: "general-help" };
-	}
-	const removed = firstNamed(args, OLD_NAMES);
-	if (removed) {
-		const { found, rest } = removed;
-		throw removedRefusal(removedCommand(found.name) ?? found.name, oldNext(found, rest), "argument");
 	}
 	const named = firstNamed(args, commands);
 	if (named) {
@@ -485,8 +435,6 @@ export function parse(command: Command, args: readonly string[]): Parsed {
 		throw bad(command, `unexpected argument ${JSON.stringify(extra)}`);
 	}
 	checkTypes(command, placed.values);
-	const declared = new Set(
-		command.schema.flatMap((part) => (isPositional(part) ? [part.positional] : isFlag(part) ? [part.flag] : [])),
-	);
+	const declared = new Set(command.schema.map((part) => (isPositional(part) ? part.positional : part.flag)));
 	return new Parsed(new Map([...flags, ...placed.values]), declared, command);
 }

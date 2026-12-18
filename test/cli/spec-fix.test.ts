@@ -281,6 +281,7 @@ test("limen spec fix: commits the generated board alone with its subject and tra
 	const head = git(p.root, "rev-parse", "HEAD");
 	const run = limen(p, ["spec", "fix"]);
 	const sha = git(p.root, "rev-parse", "HEAD");
+	const now = "\n## Now\n\n- The demo project has one ticket (F001)\n";
 	assert.deepEqual(
 		[
 			run.status,
@@ -289,7 +290,7 @@ test("limen spec fix: commits the generated board alone with its subject and tra
 			git(p.root, "log", "-1", "--format=%B"),
 			git(p.root, "rev-parse", "HEAD^"),
 			git(p.root, "diff-tree", "-r", "--no-commit-id", "--name-only", "HEAD"),
-			(await readFile(join(p.root, BOARD), "utf8")).includes("\n## Now\n\n- The demo plant has one ticket (F001)\n"),
+			(await readFile(join(p.root, BOARD), "utf8")).includes(now),
 			git(p.root, "status", "--porcelain"),
 		],
 		[

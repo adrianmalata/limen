@@ -7,6 +7,7 @@ import { basename, dirname, join, posix, relative } from "node:path";
 import test, { type TestContext } from "node:test";
 import ts from "typescript";
 import { object, parseJson, string } from "../src/boundary.ts";
+import { generalHelp } from "../src/help.ts";
 import { SHARED_CODES, throughRunner } from "../src/operation.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
@@ -1134,7 +1135,9 @@ const HANDLER_EXCEPTIONS: readonly HandlerException[] = [
 		function: "tryParse",
 		count: 1,
 		reason:
-			"the shared parser reports words it refuses only by throwing its usage error (T-19); tryParse gives that back as no values, for a caller that only asks whether a line parses, as the next of a removed name and the ticket hook's check of a limen ticket new call do, and throws any other error on",
+			"the shared parser reports words it refuses only by throwing its usage error (T-19); tryParse gives that " +
+			"back as no values, for a caller that only asks whether a line parses, as the ticket hook's check of a " +
+			"limen ticket new call does, and throws any other error on",
 	},
 ];
 
@@ -3860,6 +3863,207 @@ test("the publish scan finds the word in an identifier of any case, and skips th
 });
 
 /**
+ * T-18's old words, each also with an `s`, which its plain words replaced (D-280, R-085 Change 6). The scan reads the
+ * strings of this file too, so this is the one place of the scan that spells them, and its fixture puts its text
+ * together from them.
+ */
+const OLD_WORDS = ["plant", "pulse", "cabinet", "doorbell", "bell", "keeper"] as const;
+/** An old word or its plural as a whole word, in any case. */
+const OLD_WORD = new RegExp(`^(?:${OLD_WORDS.join("|")})s?$`, "i");
+/** The folders whose files the scan reads: those of T-18's Check, and test/ (R-085 Change 6). */
+const OLD_WORD_FOLDERS = ["src", "hook", "seat", "bin", "templates", "test"] as const;
+
+/** A top-level declaration of a file that holds an old word by need, with why. */
+type OldWordHolder = { readonly path: string; readonly holder: string; readonly reason: string };
+/**
+ * The old-word constants (R-085 Change 6 and Decision 2), each by the top-level declaration of its file that holds it:
+ * data an older Limen wrote, which Limen still reads, a test's fixture of such data, and the removed names that
+ * `limen migrate` finds in a project's own text. The list is final, and a holder that holds no old word fails the scan.
+ */
+const OLD_WORD_CONSTANTS: readonly OldWordHolder[] = [
+	{
+		path: "src/integrations/github-review.ts",
+		holder: "OLDER_GITHUB_MARKER",
+		reason: "the words an older Limen put at the head of a GitHub job's task, by which a claim finds its job (R-260)",
+	},
+	{
+		path: "src/picture/picture-model.ts",
+		holder: "OLDER_PROJECT_KIND",
+		reason: "the kind an older Limen gave the map's root node, which limen migrate rewrites (R-260 Decision 1)",
+	},
+	{
+		path: "src/project/routes.ts",
+		holder: "CUT_ROUTE",
+		reason: "the cut spec role's route key in an older routes file, which limen migrate names (R-165 Change 4)",
+	},
+	{
+		path: "src/project/leftovers.ts",
+		holder: "ROLE_COPIES",
+		reason: "the cut spec role's prompt copy an older limen init wrote, which the drop of leftovers deletes (R-165)",
+	},
+	{
+		path: "src/project/removed-names.ts",
+		holder: "REMOVED_NAMES",
+		reason: "the cut spec role's command, which limen migrate names in a project's own text (R-085 Change 2)",
+	},
+	{
+		path: "test/cli/migrate.test.ts",
+		holder: "OLD_BOARD",
+		reason: "an older board written by hand, whose prose limen migrate prints as it is (R-164, R-085 Decision 2)",
+	},
+	{
+		path: "test/cli/migrate.test.ts",
+		holder: "printedProse",
+		reason: "the lines limen migrate prints of that older board, as it holds them (R-164, R-085 Decision 2)",
+	},
+	{
+		path: "test/cli/stats.test.ts",
+		holder: "CUT_ROLE",
+		reason: "the role of the cut spec role in an archived record an older Limen wrote, which stats counts (R-165)",
+	},
+	{
+		path: "test/hook/communication.test.ts",
+		holder: "CUT_ROLE",
+		reason: "the role of the cut spec role in a record an older Limen wrote, whose job gets no reminder (A-038, R-165)",
+	},
+	{
+		path: "test/project/leftovers.test.ts",
+		holder: "REMOVED_ROLES",
+		reason: "the cut roles whose prompts an older limen init copied into a project, which the drop deletes (R-165)",
+	},
+];
+/**
+ * The scans that name the words they reject, which they must spell: T-18's own, and T-14's list of the author's
+ * metaphors. The list is final, as the one above.
+ */
+const WORD_LISTS: readonly OldWordHolder[] = [
+	{ path: "test/structure.test.ts", holder: "OLD_WORDS", reason: "the words T-18's scan rejects (R-085 Change 6)" },
+	{ path: "test/templates.test.ts", holder: "METAPHORS", reason: "T-14's list of the author's metaphors and slogans" },
+];
+
+/**
+ * The words of `text`: each run of letters, split again where a small letter meets a capital and before the last
+ * capital of a run that a small letter follows, so `planTicketMigration` is plan, Ticket and Migration, `HTMLParser`
+ * is HTML and Parser, `PROJECT_LIMITS` is PROJECT and LIMITS, and `demo.project2` is demo and project. An escape of a
+ * backslash and a letter, as in a regular expression, ends a word.
+ */
+function wordsOf(text: string): string[] {
+	const runs = text.replace(/\\[A-Za-z]/g, " ").match(/[A-Za-z]+/g) ?? [];
+	return runs.flatMap((run) => run.split(/(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/));
+}
+
+/** The old words of `text`, in their order. */
+function oldWordsIn(text: string): string[] {
+	return wordsOf(text).filter((word) => OLD_WORD.test(word));
+}
+
+/** An old word of a file: its line, the word, and the top-level statement of a code file it stands in. */
+type OldWordSite = { readonly line: number; readonly word: string; readonly holder: string };
+
+/**
+ * The old words of the file `text` at `path`, by line. A code file gives those of its identifiers, its strings, the
+ * parts of its templates, its regular expressions and its comments, each with the top-level statement it stands in,
+ * whose leading comments are its own (`holderOf`); any other file, such as a package text or a fixture's JSON, gives
+ * those of every line, with no holder.
+ */
+function oldWordSites(path: string, text: string): OldWordSite[] {
+	if (!isCode(path)) {
+		const lineSites = (line: string, index: number) => oldWordsIn(line).map((word) => ({ line: index + 1, word }));
+		return text
+			.split("\n")
+			.flatMap(lineSites)
+			.map((site) => ({ ...site, holder: "" }));
+	}
+	const source = codeTree(path, text);
+	const holder = (pos: number): string => {
+		const statement = source.statements.find((one) => one.pos <= pos && pos < one.end);
+		return statement === undefined ? "the end of the file" : holderOf(statement, source);
+	};
+	const sites: OldWordSite[] = [];
+	const add = (pos: number, worded: string, line = source.getLineAndCharacterOfPosition(pos).line + 1): void => {
+		sites.push(...oldWordsIn(worded).map((word) => ({ line, word, holder: holder(pos) })));
+	};
+	const visit = (node: ts.Node): void => {
+		const worded =
+			ts.isIdentifier(node) ||
+			ts.isPrivateIdentifier(node) ||
+			ts.isStringLiteralLike(node) ||
+			ts.isTemplateLiteralToken(node) ||
+			ts.isRegularExpressionLiteral(node);
+		if (worded) {
+			add(node.getStart(source), node.text);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	for (const comment of commentsOf(path, text)) {
+		comment.text.split("\n").forEach((line, index) => {
+			add(comment.pos, line, comment.line + index);
+		});
+	}
+	return sites.sort((one, other) => one.line - other.line);
+}
+
+/** An old word as the scan names it: `<path>:<line>: <word> (<holder>)`, with no holder outside code. */
+function oldWordText(path: string, { line, word, holder }: OldWordSite): string {
+	return `${path}:${line}: ${word}${holder ? ` (${holder})` : ""}`;
+}
+
+/** Each old word of the file `text` at `path`, as `oldWordText` names it. */
+function oldWords(path: string, text: string): string[] {
+	return oldWordSites(path, text).map((site) => oldWordText(path, site));
+}
+
+// The fixture holds an old word in an identifier, a string, a template, a regular expression and a comment, in capitals
+// and with an s, then plan and Ticket in one identifier and three longer words that start or end with one.
+test("the old-word scan finds an old word in code and text with its holder, and skips a longer word", () => {
+	const [one, two, three, four, five, six] = OLD_WORDS;
+	const capital = (word: string) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+	const code = [
+		`export const ${one.toUpperCase()}_LIMITS = 1;`,
+		`export function derive${capital(two)}(): void {}`,
+		`// The group ${three}s hold a lock.`,
+		`const said = \`the ${four} rang at \${0}\`;`,
+		`const rang = /\\b${five}\\b/;`,
+		`const role = { ${six}: "cut" };`,
+		"export function planTicketMigration(): void {}",
+		`const words = "${five}y house${six} ${one}ed";`,
+	].join("\n");
+	assert.deepEqual(oldWords("src/a.ts", code), [
+		`src/a.ts:1: ${one.toUpperCase()} (${one.toUpperCase()}_LIMITS)`,
+		`src/a.ts:2: ${capital(two)} (derive${capital(two)})`,
+		`src/a.ts:3: ${three}s (said)`,
+		`src/a.ts:4: ${four} (said)`,
+		`src/a.ts:5: ${five} (rang)`,
+		`src/a.ts:6: ${six} (role)`,
+	]);
+	assert.deepEqual(oldWords("templates/a.md", `The ${one} and its plan.\n${capital(six)}s keep it.\n`), [
+		`templates/a.md:1: ${one}`,
+		`templates/a.md:2: ${capital(six)}s`,
+	]);
+});
+
+// T-18 (D-280, R-085 Change 6): plain words replaced the old words in identifiers and text, and R-260 renamed them in
+// the code, so an old word stands only where Limen reads data an older Limen wrote, in a fixture of such data, in the
+// removed names limen migrate finds, or in a scan's own list of what it rejects.
+test("T-18: no code, package text or line of limen --help holds an old word, but the listed holders", async () => {
+	const sources = await knownSources(OLD_WORD_FOLDERS);
+	const sites = sources.flatMap(({ path, text }) => oldWordSites(path, text).map((site) => ({ path, ...site })));
+	const kept = [...OLD_WORD_CONSTANTS, ...WORD_LISTS];
+	const listed = (path: string, holder: string) => kept.some((one) => one.path === path && one.holder === holder);
+	assert.deepEqual(
+		{
+			words: sites.filter(({ path, holder }) => !listed(path, holder)).map((site) => oldWordText(site.path, site)),
+			help: oldWords("limen --help", generalHelp()),
+			unused: kept
+				.filter(({ path, holder }) => !sites.some((site) => site.path === path && site.holder === holder))
+				.map(({ path, holder }) => `${path}: ${holder}`),
+		},
+		{ words: [], help: [], unused: [] },
+	);
+});
+
+/**
  * T-29 (1), D-270 (2) (e): the test files that test the repository rather than a module, so no path of a subject names
  * them, each with why. The list is final, and the placement test compares it both ways.
  */
@@ -4078,8 +4282,8 @@ const DEBT = /\b(?:todo|fixme|xxx|hack|backlog|tbd)\b/gi;
 /** A lint rule's suppression, whose rule and reason T-27 (1)'s suppression scan reads (`suppressionsOf`). */
 const SUPPRESSION = /^\/[/*]\s*biome-ignore/;
 
-/** A comment of the code: the line it starts on, from 1, and its text. */
-type Comment = { readonly line: number; readonly text: string };
+/** A comment of the code: where it starts in the text, the line it starts on, from 1, and its text. */
+type Comment = { readonly pos: number; readonly line: number; readonly text: string };
 
 /**
  * The comments of the code `text` at `path`, in their order: the leading and trailing comments of every node and token
@@ -4105,6 +4309,7 @@ function commentsOf(path: string, text: string): Comment[] {
 	return [...ranges.values()]
 		.sort((one, other) => one.pos - other.pos)
 		.map((range) => ({
+			pos: range.pos,
 			line: source.getLineAndCharacterOfPosition(range.pos).line + 1,
 			text: text.slice(range.pos, range.end),
 		}));

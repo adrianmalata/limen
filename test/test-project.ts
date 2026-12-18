@@ -213,15 +213,15 @@ touches:
 opened: 2026-10-06
 ---
 
-# F001 · The demo plant has one ticket
+# F001 · The demo project has one ticket
 
 ## Outcome
 
-A throwaway plant for one test file.
+A throwaway project for one test file.
 
 ## Acceptance
 
-- AC-1 Judgment: The plant holds this one ticket.
+- AC-1 Judgment: The project holds this one ticket.
 `;
 /**
  * The task Limen builds for a worker of the project's ticket before a seam and a lead (T-07, R-182): its path, its
@@ -234,11 +234,11 @@ export const PROJECT_TASK = [
 	"",
 	"## Outcome",
 	"",
-	"A throwaway plant for one test file.",
+	"A throwaway project for one test file.",
 	"",
 	"## Criteria",
 	"",
-	"- AC-1 Judgment: The plant holds this one ticket.",
+	"- AC-1 Judgment: The project holds this one ticket.",
 	"",
 	"The reviewer will judge the Judgments.",
 ].join("\n");
@@ -1132,7 +1132,9 @@ export function testCopyRoot(t: TestContext): Promise<string> {
  * files, in the folder of the copies that the project's LIMEN_COPY_ROOT names (`republish`).
  */
 export async function testProject(options: { readonly modules?: readonly Module[] } = {}): Promise<TestProject> {
-	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-plant-")));
+	// The prefix keeps the 12 characters of the older one, so a line that wraps on a temporary path wraps as before
+	// (R-085 Decision 2).
+	const parent = await realpath(await mkdtemp(join(tmpdir(), "lim-project-")));
 	const root = join(parent, "repo");
 	const bin = join(parent, "bin");
 	const cgroups = join(parent, "cgroup");
@@ -1378,7 +1380,7 @@ export async function repository(root: string): Promise<void> {
 	git(root, "init", "-q", "-b", "main");
 	git(root, "config", "user.email", "limen@example.test");
 	git(root, "config", "user.name", "Limen Test");
-	await writeFile(join(root, "README.md"), "plant\n");
+	await writeFile(join(root, "README.md"), "project\n");
 	git(root, "add", ".");
 	git(root, "commit", "-q", "-m", "initial");
 }
@@ -1651,7 +1653,7 @@ export const LOST_FILER = "limen-run-0badf11e.scope";
 
 /** A reviewer's reply to the project's ticket F001 at the commit `sha`, with trailing white space a filing strips. */
 export function reviewReply(verdict: "PASS" | "FAIL", sha: string): string {
-	const pass = ["AC-1: met: the plant holds its one ticket  ", "AC-tests: met: no test changed"];
+	const pass = ["AC-1: met: the project holds its one ticket  ", "AC-tests: met: no test changed"];
 	const fail = [
 		"AC-1: not met: the ticket says nothing",
 		"AC-tests: met: no test changed",
@@ -1674,7 +1676,7 @@ export async function reviewToFile(
 	const { verdict = "PASS", round = 1, fields = {} } = options;
 	const candidate = git(p.root, "rev-parse", "HEAD");
 	const answers = [
-		{ id: "AC-1", answer: verdict === "PASS" ? "met" : "not met", evidence: "the plant" },
+		{ id: "AC-1", answer: verdict === "PASS" ? "met" : "not met", evidence: "the project" },
 		{ id: "AC-tests", answer: "met", evidence: "no test changed" },
 	] as const;
 	const findings =
@@ -1699,7 +1701,7 @@ export async function reviewToFile(
 		finishedAt: at,
 		ticket: TICKET,
 		criteria: [
-			{ id: "AC-1", kind: "judgment", text: "The plant holds this one ticket." },
+			{ id: "AC-1", kind: "judgment", text: "The project holds this one ticket." },
 			{ id: "AC-tests", kind: "judgment", text: "No test was weakened." },
 		],
 		round,
@@ -1806,7 +1808,8 @@ async function writeReviewer(p: TestProject, job: Reviewed): Promise<string> {
 	const label = reviewLabel(p, criteria, round, task);
 	const reviewer = makeJobId(label);
 	const asked = askedJudgments(criteria.criteria).map((judgment) => judgment.id);
-	const reply = `PASS ${tip.slice(0, 12)}\n${asked.map((judgment) => `${judgment}: met: the plant's landable job\n`).join("")}`;
+	const met = asked.map((judgment) => `${judgment}: met: the project's landable job\n`).join("");
+	const reply = `PASS ${tip.slice(0, 12)}\n${met}`;
 	const review = reviewVerdict(reply, tip, asked);
 	if (review.verdict !== "PASS") {
 		throw new Error(`the reviewer's reply at ${tip.slice(0, 12)} is no PASS: ${review.reason}`);

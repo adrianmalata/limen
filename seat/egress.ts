@@ -450,8 +450,9 @@ async function installFile(path: string, text: string, what: string, progress: P
 /**
  * Reloads the bus, so it reads the policy, and systemd, then enables the rules, the resolver unit and the proxy; each
  * step joins those in place once it is done. After the rules the agents' account reaches only loopback, and after the
- * resolver unit no resolver there, neither the stub on port 53 nor resolved's two local interfaces; the two lines that
- * say so fit 100 characters for a 32-character account name (T-10).
+ * resolver unit no resolver there, neither the stub on port 53 nor resolved's two local interfaces. The proxy's line
+ * counts the names and the patterns it tunnels to, as its own start line does, and it and the next step each take two
+ * lines, so every line fits 100 characters for two 32-character account names (T-10, R-085 Change 4).
  */
 function enableEgress(input: EgressInput, accounts: Accounts, { placed, said, failure }: Progress): void {
 	systemStep(input.run, ["systemctl", "reload", BUS_SERVICE], failure);
@@ -466,9 +467,16 @@ function enableEgress(input: EgressInput, accounts: Accounts, { placed, said, fa
 	said.push(`enabled ${EGRESS_RESOLVER_SERVICE}: ${accounts.agents} reaches no local resolver`);
 	systemStep(input.run, ["systemctl", "enable", "--now", EGRESS_SERVICE], failure);
 	said.push(
-		`enabled ${EGRESS_SERVICE}: the proxy on 127.0.0.1:${EGRESS_PORT} runs as ${accounts.proxy} and tunnels port 443 of ${EGRESS_HOSTS.length} hosts`,
-		`next: export the proxy names in the profile of ${accounts.agents}, then run limen seat sweep --install there from a new login shell (docs/seat/README.md, Egress)`,
+		`enabled ${EGRESS_SERVICE}: the proxy runs as ${accounts.proxy} on 127.0.0.1:${EGRESS_PORT}`,
+		`the proxy tunnels port 443 of listed hosts (${listedHosts()})`,
+		`next: export the proxy names in the profile of ${accounts.agents},`,
+		"then run limen seat sweep --install there from a new login shell (docs/seat/README.md, Egress)",
 	);
+}
+
+/** How many names and patterns of hosts the proxy tunnels to, as the proxy's start line counts them too. */
+export function listedHosts(): string {
+	return `names: ${EGRESS_HOSTS.length}, patterns: ${EGRESS_HOST_PATTERNS.length}`;
 }
 
 /** What this run of the install put in place, for the message of a failed step. */
@@ -591,9 +599,13 @@ async function uninstallEgress(input: EgressInput, said: string[]): Promise<void
 		throw failure(`deleting the table ${TABLE}`, why(deleted));
 	}
 	systemStep(input.run, ["systemctl", "daemon-reload"], failure);
+	// T-10, R-085 Change 4: one removed path per line, and the summary on two lines, so each fits 100 characters.
 	said.push(
-		removed.length === 0 ? "no unit, no rules file and no bus policy was in place" : `removed ${removed.join(", ")}`,
-		`${unitNames([EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE, EGRESS_RULES_SERVICE])} are disabled; the bus is reloaded; the table ${TABLE} is deleted; systemd is reloaded`,
+		...(removed.length === 0
+			? ["no unit, no rules file and no bus policy was in place"]
+			: removed.map((path) => `removed ${path}`)),
+		`${unitNames([EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE, EGRESS_RULES_SERVICE])} are disabled`,
+		`the bus is reloaded; the table ${TABLE} is deleted; systemd is reloaded`,
 	);
 }
 
@@ -636,7 +648,7 @@ async function resolverUid(input: EgressInput, failure: StepFailure): Promise<nu
  */
 function removeResolverEntry(input: EgressInput, uid: number | undefined, failure: StepFailure): string {
 	if (uid === undefined) {
-		return `no ${EGRESS_RESOLVER_SERVICE} was in place, so no entry of it is on ${input.resolveSocket}`;
+		return `no entry on ${input.resolveSocket}: no ${EGRESS_RESOLVER_SERVICE} was in place`;
 	}
 	const argv = ["setfacl", "-x", `u:${uid}`, input.resolveSocket] as const;
 	const removed = input.run(argv);

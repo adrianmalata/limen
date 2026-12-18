@@ -55,9 +55,9 @@ export const ROUTE_KEYS: readonly string[] = [...ROUTE_ROLES, ...Object.keys(ROU
 /**
  * The key of the spec role that R-165 cut, as an older Limen wrote it in a routes file: no start reads it, so
  * `ignoredRoutes` names it to the coordinator as any unknown key, and `limen migrate` names it for the owner channel's
- * removal (`cutRouteLines`).
+ * removal (`cutRouteLines`). The tests of that data read it here (R-085 Decision 2).
  */
-const CUT_ROUTE = "keeper";
+export const CUT_ROUTE = "keeper";
 type RouteRole = (typeof ROUTE_ROLES)[number];
 /** A job role that the routes file gives a route. */
 type JobRouteRole = Exclude<RouteRole, "coordinator">;

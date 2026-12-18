@@ -2088,3 +2088,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-260
 - Rollback: git revert $(git log --format=%H --grep='^R-260:' adrian-rebuild --) (+ a project's map kind rewritten back by hand, if it ran `limen migrate`)
+
+## 2026-12-18 R-085 The table of old command names leaves; the final help
+- What: `src/old-names.ts` and `test/old-names.test.ts` removed, `src/parser.ts`, `src/operation.ts` (`REMOVED` out of `SHARED_CODES`); `src/project/removed-names.ts` and `src/job/migration.ts` (`limen migrate`'s report of removed names in a project's own text); `src/registry.ts` and `src/help.ts` (the final summaries of `seat sweep`, `migrate`, `github connect`); `seat/egress.ts`, `seat/egress-proxy.ts` (lines within 100 characters); `src/project/main-move.ts` (`CHECKOUT_BEHIND` names the target), `src/job/land-conditions.ts` (`RUN_NOT_PASSED` names its reason's step); `hook/statusline.ts`, `src/runtime/pi-api.ts` (comments); `docs/commands.md`; tests, `test/structure.test.ts` (T-18's scan, the glossary test)
+- Why: T-18, T-19, T-10, D-104, D-146 (2), D-279 (1), D-280; the notes of R-101, R-131, R-164, R-073, R-172, R-173, R-187, R-188
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-085.gate` → exit 0 (4577/4577, tools 873/873; the run before it exit 2, Decision 3); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-085.fails` → exit 0 (28 of 1360 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-085
+- Rollback: git revert $(git log --format=%H --grep='^R-085:' adrian-rebuild --)

@@ -544,7 +544,8 @@ test("a job continued with limen continue starts an engine whose environment hol
 	);
 });
 
-test("limen continue of a finished job recorded with the removed engine devin refuses with its line and starts no job", async (t) => {
+// T-18, R-085 Change 1: an engine a cut removed is an unknown engine, read from a record (exit 1).
+test("limen continue refuses a job recorded with the removed engine devin as unknown and starts none", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
@@ -559,12 +560,13 @@ test("limen continue of a finished job recorded with the removed engine devin re
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say continued"]);
 	assert.notEqual(run.status, 0, run.stdout);
-	assert.equal(outputText(run), "engine devin was removed with Devin cloud jobs (R-003); Pi is the only engine\n");
+	assert.equal(outputText(run), "unknown engine devin\n");
 	// Read from a record, not given on the command line: a refusal, not a usage error.
-	assert.deepEqual([readOutcome(run), snapshot(p.root)], [{ class: "refused", code: "REMOVED", next: null }, before]);
+	const outcome = { class: "refused", code: "ENGINE_UNKNOWN", next: null };
+	assert.deepEqual([readOutcome(run), snapshot(p.root)], [outcome, before]);
 });
 
-test("limen continue of a finished job recorded with the removed engine omp refuses with its line and starts no job", async (t) => {
+test("limen continue refuses a job recorded with the removed engine omp as unknown and starts none", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
@@ -574,8 +576,9 @@ test("limen continue of a finished job recorded with the removed engine omp refu
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say continued"]);
 	assert.notEqual(run.status, 0, run.stdout);
-	assert.equal(outputText(run), "engine omp was removed with the OMP engine (R-004); Pi is the only engine\n");
-	assert.deepEqual([readOutcome(run), snapshot(p.root)], [{ class: "refused", code: "REMOVED", next: null }, before]);
+	assert.equal(outputText(run), "unknown engine omp\n");
+	const outcome = { class: "refused", code: "ENGINE_UNKNOWN", next: null };
+	assert.deepEqual([readOutcome(run), snapshot(p.root)], [outcome, before]);
 });
 
 test("BAD_ARGUMENT: continue with --priority given twice exits 2, as every value flag given twice does, and leaves the snapshot identical", async (t) => {
@@ -591,8 +594,9 @@ test("BAD_ARGUMENT: continue with --priority given twice exits 2, as every value
 	);
 });
 
-// T-24: Limen builds a job's label from its record, so no flag names a continuation's either (R-067).
-test("REMOVED: continue --label exits 2, names the removal, and leaves the snapshot identical", async (t) => {
+// T-24: Limen builds a job's label from its record, so no flag names a continuation's either (R-067); since R-085 the
+// flag is an unknown one.
+test("BAD_ARGUMENT: continue --label exits 2 as an unknown flag and leaves the snapshot identical", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
@@ -600,13 +604,8 @@ test("REMOVED: continue --label exits 2, names the removal, and leaves the snaps
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "--label", "my label", "say next"]);
 	assert.deepEqual(
-		[
-			run.status,
-			readOutcome(run).code,
-			outputText(run).startsWith("limen continue --label was removed with "),
-			snapshot(p.root),
-		],
-		[2, "REMOVED", true, before],
+		[run.status, readOutcome(run).code, outputText(run).split("\n")[0], snapshot(p.root)],
+		[2, "BAD_ARGUMENT", "limen continue: unknown flag --label", before],
 		run.stderr,
 	);
 });
@@ -1158,7 +1157,7 @@ async function publishTicket(p: TestProject, acceptance: readonly string[]): Pro
 
 /** The criteria of the project's ticket as its spawn records them. */
 const PROJECT_CRITERIA: readonly Criterion[] = [
-	{ id: "AC-1", kind: "judgment", text: "The plant holds this one ticket." },
+	{ id: "AC-1", kind: "judgment", text: "The project holds this one ticket." },
 ];
 
 /**
@@ -1326,7 +1325,7 @@ test("a continued reviewer whose done reply is in the form gives the verdict on 
 	t.after(() => p.cleanup());
 	const { review: parent, candidate } = unansweredReview(p);
 	const sha = candidate.slice(0, 12);
-	const reply = `PASS ${sha}\\nAC-1: met: the plant holds its one ticket\\nAC-tests: met: no test changed`;
+	const reply = `PASS ${sha}\\nAC-1: met: the project holds its one ticket\\nAC-tests: met: no test changed`;
 	const child = startedJob(limen(p, ["continue", parent, `finish ${reply}`]));
 	assert.equal(waitJob(p, child), "done");
 	assert.deepEqual(jobRecord(p, child)?.review, {
@@ -1334,7 +1333,7 @@ test("a continued reviewer whose done reply is in the form gives the verdict on 
 		sha,
 		reason: null,
 		answers: [
-			{ id: "AC-1", answer: "met", evidence: "the plant holds its one ticket" },
+			{ id: "AC-1", answer: "met", evidence: "the project holds its one ticket" },
 			{ id: "AC-tests", answer: "met", evidence: "no test changed" },
 		],
 		findings: [],
@@ -1577,7 +1576,10 @@ test("a continuation of a ticket's job records the label built from its own reco
 	const parent = await ticketParent(p, PROJECT_CRITERIA);
 	await spentRounds(p, TICKET, 1);
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
-	assert.deepEqual([waitJob(p, child), jobRecord(p, child)?.label], ["done", "The demo plant has… · repair r2 · F001"]);
+	assert.deepEqual(
+		[waitJob(p, child), jobRecord(p, child)?.label],
+		["done", "The demo project has… · repair r2 · F001"],
+	);
 });
 
 // T-24: a job of no ticket has no record to build a label from, so its continuation keeps its parent's (R-067).

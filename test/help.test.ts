@@ -106,8 +106,9 @@ const COMMAND_LINES = [
 	"      how long a ticket, a series, a milestone or the project takes, from this project's lands",
 	"  limen board",
 	"      the board generated from the ticket folders, with each active ticket's jobs",
+	// R-085 Decision 1 (D-279 (1)): the board is a step of migrate since R-164, so the line names it.
 	"  limen migrate [--dry-run]",
-	"      move older job records and tickets to the current formats; --dry-run writes nothing",
+	"      move older job records, tickets and the board to the current formats; --dry-run writes nothing",
 	"  limen replay <branch>",
 	"      put the covered commits of a held branch back on main as new commits",
 	"",
@@ -135,8 +136,9 @@ const COMMAND_LINES = [
 	"",
 	"Seat: all projects on this machine",
 	"  limen seat queue                           the start queue and its CPU and memory reading",
+	// R-085 Decision 1 (D-279 (1)): the daily close of leftover Herdr tabs is a step of the sweep since R-101.
 	"  limen seat sweep [--install] [--uninstall] [--status]",
-	"      end dead jobs, resume quota jobs, prune and retire daily; --install runs it every minute",
+	"      end dead jobs, resume quota jobs; prune, retire, close old tabs daily; --install: every minute",
 	"",
 ];
 // D-122 (1), T-19 (5): the modules header says only what is true now, the owner channel's land-owner since R-135, and
@@ -255,6 +257,17 @@ test("T-19: limen research submit --help gives the summary that names the two re
 	assert.equal(
 		outputText(run).split("\n")[1],
 		"queue a question whose sources it names; Limen files two reports and a judgment in spec/research/",
+	);
+});
+
+// R-085 Decision 1 (D-279 (1)), T-19 (2): the binding records the account and the registration the coordinator, so the
+// summary says what the command lets happen, a usage criterion (z. 13).
+test("T-19: limen github connect --help gives the summary of the mentions it lets reach the coordinator", () => {
+	const run = limen(["github", "connect", "--help"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.equal(
+		outputText(run).split("\n")[1],
+		"let @limen mentions on this project's GitHub origin reach its registered coordinator",
 	);
 });
 

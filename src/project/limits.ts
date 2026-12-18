@@ -39,6 +39,11 @@ const MAX_JOBS_EXPECTED = "an integer of at least 1";
 export const GATE_EXPECTED = "a shell command that is not empty";
 /** The example of a gate command a message names: an install, then the project's full checks (Decision 4). */
 export const GATE_EXAMPLE = "npm ci && npm run check";
+/**
+ * The step of a limits file that sets no gate command, in the reason a criteria run records for its gate, which a
+ * land's refusal of that run reads back (`notRunCauses`, src/job/criteria-output.ts, R-085 Change 5).
+ */
+export const GATE_SETTING = "the owner sets gateCommand";
 /** What the path of `testLineCap` holds: a path inside the project, no `..` segment out of it (T-11). */
 const CAP_PATH_EXPECTED = "a relative path with no .. segment";
 /** A path that does not start with `/`, holds no `..` segment and is one line; git reads it as literal (T-12). */
@@ -220,7 +225,9 @@ export function gateCommand(root: string): GateCommand {
 	}
 	const why = noSetting(limitsFile(root), text, ignored, "gateCommand");
 	return {
-		missing: `${why}; the owner sets gateCommand, ${GATE_EXPECTED}, such as ${GATE_EXAMPLE}, in that file through the owner channel's land-owner`,
+		missing:
+			`${why}; ${GATE_SETTING}, ${GATE_EXPECTED}, such as ${GATE_EXAMPLE},` +
+			" in that file through the owner channel's land-owner",
 	};
 }
 

@@ -49,13 +49,14 @@ export function uncommittedOnMove(root: string, from: string, paths: readonly st
 }
 
 /**
- * CHECKOUT_BEHIND: `main` of the checkout at `root` moved from `from` to `to`, but the two-way read-tree that brings the
- * checkout along refused (`error`), since a file of `paths` changed after the checks: what moved, the files to move
- * aside, and git's two commands that finish the follow, which no Limen command runs; the next is `next`.
+ * CHECKOUT_BEHIND: the branch `branch` of the checkout at `root`, `main` or the checked-out branch a land moved (R-085
+ * Change 5), moved from `from` to `to`, but the two-way read-tree that brings the checkout along refused (`error`),
+ * since a file of `paths` changed after the checks: what moved, the files to move aside, and git's two commands that
+ * finish the follow, which no Limen command runs; the next is `next`.
  */
 export function checkoutNotFollowed(
 	root: string,
-	step: { readonly from: string; readonly to: string; readonly paths: readonly string[] },
+	step: { readonly branch: string; readonly from: string; readonly to: string; readonly paths: readonly string[] },
 	error: unknown,
 	next: string | null,
 ): LimenError {
@@ -64,7 +65,8 @@ export function checkoutNotFollowed(
 	return environmentError(
 		"CHECKOUT_BEHIND",
 		[
-			`main of ${root} moved from ${step.from} to ${step.to}, but the checkout still holds these paths as they were:`,
+			`${step.branch} of ${root} moved from ${step.from} to ${step.to},`,
+			"but the checkout still holds these paths as they were:",
 			`${step.paths.join(", ")}. Git refused to bring them: ${failureOf(error).message}.`,
 			`Move the files that changed meanwhile aside, out of the checkout or to another name: ${files}; make no commit`,
 			`before the read-tree. Then run in ${root}: git update-index -q --refresh, then git read-tree -m -u ${step.from} ${step.to}`,
@@ -76,14 +78,16 @@ export function checkoutNotFollowed(
 /**
  * One move of `main` of the checkout at `root`, from the commit `from` to `to`, as its caller words its failures: the
  * failure of work on a path the move changes (`uncommitted`, given the files, or undefined when git cannot list them),
- * that of a HEAD that left `from` before the compare-and-swap (`headMoved`), and the `next` of CHECKOUT_BEHIND.
- * `beforeMove` runs after the check and before the move, as the hold step's held branch; `afterMove` right after the
- * move, also when the checkout could not follow, as the hold step's wake. `reflog` is what the reflogs say of it, and
- * `by` the Limen command that moves `main`, which the move names to the hook on `main` (src/project/main-guard.ts):
- * only `hold` may move it back.
+ * that of a HEAD that left `from` before the compare-and-swap (`headMoved`), and the `next` of CHECKOUT_BEHIND, whose
+ * message names `branch`, the branch HEAD names: land's target, which a land may check out beside `main`, else `main`
+ * (R-085 Change 5). `beforeMove` runs after the check and before the move, as the hold step's held branch;
+ * `afterMove` right after the move, also when the checkout could not follow, as the hold step's wake. `reflog` is what
+ * the reflogs say of it, and `by` the Limen command that moves `main`, which the move names to the hook on `main`
+ * (src/project/main-guard.ts): only `hold` may move it back.
  */
 export type MainMove = {
 	readonly root: string;
+	readonly branch?: string;
 	readonly from: string;
 	readonly to: string;
 	readonly reflog: string;
@@ -116,7 +120,7 @@ export async function moveMain(move: MainMove): Promise<readonly string[]> {
 	} catch (error) {
 		// `afterMove` runs once `main` moved, also when the checkout could not follow, as the hold step's wake.
 		await move.afterMove?.();
-		throw checkoutNotFollowed(root, { from, to, paths }, error, move.next);
+		throw checkoutNotFollowed(root, { branch: move.branch ?? "main", from, to, paths }, error, move.next);
 	}
 	await move.afterMove?.();
 	return paths;

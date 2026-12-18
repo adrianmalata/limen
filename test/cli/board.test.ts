@@ -47,7 +47,7 @@ test("limen board: the board of the ticket folders at HEAD, an active ticket wit
 		"",
 		"## Now",
 		"",
-		"- The demo plant has one ticket (F001)",
+		"- The demo project has one ticket (F001)",
 		`  - running: F001 worker (\`${id}\`, started just now)`,
 		"",
 		"## Next",
@@ -80,7 +80,7 @@ test("limen board puts a running job's line under its ticket's Now line of the g
 		lines: [
 			"## Now",
 			"",
-			"- The demo plant has one ticket (F001)",
+			"- The demo project has one ticket (F001)",
 			`  - running: F001 worker (\`${id}\`, started just now)`,
 			"",
 		],
@@ -96,7 +96,7 @@ test("T-10: every line of limen board is at most 100 characters, a long job line
 	await writeRecord(jobDir(p, id), { state: "running", label, ticket: TICKET, startedAt: new Date().toISOString() });
 	const run = limen(p, ["board"]);
 	const lines = outputText(run).split("\n");
-	const at = lines.indexOf("- The demo plant has one ticket (F001)");
+	const at = lines.indexOf("- The demo project has one ticket (F001)");
 	assert.deepEqual(
 		[run.status, label.length, lines.slice(at + 1, at + 3), lines.filter((line) => line.length > 100)],
 		[0, 40, [`  - running: ${label} (\`${id}\`, started`, "      just now)"], []],
@@ -118,7 +118,7 @@ test("T-24: limen board shows a job under its record's ticket alone, not under a
 		lines: [
 			"## Now",
 			"",
-			"- The demo plant has one ticket (F001)",
+			"- The demo project has one ticket (F001)",
 			`  - running: ${label} (\`${id}\`, started just now)`,
 			"- The other ticket (F002)",
 			"",
@@ -137,7 +137,7 @@ test("T-24: limen board lists a running job whose record names no ticket under R
 		lines: [
 			"## Now",
 			"",
-			"- The demo plant has one ticket (F001)",
+			"- The demo project has one ticket (F001)",
 			"",
 			"Running without an active ticket:",
 			`- F001 worker (\`${id}\`, started just now)`,

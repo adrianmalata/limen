@@ -4180,10 +4180,12 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   table of old names, the final help, the seat tools' lines and two refusals: about two M parts. (1) **Split**: R-085
   (M, `pair`, `night` by D-054 (3) with D-279 (1) in its `## Decisions`) keeps the texts: the table of old names
   removed with a `limen migrate` report of the removed names a project's own text still uses (its migration), the
-  final help, the seat tools' lines and the two refusals; R-260 (L, `delegated`, `night`, after R-085 and R-259) takes
-  T-18's words out of identifiers and texts, reads the old data in both forms or rewrites Picture's map through
-  `limen migrate`, and adds T-18's scan and the glossary test, last, once no old name's table holds the words. R-081
-  also depends on R-260. (2) R-082, R-085 and R-260 are `ready (D-NNN)` with their `ticket.md` (D-054 (1)), so one
+  final help, the seat tools' lines, the two refusals and, last, T-18's scan and the glossary test, so it depends on
+  R-260; R-260 (L, `delegated`, `night`, after R-259) takes T-18's words out of identifiers and texts and reads the old
+  data in both forms or rewrites Picture's map through `limen migrate`. A delegated ticket depends on no pair ticket of
+  its stage (D-011), so the scan, which must follow the renames, stays in R-085. R-081 also depends on R-260.
+  (Corrected 2026-12-18 by `limen-rebuild-127`: the first text gave R-260 the scan and put it after R-085, against
+  D-011; the rows, `Next` and both `ticket.md` files held the corrected order, which the night followed.) (2) R-082, R-085 and R-260 are `ready (D-NNN)` with their `ticket.md` (D-054 (1)), so one
   restart of the night of D-279 (3) holds every part. (3) Stage 9 counts 49 tickets, 8 / 38 / 3. Rejected: R-085 whole
   (one review of a few hundred renames, a migration and the help texts). Check: `## Tickets` rows R-085, R-260, R-081;
   `## Stages` → Stage 9 and the cost table; R-085 and R-260 `ticket.md`.
@@ -4852,7 +4854,7 @@ Columns:
 | R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | done |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
-| R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279, D-280 | R-080, R-219, R-259, R-260 | M | pair | night | yes | — | — | ready (D-279, D-280) |
+| R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279, D-280 | R-080, R-219, R-259, R-260 | M | pair | night | yes | — | — | done |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | done |
 
 Taste rules with no ticket of their own:
@@ -7209,7 +7211,9 @@ scan, while the rows, `Next` and both tickets put R-260 first and the scan in R-
 R-260's moves settled as its Decision 2 (`src/project/limen-package.ts`, `src/job/group-registry.ts`); implementer
 `DONE`; gate exit 0 (4614/4614, tools 873/873); `fails-before.mjs` exit 0 (38 of 166 fail at `49b45e95`); review
 PASS in round 1 with seven notes, note 1 fixed in `outcome.md`, notes 3–5 in its Open points. R-260 `done`. Its
-deployment adds `limen migrate` once in each project whose Picture map an older Limen wrote (Open point 3).
+deployment adds `limen migrate` once in each project whose Picture map an older Limen wrote (Open point 3). R-085
+`active` (05:45), checked again at `f3e37a0c`; its Decision 2 under D-183 (the tests' own fixture values that say
+plant get T-18's word; only older data stays on the scan's list).
 
 Next (for `limen-rebuild-127` and the night of D-279, 2026-12-17, about 19:45; stage 9 goes on, the prompt's stage 5;
 tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left: R-255, R-256, R-258, R-259, R-260

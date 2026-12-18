@@ -83,7 +83,8 @@ test("limen file-review: a reviewer of F001 that ends done with a PASS gets a pe
 	const branch = jobRecord(p, worker)?.branch ?? "";
 	const candidate = git(p.root, "rev-parse", branch);
 	const before = git(p.root, "rev-parse", "main");
-	const reply = `PASS ${candidate.slice(0, 12)}\\nAC-1: met: the plant holds its one ticket  \\nAC-tests: met: no test changed`;
+	const met = "AC-1: met: the project holds its one ticket  \\nAC-tests: met: no test changed";
+	const reply = `PASS ${candidate.slice(0, 12)}\\n${met}`;
 	const review = spawnJob(p, `finish ${reply}`, ["--review", "--branch", branch]);
 	assert.equal(waitJob(p, review), "done");
 	const claimed = await claimedRecord(t, jobDir(p, review), review);
@@ -108,7 +109,7 @@ test("limen file-review: a reviewer of F001 that ends done with a PASS gets a pe
 		"- AC-tests: met",
 		"",
 		`PASS ${candidate.slice(0, 12)}`,
-		"AC-1: met: the plant holds its one ticket",
+		"AC-1: met: the project holds its one ticket",
 		"AC-tests: met: no test changed",
 	];
 	assert.deepEqual(

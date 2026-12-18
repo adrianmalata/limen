@@ -69,19 +69,22 @@ test("a value in matching double or single quotes, with no escape and no quote o
 });
 
 test("a quoted item of a block list is unquoted", () => {
-	const text = `---\ntouches:\n  - "plant.viewer"\n  - plant.cli\nopened: 2026-10-06\n---\n# F001 · A ticket\n`;
+	const text = `---\ntouches:\n  - "project.viewer"\n  - project.cli\nopened: 2026-10-06\n---\n# F001 · A ticket\n`;
 	assert.deepEqual(narrowTicket(text, "active", noDate), {
 		kind: "changed",
-		text: "---\ntouches:\n  - plant.viewer\n  - plant.cli\nopened: 2026-10-06\n---\n# F001 · A ticket\n",
+		text: "---\ntouches:\n  - project.viewer\n  - project.cli\nopened: 2026-10-06\n---\n# F001 · A ticket\n",
 		changes: ["unquote an item of touches at line 3"],
 	});
 });
 
 test("an inline list of plain and quoted items becomes a block list", () => {
-	const text = "---\ntouches: [plant.viewer, 'plant.cli' ,plant.map]\nopened: 2026-10-06\n---\n# F001 · A ticket\n";
+	const text =
+		"---\ntouches: [project.viewer, 'project.cli' ,project.map]\nopened: 2026-10-06\n---\n# F001 · A ticket\n";
 	assert.deepEqual(narrowTicket(text, "active", noDate), {
 		kind: "changed",
-		text: "---\ntouches:\n  - plant.viewer\n  - plant.cli\n  - plant.map\nopened: 2026-10-06\n---\n# F001 · A ticket\n",
+		text:
+			"---\ntouches:\n  - project.viewer\n  - project.cli\n  - project.map\n" +
+			"opened: 2026-10-06\n---\n# F001 · A ticket\n",
 		changes: ["write touches at line 2 as a block list"],
 	});
 });
@@ -130,7 +133,7 @@ test("a value of the needs-adam pair in matching quotes is read without them", (
 // T-28 (3): a second run has nothing to do.
 test("a ticket in the narrow form stays as it is, and so does every ticket the step converted", () => {
 	const shapes = [
-		"\u{FEFF}---\r\nopened: '2026-10-06'\r\ntouches: [plant.viewer]\r\n---\r\n# F001 · A ticket\r\n",
+		"\u{FEFF}---\r\nopened: '2026-10-06'\r\ntouches: [project.viewer]\r\n---\r\n# F001 · A ticket\r\n",
 		"# F002 · Next\n",
 		ASKED,
 	];
@@ -147,11 +150,11 @@ test("a ticket in the narrow form stays as it is, and so does every ticket the s
 const UNCONVERTIBLE: ReadonlyArray<readonly [string, string, number]> = [
 	["a duplicate key", "---\nopened: 2026-10-06\nopened: 2026-10-07\n---\n", 3],
 	["a duplicate key whose second value is quoted", '---\nopened: 2026-10-06\nopened: "2026-10-07"\n---\n', 3],
-	["a key outside the known list", "---\ntouch: plant.viewer\nopened: 2026-10-06\n---\n", 2],
-	["a key outside the known list with a quoted value", '---\ntouch: "plant.viewer"\n---\n', 2],
+	["a key outside the known list", "---\ntouch: project.viewer\nopened: 2026-10-06\n---\n", 2],
+	["a key outside the known list with a quoted value", '---\ntouch: "project.viewer"\n---\n', 2],
 	["a comment line", "---\n# a comment\nopened: 2026-10-06\n---\n", 2],
 	["a blank line", "---\nopened: 2026-10-06\n\nwrong: x\n---\n", 3],
-	["a list item indented by three spaces", "---\ntouches:\n   - plant.viewer\n---\n", 3],
+	["a list item indented by three spaces", "---\ntouches:\n   - project.viewer\n---\n", 3],
 	["an indented key", "---\n opened: 2026-10-06\n---\n", 2],
 	["an unclosed fence", "---\nopened: 2026-10-06\n", 1],
 	["an escape in a double-quoted value", '---\nwrong: "First line\\nsecond line"\n---\n', 2],
@@ -159,13 +162,13 @@ const UNCONVERTIBLE: ReadonlyArray<readonly [string, string, number]> = [
 	["a quoted value with no matching quote at its end", `---\nwrong: "it's wrong'\n---\n`, 2],
 	["an empty quoted value", '---\nwrong: ""\n---\n', 2],
 	["a quoted value whose text starts with a bracket", "---\nwrong: '[x] fails'\n---\n", 2],
-	["an escape in a quoted list item", '---\ntouches:\n  - "plant\\tviewer"\n---\n', 3],
+	["an escape in a quoted list item", '---\ntouches:\n  - "project\\tviewer"\n---\n', 3],
 	["an inline map", "---\nwrong: {problem: x}\n---\n", 2],
 	["an empty inline list", "---\ntouches: []\n---\n", 2],
-	["an inline list with an item in brackets", "---\ntouches: [[plant.viewer]]\n---\n", 2],
-	["an inline list with an empty item", "---\ntouches: [plant.viewer, ]\n---\n", 2],
-	["a list item after an inline list", "---\ntouches: [plant.viewer]\n  - plant.cli\n---\n", 2],
-	["a list item after a quoted value", '---\ntouches: "plant.viewer"\n  - plant.cli\n---\n', 3],
+	["an inline list with an item in brackets", "---\ntouches: [[project.viewer]]\n---\n", 2],
+	["an inline list with an empty item", "---\ntouches: [project.viewer, ]\n---\n", 2],
+	["a list item after an inline list", "---\ntouches: [project.viewer]\n  - project.cli\n---\n", 2],
+	["a list item after a quoted value", '---\ntouches: "project.viewer"\n  - project.cli\n---\n', 3],
 	["needs-adam with no needs-adam-on", "---\nopened: 2026-10-06\nneeds-adam: Keep the atlas?\n---\n", 3],
 	["needs-adam-on with no needs-adam", "---\nneeds-adam-on: 2026-10-05\n---\n", 2],
 	["a needs-adam-on that is no real day", "---\nneeds-adam: Keep the atlas?\nneeds-adam-on: 2026-02-30\n---\n", 3],

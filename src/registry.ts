@@ -66,7 +66,7 @@ import { ticketCheckCommand } from "./commands/ticket-read.ts";
 import { RESULT_SHOWN } from "./job/result.ts";
 import { limitValue } from "./limit-registry.ts";
 import type { CommandText, IdKey, Success } from "./outcome.ts";
-import type { Command, Flag, Parsed, Positional, Removed } from "./parser.ts";
+import type { Command, Flag, Parsed, Positional } from "./parser.ts";
 
 /** What a command acts on (T-18): one job, the owner's conversation, this project, or the group it belongs to. */
 export type CommandObject =
@@ -236,22 +236,6 @@ const JOB: Positional = {
 	type: "job",
 	about: `the job's full id or its ${limitValue("job-token-characters")}-character token`,
 };
-/**
- * The route flags a cut removed (R-152, A-030): a job takes its route from its role's entry of the published routes
- * file, a continuation from its parent's record, so each refuses with its line (src/old-names.ts).
- */
-const ROUTE_REMOVED: readonly Removed[] = [
-	{ removed: "engine" },
-	{ removed: "provider" },
-	{ removed: "model" },
-	{ removed: "thinking" },
-];
-/** The time limit flag a cut removed with the route flags: the routes file gives each role's time limit (A-059). */
-const TIMEOUT_REMOVED: Removed = { removed: "timeout" };
-/** The label flag a cut removed: Limen builds a job's label from its record (T-24, R-067). */
-const LABEL_REMOVED: Removed = { removed: "label" };
-/** The role flags a cut removed: the role is spawn's first word, and a worker's or reviewer's ticket its number (R-181). */
-const ROLE_REMOVED: readonly Removed[] = [{ removed: "role" }, { removed: "review" }];
 const DETACHED: Flag = { flag: "detached", about: "accepted, and changes nothing: every job runs detached" };
 const EXTENSION: Flag = {
 	flag: "extension",
@@ -347,11 +331,6 @@ const SPAWN: Entry = {
 		},
 		EXTENSION,
 		DETACHED,
-		{ removed: "tab" },
-		LABEL_REMOVED,
-		...ROLE_REMOVED,
-		...ROUTE_REMOVED,
-		TIMEOUT_REMOVED,
 	],
 	ids: ["job"],
 	// A spawn from a group member's environment launches into its group (`spawnGroup`), so the group's codes are its own.
@@ -453,11 +432,6 @@ const CONTINUE: Entry = {
 		},
 		{ ...EXTENSION, about: "replaces the parent's list of Pi extensions; repeat it for more" },
 		DETACHED,
-		{ removed: "tab" },
-		{ removed: "review" },
-		LABEL_REMOVED,
-		...ROUTE_REMOVED,
-		TIMEOUT_REMOVED,
 	],
 	ids: ["job"],
 	refuses: refusals(
@@ -511,11 +485,7 @@ const JOBS: readonly Entry[] = [
 		kind: "change",
 		visibility: "public",
 		summary: "send a correction to a running job",
-		schema: [
-			JOB,
-			{ positional: "text", type: "text", about: "the correction; the job reads it at its next turn" },
-			{ removed: "running" },
-		],
+		schema: [JOB, { positional: "text", type: "text", about: "the correction; the job reads it at its next turn" }],
 		ids: [],
 		// Only the registered coordinator steers, asked before the job is resolved: a group member runs in a job's scope, so
 		// it gets NOT_COORDINATOR, or GROUP_CONTEXT from its project's root when its context is incomplete, and no team
@@ -586,8 +556,6 @@ const JOBS: readonly Entry[] = [
 				value: "text",
 				about: `at most ${limitValue("note-words")} words the closed ticket's outcome.md ends with`,
 			},
-			// Land asks nothing, so the flag that skipped its question in a terminal goes (A-012, R-185).
-			{ removed: "yes" },
 		],
 		ids: [],
 		// A group member is refused before its job is resolved; the merge's checks, the close's refusals, a branch that
@@ -1019,8 +987,7 @@ const PROJECT: readonly Entry[] = [
 		kind: "read",
 		visibility: "public",
 		summary: "the board generated from the ticket folders, with each active ticket's jobs",
-		// R-066 Change 6: `--write` goes, and its line names `limen spec fix`.
-		schema: [{ removed: "write" }],
+		schema: [],
 		ids: [],
 		refuses: refusals(IN_PROJECT, ["BAD_REPO"]),
 		example: "limen board",
@@ -1031,7 +998,8 @@ const PROJECT: readonly Entry[] = [
 		object: "project",
 		kind: "change",
 		visibility: "public",
-		summary: "move older job records and tickets to the current formats; --dry-run writes nothing",
+		// R-085 Decision 1 (D-279 (1)): the board is a step of the migration since R-164.
+		summary: "move older job records, tickets and the board to the current formats; --dry-run writes nothing",
 		schema: [{ flag: "dry-run", about: "print the report of what the migration would do, and write nothing" }],
 		ids: [],
 		// R-164 Decision (5): its tickets step and its board step write the board, so an uncommitted board refuses before
@@ -1096,8 +1064,6 @@ const TICKETS: readonly Entry[] = [
 				shown: "what becomes true",
 				about: "the title: what is true once it is done",
 			},
-			// R-065 Change 9: a ticket starts in planned/, and `ticket start` moves it to active/.
-			{ removed: "lane" },
 			{ flag: "touches", value: "ids", about: "the map places it changes, as module ids joined by commas" },
 			// T-34 (2), R-157: a switch that combines with --touches and writes the survey's two criteria.
 			{
@@ -1333,7 +1299,8 @@ const SEAT: readonly Entry[] = [
 		object: "seat",
 		kind: "change",
 		visibility: "public",
-		summary: "end dead jobs, resume quota jobs, prune and retire daily; --install runs it every minute",
+		// R-085 Decision 1 (D-279 (1)): the daily close of leftover Herdr tabs is a step of the sweep since R-101.
+		summary: "end dead jobs, resume quota jobs; prune, retire, close old tabs daily; --install: every minute",
 		schema: [
 			{ flag: "install", about: "install the user timer that runs the sweep every minute; needs lingering" },
 			{ flag: "uninstall", about: "stop that timer and remove its units" },
@@ -1353,7 +1320,8 @@ const GITHUB: readonly Entry[] = [
 		object: "github",
 		kind: "change",
 		visibility: "public",
-		summary: "bind this project's GitHub origin to its registered coordinator",
+		// R-085 Decision 1 (T-19's usage criterion): the binding records the account, and the registration the coordinator.
+		summary: "let @limen mentions on this project's GitHub origin reach its registered coordinator",
 		schema: [],
 		ids: [],
 		// Root's pin of the project's repository in the poller's state decides what the poller polls (D-170); a project
@@ -1428,7 +1396,14 @@ const GITHUB: readonly Entry[] = [
 		visibility: "internal",
 		caller: "the GitHub poller",
 		summary: "check that the project's registered coordinator is live in a Herdr pane",
-		schema: [{ ...ROOT, optional: true, about: "the registered repository root; default this repository" }],
+		schema: [
+			{
+				positional: "root",
+				type: "path",
+				optional: true,
+				about: "the registered repository root; default this repository",
+			},
+		],
 		ids: [],
 		refuses: refusals(GITHUB_SEAT, GITHUB_COORDINATOR, MODULE_SWITCH, ["BAD_ROOT", "NOT_A_PROJECT"]),
 		example: "limen github ensure",
@@ -1483,7 +1458,7 @@ const GITHUB: readonly Entry[] = [
 		caller: GITHUB_PROMPT,
 		summary: "start a review job for one pull request claim",
 		abbreviated: true,
-		schema: [ROOT, CLAIM, ...ROUTE_REMOVED],
+		schema: [ROOT, CLAIM],
 		ids: ["job"],
 		// It runs spawn's operation, whose codes spawn declares; the review's pinned branch, which the spawn makes only for
 		// it once the job's record names it, must not exist yet (BRANCH_EXISTS).
@@ -1508,7 +1483,6 @@ const GITHUB: readonly Entry[] = [
 			ROOT,
 			CLAIM,
 			{ flag: "task", value: "instruction", required: true, dashValue: true, about: "what the job does" },
-			...ROUTE_REMOVED,
 		],
 		ids: ["job"],
 		// It runs spawn's operation, whose codes spawn declares (D-075).
@@ -1563,9 +1537,6 @@ const GROUP: readonly Entry[] = [
 				about: "a Pi extension one team loads; repeat it for more",
 			},
 			DETACHED,
-			{ removed: "tab" },
-			// R-208: a group's teams are the team list of the published routes file, so no flag gives a team's route.
-			{ removed: "team" },
 		],
 		ids: [],
 		// It runs spawn's operation for each team's first job, whose codes spawn declares (D-075); its own check of the
@@ -1596,7 +1567,7 @@ const GROUP: readonly Entry[] = [
 		kind: "change",
 		visibility: "public",
 		summary: "the group's round, deadline and each member's state; moves on a stuck round",
-		schema: [GROUP_ID, { removed: "json" }],
+		schema: [GROUP_ID],
 		ids: [],
 		// A member's group comes from its environment, so a group id it gives is a usage error (R-206 Change 7).
 		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["MEMBER_GROUP_ID"]),
@@ -1699,7 +1670,6 @@ const PICTURE: readonly Entry[] = [
 			{ flag: "dir", value: "dir", about: "the map's folder, or one with .limen/picture; default this repository" },
 			{ flag: "json", value: "file", about: "write the map's model to this file" },
 			{ flag: "strict", about: "refuse when the check finds an error" },
-			{ removed: "out" },
 		],
 		ids: [],
 		refuses: refusals(MAP_FOLDER, MODULE_SWITCH, ["NOT_A_PROJECT", "PICTURE_INVALID"]),
@@ -1712,7 +1682,7 @@ const PICTURE: readonly Entry[] = [
 		kind: "read",
 		visibility: "public",
 		summary: "serve this project's job activity on 127.0.0.1 at /activity.json and /events",
-		schema: [{ flag: "port", value: "port", about: "the port; default 4747" }, { removed: "dir" }],
+		schema: [{ flag: "port", value: "port", about: "the port; default 4747" }],
 		ids: [],
 		refuses: refusals(MODULE_SWITCH, ["NOT_A_PROJECT", "BAD_PORT"]),
 		example: "limen picture serve --port 4747",
@@ -1781,5 +1751,3 @@ export const REGISTRY: readonly Entry[] = [
 	...WORKSPACE,
 	...RESEARCH,
 ];
-/** The registered command names; the table of old names (`src/old-names.ts`) holds none of them. */
-export const COMMAND_NAMES: readonly string[] = REGISTRY.map((entry) => entry.name);

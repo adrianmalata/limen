@@ -11,7 +11,6 @@ import { START_ENTRY } from "../seat/coordinator.ts";
 import { projectState, readableClaimPath } from "../src/integrations/github-review.ts";
 import { tokenOf } from "../src/job/id.ts";
 import { main } from "../src/main.ts";
-import { OLD_FLAGS } from "../src/old-names.ts";
 import { SHARED_CODES } from "../src/operation.ts";
 import { LimenError } from "../src/outcome.ts";
 import { parse } from "../src/parser.ts";
@@ -304,13 +303,6 @@ test("the research module's summary and research submit's summary say what a que
 			"queue a question whose sources it names; Limen files two reports and a judgment in spec/research/",
 		],
 	);
-});
-
-test("every removed flag of src/old-names.ts is a removed part of its command's schema", () => {
-	const absent = OLD_FLAGS.filter(
-		(old) => !byName(old.command)?.schema.some((part) => "removed" in part && part.removed === old.name.slice(2)),
-	).map((old) => `${old.command} ${old.name}`);
-	assert.deepEqual(absent, []);
 });
 
 test("T-25: no file in src/ reads process.argv, and no command handler takes the raw words", async () => {
@@ -609,7 +601,7 @@ test("the test reader reads the first two words of each run of the test project'
 	].join("\n");
 	const other = [
 		'import { limen } from "./other.ts";',
-		"test('a limen its file does not import from the plant', () => { limen(p, ['spawn']); });",
+		"test('a limen its file does not import from the test project', () => { limen(p, ['spawn']); });",
 	].join("\n");
 	const cases = testCases([
 		{ path: "test/a.test.ts", text },
@@ -623,7 +615,7 @@ test("the test reader reads the first two words of each run of the test project'
 			["a computed first word, and words that are no list", [[undefined], [undefined]]],
 			["no word", [[]]],
 			["through two functions of the file", [["land", undefined]]],
-			["a limen its file does not import from the plant", []],
+			["a limen its file does not import from the test project", []],
 		],
 	);
 });
