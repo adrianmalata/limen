@@ -4233,6 +4233,13 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `SECURITY.md`, the ticket template and `package.json`, its `Run` `night` once its `ticket.md` → `## Decisions` holds
   this entry (D-054 (3)). (6) Stage 9 counts 56 tickets, 9 / 46 / 1. Check: `## Tickets` rows R-081 and R-261–R-263,
   R-267; `## Stages` → Stage 9 and the cost table; R-081 `ticket.md` → `## Decisions`.
+- 2026-12-18 D-283 (Adrian, about 19:15: "zgoda na rekomendację", to Q-191, asked by `limen-rebuild-129` with a push;
+  the sheet `.night/sheets/Q-191.md` version 2, after D-250 (4) (b)'s check of version 1): the night of 2026-12-18/19
+  runs with `--until 08:00`, started after R-265's commit and D-024's preflight, with the tickets R-266, R-261, R-262, R-267
+  and R-263, in protocol step 1's order (each `delegated` and `night`; R-261–R-263 and R-267 `ready (D-282)` with their `ticket.md`, written by
+  `limen-rebuild-129` from D-282 and `evidence/inventories/R-081.md`); R-081 waits for its `ticket.md` by day, as it
+  depends on R-261–R-263. Rejected: (b) a night until 03:00, which keeps the morning's 5-hour window but loses about 5 h
+  of work; (c) no night. Check: `.night/launcher.log`; `## State`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4895,10 +4902,10 @@ Columns:
 | R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | done |
 | R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | done |
 | R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | ready (D-281) |
-| R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | planned |
-| R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | planned |
-| R-263 | The setup and seat docs say what the final code and the seat do, and name no one | 9 | A-084, T-18, T-21, D-282 | R-261, R-262, R-267 | M | delegated | night | — | — | — | planned |
-| R-267 | `seat/deploy.ts` deploys commits of `main` after the rebuild | 9 | D-282 | R-012 | S | delegated | night | — | — | — | planned |
+| R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | ready (D-282) |
+| R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | ready (D-282) |
+| R-263 | The setup and seat docs say what the final code and the seat do, and name no one | 9 | A-084, T-18, T-21, D-282 | R-261, R-262, R-267 | M | delegated | night | — | — | — | ready (D-282) |
+| R-267 | `seat/deploy.ts` deploys commits of `main` after the rebuild | 9 | D-282 | R-012 | S | delegated | night | — | — | — | ready (D-282) |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
@@ -6990,6 +6997,12 @@ The window, in order; each block is one run as root and one output that Adrian p
   routes `team-1` to `openai-codex`: the team's job, or its start, shows R-223's failure or refusal naming the provider,
   not "worker exited with code 1". Then the owner channel gives `team-1` the worker's route, as R-222's fixture writes
   it, so 9.2's group runs on the seat's login. The exact commands come from R-223's `ticket.md`.
+- **9.4** (D-282 (3), R-267) `a1.0.0` is deployed in 9.0 by the script of the release installed then (`a0.8.0`), which
+  takes commits of `adrian-rebuild`. From `a1.0.0` on, `seat/deploy.ts` fetches `main` and refuses with `NOT_ON_BRANCH` a
+  commit that `origin/main` does not hold, so the next release needs the closing gate's fast-forward of GitHub's `main`
+  to `a1.0.0` (done by the session after Adrian's yes) before it is deployed: as root, `node /opt/limen/seat/deploy.ts
+  <sha>` with the full SHA of a commit of `main`, by 0.1–0.3. A deployment of a commit of `main` that runs its fetch
+  and checks it out is R-267's seat proof; until then R-267 is checked only by `test/seat/deploy.test.ts`.
 
 ## Measurement
 
@@ -7243,24 +7256,26 @@ settle) settled under D-183 as Decision 2 ((a): `start-gate.json`'s `settle` tak
 scan does not count it), resumed → `DONE`; gate 4601/4602 (a queue test of `test/cli/spawn.test.ts`: equal queue stamps on a
 still clock; Decision 3); `fails-before.mjs` 11 failed and 6 cancelled of 256 at `fadc3153`; a fresh implementer moved that
 test's clock 1 s between two spawns; gate 4602/4602, tools 873/873; review PASS in round 1, four notes (1–3 to R-266
-Decision 2, 4 to Open points); R-265 `done`. The `ticket.md` drafts of R-261, R-262, R-263 and R-267 (from D-282 and
-`evidence/inventories/R-081.md`) wait in the session's scratchpad. Q-191 (the night) asked with a push after a D-250
-check of its sheet (version 2); Adrian: "zgoda na rekomendację" at about 19:15 (D-283, drafted).
+Decision 2, 4 to Open points); R-265 `done`. Q-191 (the night) asked with a push after a D-250
+check of its sheet (version 2); Adrian: "zgoda na rekomendację" at about 19:15, recorded as D-283 with the `ticket.md` of R-261, R-262,
+R-263 and R-267 (written from D-282 and `evidence/inventories/R-081.md`, their grep criteria run at `6a45e200`), each
+`ready (D-282)`, and step 9.4 in `## Deployment`; then D-024's preflight and `night.mjs --until 08:00`.
 
-Next (for `limen-rebuild-129`, the handover of `limen-rebuild-128`, 2026-12-18, about 16:25; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-265, R-266, R-261, R-262,
-R-263, R-267 and R-081):
+Next (for the night run of D-283 and the day session after it, written by `limen-rebuild-129`, 2026-12-18, about 19:20;
+stage 9 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-266,
+R-267, R-261, R-262, R-263 and R-081):
 0. The night's settlements (R-259 Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3)
-   were listed to Adrian at about 11:00; he answered nothing yet on them.
-1. R-265 is `done`; R-266 next, by the protocol; `fails-before.mjs` copies `test/clock.test.ts`, whose process does not
-   end at `a4433467`'s code, so end that one test process by its PID once it is the last file running (R-264 did, twice); a reviewer's prompt names the sections `## Criteria`,
-   `## Findings`, `## Taste questions` (R-258's first reply was rejected for `## Rule questions`).
-2. D-282 holds Adrian's answers to Q-186, Q-187 and Q-189 and the sheet's settled list; next, the `ticket.md` of R-261,
-   R-262, R-263 (from `evidence/inventories/R-081.md` §2, §4 and §7, with D-282) and R-267, each then `ready (D-282)`;
-   R-081's own `ticket.md` with D-282 in `## Decisions` (then `Run` `night`, D-054 (3)); item 3's GitHub step (private
-   vulnerability reporting, off today) into `## Deployment` with R-081.
-3. A night tonight only on Adrian's word (D-024): ask it in the evening with Q-191 (Q-190 was used by version 4 of the
-   sheet), with what is `ready` then (R-265, R-266; the docs parts once their `ticket.md` exist).
+   were listed to Adrian at about 11:00 on 2026-12-18; he answered nothing yet on them.
+1. The night of D-283, `--until 08:00`: R-266, R-261, R-262, R-267, R-263 (protocol step 1: the lowest ID whose
+   dependencies are `done`; R-263 waits for R-267), each `ready`. R-266 holds
+   Decisions 1 and 2 (the settle's "0s" outside its scan; R-265's review notes 1–3). The test project's clock stands still
+   (`test/test-project.ts`), so a test whose result depends on the order of two stamps moves the clock between them
+   (R-265 Decision 3). A reviewer's prompt names the sections `## Criteria`, `## Findings`, `## Taste questions`, says
+   that line 1 is `PASS` or `FAIL` alone and that `## Criteria` holds one line per criterion and nothing else.
+2. By day after the night: R-081's own `ticket.md` with D-282 in `## Decisions` (then `Run` `night`, D-054 (3); it
+   depends on R-261–R-263), and item 3's GitHub step of the sheet (private vulnerability reporting, off today) into
+   `## Deployment` with R-081; the night's questions and settlements (D-227).
+3. A further night only on Adrian's word (D-024), asked in the evening with the next Q number (Q-191 was used by D-283).
 4. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
