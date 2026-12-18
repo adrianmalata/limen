@@ -2,9 +2,9 @@
 // change would leave in a project: the git refs and HEAD, git's worktree list and the folder Limen makes worktrees
 // in, the tree status, every folder of the project outside `.git` (git's status shows no empty one), and a digest of
 // every path under `.limen/` and `spec/` (and of any folder `also` names).
-// Nothing is left out, so a test takes it only while no process writes there: every job of the plant settled, its
-// wrapper exited (`waitJob` of test/plant.ts), and a job that must stay running given as a record whose owner is a
-// process that writes nothing. A live wrapper writes its log and `progress.json` (through a temp file and a rename),
+// Nothing is left out, so a test takes it only while no process writes there: every job of the project settled, its
+// wrapper exited (`waitJob` of test/test-project.ts), and a job that must stay running given as a record whose owner is
+// a process that writes nothing. A live wrapper writes its log and `progress.json` (through a temp file and a rename),
 // so a snapshot taken beside it races it: a file can go between the listing and its read, or change between two
 // snapshots. A git call that fails throws, so a snapshot where git cannot run never reads as an empty, equal one.
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
@@ -31,7 +31,7 @@ const DIGESTED = [".limen", "spec"] as const;
 /**
  * The snapshot of the project at `root`, a Git repository. `also` names more folders, from the root, to digest: one
  * under it, such as `.git/hooks` for a command that once wrote hooks, or the seat's folder beside a test project,
- * `../.limen` (test/plant.ts). A git call that fails throws, except the name of a detached HEAD (`headName`).
+ * `../.limen` (test/test-project.ts). A git call that fails throws, except the name of a detached HEAD (`headName`).
  */
 export function snapshot(root: string, also: readonly string[] = []): Snapshot {
 	const files: Record<string, string> = {};

@@ -11,7 +11,7 @@ import { LimenError } from "../../src/outcome.ts";
 import { copyLayout, treeName } from "../../src/project/published-copy.ts";
 import { holdStep } from "../../src/runtime/hold-step.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, own, repository, writeRecord } from "../plant.ts";
+import { git, own, repository, writeRecord } from "../test-project.ts";
 
 const AT = "2026-12-02T10:00:00.000Z";
 

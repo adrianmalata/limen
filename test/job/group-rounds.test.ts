@@ -9,8 +9,8 @@ import test, { type TestContext } from "node:test";
 import type { GroupEvent } from "../../src/job/group-events.ts";
 import { advanceGroup, teamEnding } from "../../src/job/group-rounds.ts";
 import { projectWakeHeader, projectWakes, projectWakesFolder } from "../../src/project/project-wake.ts";
-import { repository, writeRecord } from "../plant.ts";
 import { type Snapshot, snapshot } from "../snapshot.ts";
+import { repository, writeRecord } from "../test-project.ts";
 
 // A-075: the lead reads why each team did not finish once, in one line of its result.
 test("a team's end keeps the first 240 characters of the reason it did not finish", () => {

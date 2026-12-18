@@ -18,7 +18,7 @@ import {
 import type { Review } from "../../src/job/verdict.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { checkNext } from "../final-line.ts";
-import { git, repository, TICKET, writeRecord } from "../plant.ts";
+import { git, repository, TICKET, writeRecord } from "../test-project.ts";
 
 /** The landed job, its branch, and the reviewers of its branch, the second one started after the first. */
 const WORK = "2026-12-07-work-1a2b3c4d";
@@ -163,8 +163,8 @@ async function codeOf(at: LandPlace): Promise<unknown> {
 }
 
 /**
- * The review of the tip `tip` that a refusal names in `next`: the spawn of a reviewer of the job's ticket, the plant's
- * F001, by its number, pinned to the tip (R-181).
+ * The review of the tip `tip` that a refusal names in `next`: the spawn of a reviewer of the job's ticket, the
+ * project's F001, by its number, pinned to the tip (R-181).
  */
 function reviewOfTip(tip: string): string {
 	return `limen spawn reviewer F001 --head ${tip}`;

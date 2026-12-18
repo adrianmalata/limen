@@ -12,19 +12,19 @@ import { OLD_FLAGS, OLD_NAMES, OLD_ROLES } from "../src/old-names.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { Module } from "../src/project/modules.ts";
 import { checkNext, outputText, readOutcome, shellWords } from "./final-line.ts";
+import { snapshot } from "./snapshot.ts";
 import {
 	editRecord,
 	engineEvents,
 	jobDir,
 	limen,
-	type Plant,
-	plant,
 	registerThisProcess,
 	spawnJob,
+	type TestProject,
 	TICKET,
+	testProject,
 	waitJob,
-} from "./plant.ts";
-import { snapshot } from "./snapshot.ts";
+} from "./test-project.ts";
 
 const WAKE = fileURLToPath(new URL("../hook/wake.ts", import.meta.url));
 const REFUSAL = "limen webhook was removed with finish webhooks (R-002); the coordinator gets a wake when a job ends";
@@ -84,7 +84,7 @@ const ROUTE = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking"
 const NO_JOB = "2026-11-18-none-1a2b3c4d";
 
 test("limen webhook test and limen webhook deliver refuse with one removal line and leave .limen/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	// An old hook or supervisor still runs `limen webhook deliver <receipt folder>`; the folder need not exist.
@@ -100,7 +100,7 @@ test("limen webhook test and limen webhook deliver refuse with one removal line 
 });
 
 test("limen linear status and limen linear off refuse with one removal line and leave .limen/ and spec/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// A project that still has its mirror config: the removed `off` renamed it to spec/linear.md.off.
 	writeFileSync(join(p.root, "spec/linear.md"), "# Linear mirror\nTeam: T\nProject: P\n");
@@ -117,7 +117,7 @@ test("limen linear status and limen linear off refuse with one removal line and 
 });
 
 test("spawn, continue and group start refuse --tab with one removal line and leave no job, worktree, branch or group", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	waitJob(p, parent);
@@ -141,7 +141,7 @@ test("spawn, continue and group start refuse --tab with one removal line and lea
 
 // T-24: code builds a job's label, so the flag that named it refuses with its line, as --tab does (R-067).
 test("spawn and continue refuse --label with one removal line, exit 2 and leave no job, worktree or branch", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	waitJob(p, parent);
@@ -164,14 +164,14 @@ test("spawn and continue refuse --label with one removal line, exit 2 and leave 
 // The research runner alone starts a researcher, whose spawn refuses before its task file is read (R-215), so a role
 // whose spawn reads that file shows how the parser takes the word: a group's team.
 test("spawn --task-file --tab reads --tab as the file's name, which names no file, not as the removed flag", async (t) => {
-	const p = await plant({ modules: ["group"] });
+	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const run = limen(p, ["spawn", "team", "--task-file", "--tab"]);
 	assert.deepEqual([run.status, readOutcome(run).code], [2, "BAD_TASK_FILE"], run.stderr);
 });
 
 test("limen planning, highlight, ticket-author and wait refuse with one removal line each and leave .limen/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const commands = [
@@ -193,7 +193,7 @@ test("limen planning, highlight, ticket-author and wait refuse with one removal 
 
 // A-033: a job's wake belongs to the project's coordinator, so no session subscribes to a job or leaves one.
 test("limen watch, limen unwatch and limen steer --running refuse with one removal line each, exit 2 and leave .limen/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const commands = [
@@ -215,7 +215,7 @@ test("limen watch, limen unwatch and limen steer --running refuse with one remov
 });
 
 test("limen ticket series refuses with one removal line, with or without names, and leaves .limen/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	for (const args of [
@@ -230,7 +230,7 @@ test("limen ticket series refuses with one removal line, with or without names, 
 });
 
 test("limen continue --review refuses a finished job with one removal line and leaves .limen/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	waitJob(p, parent);
@@ -241,7 +241,7 @@ test("limen continue --review refuses a finished job with one removal line and l
 });
 
 test("continue --priority --review reads --review as the priority's value, which the parser refuses, not as the removed flag", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["continue", NO_JOB, "--priority", "--review", "x"]);
 	assert.deepEqual(
@@ -252,7 +252,7 @@ test("continue --priority --review reads --review as the priority's value, which
 });
 
 test("limen group status --json refuses with one removal line before a group id is read and leaves .limen/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	// Without a group id the coordinator's first word would be read as the id, so `--json` alone must refuse too.
@@ -268,7 +268,7 @@ test("limen group status --json refuses with one removal line before a group id 
 });
 
 test("limen picture tick and limen picture watch refuse with one removal line, whatever words follow, and leave .limen/ and .git/hooks/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// `picture watch on` wrote its hook here; a Git without hook templates makes no such folder at init.
 	mkdirSync(join(p.root, ".git/hooks"), { recursive: true });
@@ -292,7 +292,7 @@ test("limen picture tick and limen picture watch refuse with one removal line, w
 });
 
 test("picture build --out and picture serve --dir refuse with one removal line before anything is read or written", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	mkdirSync(join(p.root, ".git/hooks"), { recursive: true });
 	const state = () => snapshot(p.root, [".git/hooks"]);
@@ -331,7 +331,7 @@ test("resolvePreamble throws the removal line of the role picture although the p
 });
 
 test("spawn picture refuses with the removal line and leaves no job, worktree or branch", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", "picture", "work"]);
@@ -340,9 +340,10 @@ test("spawn picture refuses with the removal line and leaves no job, worktree or
 });
 
 test("continue refuses a job whose record names the role picture, and leaves .limen/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	// No spawn starts a picture job any more, so a job recorded before the cut is planted: a finished one, renamed.
+	// No spawn starts a picture job any more, so a job recorded before the cut is written by hand: a finished one,
+	// renamed.
 	const parent = spawnJob(p, "commit");
 	waitJob(p, parent);
 	await editRecord(jobDir(p, parent), () => ({ role: "picture" }));
@@ -370,7 +371,7 @@ test("resolvePreamble throws the removal line of the role scout although the pro
 });
 
 test("spawn scout refuses with the removal line and leaves no job, worktree or branch", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", "scout", "work"]);
@@ -379,9 +380,9 @@ test("spawn scout refuses with the removal line and leaves no job, worktree or b
 });
 
 test("continue refuses a job whose record names the role scout, and leaves .limen/ unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	// No spawn starts a scout job any more, so a job recorded before the cut is planted: a finished one, renamed.
+	// No spawn starts a scout job any more, so a job recorded before the cut is written by hand: a finished one, renamed.
 	const parent = spawnJob(p, "commit");
 	waitJob(p, parent);
 	await editRecord(jobDir(p, parent), () => ({ role: "scout" }));
@@ -392,7 +393,7 @@ test("continue refuses a job whose record names the role scout, and leaves .lime
 });
 
 test("/limen highlight on in a coordinator session notifies the removal line and leaves the wake mute state unchanged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// The fake engine runs the real wake hook and types each `/limen` line as a user would.
 	const dir = join(p.parent, "coordinator");
@@ -530,7 +531,7 @@ async function refusesAsRemoved(
 	forms: readonly Form[],
 	modules: readonly Module[] = [],
 ): Promise<void> {
-	const p = await plant({ modules });
+	const p = await testProject({ modules });
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const refused = forms.map(([args]) => {
@@ -566,7 +567,7 @@ test("REMOVED: group status with a group id and the removed --json names group s
 });
 
 /** The job of the first team of the one group of `p`, which its start launched. */
-function startedTeam(p: Plant): string {
+function startedTeam(p: TestProject): string {
 	const [id = ""] = readdirSync(join(p.root, ".limen/groups")).filter((name) => !name.startsWith("."));
 	return JSON.parse(readFileSync(join(p.root, ".limen/groups", id, "run.json"), "utf8")).members[0]?.id ?? "";
 }
@@ -578,7 +579,7 @@ const TEAM_REFUSAL =
 // R-208 Change 3, Decision 5, T-18: a group's teams take their routes from the team list of the published routes file,
 // so --team, given once or more, refuses with the same start without it in next, every other flag kept, which runs.
 test("REMOVED: group start with --team exits 2, names the same start without --team in next with its other flags, which runs, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["group"] });
+	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	await registerThisProcess(p.root);
 	const folder = dirname(TICKET);
@@ -610,7 +611,7 @@ test("REMOVED: group start with --team exits 2, names the same start without --t
 // R-136 (T-18): "publish" names only the owner channel's publication of main, so a member whose prompt still says
 // group publish gets the new form with its own words in next, which the reader of the final line parses as main would.
 test("REMOVED: group publish exits 2, says it was renamed, writes nothing and names group share with the same words in next", async (t) => {
-	const p = await plant({ modules: ["group"] });
+	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "publish", "--team", "team-1", "renamed finding"]);
@@ -638,7 +639,7 @@ test("REMOVED: every removed role as spawn's first word exits 2 and names what r
 // runner alone starts a researcher and a judge, so their old form names the submit of a researcher's task words, and
 // for a judge the submit's help.
 test("REMOVED: spawn --role and spawn --review exit 2, name the new form built from the old words in next, and leave the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const task = "Implement F001. Ticket: spec/features/active/F001-demo/ticket.md";
 	const forms: readonly Form[] = [
@@ -671,7 +672,7 @@ test("REMOVED: spawn --role and spawn --review exit 2, name the new form built f
 // T-37, R-215 Decision 1 (2): stdin's `-` carries no task words, as spawn's own refusal of a researcher takes it, so
 // the old form names the submit's help, not a submit of `-`, which the submit refuses.
 test("REMOVED: spawn --role researcher - names the help of limen research submit in next, since - carries no task words", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", "--role", "researcher", "-"]);
@@ -689,7 +690,7 @@ const ROLE_FLAG_LINE =
 // D-251 (6), (13), R-215 Change 2: no spawn starts a researcher any more, so the line of the old role flag teaches the
 // submit that asks a research question, and no spawn of a researcher.
 test("REMOVED: the line of spawn --role names limen research submit for a research question, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", "--role", "worker", "say done"]);
@@ -699,7 +700,7 @@ test("REMOVED: the line of spawn --role names limen research submit for a resear
 // T-18, A-012, R-185 Change 2: land asks nothing, in a terminal or out of it, so --yes, which skipped its question,
 // refuses before anything is read, with the same land without it in next, its other flags kept.
 test("REMOVED: limen land <id> --yes exits 2, says why, names the same land without --yes in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const forms: readonly Form[] = [
 		[["land", "a1b2c3d4", "--yes"], "limen land a1b2c3d4"],
@@ -728,7 +729,7 @@ const JOBS_LINE =
 const QUEUE_LINE = "limen queue was renamed to limen seat queue (R-014)";
 
 test("REMOVED: limen jobs <ref> names limen show <ref>, and every other form of limen jobs names limen status --all", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const forms = [
 		[["jobs", "a1b2c3d4"], "limen show a1b2c3d4"],
@@ -749,7 +750,7 @@ test("REMOVED: limen jobs <ref> names limen show <ref>, and every other form of 
 });
 
 test("REMOVED: the shared parser reads the words of limen jobs, so limen jobs -- a1b2c3d4 names limen show a1b2c3d4", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["jobs", "--", "a1b2c3d4"]);
 	assert.deepEqual(
@@ -801,7 +802,7 @@ test("REMOVED: a form of limen jobs with a flag names limen status --all, a ref 
 // D-097 (4) (b), (k), T-18: prune, retire and the close of leftover Herdr tabs are daily steps of the seat sweep, with
 // no command of their own; `--dry-run` goes with prune, since an archive move can be undone (z. 29).
 test("REMOVED: limen prune, with or without its flags, and limen close exit 2, say what they became and name limen seat sweep", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const forms = [["prune"], ["prune", "--retire", "--dry-run"], ["close", "F012"]] as const;
 	const before = snapshot(p.root);
@@ -821,7 +822,7 @@ test("REMOVED: limen prune, with or without its flags, and limen close exit 2, s
 });
 
 test("REMOVED: limen queue exits 2, says it was renamed and names limen seat queue", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["queue"]);
 	assert.deepEqual(
@@ -839,7 +840,7 @@ const RULE_LINE =
 // time-bound instruction from the owner's quoted words (T-42 (2), R-072); that needs the owner's words, so no command
 // line stands in `next`, which is null (D-046 (1)).
 test("REMOVED: limen rule and each of its old subcommands exit 2 with the removal line and leave the seat folder without rules/", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const forms = [
 		["rule"],
@@ -867,7 +868,7 @@ const GROUP_WAIT_LINE =
 // group's events reaches it as a message, so no command takes the wait's place and next is null (D-046 (1)), whatever
 // words a member's older prompt gives it.
 test("REMOVED: limen group wait, with or without its old words, exits 2 with the removal line and next null, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["group"] });
+	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const forms = [
 		["group", "wait"],
@@ -887,7 +888,7 @@ test("REMOVED: limen group wait, with or without its old words, exits 2 with the
 
 // R-066 Change 6, A-045: `--write` rewrote NOW and PROVEN in the file; `limen spec fix` commits the whole board now.
 test("REMOVED: limen board --write exits 2, says limen spec fix commits the board, names it in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["board", "--write"]);
@@ -909,7 +910,7 @@ const KEEPER_INSTEAD = "limen spec fix commits spec/build.md generated from the 
 // R-165, A-045, T-18: a model job fixed the links after the work; `limen spec fix` does that work as a script, and
 // land refuses a board that differs from the generated one, so the name exits 2 with its replacement in next.
 test("REMOVED: limen keeper with its old words exits 2, says limen spec fix commits the board, names it in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["keeper", TICKET, "--job", NO_JOB]);
@@ -928,7 +929,7 @@ test("REMOVED: limen keeper with its old words exits 2, says limen spec fix comm
 // R-165 Change 3: a keeper job recorded before the cut is history; a continuation of it refuses as one of the role
 // scout does.
 test("REMOVED: continue of a job whose record names the role keeper exits 1 with the removal line, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	waitJob(p, parent);

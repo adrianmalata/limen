@@ -2064,3 +2064,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-256
 - Rollback: git revert $(git log --format=%H --grep='^R-256:' adrian-rebuild --)
+
+## 2026-12-18 R-259 The word plant leaves `test/`: the test fixture module and its names say project
+- What: `test/plant.ts` → `test/test-project.ts` and `test/plant.test.ts` → `test/test-project.test.ts` (`git mv`); `plant()` → `testProject()`, `Plant` → `TestProject` and the other names, comments and test titles of 139 files of `test/` that said plant for the test's project; the comment lines the rename pushed past 120 columns rewrapped; `test/coverage.ts`, `test/registry.test.ts`, `test/structure.test.ts` follow the module's file name; `adrian-rebuild/tools/role-context.mjs` loads `test/test-project.ts` and falls back to `test/plant.ts` for the refs before R-259, `adrian-rebuild/tools/test-context-size.mjs` (a run at `a0.8.0`), `adrian-rebuild/tools/gate.mjs` and `adrian-rebuild/tools/gate-env.mjs` (comments)
+- Why: T-18, T-27, D-146, D-279
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-259.gate` → exit 0 (4600/4600, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-259.fails` → exit 0 (2 of 3733 fail at HEAD); `node --test adrian-rebuild/tools/test-context-size.mjs` → exit 0 (7/7); review PASS in round 2
+- Measurement: measured
+- Commit: R-259
+- Rollback: git revert $(git log --format=%H --grep='^R-259:' adrian-rebuild --)

@@ -7,19 +7,19 @@ import { type TestContext, test } from "node:test";
 import { type CriteriaRun, emptyRecord, type JobRecord, type Question } from "../../src/job/record.ts";
 import { projectSignals } from "../../src/job/signals.ts";
 import { WIDTH } from "../../src/parser.ts";
-import { type Plant, plant, republish, testCopyRoot, writeRecord } from "../plant.ts";
+import { republish, type TestProject, testCopyRoot, testProject, writeRecord } from "../test-project.ts";
 
 const DAY_MS = 86_400_000;
 const SHA = "a".repeat(40);
 
 /** A project removed after the test, with no price file, so a land with no transcript costs $0.00. */
-async function project(t: TestContext): Promise<Plant> {
-	const p = await plant();
+async function project(t: TestContext): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	return p;
 }
 /** The lines of `limen stats --signals` on the project `p`. */
-async function signals(p: Plant): Promise<string[]> {
+async function signals(p: TestProject): Promise<string[]> {
 	return (await projectSignals(p.root, undefined, join(p.parent, ".limen", "prices.json"))).split("\n");
 }
 /** A record of the job `id`, done on 2026-09-01 from 10:00 to 11:00, with `fields`. */
@@ -40,7 +40,7 @@ function done(id: string, fields: Partial<JobRecord>): JobRecord {
 	};
 }
 /** Writes the record of `fields` for the job `id` into the jobs folder of the project `p`. */
-async function job(p: Plant, id: string, fields: Partial<JobRecord>): Promise<void> {
+async function job(p: TestProject, id: string, fields: Partial<JobRecord>): Promise<void> {
 	await writeRecord(join(p.root, ".limen", "jobs", id), done(id, fields));
 }
 /** The path of the ticket numbered `number` as a job's record names it. */

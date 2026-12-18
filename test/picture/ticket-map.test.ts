@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { rewriteSources, sourceProblems } from "../../src/picture/ticket-map.ts";
-import { git, repository } from "../plant.ts";
+import { git, repository } from "../test-project.ts";
 
 /**
  * A repository whose HEAD holds the ticket F001 in `active/` with a notes file, and F002 in `done/2026-12/`; its map

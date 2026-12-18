@@ -21,7 +21,7 @@ import test, { type TestContext } from "node:test";
 import { TEMPORARY_NAME } from "../../src/atomic-write.ts";
 import { type LockRecord, lockPath } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
-import { plant, republish, start, switchModules, until } from "../plant.ts";
+import { republish, start, switchModules, testProject, until } from "../test-project.ts";
 
 const SEAT_MODULE = new URL("../../src/project/seat.ts", import.meta.url).href;
 const PROCESSES = 41;
@@ -251,7 +251,7 @@ test("A-087: 41 processes that register at once past a registry lock whose owner
 // by CLI processes at once: 40 workspace inits and 8 seat sweeps, whose sweep drops the registered folders that are gone
 // (src/runtime/sweeping.ts).
 test("40 workspace inits and 8 seat sweeps that meet an older Limen's registry lock folder with a dead owner at once leave every workspace registered, and the sweeps drop the two gone folders", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const registry = join(p.parent, ".limen/projects"),
 		lock = `${registry}.lock`,

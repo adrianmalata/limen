@@ -7,19 +7,19 @@ import test, { type TestContext } from "node:test";
 import type { Question } from "../../src/job/record.ts";
 import { limenCommand } from "../../src/parser.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	copiedSha,
 	git,
 	jobDir,
 	jobRecord,
 	limen,
-	type Plant,
-	plant,
 	registerThisProcess,
 	republish,
+	type TestProject,
+	testProject,
 	writeRecord,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 /** The file of main the answers quote, its second line the owner's decision. */
 const DECISIONS = "# Decisions\nDates are exported in UTC, on every machine.\n";
@@ -27,11 +27,11 @@ const SOURCE = "docs/decisions.md:2";
 const QUOTE = "Dates are exported in UTC";
 
 /**
- * A fresh plant whose registered coordinator is this process, with `docs/decisions.md` committed and published; removed
- * after the test.
+ * A fresh test project whose registered coordinator is this process, with `docs/decisions.md` committed and published;
+ * removed after the test.
  */
-async function coordinated(t: TestContext): Promise<Plant> {
-	const p = await plant();
+async function coordinated(t: TestContext): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await registerThisProcess(p.root);
 	await mkdir(join(p.root, "docs"), { recursive: true });
@@ -57,15 +57,15 @@ const QUESTION: Question = {
 };
 const JOB = "2026-12-04-f001-export-1a2b3c4d";
 
-/** The job that asked `QUESTION`, planted in `state` with `fields`; its folder. */
-async function askingJob(p: Plant, state: "needs-decision" | "running", fields = {}): Promise<string> {
+/** The job that asked `QUESTION`, made in `state` with `fields`; its folder. */
+async function askingJob(p: TestProject, state: "needs-decision" | "running", fields = {}): Promise<string> {
 	const dir = jobDir(p, JOB);
 	await writeRecord(dir, { state, role: "worker", label: "export · F001", question: QUESTION, ...fields });
 	return dir;
 }
 
 /** `limen answer` of `id` with `source` and `quote`. */
-function answer(p: Plant, id = "Q-007", source = SOURCE, quote = QUOTE) {
+function answer(p: TestProject, id = "Q-007", source = SOURCE, quote = QUOTE) {
 	return limen(p, ["answer", id, "--source", source, "--quote", quote]);
 }
 
@@ -259,8 +259,10 @@ test("QUESTION_CLOSED: an answer of a question the owner's decision answered exi
 	);
 });
 
-/** The coordinator's open escalation Q-003 of the plant's ticket F001, as `limen escalate` writes its file (R-178). */
-async function escalation(p: Plant): Promise<string> {
+/**
+ * The coordinator's open escalation Q-003 of the project's ticket F001, as `limen escalate` writes its file (R-178).
+ */
+async function escalation(p: TestProject): Promise<string> {
 	const file = join(p.root, ".limen", "questions", "Q-003.json");
 	await mkdir(join(p.root, ".limen", "questions"), { recursive: true });
 	const question = {

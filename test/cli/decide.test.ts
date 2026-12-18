@@ -13,19 +13,19 @@ import { limenCommand } from "../../src/parser.ts";
 import { coordinatorId, coordinatorSessions } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	git,
 	installHook,
 	jobDir,
 	jobRecord,
 	limen,
-	type Plant,
-	plant,
 	registerThisProcess,
+	type TestProject,
 	TICKET,
+	testProject,
 	writeRecord,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 /** The coordinator's current Pi session, which the registration lists. */
 const SESSION = "019af0c2-7b3a-7000-8000-00000000c0de";
@@ -81,15 +81,17 @@ function sessionText(id: string): string {
 	return `${lines.join("\n")}\n`;
 }
 
-/** A plant whose registered coordinator is this process, with its current session's file; removed after the test. */
-type Coordinated = { readonly p: Plant; readonly file: string; readonly folder: string };
+/**
+ * A test project whose registered coordinator is this process, with its current session's file; removed after the test.
+ */
+type Coordinated = { readonly p: TestProject; readonly file: string; readonly folder: string };
 
 /**
- * A fresh plant whose registered coordinator is this process and lists `SESSION`, the fixture session as that
- * session's file in the coordinator's session folder of the plant's seat; removed after the test.
+ * A fresh test project whose registered coordinator is this process and lists `SESSION`, the fixture session as that
+ * session's file in the coordinator's session folder of the project's seat; removed after the test.
  */
 async function coordinated(t: TestContext): Promise<Coordinated> {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await registerThisProcess(p.root);
 	const registration = join(p.root, ".limen", "coordinator.json");
@@ -111,15 +113,17 @@ function decide(c: Coordinated, args: readonly string[], file: string = c.file) 
 /** The decision `limen decide` records first: a quote of the owner's first message, for the whole project. */
 const FIRST = ["--quote", "Daty eksportujemy zawsze w UTC", "Export dates in UTC.", "--scope", "project"];
 
-/** The entry `id` of the plant's `.limen/decisions/`, without its time, which a test cannot know. */
-function written(p: Plant, id: string): Record<string, unknown> {
+/** The entry `id` of the project's `.limen/decisions/`, without its time, which a test cannot know. */
+function written(p: TestProject, id: string): Record<string, unknown> {
 	const { at, ...rest } = JSON.parse(readFileSync(join(p.root, ".limen", "decisions", `${id}.json`), "utf8"));
 	assert.ok(!Number.isNaN(Date.parse(at)), `${id} holds its time: ${at}`);
 	return rest;
 }
 
-/** Writes the entry `fields` as the file of its id in the plant's `.limen/decisions/`, as `limen decide` writes one. */
-async function planted(p: Plant, fields: Record<string, unknown>): Promise<void> {
+/**
+ * Writes the entry `fields` as the file of its id in the project's `.limen/decisions/`, as `limen decide` writes one.
+ */
+async function writeEntry(p: TestProject, fields: Record<string, unknown>): Promise<void> {
 	const folder = join(p.root, ".limen", "decisions");
 	await mkdir(folder, { recursive: true });
 	const at = "2026-12-01T09:00:00.000Z";
@@ -148,7 +152,7 @@ test("limen decide: a quote of an owner message of the current session writes D-
 	);
 });
 
-// A-034: a decision for one ticket ends when the ticket is done; F001 is the plant's active ticket.
+// A-034: a decision for one ticket ends when the ticket is done; F001 is the project's active ticket.
 test("limen decide: --scope ticket:F001 --until ticket-done records a decision for the open ticket F001 from the owner's second message", async (t) => {
 	const c = await coordinated(t);
 	const run = decide(c, [
@@ -367,7 +371,7 @@ test("BAD_UNTIL: ticket-done with --scope project, a malformed date, a day that 
 // R-072 Change 4: a decision needs its text, --scope and --until; a revoke takes none of them.
 test("DECISION_FORM: a decision with no --until, one of spaces only, a revoke with a decision and both --supersedes and --revokes exit 2 and write nothing", async (t) => {
 	const c = await coordinated(t);
-	await planted(c.p, {
+	await writeEntry(c.p, {
 		id: "D-001",
 		quote: "w UTC",
 		decision: "Export dates in UTC.",
@@ -437,11 +441,11 @@ test("DECISION_NOT_FOUND: a supersede or a revoke of an id no entry holds exits 
 test("DECISION_NOT_ACTIVE: a revoke of an expired entry, of a superseded one and a supersede of a revoked one exit 1, name the state and write nothing", async (t) => {
 	const c = await coordinated(t);
 	const decision = { quote: "w UTC", decision: "Export dates in UTC.", scope: "project" };
-	await planted(c.p, { id: "D-001", ...decision, until: "2020-01-01" });
-	await planted(c.p, { id: "D-002", ...decision, until: "revoked" });
-	await planted(c.p, { id: "D-003", ...decision, until: "revoked", supersedes: "D-002" });
-	await planted(c.p, { id: "D-004", ...decision, until: "revoked" });
-	await planted(c.p, { id: "D-005", quote: "w UTC", revokes: "D-004" });
+	await writeEntry(c.p, { id: "D-001", ...decision, until: "2020-01-01" });
+	await writeEntry(c.p, { id: "D-002", ...decision, until: "revoked" });
+	await writeEntry(c.p, { id: "D-003", ...decision, until: "revoked", supersedes: "D-002" });
+	await writeEntry(c.p, { id: "D-004", ...decision, until: "revoked" });
+	await writeEntry(c.p, { id: "D-005", quote: "w UTC", revokes: "D-004" });
 	const before = snapshot(c.p.root);
 	const runs = [
 		decide(c, ["--quote", "w UTC", "--revokes", "D-001"]),
@@ -498,7 +502,7 @@ test("TICKET_CLOSED: a ticket scope that names a ticket in done/ exits 1 and wri
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(c.p.root)], [1, "TICKET_CLOSED", before]);
 });
 
-/** The worker that asked `QUESTION` about the plant's ticket F001 (`TICKET`). */
+/** The worker that asked `QUESTION` about the project's ticket F001 (`TICKET`). */
 const JOB = "2026-12-07-f001-export-5e6f7a8b";
 /** A worker's question, as `limen ask` writes it into its record. */
 const QUESTION: Question = {
@@ -514,9 +518,9 @@ const QUESTION: Question = {
 	blocked: "the date format",
 };
 
-/** The job that asked `QUESTION`, planted in `state` with the record's `fields`. */
+/** The job that asked `QUESTION`, made in `state` with the record's `fields`. */
 async function askingJob(
-	p: Plant,
+	p: TestProject,
 	state: "needs-decision" | "running",
 	fields: Partial<JobRecord> = {},
 ): Promise<void> {
@@ -531,7 +535,7 @@ async function askingJob(
 }
 
 /** The coordinator's question `fields` as its file in `.limen/questions/`, as `limen ask` writes it; the file's path. */
-async function askedFile(p: Plant, fields: Record<string, unknown>): Promise<string> {
+async function askedFile(p: TestProject, fields: Record<string, unknown>): Promise<string> {
 	const folder = join(p.root, ".limen", "questions");
 	await mkdir(folder, { recursive: true });
 	const file = join(folder, `${fields.id}.json`);
@@ -556,10 +560,10 @@ function ownerAnswer(answer: unknown): unknown {
 	return typeof answer === "object" && answer !== null ? { ...answer, at: "" } : answer;
 }
 
-/** The ticket the owner's answer to Q-001 opens, with the plant's next free number (T-05 (4), R-074). */
+/** The ticket the owner's answer to Q-001 opens, with the project's next free number (T-05 (4), R-074). */
 const RECORDING = "spec/features/planned/F002-record-decision-q-001-in-docs/ticket.md";
-/** The line of `limen decide --answers` that names the ticket it opened, committed at HEAD of the plant `p`. */
-function opened(p: Plant): string {
+/** The line of `limen decide --answers` that names the ticket it opened, committed at HEAD of the project `p`. */
+function opened(p: TestProject): string {
 	const commit = git(p.root, "rev-parse", "--short", "HEAD");
 	return `F002 is opened to record D-001 in docs/: ${RECORDING}, committed in ${commit}.`;
 }
@@ -645,7 +649,7 @@ test("limen decide: --answers with --scope project --until 2099-12-31 records th
 test("limen decide: a run cut after its entry's write and before the answer is completed by the same command run again, with that entry and no second one", async (t) => {
 	const c = await coordinated(t);
 	await askingJob(c.p, "needs-decision");
-	await planted(c.p, {
+	await writeEntry(c.p, {
 		id: "D-001",
 		quote: "Daty eksportujemy zawsze w UTC",
 		decision: "Export dates in UTC.",
@@ -670,8 +674,8 @@ test("limen decide: a cut run whose entry supersedes D-001 is completed when run
 	const c = await coordinated(t);
 	await askingJob(c.p, "needs-decision");
 	const decision = { quote: "Daty eksportujemy zawsze w UTC", decision: "Export dates in UTC." };
-	await planted(c.p, { id: "D-001", ...decision, scope: "project", until: "revoked" });
-	await planted(c.p, {
+	await writeEntry(c.p, { id: "D-001", ...decision, scope: "project", until: "revoked" });
+	await writeEntry(c.p, {
 		id: "D-002",
 		...decision,
 		scope: "ticket:F001",
@@ -694,7 +698,7 @@ test("limen decide: a cut run whose entry supersedes D-001 is completed when run
 test("limen decide: a run again after a cut run whose entry was revoked since writes a new entry and closes the question with it, not with the revoked one", async (t) => {
 	const c = await coordinated(t);
 	await askingJob(c.p, "needs-decision");
-	await planted(c.p, {
+	await writeEntry(c.p, {
 		id: "D-001",
 		quote: "Daty eksportujemy zawsze w UTC",
 		decision: "Export dates in UTC.",
@@ -702,7 +706,7 @@ test("limen decide: a run again after a cut run whose entry was revoked since wr
 		until: "ticket-done",
 		answers: "Q-001",
 	});
-	await planted(c.p, { id: "D-002", quote: "Reszta bez zmian", revokes: "D-001" });
+	await writeEntry(c.p, { id: "D-002", quote: "Reszta bez zmian", revokes: "D-001" });
 	const run = decide(c, ANSWERS);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
@@ -879,7 +883,7 @@ test("STATE_CHANGED: decide --answers of a question another command closed betwe
 	const c = await coordinated(t);
 	withEnvironment(t, { PI_SESSION_FILE: c.file });
 	const file = await askedFile(c.p, { ...REQUEST, ticket: "F001" });
-	await planted(c.p, {
+	await writeEntry(c.p, {
 		id: "D-001",
 		quote: "w UTC",
 		decision: "Export dates in UTC.",
@@ -935,7 +939,7 @@ test("DECISION_FORM: --answers of the coordinator's question about no ticket and
 test("DECISION_FORM: --answers with --revokes, and --answers with --scope project and no --until, exit 2 and write nothing", async (t) => {
 	const c = await coordinated(t);
 	await askingJob(c.p, "needs-decision");
-	await planted(c.p, {
+	await writeEntry(c.p, {
 		id: "D-001",
 		quote: "w UTC",
 		decision: "Export dates in UTC.",
@@ -973,7 +977,9 @@ test("QUESTION_CLOSED: --answers of a question that a quote from main answered e
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(c.p.root)], [1, "QUESTION_CLOSED", before]);
 });
 
-/** The coordinator's open escalation Q-003 of the plant's ticket F001, as `limen escalate` writes its file (R-178). */
+/**
+ * The coordinator's open escalation Q-003 of the project's ticket F001, as `limen escalate` writes its file (R-178).
+ */
 const ESCALATION = {
 	id: "Q-003",
 	kind: "escalation",

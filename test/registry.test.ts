@@ -35,8 +35,17 @@ import {
 import { withEnvironment } from "./environment.ts";
 import { readOutcome } from "./final-line.ts";
 import { knownFilesBelow } from "./known-files.ts";
-import { jobDir, jobRecord, limen, type Plant, plant, spawnJob, waitJob, writeRecord } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
+import {
+	jobDir,
+	jobRecord,
+	limen,
+	spawnJob,
+	type TestProject,
+	testProject,
+	waitJob,
+	writeRecord,
+} from "./test-project.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const OBJECTS = [
@@ -585,10 +594,11 @@ test("the test reader counts each snapshot a test takes, itself or through the f
 	);
 });
 
-// N2: a test runs a command through the plant's `limen`, and the scan reads which one by the words it gives there.
-test("the test reader reads the first two words of each run of the plant's limen, itself or through the file's functions, and a word it computes as unread", () => {
+// N2: a test runs a command through the test project's `limen`, and the scan reads which one by the words it gives
+// there.
+test("the test reader reads the first two words of each run of the test project's limen, itself or through the file's functions, and a word it computes as unread", () => {
 	const text = [
-		'import { limen } from "../plant.ts";',
+		'import { limen } from "../test-project.ts";',
 		"function refusedLand(id: string) { return limen(p, ['land', id]); }",
 		"const viaHelper = () => refusedLand('a1b2c3d4');",
 		"test('literal words', () => { limen(p, ['ticket', 'new', 'x']); });",
@@ -623,7 +633,7 @@ test("the test reader reads the first two words of each run of the plant's limen
 // declares its code. A test of a code no entry declares, an environment failure's, is no refusal test (T-28 (1)).
 test("the snapshot scan names each refusal test that runs a change command, or one whose words it cannot read, with fewer than two snapshots, and no unit test of a shared code", () => {
 	const text = [
-		'import { limen } from "../plant.ts";',
+		'import { limen } from "../test-project.ts";',
 		'import { snapshot } from "../snapshot.ts";',
 		"test('S_CODE: a unit test of a shared code runs no command', () => { assert.throws(() => parse(entry, ['--x'])); });",
 		"test('A_CODE: a change command refuses between two snapshots', () => { const before = snapshot(root); limen(p, ['change', id]); same(snapshot(root), before); });",
@@ -655,7 +665,7 @@ test("the snapshot scan names each refusal test that runs a change command, or o
 // shared code or of a read command's code stays held to nothing, and a run the scan reads decides as above.
 test("the snapshot scan holds a refusal test in which it reads no run to the snapshot by its code, when a change command declares that code", () => {
 	const text = [
-		'import { limen } from "../plant.ts";',
+		'import { limen } from "../test-project.ts";',
 		'import { snapshot } from "../snapshot.ts";',
 		'import { refuseStart } from "./fixture.ts";',
 		"test('M_CODE: a change command refuses through the method of a fixture and takes the snapshot once', () => { const f = fixture(); snapshot(f.root); f.start('--x'); });",
@@ -773,7 +783,7 @@ test("T-28 (1): every declared code has a test named CODE: …, but a code no co
 	assert.deepEqual(codesWithoutTest(declared, cases), UNREACHED.map(({ code }) => code).sort());
 });
 
-test("T-38: every refusal test that runs a change command through the plant's limen compares the shared snapshot", async () => {
+test("T-38: every refusal test that runs a change command through the test project's limen compares the shared snapshot", async () => {
 	const { cases } = await coverage();
 	assert.deepEqual(codeTestsWithoutSnapshot(REGISTRY, SHARED_CODES, cases), []);
 });
@@ -853,8 +863,8 @@ const SESSIONS = "../coordinator-sessions";
 /** The root of the GitHub poller's state of the test project, beside its root (LIMEN_GITHUB_STATE_DIR). */
 const POLLER_STATE = "../poller";
 /**
- * The seat's folder of a test project, beside its root (LIMEN_HOME, test/plant.ts), the folder of its coordinator
- * sessions and the root of the poller's state, which the snapshot digests too.
+ * The seat's folder of a test project, beside its root (LIMEN_HOME, test/test-project.ts), the folder of its
+ * coordinator sessions and the root of the poller's state, which the snapshot digests too.
  */
 const SEAT = ["../.limen", SESSIONS, POLLER_STATE] as const;
 /** A running job whose wrapper is gone: a pid no process holds, under this boot, as a wrapper killed alone leaves
@@ -867,8 +877,8 @@ const DEAD_JOB = "2026-11-24-dead-wrapper-5e6f7a8b";
  * would end, with the start-queue entry it left, one archived handoff note, and one readable claim copy in the
  * poller's state beside it, on an account with no sudo; removed after the test.
  */
-async function readProject(t: TestContext): Promise<{ p: Plant; jobs: Jobs }> {
-	const p = await plant({ modules: MODULES });
+async function readProject(t: TestContext): Promise<{ p: TestProject; jobs: Jobs }> {
+	const p = await testProject({ modules: MODULES });
 	t.after(() => p.cleanup());
 	for (const [name, text] of Object.entries(UNPRIVILEGED)) {
 		await writeFile(join(p.bin, name), text, { mode: 0o755 });

@@ -20,7 +20,7 @@ import {
 	runOwnCommand,
 } from "../../src/runtime/pi-api.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { republish, testCopyRoot } from "../plant.ts";
+import { republish, testCopyRoot } from "../test-project.ts";
 
 /** The time of every archive the tests write, and its file name. */
 const NOW = Date.parse("2026-12-02T09:30:00.000Z");

@@ -32,7 +32,7 @@ import {
 } from "../../src/runtime/pi-api.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import { knownFilesBelow } from "../known-files.ts";
-import { plant, republish, testCopyRoot, writeRecord } from "../plant.ts";
+import { republish, testCopyRoot, testProject, writeRecord } from "../test-project.ts";
 
 /** What a refusal names: the place in Pi, the field, and the message that holds both. */
 type Refused = { readonly file: string; readonly field: string; readonly message: string };
@@ -636,7 +636,7 @@ const SESSION = "coord-refusal";
 // writes the newest refusal into the file of its own process, which `limen status` reads. R-102: the session needs no
 // registration, which went with the seat rules, so a session with neither LIMEN_COORDINATOR nor a Herdr pane gets it too.
 test("a hook's refusal of a malformed Pi event in a coordinator's session lands in .limen/refusals/, with no registration folder", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = join(p.parent, SESSION);
 	await mkdir(dir);

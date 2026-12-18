@@ -5,7 +5,7 @@
 import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Ran, type RunOptions, runProgram } from "../../seat/program.ts";
-import { git } from "../plant.ts";
+import { git } from "../test-project.ts";
 
 /** The text of an entry's private key; its first and last lines are written in parts, so no scanner takes it for one. */
 export const KEY_TEXT = [

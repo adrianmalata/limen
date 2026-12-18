@@ -47,13 +47,13 @@ import {
 	jobState,
 	limen,
 	OPEN,
-	type Plant,
-	plant,
 	registerThisProcess,
 	release,
 	repository,
 	republish,
 	spawnJob,
+	type TestProject,
+	testProject,
 	transcriptEntry,
 	until,
 	waitJob,
@@ -62,7 +62,7 @@ import {
 	writeRecord,
 	writeRoutes,
 	writeStartReading,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 /** The handler of the `limen` command that the hook registers on a fake `pi`. */
 function commandHandler(): (args: unknown, context: unknown) => Promise<void> {
@@ -930,7 +930,7 @@ const LIMIT_TEXT = "You've hit your session limit · resets 3pm (UTC)";
 
 /**
  * A job of `jobs` whose wakes the project's coordinator waits for (A-033): finished, unless `fields` says otherwise.
- * The fields are planted through the record's JSON, so a field this Limen reads and an older one refuses reaches both
+ * The fields are written through the record's JSON, so a field this Limen reads and an older one refuses reaches both
  * alike; the record comes before the ready mark, as a spawn writes both, so a running hook never reads a routable job
  * without its record.
  */
@@ -1516,7 +1516,7 @@ test("a project's group wake whose run file holds no list of members is named in
 	assert.ok(projectWakeGone("group").includes("GROUP_RECORD"), projectWakeGone("group"));
 });
 
-/** A file outside the wake's folder at `root` and a link to it as the folder's log, as a job could plant one. */
+/** A file outside the wake's folder at `root` and a link to it as the folder's log, as a job could place one. */
 async function logLink(root: string, folder: string): Promise<{ readonly target: string; readonly text: string }> {
 	const target = join(root, "not-a-log");
 	const text = "a file of the project that the link names\n";
@@ -1591,14 +1591,14 @@ const WAKE_HOOK = fileURLToPath(new URL("../../hook/wake.ts", import.meta.url));
 const COORDINATOR = "coord";
 
 /**
- * Starts the registered coordinator's session of the plant `p` in the folder `dir`: this process is registered as the
+ * Starts the registered coordinator's session of the project `p` in the folder `dir`: this process is registered as the
  * project's coordinator (A-033), and the fake engine (`p.pi`), its child, runs the real hook, then each extension of
  * `extensions`, as the start tool passes the wake hook before every other hook (`coordinatorHooks`,
  * src/runtime/coordinator-session.ts), on the fake-engine `script`, by default a task that waits at its `block`, so the
  * session stays idle but for wakes. Gives the engine's process.
  */
 async function startFakeCoordinator(
-	p: Plant,
+	p: TestProject,
 	dir: string,
 	extensions: readonly string[],
 	script = "block\n",
@@ -1615,7 +1615,7 @@ async function startFakeCoordinator(
 }
 
 /** `startFakeCoordinator` with the test extension of source `extension` after the hook. */
-async function fakeCoordinator(p: Plant, dir: string, extension: string): Promise<void> {
+async function fakeCoordinator(p: TestProject, dir: string, extension: string): Promise<void> {
 	writeFileSync(join(dir, "test.mjs"), extension);
 	await startFakeCoordinator(p, dir, [join(dir, "test.mjs")]);
 }
@@ -1716,7 +1716,7 @@ function runsSettled(dir: string, names: Readonly<Record<string, string>>): bool
 // The hook's settle handler marked every pending wake settled, so a wake Pi deferred behind another one was counted
 // unconfirmed at that one's settle and sent again, and its second count stopped its delivery (D-128).
 test("A-089: wakes sent while a settle is held each enter their own run, settled by it, and wake the session once", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const jobs = join(p.root, ".limen", "jobs");
 	const dir = join(p.parent, COORDINATOR);
@@ -1769,7 +1769,7 @@ test("A-089: wakes sent while a settle is held each enter their own run, settled
 // The hook sent every due wake of an idle sweep at once; the engine started a run for each, dropped the second and
 // settled it inside the first, so both wakes were counted unconfirmed (E-21).
 test("A-090: two wakes due in one sweep while the coordinator is idle enter one run, the second as a follow-up, each once", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const jobs = join(p.root, ".limen", "jobs");
 	const names = { "2026-11-26-one-0005": "one", "2026-11-26-two-0006": "two" } as const;
@@ -1817,7 +1817,7 @@ function entriesHolding(dir: string, text: string): string[] {
 
 // T-16, E-16, step 5.12: a wake was a user message of the coordinator's session, so it had the owner's role there.
 test("T-16: on the fake engine the coordinator's session holds a job's wake as one limen-wake custom message, and no user message holds it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const jobs = join(p.root, ".limen", "jobs");
 	const id = "2026-12-02-session-0035";
@@ -1834,7 +1834,7 @@ const COMMUNICATION_HOOK = fileURLToPath(new URL("../../hook/communication.ts", 
 // D-156: a session started after a job ended got no wake of it (A-033); a wake sent ahead of the context message would
 // reach the model before Limen's standing text, and step 5.11 checks the same order on the seat.
 test("D-156: a coordinator started after a job finished holds the context message, then the job's wake, in its model's first view", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const jobs = join(p.root, ".limen", "jobs");
 	const id = "2026-12-02-owed-0025";
@@ -1848,16 +1848,16 @@ test("D-156: a coordinator started after a job finished holds the context messag
 	assert.deepEqual({ context: context >= 0, wakeAfter: wake > context }, { context: true, wakeAfter: true }, seen);
 });
 
-/** The flag each job of the tests below takes; its route is its role's in the plant's routes file (R-152). */
+/** The flag each job of the tests below takes; its route is its role's in the project's routes file (R-152). */
 const ROUTE = ["--detached"];
 
 /**
- * A plant of the test `t`, removed after it, whose registered coordinator's session, the fake engine with the real
- * hook in the folder `coord`, runs `script` and has reached its first `block`, so the hook sweeps before the test's
- * first job starts; the plant, the folder and the engine's process.
+ * A test project of the test `t`, removed after it, whose registered coordinator's session, the fake engine with the
+ * real hook in the folder `coord`, runs `script` and has reached its first `block`, so the hook sweeps before the
+ * test's first job starts; the project, the folder and the engine's process.
  */
-async function coordinatedPlant(t: TestContext, script = "block\n") {
-	const p = await plant();
+async function coordinatedProject(t: TestContext, script = "block\n") {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const coord = join(p.parent, COORDINATOR);
 	mkdirSync(coord);
@@ -1867,11 +1867,11 @@ async function coordinatedPlant(t: TestContext, script = "block\n") {
 }
 
 /**
- * A detached job of the plant `p` that runs the fake-engine `script` after the line `name`, which the fake engine skips
- * and which tells a test's jobs apart in their tasks, spawned from a shell whose environment holds `env`.
+ * A detached job of the project `p` that runs the fake-engine `script` after the line `name`, which the fake engine
+ * skips and which tells a test's jobs apart in their tasks, spawned from a shell whose environment holds `env`.
  */
 function job(
-	p: Plant,
+	p: TestProject,
 	script: string,
 	name: string,
 	flags: readonly string[] = [],
@@ -1881,12 +1881,12 @@ function job(
 }
 
 /**
- * Resolves once every job of `ids` of the plant `p` has its wake delivered to the coordinator's session; the wait ends
- * with the test of `signal`. Absence is proved by this order, never by waiting: a session confirms a wake by moving
- * its claim to notify/delivered/<session>, and no listener injects that wake again afterwards, so once the delivered
- * record exists every wake the job will cause is already recorded.
+ * Resolves once every job of `ids` of the project `p` has its wake delivered to the coordinator's session; the wait
+ * ends with the test of `signal`. Absence is proved by this order, never by waiting: a session confirms a wake by
+ * moving its claim to notify/delivered/<session>, and no listener injects that wake again afterwards, so once the
+ * delivered record exists every wake the job will cause is already recorded.
  */
-const wakesDelivered = (p: Plant, ids: readonly string[], signal: AbortSignal) =>
+const wakesDelivered = (p: TestProject, ids: readonly string[], signal: AbortSignal) =>
 	until(
 		join(p.root, ".limen", "jobs"),
 		() => ids.every((id) => existsSync(join(jobDir(p, id), "notify", "delivered", COORDINATOR))),
@@ -1894,10 +1894,10 @@ const wakesDelivered = (p: Plant, ids: readonly string[], signal: AbortSignal) =
 	);
 
 /**
- * Each job of `ids` of the plant `p` woke the listeners of its session exactly once, and its wake names the job's label
- * and recorded state.
+ * Each job of `ids` of the project `p` woke the listeners of its session exactly once, and its wake names the job's
+ * label and recorded state.
  */
-function wokeOnce(p: Plant, ids: Readonly<Record<string, string>>, listeners: readonly string[]): void {
+function wokeOnce(p: TestProject, ids: Readonly<Record<string, string>>, listeners: readonly string[]): void {
 	for (const [name, id] of Object.entries(ids)) {
 		const [wake, ...extra] = listeners.flatMap((dir) => wakesOf(dir, id));
 		assert.equal(extra.length, 0, `${name} woke its session once`);
@@ -1907,7 +1907,7 @@ function wokeOnce(p: Plant, ids: Readonly<Record<string, string>>, listeners: re
 }
 
 test("a job that ends done, failed or on a provider error wakes its session once, with two listeners on that session", async (t) => {
-	const { p, coord } = await coordinatedPlant(t);
+	const { p, coord } = await coordinatedProject(t);
 	const second = join(p.parent, "second");
 	mkdirSync(second);
 	await startFakeCoordinator(p, second, []);
@@ -1953,7 +1953,7 @@ test("a job that ends done, failed or on a provider error wakes its session once
 });
 
 test("stop, timeout and a stalled tool each end a job once and wake its session once; 80% of a timeout steers once", async (t) => {
-	const { p, coord } = await coordinatedPlant(t);
+	const { p, coord } = await coordinatedProject(t);
 	await writeLimits(p.root, { prepare: "1s", toolStall: "2s", timeout: "2h" });
 	// A reviewer's time limit is the reviewer's route's in the routes file, which no flag changes (A-059, R-152).
 	await writeRoutes(p.root, { reviewer: { timeout: "3s" } });
@@ -1996,7 +1996,7 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 });
 
 test("the tool cap of the project's limits file ends a job once and wakes its session once", async (t) => {
-	const { p, coord } = await coordinatedPlant(t);
+	const { p, coord } = await coordinatedProject(t);
 	await writeLimits(p.root, { toolCalls: 1 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	// The wrapper counts the tool start before the engine's exit, so the cap decides even when the engine ends first.
@@ -2013,7 +2013,7 @@ test("the tool cap of the project's limits file ends a job once and wakes its se
 });
 
 test("wakes of jobs that end while muted arrive after /limen on, in one turn, each exactly once (F042)", async (t) => {
-	const { p, coord } = await coordinatedPlant(t, "block\n/limen off\nblock\n/limen on\nblock\n");
+	const { p, coord } = await coordinatedProject(t, "block\n/limen off\nblock\n/limen on\nblock\n");
 	await release(coord, t.signal, 1);
 	await until(coord, () => existsSync(join(coord, "fake-blocked-2")), t.signal);
 	const muted = [job(p, "say one", "m one"), job(p, "say two", "m two")];
@@ -2039,7 +2039,7 @@ test("wakes of jobs that end while muted arrive after /limen on, in one turn, ea
 // A-033: a job's wake went to the session its spawn's shell named (PI_SESSION_ID), and a job of another session or of
 // none reached this one only as a fallback after a grace, with a text that told it not to act.
 test("a job spawned from another session's shell or from no session wakes the registered coordinator's session once", async (t) => {
-	const { p, coord } = await coordinatedPlant(t);
+	const { p, coord } = await coordinatedProject(t);
 	const ids = {
 		other: job(p, "say other", "o other", [], { PI_SESSION_ID: "other" }),
 		none: job(p, "say none", "o none"),
@@ -2052,7 +2052,7 @@ test("a job spawned from another session's shell or from no session wakes the re
 });
 
 test("a queued job tells its session once that it started, and then its finish wakes the session once", async (t) => {
-	const { p, coord } = await coordinatedPlant(t);
+	const { p, coord } = await coordinatedProject(t);
 	writeStartReading(p, HELD);
 	const queued = job(p, "block", "n heard");
 	writeStartReading(p, OPEN);
@@ -2067,7 +2067,7 @@ test("a queued job tells its session once that it started, and then its finish w
 // The start notice is its own receipt and comes first; a job that ended before its session heard it carries the line
 // of its wait in the start queue, from its record, in its finish wake instead (R-051 Decision 7).
 test("a queued job that ends before its session hears that it started carries the start in its one finish wake", async (t) => {
-	const { p, coord, engine } = await coordinatedPlant(t);
+	const { p, coord, engine } = await coordinatedProject(t);
 	engine.kill("SIGSTOP"); // the coord session sleeps until the job has ended
 	writeStartReading(p, HELD);
 	const ended = job(p, "say ended", "n ended");
@@ -2158,11 +2158,15 @@ test("a wake that enters no run is not counted while a run settled less than 30 
 });
 
 /**
- * Runs a coordinator's session named `name` of the plant `p` on the fake engine with the real hook, on `script`, which
- * makes one bash call, to its end. Gives whether the model's record of the call's result, in the model call after it,
- * holds the wake sentence, and whether the session's transcript marks that result as an error.
+ * Runs a coordinator's session named `name` of the project `p` on the fake engine with the real hook, on `script`,
+ * which makes one bash call, to its end. Gives whether the model's record of the call's result, in the model call after
+ * it, holds the wake sentence, and whether the session's transcript marks that result as an error.
  */
-function sleptOnce(p: Plant, name: string, script: string): { readonly sentence: boolean; readonly isError: unknown } {
+function sleptOnce(
+	p: TestProject,
+	name: string,
+	script: string,
+): { readonly sentence: boolean; readonly isError: unknown } {
 	const dir = join(p.parent, name);
 	mkdirSync(dir);
 	writeFileSync(join(dir, "task.md"), script);
@@ -2182,7 +2186,7 @@ function sleptOnce(p: Plant, name: string, script: string): { readonly sentence:
 // T-34 (1), T-31 (1), E-1: only a tool result reaches the model in a role other than user, so the refusal arrives as the
 // result of the very call the model made, in the next call of the same run.
 test("T-34: on the fake engine a coordinator's bash sleep 240 comes back as an error result that holds the wake sentence, and a sleep 5 as the tool's own result", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	assert.deepEqual(
 		[sleptOnce(p, "coord-long", "tool sleep 240\nsay done"), sleptOnce(p, "coord-short", "tool sleep 5\nsay done")],
@@ -2195,7 +2199,7 @@ test("T-34: on the fake engine a coordinator's bash sleep 240 comes back as an e
 
 // R-005 cut hosted jobs; the receipt an old one left for its ownership wake is no receipt of its completion.
 test("an old hosted job's _uncertainty receipt is no completion: its pending completion wake still reaches the project's coordinator", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	const sessions: ChildProcess[] = [];
 	t.after(async () => {
 		for (const session of sessions) {

@@ -11,6 +11,7 @@ import { mainGuardState } from "../../src/project/main-guard.ts";
 import { coordinatorRoute, ignoredRoutes, jobRoute } from "../../src/project/routes.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	commitGuidance,
 	engineInstallRoot,
@@ -21,21 +22,20 @@ import {
 	installedAs,
 	limen,
 	occurrences,
-	type Plant,
 	pathWithFailingScope,
 	pathWithOldGit,
 	pathWithout,
-	plant,
 	repository,
 	republish,
 	runCoordinator,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+	type TestProject,
+	testProject,
+} from "../test-project.ts";
 
 const template = (name: string) => fileURLToPath(new URL(`../../templates/${name}`, import.meta.url));
 
 /** `limen init` in a new repository with `env`: its exit code, its code, its text and whether it wrote `.limen/`. */
-async function initFresh(p: Plant, env: Readonly<Record<string, string>> = {}) {
+async function initFresh(p: TestProject, env: Readonly<Record<string, string>> = {}) {
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
 	const run = limen(p, ["init"], { cwd: fresh, env });
@@ -48,14 +48,14 @@ async function initFresh(p: Plant, env: Readonly<Record<string, string>> = {}) {
 }
 
 test("limen init passes its requirements check when every declared tool is in its place", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = await initFresh(p);
 	assert.deepEqual([run.status, run.code, run.wrote], [0, null, true], run.text);
 });
 
 test("MISSING_TOOL: limen init refuses with exit code 4 and names tar when tar is not on PATH, before it writes", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = await initFresh(p, { PATH: await pathWithout(p, "tar") });
 	assert.deepEqual(
@@ -65,7 +65,7 @@ test("MISSING_TOOL: limen init refuses with exit code 4 and names tar when tar i
 });
 
 test("MISSING_FEATURE: limen init refuses with exit code 4 and names git worktree list -z when git lacks it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = await initFresh(p, { PATH: await pathWithOldGit(p) });
 	const named = run.text.includes("git worktree list --porcelain -z");
@@ -74,7 +74,7 @@ test("MISSING_FEATURE: limen init refuses with exit code 4 and names git worktre
 
 // R-187 Decision (1): land builds its merge with git merge-tree --write-tree, which git 2.38 added.
 test("MISSING_FEATURE: limen init refuses with exit code 4 and names git merge-tree --write-tree and git 2.38 when git lacks it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = await initFresh(p, { PATH: await pathWithOldGit(p, "--write-tree") });
 	const named = run.text.includes("git merge-tree --write-tree") && run.text.includes("git 2.38");
@@ -82,7 +82,7 @@ test("MISSING_FEATURE: limen init refuses with exit code 4 and names git merge-t
 });
 
 test("MISSING_TOOL: limen init refuses with exit code 4 and names ps when ps is not on PATH", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = await initFresh(p, { PATH: await pathWithout(p, "ps") });
 	assert.deepEqual(
@@ -93,7 +93,7 @@ test("MISSING_TOOL: limen init refuses with exit code 4 and names ps when ps is 
 
 // A git that refuses to find a bare repository by itself (as from -C) still uses one named with --git-dir.
 test("limen init passes its git probe when the environment sets safe.bareRepository to explicit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const explicit = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.bareRepository", GIT_CONFIG_VALUE_0: "explicit" };
 	const run = await initFresh(p, explicit);
@@ -102,7 +102,7 @@ test("limen init passes its git probe when the environment sets safe.bareReposit
 
 // R-127: every job runs Pi's CLI file from root's install, so a pi on PATH does not meet the requirement.
 test("MISSING_TOOL: limen init refuses with exit code 4 and names Pi's CLI file when root's install lacks it, though a pi is on PATH", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const bare = await engineInstallRoot(p.parent, "engine-without-cli", ["cli"]);
 	const path = `${await folderWithPi(p.parent, "own-pi")}:${p.env.PATH}`;
@@ -113,7 +113,7 @@ test("MISSING_TOOL: limen init refuses with exit code 4 and names Pi's CLI file 
 
 // T-32 (3): the system requirements declare the versions of Pi and the bridge, and init refuses any other one.
 test("ENGINE_VERSION: limen init refuses with exit code 4, before it writes, when root's install holds another version of Pi or of the bridge, naming both versions", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const [oldPi, oldBridge] = [
 		await engineInstallRoot(p.parent, "engine-old-pi"),
@@ -139,7 +139,7 @@ test("ENGINE_VERSION: limen init refuses with exit code 4, before it writes, whe
 
 // A-029: every job runs in its own systemd user scope, and a host without the account's user instance starts none.
 test("MISSING_FEATURE: limen init refuses with exit code 4 and names lingering when no systemd user scope starts", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = await initFresh(p, { PATH: await pathWithFailingScope(p) });
 	const named = /^systemd-run --user --scope --quiet true failed: .+ \(loginctl enable-linger <account>\)/m.test(
@@ -148,9 +148,9 @@ test("MISSING_FEATURE: limen init refuses with exit code 4 and names lingering w
 	assert.deepEqual([run.status, run.code, named, run.wrote], [4, "MISSING_FEATURE", true, false], run.text);
 });
 
-// The plant turns Herdr off (LIMEN_HERDR=0), which is how a pane without the herdr binary looks to Limen.
+// The test project turns Herdr off (LIMEN_HERDR=0), which is how a pane without the herdr binary looks to Limen.
 test("MISSING_TOOL: limen init inside a Herdr pane refuses with exit code 4 and names herdr when herdr is missing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = await initFresh(p, { HERDR_ENV: "1" });
 	assert.deepEqual(
@@ -162,7 +162,7 @@ test("MISSING_TOOL: limen init inside a Herdr pane refuses with exit code 4 and 
 // R-130: the coordinator's start tool passes every hook by its absolute path under --no-extensions, so a project holds
 // no file that loads them.
 test("limen init: in a new repository it writes no .pi/extensions/limen.ts and no .omp/ folder, and no line names the file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -182,13 +182,13 @@ test("limen init: in a new repository it writes no .pi/extensions/limen.ts and n
 
 /** The entry of this package's communication hook. */
 const COMMUNICATION_HOOK = fileURLToPath(new URL("../../hook/communication.ts", import.meta.url));
-/** A copy an old `limen init` planted; a Pi started without --no-extensions loads every .ts in `.pi/extensions`. */
+/** A copy an old `limen init` wrote; a Pi started without --no-extensions loads every .ts in `.pi/extensions`. */
 const OLD_HOOK_COPY = `export { default } from ${JSON.stringify(COMMUNICATION_HOOK)};\n`;
 
 // A-086: under the bridge the system prompt reaches no model, so the guidance rides the context message; the board
 // rides the run as its digest, which a session's first run gets (A-037).
 test("a second init removes old hook copies, so a coordinator's model gets each guidance source once, the package's register and not the project's", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await commitGuidance(p, { ".pi/extensions/limen-communication.ts": OLD_HOOK_COPY });
 	const init = limen(p, ["init"]);
@@ -209,7 +209,7 @@ test("a second init removes old hook copies, so a coordinator's model gets each 
 
 // R-066 Change 8, T-23: before it, init copied a board of prose, TRACK and PARKED among its sections.
 test("limen init in a new repository writes the generated board of its ticket folders, - none in each section, and prints a created line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -231,7 +231,7 @@ test("limen init in a new repository writes the generated board of its ticket fo
 
 // R-065 Change 11: Limen writes a ticket's outcome.md when it closes or drops the ticket, so no template of it is copied.
 test("limen init in a new repository writes the ticket template and no outcome template", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -304,7 +304,7 @@ function ownerSettings(root: string): string[] {
 
 // D-214 1 (b): init asks nothing; it writes its proposals after the styleguide and prints each value it writes.
 test("limen init in a new repository writes limits.json and routes.json with its proposals and prints each value after the styleguide's line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -316,9 +316,9 @@ test("limen init in a new repository writes limits.json and routes.json with its
 	);
 });
 
-// The plant's init wrote both files and the fixture replaced them, as an owner's edit does.
+// The project's init wrote both files and the fixture replaced them, as an owner's edit does.
 test("a second limen init keeps limits.json and routes.json byte for byte, with a kept line each", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = ownerSettings(p.root);
 	const run = limen(p, ["init"]);
@@ -331,7 +331,7 @@ test("a second limen init keeps limits.json and routes.json byte for byte, with 
 });
 
 test("limen init keeps a limits.json that is there and creates the routes.json that is not", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -349,12 +349,13 @@ test("limen init keeps a limits.json that is there and creates the routes.json t
 // T-03: the files init writes pass both readers of the published copy, so a job start and the coordinator's start find
 // every setting they need, and no entry is ignored.
 test("the limits and routes files limen init writes, read from a published copy, give maxJobs 1, no module on, the three routes and no ignored entry", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
 	assert.equal(limen(p, ["init"], { cwd: fresh }).status, 0);
-	// The plant's folder of published copies (test/plant.ts), which this process reads as the plant's processes do.
+	// The project's folder of published copies (test/test-project.ts), which this process reads as the project's
+	// processes do.
 	withEnvironment(t, { LIMEN_COPY_ROOT: join(p.parent, "published") });
 	await republish(fresh);
 	const route = (thinking: string) => ({ provider: "pi-claude", model: "claude-opus-5-5", thinking });
@@ -381,7 +382,7 @@ test("the limits and routes files limen init writes, read from a published copy,
 });
 
 test("limen init ends its text with a next line that says to check both settings files before the commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -398,7 +399,7 @@ const GUARD = ".git/hooks/reference-transaction";
 
 // R-156 Change 4: init writes one git hook, the hook on main, where git reads it, and names it.
 test("limen init: in a new repository it writes the hook on main where git reads it and prints a created line for it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -415,7 +416,7 @@ test("limen init: in a new repository it writes the hook on main where git reads
 });
 
 test("a second limen init keeps the hook on main byte for byte, with a kept line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = readFileSync(join(p.root, GUARD), "utf8");
 	const run = limen(p, ["init"]);
@@ -428,7 +429,7 @@ test("a second limen init keeps the hook on main byte for byte, with a kept line
 
 // R-156 Change 5: the map watch's hook (R-007) is Limen's own file, which the hook on main takes the place of.
 test("limen init replaces the map watch's hook with the hook on main and names the replacement", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, GUARD), '#!/bin/sh\n# limen picture watch {"branch":"main"}\nexit 0\n', { mode: 0o755 });
 	const run = limen(p, ["init"]);
@@ -445,7 +446,7 @@ test("limen init replaces the map watch's hook with the hook on main and names t
 
 // T-38, z. 29: the hook's place is checked before init writes anything, and a hook of the project's own stays.
 test("MAIN_HOOK_FOREIGN: limen init refuses a reference-transaction hook of the project's own, keeps it, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -462,7 +463,7 @@ test("MAIN_HOOK_FOREIGN: limen init refuses a reference-transaction hook of the 
 });
 
 test("MAIN_HOOK_IN_TREE: limen init refuses a core.hooksPath inside the working tree, writes nothing there, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -477,10 +478,10 @@ test("MAIN_HOOK_IN_TREE: limen init refuses a core.hooksPath inside the working 
 });
 
 /**
- * A folder beside the plant's project, outside every Git repository and every workspace, and the folders the snapshot
+ * A folder beside the test project, outside every Git repository and every workspace, and the folders the snapshot
  * of the project digests beside it: that folder and the seat's, which a setup would write.
  */
-async function outsideFolder(p: Plant): Promise<{ readonly folder: string; readonly also: readonly string[] }> {
+async function outsideFolder(p: TestProject): Promise<{ readonly folder: string; readonly also: readonly string[] }> {
 	const folder = join(p.parent, "outside");
 	mkdirSync(folder);
 	return { folder, also: ["../outside", "../.limen"] };
@@ -488,7 +489,7 @@ async function outsideFolder(p: Plant): Promise<{ readonly folder: string; reado
 
 // T-38, T-02: the refusals of init were plain errors (UNTYPED) before R-232; each now comes before any write.
 test("NOT_A_REPOSITORY: limen init outside a Git repository exits 1, names limen workspace init in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { folder, also } = await outsideFolder(p);
 	const before = snapshot(p.root, also);
@@ -501,7 +502,7 @@ test("NOT_A_REPOSITORY: limen init outside a Git repository exits 1, names limen
 });
 
 test("NOT_A_PROJECT: limen init --drop-leftovers outside every project and workspace exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { folder, also } = await outsideFolder(p);
 	const before = snapshot(p.root, also);
@@ -519,7 +520,7 @@ test("NOT_A_PROJECT: limen init --drop-leftovers outside every project and works
 });
 
 test("LEGACY_CONTROL_PATH: limen init in a repository that holds a path Control left exits 1, names the path, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
@@ -537,7 +538,7 @@ test("LEGACY_CONTROL_PATH: limen init in a repository that holds a path Control 
 // R-130 Decision 1: no copy loads under --no-extensions, edited or not, so the drop takes the file whatever it holds
 // and leaves the project's own files beside it.
 test("limen init --drop-leftovers drops an edited .pi/extensions/limen.ts as the cut project stub and keeps the project's other extension", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const folder = join(p.root, ".pi/extensions");
 	mkdirSync(folder, { recursive: true });
@@ -552,7 +553,7 @@ test("limen init --drop-leftovers drops an edited .pi/extensions/limen.ts as the
 });
 
 test("limen init --drop-leftovers drops an AGENTS.md identical to the coordinator manual and names the drop", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	copyFileSync(template("manual.md"), join(p.root, "AGENTS.md"));
 	const run = limen(p, ["init", "--drop-leftovers"]);
@@ -565,7 +566,7 @@ test("limen init --drop-leftovers drops an AGENTS.md identical to the coordinato
 
 // A-042: role prompts always come from the package, so a project's changed worker prompt is read by nothing.
 test("limen init --drop-leftovers drops a changed .agents/limen/worker.md and names the drop", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const worker = join(p.root, ".agents/limen/worker.md");
 	writeFileSync(worker, `${readFileSync(template("worker.md"), "utf8")}\nA project rule.\n`);
@@ -579,7 +580,7 @@ test("limen init --drop-leftovers drops a changed .agents/limen/worker.md and na
 
 // A-042: a changed AGENTS.md is the project's own context, which the owner keeps.
 test("limen init --drop-leftovers keeps a changed AGENTS.md", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const agents = join(p.root, "AGENTS.md");
 	writeFileSync(agents, `${readFileSync(template("manual.md"), "utf8")}\nA project rule.\n`);
@@ -590,7 +591,7 @@ test("limen init --drop-leftovers keeps a changed AGENTS.md", async (t) => {
 
 // A-042: drift tracking is cut; a leftover copy is listed once by limen status, not at every init.
 test("a plain limen init prints no drift line when the project holds a changed register", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, ".agents/limen/communication.md"), "# Communication\n\nThe project's own register.\n");
 	const run = limen(p, ["init"]);
@@ -604,7 +605,7 @@ test("a plain limen init prints no drift line when the project holds a changed r
 });
 
 test("a second limen init --drop-leftovers prints no leftover files and exits 0", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	copyFileSync(template("manual.md"), join(p.root, "AGENTS.md"));
 	const first = limen(p, ["init", "--drop-leftovers"]);

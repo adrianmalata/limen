@@ -8,8 +8,8 @@ import { after, test } from "node:test";
 import { LimenError } from "../src/outcome.ts";
 import { type Command, limenCommand, parse, usage } from "../src/parser.ts";
 import { outputText, readOutcome } from "./final-line.ts";
-import { limen as inPlant, LIMEN, plant } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
+import { limen as inProject, LIMEN, testProject } from "./test-project.ts";
 
 // A parse error happens before any command reads a project, so a folder outside every repository serves.
 const outside = mkdtempSync(join(tmpdir(), "limen-parser-"));
@@ -151,10 +151,10 @@ test("an abbreviated usage line ends with … only when it hides a flag", () => 
 // spawn's own refusal of a reviewer with no candidate, exit 1, shows that the parser gave it the command of --prepare;
 // a parser refusal exits 2. Since R-067 removed --label, --prepare is a flag that takes a value starting with `--`.
 test("a --help that is the value of a flag asks for no help, so spawn runs with it as its --prepare and refuses the reviewer with no candidate itself", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
-	const run = inPlant(p, ["spawn", "reviewer", "F001", "--prepare", "--help"]);
+	const run = inProject(p, ["spawn", "reviewer", "F001", "--prepare", "--help"]);
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, run.stdout.includes("limen spawn <role>"), snapshot(p.root)],
 		[1, "NO_CANDIDATE", false, before],

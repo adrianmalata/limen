@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { queueReport } from "../../src/runtime/queue-report.ts";
 import { withEnvironment } from "../environment.ts";
-import { queueSeat } from "../plant.ts";
+import { queueSeat } from "../test-project.ts";
 
 /**
  * The lines of the report of a seat for one test whose gate file holds `gate` (none when undefined) and whose reading,

@@ -9,6 +9,7 @@ import { platform } from "../../src/platform/platform.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	addHostedFiles,
 	editRecord,
@@ -18,13 +19,12 @@ import {
 	jobRecord,
 	landable,
 	limen,
-	plant,
 	SCOPE_READINGS,
 	spawnJob,
+	testProject,
 	waitJob,
 	writeRecord,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 const READ = "2026-11-22-scope-1a2b3c4d";
 const UNREAD = "2026-11-22-gone-5e6f7a8b";
@@ -49,7 +49,7 @@ const scopeLine = (stdout: string) => /^ {2}scope .+$/m.exec(stdout)?.[0];
 
 // M-09: the scope's peak memory, CPU time and peak CPU share per job are the signal of T-43's revisit.
 test("the detail of a finished job shows the memory peak, the CPU time with its peak share and the OOM kills of its scope, and unknown for unread ones", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await finished(jobDir(p, READ), { ...SCOPE_READINGS, cpuPeakPercent: 37 });
 	await finished(jobDir(p, UNREAD), { memoryPeakBytes: null, cpuMicroseconds: null, oomKills: null });
@@ -72,7 +72,7 @@ const failureLine = (stdout: string) => /^ {2}failure .+$/m.exec(stdout)?.[0];
 
 // A-016 (1), R-034: the coordinator reads a failed job's kind, and for `quota` when the limit resets, in its detail.
 test("the detail of a failed job shows its failure kind, and for quota its reset time or unknown", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const at = "2026-11-24T14:10:00.000Z";
 	const failures = {
@@ -108,7 +108,7 @@ test("the detail of a failed job shows its failure kind, and for quota its reset
 // A-044, z. 29: the task note is cut, so a done job is a plain done; an older record's open items stay readable as
 // history (R-042 Decision 2).
 test("the detail of a done job whose older record holds open checks shows it done, with one plain open-checks block", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const open = ["Tests: not proven. No run.", "Build: dropped."];
 	await finished(jobDir(p, READ), SCOPE_READINGS, { openChecks: open });
@@ -130,7 +130,7 @@ const namedLine = (stdout: string, name: string) => new RegExp(`^ {2}${name} .+$
 
 // D-244 (13), R-190 Decision (2): the record keeps the wait once the job left the queue, and only its wake read it.
 test("the detail of a job that left the start queue shows its wait, with the diagnosis its record holds, and a job that never queued shows none", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const left = {
 		since: "2026-11-22T09:00:00.000Z",
@@ -157,7 +157,7 @@ test("the detail of a job that left the start queue shows its wait, with the dia
 
 // D-244 (13), R-152: the record keeps the job's time limit, which no view showed.
 test("the detail of a job shows the time limit its route recorded, and none for a route with a null or no timeout", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const route = { engine: null, model: null, provider: null, thinking: null };
 	await finished(jobDir(p, READ), SCOPE_READINGS, { route: { ...route, timeout: 10_800_000 } });
@@ -177,7 +177,7 @@ test("the detail of a job shows the time limit its route recorded, and none for 
 
 // R-190 (R-051 OP 6): nothing writes notify/herdr-prompt since a0.5.0, and the daily retire archives the older folders.
 test("the detail of a job whose folder holds an older Limen's notify/herdr-prompt shows no herdr-wake, in the text and in the shown job", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, READ);
 	await finished(dir, SCOPE_READINGS);
@@ -199,7 +199,7 @@ const doneByLine = (stdout: string) => /^ {2}done-by .+$/m.exec(stdout)?.[0];
 
 // A-032, R-186 Decision (3): the coordinator reads who declared a job done in its detail, as its wake names it.
 test("the detail of a done job the coordinator declared done shows done-by coordinator, and an engine's done shows none", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await finished(jobDir(p, READ), SCOPE_READINGS, { stopRequested: "the work is complete", doneBy: "coordinator" });
 	await finished(jobDir(p, UNREAD), SCOPE_READINGS);
@@ -213,7 +213,7 @@ test("the detail of a done job the coordinator declared done shows done-by coord
 
 // R-063 Decision 12: the coordinator reads what a job is checked against, and which publication of main it came from.
 test("the detail of a job whose record names a ticket shows each recorded criterion with its ID and kind, and the published copy's commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const commit = "0123456789abcdef0123456789abcdef01234567";
 	await finished(jobDir(p, READ), SCOPE_READINGS, {
@@ -245,7 +245,7 @@ test("the detail of a job whose record names a ticket shows each recorded criter
 // never from a wake (A-008), and a cut tail says what it left out and where the whole output is; the run's line is the
 // one its wake carries (R-162 Decision 5).
 test("the detail of a job whose record holds a criteria run shows its outcome at its tip, each ID's end, time and tail, and where a cut tail's whole is", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const tip = "0123456789abcdef0123456789abcdef01234567";
 	const none = { lines: 0, bytes: 0 };
@@ -307,7 +307,7 @@ test("the detail of a job whose record holds a criteria run shows its outcome at
 // R-162 Decision 8 (2): the wake names this command for a run's reason and never the reason (A-008), so the coordinator
 // reads why a run is not run here, on the run's line.
 test("the detail of a job whose criteria run is not run shows the reason Limen recorded on the run's line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const tip = "0123456789abcdef0123456789abcdef01234567";
 	const reason = "AC-gate not run: the limits file sets no gateCommand\nthe owner sets it";
@@ -331,7 +331,7 @@ test("the detail of a job whose criteria run is not run shows the reason Limen r
 
 // A-013, R-064 Decision 8: the coordinator reads the verdict Limen parsed, each answer and the count of findings.
 test("the detail of a done review shows its verdict line, one line per answer and its findings by weight", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const finding = { certainty: "observed", text: "a slow test", evidence: "test/a.test.ts:3" } as const;
 	await finished(jobDir(p, READ), SCOPE_READINGS, {
@@ -372,7 +372,7 @@ test("the detail of a done review shows its verdict line, one line per answer an
 
 // A-035, A-008, R-070 Change 7: the wake names the filed file, or that there is none; this command prints the reason.
 test("the detail of a done review shows its filing: the file and its commit once filed, and the reason once not filed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 2, at: "2026-12-07T10:00:00.000Z" } as const;
 	const commit = "89abcdef0123456789abcdef0123456789abcdef";
@@ -403,7 +403,7 @@ test("the detail of a done review shows its filing: the file and its commit once
 
 // T-24, R-069 Decision (2): the round a job's record holds is the one its wake and its label name.
 test("the detail of a job whose record holds a review round shows the round on its own line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const ticket = "spec/features/active/F001-demo/ticket.md";
 	await finished(jobDir(p, READ), SCOPE_READINGS, { role: "worker", ticket, round: 2 });
@@ -426,7 +426,7 @@ function landBlock(stdout: string): string[] {
 
 // A-012, R-185 Change 3: the wake states a land met or blocked by its code alone; this command prints the reading.
 test("the detail of a done job whose land's conditions hold shows Land: conditions met", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -437,7 +437,7 @@ test("the detail of a done job whose land's conditions hold shows Land: conditio
 
 // A-008, R-185 Decision (1): the refusal's whole text reaches the coordinator here, as its own command's output.
 test("the detail of a done job whose land is blocked shows Land: blocked: with the refusal's message and its next", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -473,7 +473,7 @@ const BLOCKING = {
 const LANDED_AT = "2026-11-22T10:30:00.000Z";
 
 /**
- * Makes a commit that adds `file` on a new branch `branch` of the plant's checkout `root`, then goes back to main;
+ * Makes a commit that adds `file` on a new branch `branch` of the project's checkout `root`, then goes back to main;
  * returns main's commit, which the branch starts from.
  */
 async function commitOnNewBranch(root: string, branch: string, file: string): Promise<string> {
@@ -497,7 +497,7 @@ function diffBlock(stdout: string): string[] {
 
 // A-117, z. 12: the land's `cleaned` step and the daily prune delete a landed job's branch, so its record gives the diff.
 test("the detail of a landed job whose branch was deleted shows the diffstat of its marker's from to its landed commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const from = await commitOnNewBranch(p.root, "limen/demo", "landed.txt");
 	git(p.root, "merge", "-q", "--no-ff", "--no-edit", "limen/demo");
@@ -515,7 +515,7 @@ test("the detail of a landed job whose branch was deleted shows the diffstat of 
 
 // A-117: a marker of `limen ticket done`, of the migration or of a land before R-055 holds no `from` to diff from.
 test("the detail of a landed job whose marker holds no from shows one line with its landed commit and time", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const sha = git(p.root, "rev-parse", "HEAD");
 	await finished(jobDir(p, READ), SCOPE_READINGS, { landed: { sha, at: LANDED_AT } });
@@ -529,7 +529,7 @@ test("the detail of a landed job whose marker holds no from shows one line with 
 
 // A-117, z. 12: a migrated marker may name a commit the repository lost; git's words about it are no diff.
 test("the detail of a landed job whose landed commit the repository does not hold shows one line with that commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const from = git(p.root, "rev-parse", "HEAD");
 	const sha = "0123456789abcdef0123456789abcdef01234567";
@@ -543,7 +543,7 @@ test("the detail of a landed job whose landed commit the repository does not hol
 });
 
 test("the detail of a job with no landed marker whose branch exists shows the live diffstat of its branch", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await commitOnNewBranch(p.root, "limen/demo", "work.txt");
 	await finished(jobDir(p, READ), SCOPE_READINGS);
@@ -557,7 +557,7 @@ test("the detail of a job with no landed marker whose branch exists shows the li
 
 // D-076: the golden test of the whole output.
 test("limen show: the detail of a finished job, by its token, with its branch's diff, its log and its scope", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await commitOnNewBranch(p.root, "limen/demo", "work.txt");
 	await finished(jobDir(p, READ), { ...SCOPE_READINGS, cpuPeakPercent: 37 });
@@ -595,7 +595,7 @@ const QUESTION = {
 
 // T-05 (1), A-008: the wake names the question's number only, so `limen show` is the command that prints the question.
 test("T-05: the detail of a job that asked the owner shows its question's block, when it was asked and whether it is open", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await finished(jobDir(p, READ), SCOPE_READINGS, { state: "needs-decision", role: "worker", question: QUESTION });
 	const run = limen(p, ["show", READ]);
@@ -621,7 +621,7 @@ test("T-05: the detail of a job that asked the owner shows its question's block,
 
 // T-05 (3), R-180 Change 7: an owner's answer holds no source, so the detail names the decision entry that records it.
 test("the detail of a job whose question the owner's decision answered names that decision and quotes the owner's words", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const answer = { decision: "D-003", quote: "Daty eksportujemy zawsze w UTC", at: "2026-12-04T10:00:00.000Z" };
 	await finished(jobDir(p, READ), SCOPE_READINGS, {
@@ -692,7 +692,7 @@ async function prices(parent: string): Promise<string> {
 
 // R-129: the bridge's turns are on `pi-claude`, priced at the catalog's rates of the model after the provider.
 test("the detail of a job adds the cost of its turns and its compaction to its tokens line, at the price file's rates", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await finished(jobDir(p, READ), SCOPE_READINGS);
 	await transcript(jobDir(p, READ), "claude-opus-5-5");
@@ -708,7 +708,7 @@ test("the detail of a job adds the cost of its turns and its compaction to its t
 
 // T-01, z. 10: a price the file does not give is unknown, never 0, and the line under the tokens says why.
 test("the detail of a job whose model has no rates shows its cost unknown, and the unpriced line names the model and the file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await finished(jobDir(p, READ), SCOPE_READINGS);
 	await transcript(jobDir(p, READ), "claude-opus-4-7");
@@ -729,7 +729,7 @@ test("the detail of a job whose model has no rates shows its cost unknown, and t
 
 // R-129 Decision 5 (F1), z. 16: a job can write its transcript, so the model id it names reaches the coordinator escaped.
 test("the detail of a job whose transcript names a model id with a newline keeps the model and unpriced lines one line each", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await finished(jobDir(p, READ), SCOPE_READINGS);
 	await transcript(jobDir(p, READ), "claude\nforged: line");
@@ -759,7 +759,7 @@ const DEAD = { pid: 2_147_483_646, born: "1", bootId: platform.bootId() ?? null 
 
 // T-04, R-032 (d): a read shows a dead job's state without writing it; only the seat sweep finalizes it.
 test("the detail of a running job whose wrapper is dead says wrapper dead; limen-sweep will finalize, and show leaves it running", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = "2026-11-24-dead-1a2b3c4d";
 	const dir = jobDir(p, id);
@@ -790,7 +790,7 @@ async function withResult(dir: string, result: string): Promise<string> {
 
 // A-008, z. 15: the job's text reaches the coordinator only as the result of a command it ran, never in a wake.
 test("show --result prints a short result whole, after a line with its size and its file's path, and writes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const path = await withResult(jobDir(p, READ), "PASS abc1234\n- note: the log is long\n");
 	const before = snapshot(p.root);
@@ -805,7 +805,7 @@ test("show --result prints a short result whole, after a line with its size and 
 
 // T-10, z. 6: content a command fetches says, when cut, how much was left out and where the whole is (Decision 1).
 test("show --result cuts a result after 8,000 characters, counted as characters, and names what it left out and the file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const path = await withResult(jobDir(p, READ), `${"a".repeat(7_990)}${"é".repeat(20)}tail\n`);
 	const run = limen(p, ["show", READ, "--result"]);
@@ -826,7 +826,7 @@ test("show --result cuts a result after 8,000 characters, counted as characters,
 
 // R-051 Decision 8 (F7), T-10: `--result` read the whole file before its cut, and a job can write a result of any size.
 test("show --result of a result far larger than its bound reads only the bound and prints the cut with the file's full size", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, READ);
 	const path = await withResult(dir, "word ".repeat(10_000));
@@ -849,7 +849,7 @@ test("show --result of a result far larger than its bound reads only the bound a
 
 // R-190 (R-051 OP 6): the bytes left were counted from the shown text, where each invalid byte became U+FFFD, 3 bytes.
 test("show --result of a result of invalid UTF-8 bytes counts the bytes left from the bytes its shown characters came from", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, READ);
 	await finished(dir, SCOPE_READINGS);
@@ -874,7 +874,7 @@ test("show --result of a result of invalid UTF-8 bytes counts the bytes left fro
 // R-051 Decision 8 (F8): `--result` reads a result only as a regular file with one name; the wake's Result: line of such
 // a result is a test of test/job/wake-text.test.ts.
 test("BAD_DATA: a result with a second name is refused by show --result with exit 4", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, READ);
 	await finished(dir, SCOPE_READINGS);
@@ -887,7 +887,7 @@ test("BAD_DATA: a result with a second name is refused by show --result with exi
 
 // R-051 Decision 8 (F6): the advisory wake names the note's source and time, and `limen show` prints its text.
 test("the detail of a running job prints its advisory note from the record", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, READ);
 	const at = new Date().toISOString();
@@ -908,7 +908,7 @@ test("the detail of a running job prints its advisory note from the record", asy
 // R-051 Decision 6 (F3): `--result` followed a link at `result` to any file the coordinator's account reads, while the
 // wake took the file without following it.
 test("BAD_DATA: show --result refuses a result that is a symbolic link, names the file, and prints nothing of its target", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, READ);
 	await finished(dir, SCOPE_READINGS);
@@ -929,7 +929,7 @@ test("BAD_DATA: show --result refuses a result that is a symbolic link, names th
 });
 
 test("show --result of a job with no result says so and names the file it looked for", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await finished(jobDir(p, READ), SCOPE_READINGS);
 	const run = limen(p, ["show", READ, "--result"]);
@@ -942,7 +942,7 @@ test("show --result of a job with no result says so and names the file it looked
 
 // R-005 cut hosted jobs; the files an old one left beside a job's own are no part of what a read shows.
 test("limen status and limen show <id> show an old terminal hosted job as they show it without its hosted files", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "commit");
 	await jobEnded(p, id, t.signal);

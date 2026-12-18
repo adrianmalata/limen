@@ -9,7 +9,14 @@ import { BRIDGE, ENGINE_SETUP, engineInstallAt, PI } from "../../src/platform/en
 import * as requirements from "../../src/platform/requirements.ts";
 import { NODE_MAJOR, nodeFailure, REQUIREMENTS } from "../../src/platform/requirements.ts";
 import { withEnvironment } from "../environment.ts";
-import { engineInstallRoot, failingSystemdRun, fakeSystemd, folderWithPi, installedAs, oldGit } from "../plant.ts";
+import {
+	engineInstallRoot,
+	failingSystemdRun,
+	fakeSystemd,
+	folderWithPi,
+	installedAs,
+	oldGit,
+} from "../test-project.ts";
 
 // bin/limen checks Node before it can load src/, so it holds its own copy of the number; package.json holds a third.
 test("bin/limen and package.json require the Node major that the adapter declares", async () => {

@@ -10,7 +10,7 @@ import limenStatusline, { USAGE_READ_MS } from "../../hook/statusline.ts";
 import { USAGE_FRESH_MS, type UsageReading, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
 import type { PiFooter, PiFooterFactory } from "../../src/runtime/pi-api.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { republish, testCopyRoot } from "../plant.ts";
+import { republish, testCopyRoot } from "../test-project.ts";
 
 /** The time of every test: 21:00 UTC, 22:00 in Warsaw, whose winter time is UTC + 1. */
 const NOW = Date.parse("2026-12-01T21:00:00.000Z");

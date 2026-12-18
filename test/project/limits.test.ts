@@ -11,7 +11,7 @@ import { MAX_OPEN_DECISIONS } from "../../src/owner/questions.ts";
 import { limitCount, limitMs, PLANT_LIMITS, plantLimits } from "../../src/project/limits.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { withEnvironment } from "../environment.ts";
-import { republish, testCopyRoot } from "../plant.ts";
+import { republish, testCopyRoot } from "../test-project.ts";
 
 /** A project folder in the OS temporary folder whose checkout's limits file holds `text`; none when it is undefined. */
 async function checkout(t: TestContext, text?: string): Promise<string> {

@@ -13,7 +13,7 @@ import { contextMessage } from "../../src/runtime/context-message.ts";
 import { callTimeout, sleepRefusal, timerRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
 import { withEnvironment } from "../environment.ts";
 import { importsOf } from "../imports.ts";
-import { republish } from "../plant.ts";
+import { republish } from "../test-project.ts";
 
 /** The commands of `commands` that the guard refuses, in their order. */
 function refused(commands: readonly string[]): string[] {

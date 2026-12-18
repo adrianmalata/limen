@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { jobScope, ownJobScope, runLimen } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
-import { fakeCgroup, jobRecord, LIMEN, plant, scopeCalls, spawnJob, waitJob } from "../plant.ts";
+import { fakeCgroup, jobRecord, LIMEN, scopeCalls, spawnJob, testProject, waitJob } from "../test-project.ts";
 
 /** A stand-in for the CLI at another path, as the GitHub poller names it: a script that prints `body`'s lines. */
 async function standIn(t: TestContext, body: string): Promise<string> {
@@ -52,7 +52,7 @@ test("T-26: a run whose process left no final line is an internal failure, which
 // A-029: the wrapper leaves the spawner's cgroup (a coordinator's Herdr pane), so --prepare, the engine, its tools and
 // whatever they detach run in the job's scope, which the job's end stops.
 test("a spawned job's wrapper starts in its own systemd user scope limen-job-<id>.scope, which its record names", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say in its scope");
 	assert.equal(waitJob(p, id), "done");

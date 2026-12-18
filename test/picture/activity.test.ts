@@ -8,7 +8,7 @@ import test from "node:test";
 import { type JobRecord, type Progress, writeProgress } from "../../src/job/record.ts";
 import { activityReader, type JobFiles, jobActivity } from "../../src/picture/activity.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
-import { writeRecord } from "../plant.ts";
+import { writeRecord } from "../test-project.ts";
 
 const NOW = Date.parse("2026-12-05T10:00:00.000Z");
 
@@ -118,13 +118,13 @@ const seen = (over: Partial<JobFiles>) => {
 	return live && [live.state, live.doing, live.detail];
 };
 const gone = Number(spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"]).stdout.toString());
-/** A planted job: its record's fields, its progress, and its content files by name. */
-type Planted = {
+/** A job written by hand: its record's fields, its progress, and its content files by name. */
+type HandJob = {
 	readonly record: Partial<JobRecord>;
 	readonly progress: Progress;
 	readonly files?: Record<string, string>;
 };
-const folder = async (jobs: string, id: string, { record, progress, files = {} }: Planted) => {
+const folder = async (jobs: string, id: string, { record, progress, files = {} }: HandJob) => {
 	const dir = join(jobs, id);
 	await writeRecord(dir, record);
 	await writeProgress(dir, progress);
@@ -199,20 +199,20 @@ test("a coordinator's workers and a group's teams nest as one tree with their st
 	const jobs = join(root, ".limen", "jobs");
 	const running = { state: "running", identity: await processIdentity(), role: "worker" } as const;
 	const think = { activity: "think", lastTool: "", toolCalls: 0 };
-	const planted = (record: Partial<JobRecord>, progress = think): Planted => ({
+	const handJob = (record: Partial<JobRecord>, progress = think): HandJob => ({
 		record: { ...running, ...record },
 		progress,
 	});
 	const member = (team: string, record: Partial<JobRecord> = {}, progress = think) =>
-		planted({ group: "g1", team, ...record }, progress);
+		handJob({ group: "g1", team, ...record }, progress);
 	await folder(jobs, "c1", member("team-1", { role: "coordinator" }));
 	// An older group worker records no spawn link: it goes under its team job.
 	await folder(jobs, "w1", member("team-1", {}, { ...think, activity: "wait" }));
 	// Its coordinator is not on the page, so it stays at the top.
 	await folder(jobs, "w2", member("team-2", { identity: goneIdentity }));
-	await folder(jobs, "boss", planted({ role: "coordinator" }));
-	await folder(jobs, "helper", planted({ spawnedBy: "boss" }));
-	await folder(jobs, "orphan", planted({ spawnedBy: "2026-01-01-long-gone-00000000" }));
+	await folder(jobs, "boss", handJob({ role: "coordinator" }));
+	await folder(jobs, "helper", handJob({ spawnedBy: "boss" }));
+	await folder(jobs, "orphan", handJob({ spawnedBy: "2026-01-01-long-gone-00000000" }));
 	await mkdir(join(root, ".limen", "groups", "g1"), { recursive: true });
 	const deadline = Date.parse("2026-10-09T09:15:00Z");
 	const roster = [

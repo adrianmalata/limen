@@ -13,14 +13,14 @@ import { withEnvironment } from "../environment.ts";
 import {
 	jobFile,
 	jobRecord,
-	plant,
 	repository,
 	republish,
 	spawnJob,
 	testCopyRoot,
+	testProject,
 	waitJob,
 	writeLimits,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 // R-087 (c): the prepare command is the project's code, as the engine's tools are, so it runs with what the engine
 // gets.
@@ -83,7 +83,7 @@ test("a prepare command that outlives the prepare limit is ended, and the job's 
 
 // D-097 (4) (c), T-26 (2): before R-101 every spawn's setup pruned the project, so the sweep was not prune's one caller.
 test("a spawn's setup prunes nothing: a finished job's clean worktree stays, and the new job's log has no prune line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const finished = spawnJob(p, "say clean");
 	assert.equal(waitJob(p, finished), "done");

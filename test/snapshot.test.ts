@@ -5,8 +5,8 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { git, repository } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
+import { git, repository } from "./test-project.ts";
 
 /** A repository with a committed `spec/` and an ignored `.limen/`, as `limen init` leaves a project. */
 async function project(t: TestContext): Promise<string> {

@@ -22,7 +22,7 @@ import {
 } from "../../src/project/routes.ts";
 import { codeOf } from "../../src/system-error.ts";
 import { withEnvironment } from "../environment.ts";
-import { republish, testCopyRoot } from "../plant.ts";
+import { republish, testCopyRoot } from "../test-project.ts";
 
 /** A full routes file: the coordinator's route, and each job role's with its time limit. */
 const FULL = {

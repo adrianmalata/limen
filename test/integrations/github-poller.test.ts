@@ -30,7 +30,7 @@ import type { CommandText } from "../../src/outcome.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
-import { own, writeRecord } from "../plant.ts";
+import { own, writeRecord } from "../test-project.ts";
 
 const REPO = "acme/widget";
 /** The App of root's settings file whose comments are the poller's own replies. */
@@ -57,10 +57,10 @@ const answered = (body: unknown, status = 200) =>
 	new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /**
- * What a test plants beside the poller's private claim 104: the job's record over the finished work job's, its result,
+ * What a test writes beside the poller's private claim 104: the job's record over the finished work job's, its result,
  * and the repository's visibility as GitHub gives it, or an error for a request that fails.
  */
-type Planted = { readonly record?: Partial<JobRecord>; readonly result?: string; readonly visibility?: unknown };
+type Written = { readonly record?: Partial<JobRecord>; readonly result?: string; readonly visibility?: unknown };
 
 /**
  * A project whose finished work job of claim 104 retire moved to the job archive with its `result`, the poller's
@@ -69,7 +69,7 @@ type Planted = { readonly record?: Partial<JobRecord>; readonly result?: string;
  * listing with no comment, a new comment with its ID. `pass` is the project's poll as the poller holds it, with root's
  * pin of `REPO`.
  */
-async function archivedClaimJob(t: TestContext, fields: object, planted: Planted = {}) {
+async function archivedClaimJob(t: TestContext, fields: object, written: Written = {}) {
 	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-poller-")));
 	t.after(() => rm(parent, { recursive: true, force: true }));
 	const root = join(parent, "project");
@@ -79,15 +79,15 @@ async function archivedClaimJob(t: TestContext, fields: object, planted: Planted
 	await mkdir(join(state, "readable"), { recursive: true });
 	const branch = "limen/github-pr-7-104";
 	const landed = { sha: "1".repeat(40), at: "2026-11-20T12:00:00.000Z" };
-	const record = { state: "done", role: "worker", base: "0".repeat(40), branch, landed, ...planted.record } as const;
+	const record = { state: "done", role: "worker", base: "0".repeat(40), branch, landed, ...written.record } as const;
 	await writeRecord(join(root, FOLDER), record);
 	await writeFile(join(root, FOLDER, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix it\n`);
-	await writeFile(join(root, FOLDER, "result"), planted.result ?? RESULT);
+	await writeFile(join(root, FOLDER, "result"), written.result ?? RESULT);
 	await writeFile(join(root, FOLDER, "log"), "the job's log\n");
 	const claim = { repo: REPO, id: 104, pr: 7, actor: "alice", url: "u", base: "a".repeat(40), baseRef: "main" };
 	await writeFile(join(state, "claims", "104.json"), JSON.stringify({ ...claim, head: "b".repeat(40), ...fields }));
 	const posts: { url: string; body: string }[] = [];
-	const visibility = "visibility" in planted ? planted.visibility : PRIVATE;
+	const visibility = "visibility" in written ? written.visibility : PRIVATE;
 	t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
 		const method = init.method ?? "GET";
 		if (method !== "GET") {
@@ -193,9 +193,9 @@ test("the start reply names the job's branch only when it is the claim's own bra
 });
 
 /** The terminal reply of claim 104's finished job, which reconciles once, in a repository of `visibility`. */
-async function terminalReply(t: TestContext, planted: Planted): Promise<string> {
+async function terminalReply(t: TestContext, written: Written): Promise<string> {
 	const seen = { job: ID, branch: "limen/github-pr-7-104", receipt: "done", startComment: 899 };
-	const { pass, posts } = await archivedClaimJob(t, seen, planted);
+	const { pass, posts } = await archivedClaimJob(t, seen, written);
 	await reconcileGithubClaim(pass, 104);
 	return posts.find((post) => post.body.includes("ended with state"))?.body ?? "";
 }

@@ -33,6 +33,7 @@ import { jobScope } from "../../src/runtime/launcher.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	BORN,
 	editRecord,
@@ -50,8 +51,6 @@ import {
 	LOST_FILER,
 	landable,
 	limen,
-	type Plant,
-	plant,
 	type Run,
 	type RunOptions,
 	recordTab,
@@ -64,26 +63,27 @@ import {
 	scopeCalls,
 	scopeProcess,
 	spawnJob,
+	type TestProject,
 	TICKET,
+	testProject,
 	treeProcess,
 	until,
 	waitJob,
 	within,
 	writeRecord,
 	writeRoutes,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 /** The package root of the CLI the tests run, whose `bin/limen` the sweep's service runs. */
 const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
 /** A wrapper that is gone: a pid no process holds, under this boot, as a wrapper killed alone leaves it. */
 const DEAD: Identity = { pid: 2_147_483_646, born: "1", bootId: platform.bootId() ?? null };
-/** The seat's folder of a plant, beside its root (LIMEN_HOME), which the snapshot of a refusal digests too. */
+/** The seat's folder of a test project, beside its root (LIMEN_HOME), which the snapshot of a refusal digests too. */
 const SEAT = ["../.limen"] as const;
 const HOUR = 60 * 60_000;
 
-/** `limen seat sweep` in the plant, its dead-job confirmation shortened to 1 ms, with `options`. */
-function sweep(p: Plant, args: readonly string[] = [], options: RunOptions = {}) {
+/** `limen seat sweep` in the project, its dead-job confirmation shortened to 1 ms, with `options`. */
+function sweep(p: TestProject, args: readonly string[] = [], options: RunOptions = {}) {
 	return limen(p, ["seat", "sweep", ...args], { ...options, env: { LIMEN_REAP_CONFIRM_MS: "1", ...options.env } });
 }
 
@@ -100,16 +100,19 @@ async function deadJob(jobs: string, id: string, fields: Partial<JobRecord> = {}
 	return dir;
 }
 
-/** A second project of the plant's seat, beside the plant's own: its folder with `.limen/jobs/`, registered. */
-async function secondProject(p: Plant, name = "second"): Promise<string> {
+/**
+ * A second project of the test project's seat, beside the test project's own: its folder with `.limen/jobs/`,
+ * registered.
+ */
+async function secondProject(p: TestProject, name = "second"): Promise<string> {
 	const root = join(p.parent, name);
 	await mkdir(join(root, ".limen", "jobs"), { recursive: true });
 	await appendFile(join(p.parent, ".limen", "projects"), `${root}\n`);
 	return root;
 }
 
-/** The scope of job `id` as its wrapper records it, with its folder below the plant's cgroup folder. */
-function scopeOf(p: Plant, id: string): Scope {
+/** The scope of job `id` as its wrapper records it, with its folder below the project's cgroup folder. */
+function scopeOf(p: TestProject, id: string): Scope {
 	const unit = jobScope(id);
 	mkdirSync(join(p.env.LIMEN_CGROUP_ROOT ?? "", fakeCgroup(unit)), { recursive: true });
 	return { unit, cgroup: fakeCgroup(unit), memoryPeakBytes: null, cpuMicroseconds: null, oomKills: null };
@@ -147,11 +150,11 @@ test("limen seat sweep: reaps a dead running job of each of two registered proje
 });
 
 /**
- * The plant's project as the owner held it (R-134): its first commit published, a hand commit after it and one more,
+ * The test project as the owner held it (R-134): its first commit published, a hand commit after it and one more,
  * the copy's link at the first commit and the owner channel's hold record of the hand commit beside it; the held
  * commit and the published one.
  */
-async function heldByOwner(p: Plant): Promise<{ readonly held: string; readonly copy: string }> {
+async function heldByOwner(p: TestProject): Promise<{ readonly held: string; readonly copy: string }> {
 	const copy = git(p.root, "rev-parse", "HEAD");
 	const folder = p.env.LIMEN_COPY_ROOT ?? "";
 	const layout = copyLayout(p.root, folder);
@@ -231,7 +234,7 @@ test("the sweep's owner step brings the commit of a land-owner record into main"
 });
 
 // D-154, R-122 Change 2: the sweep reads the check runs of the published commit and wakes the coordinator for a failed
-// one; the plant's `gh` answers as GitHub's Actions API does.
+// one; the project's `gh` answers as GitHub's Actions API does.
 test("the sweep's checks step reads the check runs of the published commit and leaves the check wake of a failed one", async (t) => {
 	const p = await fresh(t);
 	const folder = p.env.LIMEN_COPY_ROOT ?? "";
@@ -285,11 +288,11 @@ test("the sweep ends the live scope a finished job left, by TERM, and the job st
 });
 
 /**
- * The plant's PATH with a systemctl first that fails each call on a scope, as the user manager does when it cannot be
- * reached, and gives the run's listing of the user timers (R-060) to the plant's own, so a run's one failure is the end
- * of the scope, which the sweep counts and does not fail on.
+ * The project's PATH with a systemctl first that fails each call on a scope, as the user manager does when it cannot be
+ * reached, and gives the run's listing of the user timers (R-060) to the project's own, so a run's one failure is the
+ * end of the scope, which the sweep counts and does not fail on.
  */
-async function pathWithFailingScopeCalls(p: Plant): Promise<string> {
+async function pathWithFailingScopeCalls(p: TestProject): Promise<string> {
 	const failing = await failingSystemctl(p.parent);
 	const folder = join(p.parent, "failing-scope-calls");
 	mkdirSync(folder);
@@ -303,7 +306,7 @@ async function pathWithFailingScopeCalls(p: Plant): Promise<string> {
 }
 
 /** A running job whose wrapper is dead and whose scope the user manager cannot read, with systemctl failing for it. */
-async function unreadableJob(p: Plant, id: string): Promise<{ readonly job: string; readonly path: string }> {
+async function unreadableJob(p: TestProject, id: string): Promise<{ readonly job: string; readonly path: string }> {
 	const job = await deadJob(join(p.root, ".limen", "jobs"), id, { scope: scopeOf(p, id) });
 	return { job, path: await pathWithFailingScopeCalls(p) };
 }
@@ -461,11 +464,15 @@ test("limen seat sweep: resumes a due quota job of a registered project once, on
 });
 
 /**
- * A done job of the plant's ticket whose run passed, its run then made pending again with no result and a runner whose
- * scope never ran, `LOST_RUNNER`, started `starts` times, the last one at `at`, as a reboot leaves it; the job's id and
- * its tip.
+ * A done job of the project's ticket whose run passed, its run then made pending again with no result and a runner
+ * whose scope never ran, `LOST_RUNNER`, started `starts` times, the last one at `at`, as a reboot leaves it; the job's
+ * id and its tip.
  */
-async function lostRun(p: Plant, starts: number, at: string): Promise<{ readonly id: string; readonly tip: string }> {
+async function lostRun(
+	p: TestProject,
+	starts: number,
+	at: string,
+): Promise<{ readonly id: string; readonly tip: string }> {
 	const id = spawnJob(p, `commit\nsay done\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, id), "done");
 	await editRecord(jobDir(p, id), (record) => ({
@@ -580,8 +587,10 @@ test("a pending criteria run whose runner was started less than a minute ago is 
 	);
 });
 
-/** A review of the plant's ticket whose filing's runner `LOST_FILER`, started `starts` times, an hour ago, is lost. */
-async function lostFiling(p: Plant, id: string, starts: number, reason: string | null = null): Promise<void> {
+/**
+ * A review of the project's ticket whose filing's runner `LOST_FILER`, started `starts` times, an hour ago, is lost.
+ */
+async function lostFiling(p: TestProject, id: string, starts: number, reason: string | null = null): Promise<void> {
 	const at = new Date(Date.now() - HOUR).toISOString();
 	const filing = { outcome: "pending", reason, runner: { unit: LOST_FILER, starts, at } } as const;
 	await reviewToFile(p, id, { fields: { filing } });
@@ -705,7 +714,7 @@ test("NO_USER_MANAGER: a run whose account's user manager has no cgroup folder n
 });
 
 /** The lines `limen status` lists under `Jobs the sweep cannot end`. */
-function escalated(p: Plant): string[] {
+function escalated(p: TestProject): string[] {
 	const lines = limen(p, ["status"]).stdout.split("\n");
 	const at = lines.findIndex((line) => line.startsWith("Jobs the sweep cannot end"));
 	if (at < 0) {
@@ -717,7 +726,11 @@ function escalated(p: Plant): string[] {
 
 /** Three runs of the sweep with `env`: after each, the job's attempts in `stuck`, and whether `limen status` lists it
  * then. */
-function threeRuns(p: Plant, id: string, env: Readonly<Record<string, string>> = {}): [number | undefined, boolean][] {
+function threeRuns(
+	p: TestProject,
+	id: string,
+	env: Readonly<Record<string, string>> = {},
+): [number | undefined, boolean][] {
 	return [1, 2, 3].map(() => {
 		const run = sweep(p, [], { env });
 		assert.equal(run.status, 0, run.stderr);
@@ -789,7 +802,7 @@ test("a start-queue folder the sweep cannot list fails the run with its reason",
 	const p = await fresh(t);
 	const entries = join(p.parent, ".limen", "start-queue", "entries");
 	await mkdir(entries, { recursive: true });
-	// The mode goes back before the plant's cleanup, which an after hook of the test would follow.
+	// The mode goes back before the project's cleanup, which an after hook of the test would follow.
 	chmodSync(entries, 0o000);
 	let run: ReturnType<typeof sweep>;
 	try {
@@ -949,10 +962,10 @@ test("the sweep rings for a running job's stall advisory when a coordinator hear
 });
 
 /** The project's stamp of its last successful daily steps. */
-const stampOf = (p: Plant) => join(p.root, ".limen", "daily-sweep");
+const stampOf = (p: TestProject) => join(p.root, ".limen", "daily-sweep");
 
 /** Writes the project's stamp of its last successful daily steps `hoursAgo` hours ago. */
-async function stampAgo(p: Plant, hoursAgo: number): Promise<string> {
+async function stampAgo(p: TestProject, hoursAgo: number): Promise<string> {
 	const at = new Date(Date.now() - hoursAgo * HOUR).toISOString();
 	await writeFile(stampOf(p), `${at}\n`);
 	return at;
@@ -962,7 +975,7 @@ async function stampAgo(p: Plant, hoursAgo: number): Promise<string> {
  * A folder of `.limen/jobs/` with no record and one file in it, which the daily prune moves into the job archive: the
  * mark that the daily steps ran.
  */
-async function leftover(p: Plant): Promise<string> {
+async function leftover(p: TestProject): Promise<string> {
 	const dir = jobDir(p, "2026-11-24-leftover-1a2b3c4d");
 	await mkdir(dir, { recursive: true });
 	await writeFile(join(dir, "log"), "a log with no record\n");
@@ -1038,8 +1051,8 @@ test("a daily close of leftover tabs that reaches its bound on a Herdr that hang
 	);
 });
 
-/** A done job of the plant with no branch and no worktree, whose `abandoned` marker is 25 hours old. */
-async function retirable(p: Plant, id: string): Promise<string> {
+/** A done job of the project with no branch and no worktree, whose `abandoned` marker is 25 hours old. */
+async function retirable(p: TestProject, id: string): Promise<string> {
 	const at = new Date(Date.now() - 25 * HOUR).toISOString();
 	const abandoned = { branch: `limen/abandon/${id}`, commit: "2".repeat(40), at };
 	await writeRecord(jobDir(p, id), { state: "done", label: id, startedAt: at, finishedAt: at, abandoned });
@@ -1050,7 +1063,7 @@ async function retirable(p: Plant, id: string): Promise<string> {
  * The project's job archive, with write and search but no read, while `work` runs: retire then makes the month's
  * folder and cannot sync the archive's own (R-031, review round 2, G5). The mode goes back after it.
  */
-async function unreadableArchive<T>(p: Plant, work: () => T): Promise<T> {
+async function unreadableArchive<T>(p: TestProject, work: () => T): Promise<T> {
 	const archive = join(p.root, ".limen", "archive");
 	await mkdir(archive, { recursive: true });
 	chmodSync(archive, 0o300);
@@ -1097,8 +1110,8 @@ function tree(dir: string): Record<string, string> {
 	return files;
 }
 
-/** A done job of the plant with one commit on its branch, and a transcript and a result in its folder. */
-async function finishedJob(p: Plant): Promise<string> {
+/** A done job of the project with one commit on its branch, and a transcript and a result in its folder. */
+async function finishedJob(p: TestProject): Promise<string> {
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	await mkdir(join(jobDir(p, id), "session"), { recursive: true });
@@ -1108,7 +1121,7 @@ async function finishedJob(p: Plant): Promise<string> {
 }
 
 /** Moves the time of the job's `landed` or `abandoned` marker 25 hours back, past retire's wait; returns its new time. */
-async function markedLongAgo(p: Plant, id: string, marker: "landed" | "abandoned"): Promise<string> {
+async function markedLongAgo(p: TestProject, id: string, marker: "landed" | "abandoned"): Promise<string> {
 	const at = new Date(Date.now() - 25 * HOUR).toISOString();
 	await editRecord(jobDir(p, id), (record) => {
 		const set = record[marker];
@@ -1119,7 +1132,7 @@ async function markedLongAgo(p: Plant, id: string, marker: "landed" | "abandoned
 }
 
 /** The folder of the job archive that a job marked at the ISO time `at` moves to. */
-function archived(p: Plant, id: string, at: string): string {
+function archived(p: TestProject, id: string, at: string): string {
 	return join(p.root, ".limen", "archive", at.slice(0, 7), id);
 }
 
@@ -1364,8 +1377,8 @@ test("two projects whose daily steps fail with the same message are both named",
 	assert.deepEqual([run.status, named(p.root), named(other)], [4, true, true], run.stderr);
 });
 
-/** The user unit folder of the plant's account: `~/.config/systemd/user` under the plant's HOME. */
-const unitFolder = (p: Plant) => join(p.parent, "home", ".config", "systemd", "user");
+/** The user unit folder of the project's account: `~/.config/systemd/user` under the project's HOME. */
+const unitFolder = (p: TestProject) => join(p.parent, "home", ".config", "systemd", "user");
 
 /** How the tests' user manager answers: its verification's exit code, whether the service failed. */
 type ManagerAnswers = { readonly verify?: number; readonly failed?: boolean };
@@ -1377,14 +1390,15 @@ const PAIRS = [
 ] as const;
 
 /**
- * The tests' user manager for the units of the sweep's install, first on the plant's PATH: a systemctl that takes
+ * The tests' user manager for the units of the sweep's install, first on the project's PATH: a systemctl that takes
  * `--user daemon-reload`, `enable --now` and `disable --now` of each timer of `PAIRS`, keeping each enabled timer in a
  * file, answers `--user is-active` of that timer and `--user is-failed` of its service from it, and passes every other
- * call to the plant's own; and a systemd-analyze whose `--user verify` exits `verify`. Both log their words to `calls`.
- * As systemd does, its `disable` fails for a timer with no unit file; its reload fails once after `failNextReload`.
+ * call to the project's own; and a systemd-analyze whose `--user verify` exits `verify`. Both log their words to
+ * `calls`. As systemd does, its `disable` fails for a timer with no unit file; its reload fails once after
+ * `failNextReload`.
  */
 function userManager(
-	p: Plant,
+	p: TestProject,
 	{ verify = 0, failed = false }: ManagerAnswers = {},
 ): { readonly env: Readonly<Record<string, string>>; readonly calls: () => string[]; failNextReload(): void } {
 	const folder = join(p.parent, `user-manager-${verify}-${failed}`);
@@ -1436,8 +1450,8 @@ const DISABLES = [
 	"systemctl --user disable --now limen-usage.timer",
 ];
 
-/** The text of each unit of the sweep's install in the plant's user unit folder, undefined for one not there. */
-function installed(p: Plant): (string | undefined)[] {
+/** The text of each unit of the sweep's install in the project's user unit folder, undefined for one not there. */
+function installed(p: TestProject): (string | undefined)[] {
 	return UNITS.map((name) => {
 		const path = join(unitFolder(p), name);
 		return existsSync(path) ? readFileSync(path, "utf8") : undefined;
@@ -1455,7 +1469,7 @@ test("--install writes the sweep's and the usage poll's units, verifies the four
 	assert.deepEqual(
 		{ installed: installed(p), calls: manager.calls() },
 		{
-			// The plant's environment holds no proxy name, so the services carry none (R-056).
+			// The project's environment holds no proxy name, so the services carry none (R-056).
 			installed: [...sweepUnits(PACKAGE_ROOT, []), ...usageUnits(PACKAGE_ROOT, [])].map((unit) => renderUnit(unit)),
 			calls: [`systemd-analyze --user verify ${paths.join(" ")}`, "systemctl --user daemon-reload", ...ENABLES],
 		},
@@ -1675,30 +1689,30 @@ test("--status says both timers are active once they run, and before that names 
 /** The line of `--status` before any run wrote the report of foreign work. */
 const NO_REPORT = "No report of foreign work yet; the next run of the sweep writes it";
 
-/** The plant's file of `name`, which the tests' crontab or atq prints, and the log of its calls beside it. */
-const scheduleFile = (p: Plant, name: "crontab" | "atq") => join(p.parent, name);
+/** The project's file of `name`, which the tests' crontab or atq prints, and the log of its calls beside it. */
+const scheduleFile = (p: TestProject, name: "crontab" | "atq") => join(p.parent, name);
 /** The calls of the tests' crontab or atq, one per line, as their words. */
-function scheduleCalls(p: Plant, name: "crontab" | "atq"): string[] {
+function scheduleCalls(p: TestProject, name: "crontab" | "atq"): string[] {
 	const log = `${scheduleFile(p, name)}.log`;
 	return existsSync(log) ? readFileSync(log, "utf8").split("\n").slice(0, -1) : [];
 }
 
 /** A user timer of each name in `units` for the tests' systemctl, which lists them as loaded. */
-function userTimers(p: Plant, units: readonly string[]): string {
+function userTimers(p: TestProject, units: readonly string[]): string {
 	const path = join(p.env.LIMEN_CGROUP_ROOT ?? "", "user-timers");
 	writeFileSync(path, `${units.join("\n")}\n`);
 	return path;
 }
 
-/** The report of foreign work that the plant's last run wrote, read through its module. */
-async function report(p: Plant): Promise<ForeignWork> {
+/** The report of foreign work that the project's last run wrote, read through its module. */
+async function report(p: TestProject): Promise<ForeignWork> {
 	const read = await readForeignWork(foreignWorkFile(join(p.parent, ".limen")));
 	assert.ok(read !== undefined && !(read instanceof LimenError), `the report: ${String(read)}`);
 	return read;
 }
 
-/** The plant's process tree (LIMEN_PROC_ROOT), into which `treeProcess` writes the account's processes. */
-const plantTree = (p: Plant) => p.env.LIMEN_PROC_ROOT ?? "";
+/** The project's process tree (LIMEN_PROC_ROOT), into which `treeProcess` writes the account's processes. */
+const projectTree = (p: TestProject) => p.env.LIMEN_PROC_ROOT ?? "";
 
 /** Writes the registration of the coordinator of the project at `root`, whose process is `owner`. */
 function registered(root: string, owner: { readonly pid: number; readonly born?: string; readonly bootId?: string }) {
@@ -1734,7 +1748,7 @@ test("a run that finds foreign work says in one line how many timers, crontab en
 	const p = await fresh(t);
 	userTimers(p, ["limen-sweep.timer", "backup.timer", "cleanup.timer"]);
 	writeFileSync(scheduleFile(p, "crontab"), "*/5 * * * * /home/agents/run.sh\n@daily /home/agents/clean.sh\n");
-	treeProcess(plantTree(p), 103, ["pi", "--mode", "json"], SESSION);
+	treeProcess(projectTree(p), 103, ["pi", "--mode", "json"], SESSION);
 	const run = sweep(p);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
@@ -1780,7 +1794,7 @@ test("the sweep reports each engine in no job's scope and in no live coordinator
 	const other = await secondProject(p);
 	registered(p.root, await ownIdentity());
 	registered(other, { pid: 2_147_483_646, born: "1" });
-	const tree = plantTree(p);
+	const tree = projectTree(p);
 	treeProcess(tree, 101, [process.execPath, p.pi, "--mode", "json"], fakeCgroup(jobScope("2026-11-24-work-1a2b3c4d")));
 	treeProcess(tree, 102, ["claude", "--print"], fakeCgroup(coordinatorScope(coordinatorId(p.root))));
 	treeProcess(tree, 103, ["pi", "--mode", "json"], SESSION);
@@ -1825,7 +1839,7 @@ test("--status prints the foreign work of the last run's report after the timers
 	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
 	userTimers(p, ["backup.timer"]);
 	writeFileSync(scheduleFile(p, "crontab"), `*/5 * * * * /home/agents/${"long/".repeat(30)}run.sh\n`);
-	treeProcess(plantTree(p), 103, ["pi", "--mode", "json"], SESSION);
+	treeProcess(projectTree(p), 103, ["pi", "--mode", "json"], SESSION);
 	assert.equal(sweep(p, [], { env: manager.env }).status, 0);
 	const { at } = await report(p);
 	const lines = outputText(sweep(p, ["--status"], { env: manager.env }))
@@ -1879,8 +1893,8 @@ test("REMOVED: limen sweep exits 2, says it was renamed and names limen seat swe
 	assert.deepEqual(snapshot(p.root, SEAT), before);
 });
 
-// The daily prune and retire and the reaper on a plant of each test, through the real bin/limen: a dead or finished
-// job is cleaned up; live and unlanded work stay.
+// The daily prune and retire and the reaper on a test project of each test, through the real bin/limen: a dead or
+// finished job is cleaned up; live and unlanded work stay.
 const WAKE = fileURLToPath(new URL("../../hook/wake.ts", import.meta.url));
 /** The session of the coordinator that a test starts with the real wake hook. */
 const COORDINATOR_SESSION = "sweep-coordinator";
@@ -1894,7 +1908,7 @@ const wakes = (dir: string, id: string) =>
 const ORPHAN_EXIT_MS = 5_000;
 /**
  * The processes of `pids` still alive once each is dead or `boundMs` passed. An exit raises no file event, so `within`
- * reads them again each second, and at each file event below `dir`, a folder of the plant that the test watches.
+ * reads them again each second, and at each file event below `dir`, a folder of the project that the test watches.
  */
 async function survivors(dir: string, pids: readonly number[], boundMs: number): Promise<number[]> {
 	await within(dir, () => !pids.some(alive), boundMs);
@@ -1902,10 +1916,10 @@ async function survivors(dir: string, pids: readonly number[], boundMs: number):
 }
 
 /**
- * `limen seat sweep` with the daily steps of the plant's project due, as on its first run of a day: the project's stamp
+ * `limen seat sweep` with the daily steps of the test project due, as on its first run of a day: the project's stamp
  * of its last daily steps is removed first (R-101). The reap's confirmation is shortened to 1 ms.
  */
-async function dailySweep(p: Plant): Promise<Run> {
+async function dailySweep(p: TestProject): Promise<Run> {
 	await rm(stampOf(p), { force: true });
 	return sweep(p);
 }
@@ -1928,7 +1942,8 @@ test("spawn returns before --prepare; the daily prune keeps live, nested, starti
 	const live = spawnJob(p, "block");
 	await until(jobDir(p, live), () => existsSync(join(jobDir(p, live), "fake-blocked-1")), t.signal);
 	const liveTree = jobRecord(p, live)?.worktree ?? "";
-	// Another checkout (the live job's worktree) runs its own job; its worktree nests inside this plant's worktree root.
+	// Another checkout (the live job's worktree) runs its own job; its worktree nests inside this project's worktree
+	// root.
 	assert.equal(limen(p, ["init"], { cwd: liveTree }).status, 0);
 	// That project's prompts read its own published copy (R-133).
 	await republish(liveTree, p.env.LIMEN_COPY_ROOT);
@@ -2001,7 +2016,7 @@ test("spawn returns before --prepare; the daily prune keeps live, nested, starti
 
 // A-001's experiment: before R-030 prune moved this worktree out of reach and deleted it, the file with it.
 test("prune keeps the worktree of a failed job that holds an untracked file and says why", async (t) => {
-	const own = await plant();
+	const own = await testProject();
 	t.after(() => own.cleanup());
 	const failed = spawnJob(own, "say partial\nfail 3");
 	assert.equal(waitJob(own, failed), "failed");
@@ -2017,7 +2032,7 @@ test("prune keeps the worktree of a failed job that holds an untracked file and 
 
 // Before R-030 the retire deleted this landed branch, the worktree that held it and the job's record.
 test("the daily retire keeps the record, branch and worktree of a landed job whose worktree holds an untracked file", async (t) => {
-	const own = await plant();
+	const own = await testProject();
 	t.after(() => own.cleanup());
 	const done = spawnJob(own, "commit");
 	assert.equal(waitJob(own, done), "done");
@@ -2037,7 +2052,7 @@ test("the daily retire keeps the record, branch and worktree of a landed job who
 // Review round 1, F2: before the fix prune decided parents first, so the clean worktree went with the registered
 // worktree in its ignored `.limen/` and the untracked file there.
 test("prune keeps a clean finished worktree that holds a registered worktree with an untracked file, and keeps both", async (t) => {
-	const own = await plant();
+	const own = await testProject();
 	t.after(() => own.cleanup());
 	const done = spawnJob(own, "say clean");
 	assert.equal(waitJob(own, done), "done");
@@ -2061,7 +2076,7 @@ test("prune keeps a clean finished worktree that holds a registered worktree wit
 
 // Review round 2, G3: before the fix the line said `unlanded work` of a clean worktree kept only for the worktree below it.
 test("prune names the registered worktree below as the cause when it keeps a clean worktree only for it", async (t) => {
-	const own = await plant();
+	const own = await testProject();
 	t.after(() => own.cleanup());
 	const done = spawnJob(own, "say clean");
 	assert.equal(waitJob(own, done), "done");
@@ -2077,7 +2092,7 @@ test("prune names the registered worktree below as the cause when it keeps a cle
 
 // Review round 2, G2: before the fix a held worktree inside another held one stayed without a line of its own.
 test("prune names a dirty worktree inside another dirty one with a kept line of its own", async (t) => {
-	const own = await plant();
+	const own = await testProject();
 	t.after(() => own.cleanup());
 	const done = spawnJob(own, "say clean");
 	assert.equal(waitJob(own, done), "done");

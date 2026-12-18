@@ -13,8 +13,15 @@ import { type CommandText, LimenError, type Outcome, usageError } from "../../sr
 import { REGISTRY } from "../../src/registry.ts";
 import { withEnvironment } from "../environment.ts";
 import { readOutcome } from "../final-line.ts";
-import { registerThisProcess, repository, republish, switchModules, testCopyRoot, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import {
+	registerThisProcess,
+	repository,
+	republish,
+	switchModules,
+	testCopyRoot,
+	writeRecord,
+} from "../test-project.ts";
 
 const RUN = { id: "stop-group", feature: "spec/features/active/F001-demo" };
 

@@ -40,16 +40,16 @@ import {
 	jobState,
 	limen,
 	loggedAt,
-	type Plant,
 	pathWithFailingScopeEnd,
 	pathWithUnscopedRun,
-	plant,
 	release,
 	republish,
 	SCOPE_READINGS,
 	spawnJob,
 	spawnWords,
 	startedJob,
+	type TestProject,
+	testProject,
 	until,
 	waitJob,
 	within,
@@ -57,18 +57,18 @@ import {
 	writeRecord,
 	writeRoutes,
 	writeStartReading,
-} from "../plant.ts";
+} from "../test-project.ts";
 
-/** Gives the worker's route of the plant's routes file the time limit `timeout` and publishes it (R-152). */
-async function workerTimeout(p: Plant, timeout: string): Promise<void> {
+/** Gives the worker's route of the project's routes file the time limit `timeout` and publishes it (R-152). */
+async function workerTimeout(p: TestProject, timeout: string): Promise<void> {
 	await writeRoutes(p.root, { worker: { timeout } });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 }
 
 /**
  * How long the test waits for the wrapper and its process group to end. A passing wrapper exits at its next poll
- * (50 ms in a plant); the bound only ends the wait for one that never exits, so it is far above any poll on a loaded
- * machine.
+ * (50 ms in a test project); the bound only ends the wait for one that never exits, so it is far above any poll on a
+ * loaded machine.
  */
 const EXIT_BOUND_MS = 10_000;
 /** The package's hook folder, whose entries a job's engine loads with --extension. */
@@ -84,24 +84,24 @@ const GRACE_BOUND_MS = 20_000;
 const END_BOUND_MS = 20_000;
 
 /** Whether the job `id` of `p` ends within `END_BOUND_MS`. */
-function endsWithin(p: Plant, id: string): Promise<boolean> {
+function endsWithin(p: TestProject, id: string): Promise<boolean> {
 	return within(jobDir(p, id), () => isTerminal(jobState(p, id)), END_BOUND_MS);
 }
 
 /** Sends `signal` to the job's wrapper alone, by the pid its record names, as a manual `kill <pid>` does (A-020). */
-function signalWrapper(p: Plant, id: string, signal: NodeJS.Signals): void {
+function signalWrapper(p: TestProject, id: string, signal: NodeJS.Signals): void {
 	const pid = jobRecord(p, id)?.identity?.pid;
 	assert.ok(pid, "the record names the job's wrapper");
 	assert.equal(platform.signalProcess(pid, signal), "sent");
 }
 
 /** The job `id` of `p` once its engine waits at its first `block`; the wait ends with the test of `signal`. */
-async function blocked(p: Plant, id: string, signal: AbortSignal): Promise<void> {
+async function blocked(p: TestProject, id: string, signal: AbortSignal): Promise<void> {
 	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), signal);
 }
 
 /** The SIGTERM events the job's engine recorded: `sigterm` as it ended on one, `sigterm ignored` once it was deaf. */
-function sigtermEvents(p: Plant, id: string): string[] {
+function sigtermEvents(p: TestProject, id: string): string[] {
 	return engineEvents(jobDir(p, id))
 		.map(({ event }) => event)
 		.filter((event) => event.startsWith("sigterm"));
@@ -109,9 +109,9 @@ function sigtermEvents(p: Plant, id: string): string[] {
 
 /**
  * Whether the wrapper `identity` names and every process of its group ended within `boundMs`, read through the
- * plant's poll of processes (`exitedWithin`), since an exit raises no file event. The wrapper leads its own group,
- * which holds the engine and the setup's commands it starts; an exited wrapper stays in the group until it is reaped,
- * so the group is read until it is empty. The identity is the record's, so a reused pid is not the wrapper.
+ * test project's poll of processes (`exitedWithin`), since an exit raises no file event. The wrapper leads its own
+ * group, which holds the engine and the setup's commands it starts; an exited wrapper stays in the group until it is
+ * reaped, so the group is read until it is empty. The identity is the record's, so a reused pid is not the wrapper.
  */
 function wrapperEnded(identity: Identity, boundMs: number): Promise<boolean> {
 	const gone = async () =>
@@ -119,12 +119,12 @@ function wrapperEnded(identity: Identity, boundMs: number): Promise<boolean> {
 	return exitedWithin(gone, boundMs);
 }
 
-// D-063 (3): a wrapper whose plant was removed polled the start queue until it was killed. Its own "gone" branch keeps
-// the steps after the queue from running: setup, which runs the spawn's --prepare (src/runtime/job-setup.ts), and the
-// engine, which runs in the wrapper's process group and writes its records into the job folder. Before R-101 the setup
-// also pruned finished worktrees, which this test read instead of the --prepare's mark.
+// D-063 (3): a wrapper whose test project was removed polled the start queue until it was killed. Its own "gone" branch
+// keeps the steps after the queue from running: setup, which runs the spawn's --prepare (src/runtime/job-setup.ts), and
+// the engine, which runs in the wrapper's process group and writes its records into the job folder. Before R-101 the
+// setup also pruned finished worktrees, which this test read instead of the --prepare's mark.
 test("a queued wrapper whose job folder is removed exits without running its setup or its engine and recreates no folder", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const prepared = join(p.parent, "prepared");
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
@@ -146,7 +146,7 @@ test("a queued wrapper whose job folder is removed exits without running its set
 // A-036: a wait in the start queue had no limit, so a job the gate held never ended. The gate file's failAfter is 2 ms
 // here, so the wait passes it at its first decision or its next one, by the order of events, not by time (T-31 (4)).
 test("a queued job whose wait passes the gate file's failAfter ends failed, kind queue, keeps its wait in queueWait and starts no engine", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	writeFileSync(
 		join(p.parent, ".limen", "start-gate.json"),
@@ -180,7 +180,7 @@ const QUEUED_TIMEOUT_MS = 2_000;
 
 // The wait in the start queue is no part of the job's run, so the wrapper counts the timeout from its engine's start.
 test("a queued job's timeout counts from its engine's start, so a job that waited longer than it in the queue runs for the whole timeout", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine yet.
 	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
@@ -200,7 +200,7 @@ test("a queued job's timeout counts from its engine's start, so a job that waite
 
 // A-029: outside its scope the job's end could not reach what the engine detaches, so the wrapper runs nothing.
 test("a wrapper that does not run in its job's systemd user scope ends the job failed and starts no engine", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["spawn", ...spawnWords(p, "say never", [])], {
 		env: { PATH: await pathWithUnscopedRun(p) },
@@ -241,7 +241,7 @@ test("TRANSPORT_MISSING: a job's wrapper run without a transport name its launch
 
 // A-086, E-1: the bridge drops Pi's system prompt, so the role's text rides the job's context message instead.
 test("A-086: a job's engine starts with no --append-system-prompt in its argv", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say done");
 	assert.equal(waitJob(p, id), "done");
@@ -253,7 +253,7 @@ test("A-086: a job's engine starts with no --append-system-prompt in its argv", 
 // failure, so the job ends failed, kind internal, naming the file, the published copy's (R-137); the tool start whose
 // cap read failed is still recorded, its log line and its count, and no side failure's line hides the cause (R-235).
 test("a limits file that becomes unreadable while the job runs ends it failed, kind internal, naming the file, and loses no event", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ntool echo one\nsay done");
 	await blocked(p, id, t.signal);
@@ -280,7 +280,7 @@ test("a limits file that becomes unreadable while the job runs ends it failed, k
 // D-181 (3), R-137 Change 1: the wrapper reads its limits from the project's published copy alone, so a copy that goes
 // while the job runs ends it as an unreadable limits file does, naming the missing copy, and loses no event.
 test("NO_PUBLISHED_COPY: a published copy that goes while the job runs ends it failed, kind internal, naming the copy, and loses no event", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ntool echo one\nsay done");
 	await blocked(p, id, t.signal);
@@ -306,7 +306,7 @@ test("NO_PUBLISHED_COPY: a published copy that goes while the job runs ends it f
 // A-011 (a), T-03: a job can write the checkout, so a cap it read there would be one the job set itself; the cap is
 // the published copy's, read at each tool start.
 test("A-011: a job's tool-start cap is the published copy's, so a checkout edit that lowers it while the job runs ends nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ntool echo one\ntool echo two\nsay done");
 	await blocked(p, id, t.signal);
@@ -318,7 +318,7 @@ test("A-011: a job's tool-start cap is the published copy's, so a checkout edit 
 // A-082: the wrapper names no hook of its own; a job that is no group's member loads the set of hookSet for a job, each
 // hook by its entry (R-194).
 test("a job's engine argv names the hooks of its set, in its order, and no other file of hook/", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say done");
 	assert.equal(waitJob(p, id), "done");
@@ -434,7 +434,7 @@ test("the engine's stdout decoder gives a last line whose letter the stream's en
 // R-039 Decision 13: an engine with no standing instructions would end as a false success. The job waits in the start
 // queue while its context.md goes, so the file is gone before the wrapper looks, by the order of events (T-31 (4)).
 test("a job whose folder holds no context.md when its engine would start ends failed, kind launch, naming the file, and starts no engine", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine yet.
 	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
@@ -458,7 +458,7 @@ test("a job whose folder holds no context.md when its engine would start ends fa
 });
 
 /** A worker job of `p` that committed once and ended done: a candidate a review job reads, by its id and branch. */
-function candidateJob(p: Plant): { readonly id: string; readonly branch: string } {
+function candidateJob(p: TestProject): { readonly id: string; readonly branch: string } {
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	return { id, branch: jobRecord(p, id)?.branch ?? "" };
@@ -467,7 +467,7 @@ function candidateJob(p: Plant): { readonly id: string; readonly branch: string 
 // A-081, R-045 Decision 7: a read-only role's start state is taken after setup and before its engine, so the commit its
 // script makes first is not in it; a writer's job takes none.
 test("a review job's wrapper writes start-state.json at its candidate's commit before its engine runs, and a worker job writes none", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const worker = candidateJob(p);
 	const review = spawnJob(p, "commit", ["--review", "--branch", worker.branch]);
@@ -483,7 +483,7 @@ test("a review job's wrapper writes start-state.json at its candidate's commit b
 // R-045 Decision 12, D-095: a start state git cannot take leaves nothing to compare the end with, so no engine starts.
 // The --prepare command makes the worktree's `.git` file name no repository, which stops git at once.
 test("a review job whose start state git cannot take ends failed, kind launch, naming the worktree, and starts no engine", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { branch } = candidateJob(p);
 	const broken = "printf 'gitdir: /nonexistent\\n' > .git";
@@ -503,7 +503,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // A-016 (1), E-9: without a rate-limit event the reset time comes from the provider's errorMessage, the first 3pm UTC
 // after the error; a reset time that stayed null left the resume of R-034 nothing to wait for.
 test("an engine that stops on the provider's limit text ends its job failed, kind quota, with the reset time the text names", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, `error ${SESSION_LIMIT}`);
 	assert.equal(waitJob(p, id), "failed");
@@ -524,7 +524,7 @@ test("an engine that stops on the provider's limit text ends its job failed, kin
 // E-9: the bridge gives the structured reset time only on Pi's event bus, so it wins over the text; seat step 3.4 reads
 // the log line.
 test("a kendex:rate-limit event before the limit's text gives the job's quota failure the event's reset time and a log line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const resetAtMs = Date.parse("2026-11-24T17:40:00.000Z");
 	const id = spawnJob(p, `rate-limit five_hour ${resetAtMs}\nerror ${SESSION_LIMIT}`);
@@ -544,7 +544,7 @@ test("a kendex:rate-limit event before the limit's text gives the job's quota fa
 
 // T-32 (4), D-055 (2): Pi reports a hook's error and goes on, so a job whose hook refused a malformed event ended done.
 test("a hook's refusal of a malformed Pi event in a job ends the job failed, kind engine-error, naming the event and the field", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "malformed message_end\nsay done");
 	assert.equal(waitJob(p, id), "failed");
@@ -566,7 +566,7 @@ test("a hook's refusal of a malformed Pi event in a job ends the job failed, kin
 // A-116: a job on a route whose provider had no login ended "worker exited with code 1", kind exit, and Pi's line that
 // named the cause stood only in its log.
 test("a job whose engine ends on Pi's no-login line ends failed, kind launch, naming its route's provider and Pi's line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeRoutes(p.root, { worker: { provider: "openai-codex" } });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
@@ -580,7 +580,7 @@ test("a job whose engine ends on Pi's no-login line ends failed, kind launch, na
 });
 
 test("a job whose engine exits 1 with no no-login line still ends failed, kind exit, worker exited with code 1", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "fail 1");
 	assert.equal(waitJob(p, id), "failed");
@@ -592,7 +592,7 @@ test("a job whose engine exits 1 with no no-login line still ends failed, kind e
 // the order is fixed by the test, not by how fast the engine starts (z. 17, T-31 (4)); the record's one writer writes
 // it, as the adapter's `recorded` does.
 test("a hook's refusal recorded before the job's timeout leaves the job failed, kind timeout", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const [marker, gate] = [join(p.parent, "prepare-started"), join(p.parent, "prepare-gate")];
 	execFileSync("mkfifo", [gate]);
@@ -626,7 +626,7 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 
 // T-01, the D-092 note: the exhaustion's TERM dropped its result and logged only that it would send one.
 test("a timeout's TERM to the job's process group leaves its result in the log after the call", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await workerTimeout(p, "1s");
 	const id = spawnJob(p, "block");
@@ -643,7 +643,7 @@ test("a timeout's TERM to the job's process group leaves its result in the log a
 // holder of its pipes, so a TERM after the engine exited still made the job a signal death. The engine's child holds
 // the pipes, and the test sends the TERM once the wrapper has reaped the engine, by the order of events (T-31 (4)).
 test("a TERM to the job's wrapper after its engine exited, while a child still holds the engine's pipes, ends the job done", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "linger\nsay all done");
 	await until(jobDir(p, id), () => engineEvents(jobDir(p, id)).some(({ event }) => event === "exit"), t.signal);
@@ -657,7 +657,7 @@ test("a TERM to the job's wrapper after its engine exited, while a child still h
 // A-029, R-026 Deviation 1: an exhaustion ends the job's scope after the group's grace instead of killing its own group,
 // which the wrapper leads; when that end fails, the group's KILL still ends an engine that ignores TERM, and the wrapper.
 test("an exhausted job whose scope cannot be ended kills its process group after the grace, an engine that ignores TERM included", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await workerTimeout(p, "1s");
 	const run = limen(p, ["spawn", ...spawnWords(p, "deaf\nblock", [])], {
@@ -677,7 +677,7 @@ test("an exhausted job whose scope cannot be ended kills its process group after
 // and the log names that exit before the job's last line, as seat step 3.8 reads it. The forwarded TERM leaves its
 // result in the log (T-01).
 test("a TERM to the job's wrapper alone reaches its engine and ends the job failed, kind signal, killed by SIGTERM", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block");
 	await blocked(p, id, t.signal);
@@ -705,7 +705,7 @@ test("a TERM to the job's wrapper alone reaches its engine and ends the job fail
 // (D-029) holds the wrapper between its engine's end and its read of the record, so the TERM lands there by the order
 // of events, not by time (z. 17, T-31 (4)).
 test("a TERM to the job's wrapper after its engine exited 0 changes nothing: the job ends done with the engine's result", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const gate = join(p.parent, "end-gate");
 	const id = spawnJob(p, "say all done", [], { env: { LIMEN_END_GATE: gate } });
@@ -738,7 +738,7 @@ test("the end gate of LIMEN_END_GATE holds a wrapper's end only in test mode", a
 // A-020, R-026 Deviation 1: the KILL after the grace goes to the engine's pid, not to the group the wrapper leads, so the
 // wrapper lives on to record the end; the KILL leaves its result in the log (T-01).
 test("an engine that ignores the TERM its wrapper forwards is killed after the grace, and its job ends failed, killed by SIGTERM", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "deaf\nblock", [], { env: { LIMEN_STOP_GRACE_MS: GRACE_MS } });
 	await blocked(p, id, t.signal);
@@ -760,7 +760,7 @@ test("an engine that ignores the TERM its wrapper forwards is killed after the g
 // the TERM comes first by the order of events, not by time (z. 17, T-31 (4)); the grace outlasts the test, and the
 // engine ends on the exhaustion's TERM.
 test("a TERM to the job's wrapper disarms no limit: a tool cap reached during its grace ends the job failed, kind tool-cap", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { toolCalls: 2 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
@@ -780,7 +780,7 @@ test("a TERM to the job's wrapper disarms no limit: a tool cap reached during it
 // A-052: an engine that a signal ends, with no stop request in the record, fails with the signal's name; before, a
 // SIGKILL read as a stop and any other signal lost its name ("worker exited with code unknown").
 test("an engine that dies by SIGKILL or SIGSEGV with no stop request ends its job failed, kind signal, with the signal's name", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const signals = ["SIGKILL", "SIGSEGV"];
 	const ids = signals.map((signal) => spawnJob(p, `die ${signal}`));
@@ -793,7 +793,7 @@ test("an engine that dies by SIGKILL or SIGSEGV with no stop request ends its jo
 
 // A-052: the kernel's OOM killer ends a process by SIGKILL, and the job scope's memory.events counts it (R-026).
 test("an engine killed by SIGKILL in a scope whose memory.events counts an OOM kill ends its job failed, kind oom", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ndie SIGKILL");
 	await blocked(p, id, t.signal);
@@ -809,8 +809,8 @@ test("an engine killed by SIGKILL in a scope whose memory.events counts an OOM k
 	);
 });
 
-/** The cpu.stat of the job `id`'s scope in the tests' systemd (test/plant.ts), which its systemd-run wrote. */
-function cpuStat(p: Plant, id: string): string {
+/** The cpu.stat of the job `id`'s scope in the tests' systemd (test/test-project.ts), which its systemd-run wrote. */
+function cpuStat(p: TestProject, id: string): string {
 	const cgroup = jobRecord(p, id)?.scope?.cgroup;
 	assert.ok(cgroup, "the record names the job's scope");
 	return join(p.env.LIMEN_CGROUP_ROOT ?? "", cgroup, "cpu.stat");
@@ -826,14 +826,14 @@ function writeUsage(path: string, usage: number): void {
  * The job `id` of `p` once its engine runs the tool of `idle`: the wrapper logs the tool's line as it starts. The wait
  * ends with the test of `signal`.
  */
-async function toolPending(p: Plant, id: string, signal: AbortSignal): Promise<void> {
+async function toolPending(p: TestProject, id: string, signal: AbortSignal): Promise<void> {
 	await until(jobDir(p, id), () => jobFile(p, id, "log").split("\n").includes("bash sleep 600"), signal);
 }
 
 // A-059: the stall rule read the engine's process tree with ps, so what the tool waited on outside that tree did not
 // count; it reads the whole scope now.
 test("a job whose tool waits while its scope's CPU time stands still ends failed, kind stall, after the window", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { toolStall: "1s" });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
@@ -850,7 +850,7 @@ test("a job whose tool waits while its scope's CPU time stands still ends failed
 // the wrapper kept one activity, which that end set to `wait`, so the rule left the `sleep` alone and only the job's
 // time limit ended it.
 test("a job whose write ends while a bash tool of its message waits on an idle scope ends failed, kind stall, naming the bash tool", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { toolStall: "1s" });
 	await workerTimeout(p, "10s");
@@ -887,7 +887,7 @@ for (let usage = start + 100000, next = 1; ; usage += 100000, next += 1) {
 // idle job is the clock: its tool starts after the busy job's, so its stall shows that the window passed for both, by
 // the order of events, not by time (T-31 (4)). The busy scope's CPU time grows at each read of it (`BUILD`).
 test("a job whose scope's CPU time grows while its tool waits, as a background build's does, is not ended by the stall rule", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { toolStall: "1s" });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
@@ -915,7 +915,7 @@ test("a job whose scope's CPU time grows while its tool waits, as a background b
 // its failed read: the first read of the raised value then lies at least a tick after the last read before, by the
 // order of events (T-31 (4)).
 test("a job's record holds the peak CPU share of its scope: null while it runs, and at its end the whole machine for more CPU time than the machine has", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block");
 	await blocked(p, id, t.signal);
@@ -934,7 +934,7 @@ test("a job's record holds the peak CPU share of its scope: null while it runs, 
 // R-036 review round 2, G1: a pair of samples closer than half a tick gives no rate, so the samples at the start and at
 // the end of an engine run shorter than that leave the peak null. A tick of ten minutes makes the run shorter.
 test("a job whose engine runs for less than half a tick keeps a null peak CPU share", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say done", [], { env: { LIMEN_STALL_TICK_MS: String(10 * 60_000) } });
 	assert.equal(waitJob(p, id), "done");
@@ -943,7 +943,7 @@ test("a job whose engine runs for less than half a tick keeps a null peak CPU sh
 
 // T-01, (d) of R-036: a read of the scope's CPU time that fails ends no job and is never silent.
 test("a job whose scope's cpu.stat is gone while its tool waits gets the stall's uncertainty note, which clears once the file reads again", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "idle");
 	await toolPending(p, id, t.signal);
@@ -962,7 +962,7 @@ test("a job whose scope's cpu.stat is gone while its tool waits gets the stall's
 // (D-029) holds the wrapper after its engine ended and its ticks stopped, so the file is gone only for that sample, by
 // the order of events (T-31 (4)).
 test("a read of the scope's CPU time that fails at the engine's end is logged once with the stall's words, and sets no note", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const gate = join(p.parent, "end-gate");
 	const id = spawnJob(p, "say all done", [], { env: { LIMEN_END_GATE: gate } });
@@ -982,7 +982,7 @@ test("a read of the scope's CPU time that fails at the engine's end is logged on
 // LIMEN_END_GATE (D-029) holds the wrapper after its engine ended, so cpu.stat and the log break only for its end, by the
 // order of events (T-31 (4)); a folder in the log's place fails every append, also for root.
 test("a job whose engine exits 0 while the end's sample read and the log append both fail ends done, with its side failures in record.json and limen show", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const gate = join(p.parent, "end-gate");
 	const id = spawnJob(p, "say all done", [], { env: { LIMEN_END_GATE: gate } });
@@ -1011,7 +1011,7 @@ test("a job whose engine exits 0 while the end's sample read and the log append 
 // comes at 80 % of the 1 s limit, so its write refuses, and the timeout ends the job after it: the wrapper's steer
 // timer is due before its timeout's, and Node runs due timers in their order (T-31 (4)).
 test("a deadline steer whose write fails is a side failure that the job's record holds with its end", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await workerTimeout(p, "1s");
 	const id = spawnJob(p, "block");
@@ -1029,7 +1029,7 @@ test("a deadline steer whose write fails is a side failure that the job's record
 
 // A-052: only a stop request in the record makes a stop, also before the engine starts; a TERM without one fails the job.
 test("a TERM to a queued job's wrapper with no stop request ends the job failed, killed by SIGTERM while queued, and starts no engine", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
 	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
@@ -1046,7 +1046,7 @@ test("a TERM to a queued job's wrapper with no stop request ends the job failed,
 // A-020: the forwarded TERM reaches the --prepare command, which runs in the wrapper's group, and no engine starts after
 // the TERM; with no stop request in the record the job fails (A-052).
 test("a TERM to the job's wrapper during its setup with no stop request ends the job failed, killed by SIGTERM during setup, and starts no engine", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say never", ["--prepare", "touch prepare-started; exec sleep 600"]);
 	const worktree = jobRecord(p, id)?.worktree ?? "";

@@ -21,16 +21,16 @@ import {
 	groupsOn,
 	jobDir,
 	limen,
-	type Plant,
-	plant,
 	publishTeams,
 	registerThisProcess,
 	TEAM_ROUTE,
+	type TestProject,
 	TICKET,
+	testProject,
 	transcriptEntry,
 	viewedAlone,
 	waitJob,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 const JOB_ID = "2026-12-15-fixed-text-1a2b3c4d";
 /** The fixed text of a team's first job, in short: the group contract, its place and its round (R-220 Change 2). */
@@ -250,11 +250,11 @@ const COMPACTING = ["tool ls", "compact threshold", "tool pwd", "say compacted"]
 type Compacted = { readonly team: string; readonly worker: string; readonly final: string };
 
 /**
- * Commits `COMPACT` in the plant `p` of the group module, whose registered coordinator this process is, with the team's
- * approach note, which every member's packet holds: it spawns the worker and then compacts, so the worker, whose spawn
- * in it refuses, compacts too. Starts the group of its one team and returns its jobs once the group finished.
+ * Commits `COMPACT` in the project `p` of the group module, whose registered coordinator this process is, with the
+ * team's approach note, which every member's packet holds: it spawns the worker and then compacts, so the worker, whose
+ * spawn in it refuses, compacts too. Starts the group of its one team and returns its jobs once the group finished.
  */
-async function compactionGroup(p: Plant): Promise<Compacted> {
+async function compactionGroup(p: TestProject): Promise<Compacted> {
 	const spawnWorker = `limen ${JSON.stringify(["spawn", "worker", "--detached", "say worker done"])}`;
 	await commitFeature(p, COMPACT, { "group/teams/team-1.md": [spawnWorker, ...COMPACTING, ""].join("\n") });
 	await publishTeams(p, [TEAM_ROUTE]);
@@ -268,17 +268,17 @@ async function compactionGroup(p: Plant): Promise<Compacted> {
 }
 
 /** The text of the file `name` of the job `id` of `p`, as its creation wrote it. */
-const jobText = (p: Plant, id: string, name: string) => readFileSync(join(jobDir(p, id), name), "utf8");
+const jobText = (p: TestProject, id: string, name: string) => readFileSync(join(jobDir(p, id), name), "utf8");
 
 // R-220, D-267 (3), A-086: a compaction summarises the task away, and with it the packet, which only the task holds, so
 // a job's session gets it again from the fixed.md its spawn wrote with the task. D-270 (3), §4 item 7, Decision 1 of
 // R-248: the tests below only read one run of a compaction group, which their `before` makes, and each checks either
 // the fixed text a spawn writes or its delivery after a compaction.
 describe("the fixed text of a compaction group's team job, worker and final round", () => {
-	let p: Plant;
+	let p: TestProject;
 	let compacted: Compacted;
 	before(async () => {
-		p = await plant({ modules: ["group"] });
+		p = await testProject({ modules: ["group"] });
 		await registerThisProcess(p.root);
 		compacted = await compactionGroup(p);
 		for (const id of [compacted.team, compacted.worker, compacted.final]) {

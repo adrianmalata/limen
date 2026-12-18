@@ -28,7 +28,15 @@ import {
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { researchStep } from "../../src/runtime/research-step.ts";
 import { withEnvironment } from "../environment.ts";
-import { commitWithBoard, git, repository, republish, testCopyRoot, writeLimits, writeRoutes } from "../plant.ts";
+import {
+	commitWithBoard,
+	git,
+	repository,
+	republish,
+	testCopyRoot,
+	writeLimits,
+	writeRoutes,
+} from "../test-project.ts";
 
 /** The question of each test, which names its one source, and its folder. */
 const QUESTION = "Does the page say so? Read https://example.org/docs/";

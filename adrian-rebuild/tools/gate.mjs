@@ -87,8 +87,8 @@ function runAll(repo, stdio, say) {
 	} else {
 		// The product check's test timeout (package.json), so a hanging test fails by name. A handle it leaves open still
 		// holds its file's process, and so the gate (R-158, fact 3), which is why tests end their own handles, as `until()`
-		// of test/plant.ts does with its test's signal. No `--test-force-exit` (A-098, D-216): its exit drops reports still
-		// queued on a file's stdout, so a run passes with tests unreported (R-158 → Cause).
+		// of test/test-project.ts does with its test's signal. No `--test-force-exit` (A-098, D-216): its exit drops
+		// reports still queued on a file's stdout, so a run passes with tests unreported (R-158 → Cause).
 		const run = spawnSync(process.execPath, ["--test", "--test-timeout=180000", ...tests], { cwd: repo, env, stdio });
 		codes.push(codeOf(`node --test ${TOOLS}/test-*.mjs`, run, say));
 	}

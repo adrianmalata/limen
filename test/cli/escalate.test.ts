@@ -10,8 +10,16 @@ import { type Question, questionOf } from "../../src/job/record.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { checkedJson } from "../checked-json.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { fakeCgroup, git, limen, type Plant, plant, registerThisProcess, spentRounds } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import {
+	fakeCgroup,
+	git,
+	limen,
+	registerThisProcess,
+	spentRounds,
+	type TestProject,
+	testProject,
+} from "../test-project.ts";
 
 /** The ticket F012 the tests escalate, a planned one. */
 const F012 = "spec/features/planned/F012-login/ticket.md";
@@ -28,11 +36,11 @@ const PARTS = [
 ] as const;
 
 /**
- * A fresh plant whose registered coordinator is this process, with the ticket at `ticket` committed and `rounds` of its
- * review rounds used; removed after the test.
+ * A fresh test project whose registered coordinator is this process, with the ticket at `ticket` committed and `rounds`
+ * of its review rounds used; removed after the test.
  */
-async function coordinated(t: TestContext, rounds = 3, ticket = F012): Promise<Plant> {
-	const p = await plant();
+async function coordinated(t: TestContext, rounds = 3, ticket = F012): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await registerThisProcess(p.root);
 	await mkdir(join(p.root, dirname(ticket)), { recursive: true });
@@ -44,12 +52,12 @@ async function coordinated(t: TestContext, rounds = 3, ticket = F012): Promise<P
 }
 
 /** `limen escalate F012` with `parts`. */
-function escalate(p: Plant, parts: readonly string[] = PARTS, env: Readonly<Record<string, string>> = {}) {
+function escalate(p: TestProject, parts: readonly string[] = PARTS, env: Readonly<Record<string, string>> = {}) {
 	return limen(p, ["escalate", "F012", ...parts], { env });
 }
 
-/** The question file `id` of the plant, read by the question's validator (T-27 (2)). */
-function questionFile(p: Plant, id: string): Question {
+/** The question file `id` of the project, read by the question's validator (T-27 (2)). */
+function questionFile(p: TestProject, id: string): Question {
 	const file = join(p.root, ".limen", "questions", `${id}.json`);
 	return checkedJson(file, readFileSync(file, "utf8"), questionOf);
 }

@@ -22,16 +22,16 @@ import {
 	jobRecord,
 	LOST_FILER,
 	limen,
-	type Plant,
 	repository,
 	reviewReply,
 	reviewToFile,
 	spawnJob,
+	type TestProject,
 	TICKET,
 	waitJob,
-} from "../plant.ts";
+} from "../test-project.ts";
 
-/** The folder of the plant's ticket F001, where its reviews are filed. */
+/** The folder of the project's ticket F001, where its reviews are filed. */
 const FOLDER = "spec/features/active/F001-demo";
 const FIRST = "2026-12-07-review-1a2b3c4d";
 const SECOND = "2026-12-07-review-5e6f7a8b";
@@ -65,8 +65,8 @@ async function claimedRecord(t: TestContext, dir: string, id: string): Promise<J
 	return (await readRecordOf(copy, id)) ?? assert.fail(`${copy} holds no record`);
 }
 
-/** The subject, the trailer and the paths of the commit `commit` of the plant, and its parents. */
-function commitOf(p: Plant, commit: string) {
+/** The subject, the trailer and the paths of the commit `commit` of the project, and its parents. */
+function commitOf(p: TestProject, commit: string) {
 	return {
 		subject: git(p.root, "log", "-1", "--format=%s", commit),
 		trailer: git(p.root, "log", "-1", "--format=%(trailers:key=Limen-Command,valueonly)", commit),
@@ -220,7 +220,7 @@ test("a try after one that committed the file and recorded nothing records filed
 });
 
 /** The parts of a failed try of the filing of `id`: its exit, its code, main, and the outcome and reason of its filing. */
-function failedTry(p: Plant, id: string) {
+function failedTry(p: TestProject, id: string) {
 	const run = limen(p, ["file-review", id]);
 	const filing = jobRecord(p, id)?.filing;
 	return {
@@ -277,7 +277,7 @@ const SECOND_START = { unit: LOST_FILER, starts: 2, at: "2026-12-08T10:01:00.000
 const GAVE_UP = "2026-12-08T10:02:00.000Z";
 
 /** A reviewer `id` of F001 that ended done with a PASS, whose filing the seat sweep ended not filed for `reason`. */
-function notFiledReview(p: Plant, id: string, reason: string): Promise<string> {
+function notFiledReview(p: TestProject, id: string, reason: string): Promise<string> {
 	return reviewToFile(p, id, {
 		fields: { filing: { outcome: "not filed", reason, runner: SECOND_START, endedAt: GAVE_UP } },
 	});

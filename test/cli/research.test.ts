@@ -10,22 +10,22 @@ import test, { type TestContext } from "node:test";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	limen,
 	moduleRequest,
-	type Plant,
-	plant,
 	type Run,
 	registerThisProcess,
 	republish,
+	type TestProject,
+	testProject,
 	writeLimits,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
-/** A plant with its spool folder beside it, which the knob LIMEN_RESEARCH_SPOOL names for each submit. */
-type Research = { readonly p: Plant; readonly spool: string };
+/** A test project with its spool folder beside it, which the knob LIMEN_RESEARCH_SPOOL names for each submit. */
+type Research = { readonly p: TestProject; readonly spool: string };
 
-/** The spool folder of a plant, from its root, as the snapshot's extra folder names it. */
+/** The spool folder of a test project, from its root, as the snapshot's extra folder names it. */
 const SPOOL = "../spool";
 /** A question that names its source, and the slug of its words without the URL, cut at a word within 40 characters. */
 const QUESTION = "Why does URL.parse return null where new URL throws? Read https://nodejs.org/api/url.html";
@@ -34,14 +34,14 @@ const SLUG = "why-does-url-parse-return-null-where-new";
 const DATED = /^\d{4}-\d{2}-\d{2}-/;
 
 /**
- * A fresh plant whose published limits switch the research module on, unless `off`, with maxJobs `maxJobs` (the
+ * A fresh test project whose published limits switch the research module on, unless `off`, with maxJobs `maxJobs` (the
  * fixture's otherwise), this process its registered coordinator unless `stranger`, and an empty spool folder.
  */
 async function researching(
 	t: TestContext,
 	options: { readonly off?: true; readonly stranger?: true; readonly maxJobs?: number } = {},
 ): Promise<Research> {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const limits = options.maxJobs === undefined ? {} : { maxJobs: options.maxJobs };
 	await writeLimits(p.root, { ...limits, modules: { research: options.off === undefined } });
@@ -54,7 +54,7 @@ async function researching(
 	return { p, spool };
 }
 
-/** Runs `limen research submit <question>` in the plant, with its spool, or the folder `spool` in its place. */
+/** Runs `limen research submit <question>` in the project, with its spool, or the folder `spool` in its place. */
 function submit(r: Research, question: string, spool = r.spool): Run {
 	return limen(r.p, ["research", "submit", question], { env: { LIMEN_RESEARCH_SPOOL: spool } });
 }
@@ -66,7 +66,7 @@ function refusedSubmit(r: Research, question: string, spool = r.spool) {
 	return { run, before, after: snapshot(r.p.root, [SPOOL]) };
 }
 
-/** The names of the question records of the plant's project, in order. */
+/** The names of the question records of the test project, in order. */
 function records(r: Research): string[] {
 	const folder = join(r.p.root, ".limen", "research");
 	return existsSync(folder) ? readdirSync(folder).sort() : [];
@@ -232,7 +232,7 @@ test("MODULE_OFF: a submit with the research module off exits 1, names the file 
 	);
 });
 
-/** The MAX_JOBS line of a start `what` while the one research question `folder` holds the one slot of the plant. */
+/** The MAX_JOBS line of a start `what` while the one research question `folder` holds the one slot of the project. */
 function questionHolds(r: Research, folder: string, what: string): string {
 	const { link } = copyLayout(r.p.root, r.p.env.LIMEN_COPY_ROOT);
 	return `maxJobs is 1 in ${link}/.agents/limen/limits.json, and 1 research question holds a slot: ${folder} (research question); ${what} would make 2 jobs run at once, so it refuses until a research question ends or the owner raises maxJobs through the owner channel's land-owner\n`;
@@ -268,7 +268,7 @@ test("MAX_JOBS: a spawn while a queued question holds the last slot exits 1, nam
 	);
 });
 
-/** Writes `fields` over the record of the question `folder` of the plant, as the research step ends it (R-202). */
+/** Writes `fields` over the record of the question `folder` of the project, as the research step ends it (R-202). */
 function ended(r: Research, folder: string, fields: Readonly<Record<string, unknown>>): void {
 	const file = join(r.p.root, ".limen", "research", `${folder}.json`);
 	const record = json(file);

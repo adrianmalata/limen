@@ -27,14 +27,14 @@ import {
 	jobDir,
 	jobFile,
 	jobRecord,
-	type Plant,
-	plant,
 	release,
 	republish,
+	type TestProject,
+	testProject,
 	waitJob,
 	writeLimits,
 	writeRecord,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 // D-178 (4): the versions come from the package.json files of root's install, so no process starts for them,
 // and the fake engine, which prints 0.0.0-test when run with --version, is not run.
@@ -82,7 +82,7 @@ test("a package of root's install whose package.json is missing is recorded as u
 // nothing. The first job blocks until the end, so it still holds its slot at the second one's re-check; before R-062 a
 // spawn held no such fact, and both started.
 test("two spawns of one project checked before either writes while one job slot is free start one job, and the second ends in STATE_CHANGED", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { maxJobs: 1 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
@@ -118,7 +118,7 @@ test("two spawns of one project checked before either writes while one job slot 
 // R-064 Decision 12 (3), T-38 (2): the reviewed job is a fact the review's validate holds, so a job a `continue` creates
 // on the branch after the checks, whose criteria the review would then miss, ends it before its first write.
 test("a review whose branch gains a newer job between its checks and its writes ends in STATE_CHANGED and writes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	git(p.root, "branch", "feature");
 	const worker = { state: "done", role: "worker", branch: "feature" } as const;
@@ -152,7 +152,7 @@ test("a review whose branch gains a newer job between its checks and its writes 
 // writes; in a coordinator session's process the hook on main that `limen init` installed refused that write before
 // R-170, so the spawn failed with GIT_FAILED and no review started.
 test("A-101: a review spawned from a coordinator session with the hook on main installed makes its detached worktree at the candidate and starts", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const candidate = git(p.root, "commit-tree", "-p", "main", "-m", "the candidate's work", "main^{tree}");
 	git(p.root, "branch", "feature", candidate);
@@ -180,7 +180,7 @@ test("A-101: a review spawned from a coordinator session with the hook on main i
 // R-064 Decision 1, R-162 Decision 3: a branch no job's record names, as a GitHub pull request's, gets Limen's fixed
 // judgments alone and has no run to wait for; since R-181 only an in-process caller reviews a branch by its name.
 test("an in-process review of a branch no job's record names, as a GitHub review's, starts and records AC-tests alone, no ticket and no commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const candidate = git(p.root, "commit-tree", "-p", "main", "-m", "the pull request's work", "main^{tree}");
 	git(p.root, "branch", "feature", candidate);
@@ -233,7 +233,7 @@ const SECTIONS = [
  * `## Acceptance` holds `criteria`, commits it on main and publishes it, as the owner channel publishes main.
  */
 async function publishedTicket(
-	p: Plant,
+	p: TestProject,
 	path: string,
 	body: readonly string[],
 	criteria: readonly string[],
@@ -248,7 +248,7 @@ async function publishedTicket(
 }
 
 /** Writes and publishes the ticket F002 with every section, a Check that passes and a Judgment (`SECTIONED`). */
-function sectionedTicket(p: Plant): Promise<void> {
+function sectionedTicket(p: TestProject): Promise<void> {
 	return publishedTicket(p, SECTIONED, SECTIONS, [
 		"- AC-1 Check: `true`",
 		"- AC-2 Judgment: The line names the version.",
@@ -256,11 +256,11 @@ function sectionedTicket(p: Plant): Promise<void> {
 }
 
 /**
- * A new plant for the test `t`, removed after it, whose environment this process takes for the test, with none of a
- * coordinator's routes, so an in-process spawn's job wakes the origin of a plain shell.
+ * A new test project for the test `t`, removed after it, whose environment this process takes for the test, with none
+ * of a coordinator's routes, so an in-process spawn's job wakes the origin of a plain shell.
  */
-async function plainPlant(t: TestContext): Promise<Plant> {
-	const p = await plant();
+async function plainProject(t: TestContext): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	withEnvironment(t, {
 		...p.env,
@@ -276,10 +276,10 @@ async function plainPlant(t: TestContext): Promise<Plant> {
 }
 
 /**
- * Spawns `request` in-process in the plant `p` of `plainPlant` and returns the job's id once the job ended done and the
- * runner of its criteria released its lock, as `waitJob` waits.
+ * Spawns `request` in-process in the project `p` of `plainProject` and returns the job's id once the job ended done and
+ * the runner of its criteria released its lock, as `waitJob` waits.
  */
-async function spawnedJob(p: Plant, request: SpawnRequest): Promise<string> {
+async function spawnedJob(p: TestProject, request: SpawnRequest): Promise<string> {
 	const quiet = { line: () => undefined, diagnostic: () => undefined };
 	const words = request.line === undefined ? [] : [request.line.role, ...request.line.words];
 	const checked = await checkedSpawn(request, p.root, quiet, { again: ["limen spawn", ...words].join(" ") });
@@ -289,7 +289,7 @@ async function spawnedJob(p: Plant, request: SpawnRequest): Promise<string> {
 }
 
 /** The task of the job that `request` spawns in `p` (`spawnedJob`), as its folder holds it, trimmed. */
-async function spawnedTask(p: Plant, request: SpawnRequest): Promise<string> {
+async function spawnedTask(p: TestProject, request: SpawnRequest): Promise<string> {
 	return jobFile(p, await spawnedJob(p, request), "task.md");
 }
 
@@ -300,7 +300,7 @@ const LEAD = "## Lead from the coordinator (a lead, not a fact)";
 // sections as the published copy holds them, the record's criteria with who answers them (A-044), the checked seam and
 // the coordinator's lead.
 test("T-07: a worker's task is the template of its ticket: its path, Outcome, Scope and Out of scope, the record's criteria with who answers them, the seam and the lead", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	await sectionedTicket(p);
 	const line = { role: "worker", words: ["F002"] };
 	const task = await spawnedTask(p, { line, task: [], note: "say led", seam: "README.md" });
@@ -334,7 +334,7 @@ test("T-07: a worker's task is the template of its ticket: its path, Outcome, Sc
 // D-242 (2), R-067's point 14: a section the ticket lacks or leaves empty has no heading in the task, and a ticket of
 // Judgments alone gets no sentence on Checks.
 test("a worker's task leaves out a section its ticket lacks or leaves empty, and names only who answers the kinds of its criteria", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	const path = "spec/features/active/F003-gaps/ticket.md";
 	await publishedTicket(
 		p,
@@ -366,7 +366,7 @@ test("a worker's task leaves out a section its ticket lacks or leaves empty, and
 // D-224 (2), A-044: no review judges a survey ticket's AC-2, since its change touches only spec/, so its task says who
 // reads the notes in place of the reviewer.
 test("a survey ticket's worker task ends its criteria with the coordinator, who reads the notes, in place of the reviewer", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	const path = "spec/features/active/F004-survey/ticket.md";
 	const survey = [
 		"- AC-1 Check: `test -s spec/features/*/F004-*/notes.md`",
@@ -385,7 +385,7 @@ test("a survey ticket's worker task ends its criteria with the coordinator, who 
 // T-07, R-064 Decision 9, R-182 Decision (1): a reviewer's task carries the ticket's sections, then the block that lists
 // the Judgments it answers, so it has no section of criteria of its own; Limen runs the Checks.
 test("a reviewer's task holds its ticket's path, Outcome, Scope and Out of scope, then its candidate and the Judgments it answers, and no Criteria section", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	await sectionedTicket(p);
 	const worker = await spawnedJob(p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
 	const candidate = git(p.root, "rev-parse", jobRecord(p, worker)?.branch ?? "");
@@ -417,7 +417,7 @@ test("a reviewer's task holds its ticket's path, Outcome, Scope and Out of scope
  * the ticket F002 until it is done; D-002 of F002 expired on 2026-01-01; D-003 of F002 revoked by D-004; D-005 of the
  * ticket F009; and D-006 of the project.
  */
-async function ownerDecisions(p: Plant): Promise<void> {
+async function ownerDecisions(p: TestProject): Promise<void> {
 	const folder = join(p.root, ".limen", "decisions");
 	await mkdir(folder, { recursive: true });
 	const entries = [
@@ -446,7 +446,7 @@ const OWNER_DECISIONS = [
 // spawn, after the record's criteria, before the seam and the lead; a project's decisions and those of another ticket
 // stay out (R-179 Out of scope).
 test("A-034: a worker's task holds ## Owner decisions with its ticket's active entries, after its criteria and before its seam and lead", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	await sectionedTicket(p);
 	await ownerDecisions(p);
 	const line = { role: "worker", words: ["F002"] };
@@ -488,7 +488,7 @@ const FILED = "spec/features/active/F002-sections/review-1.md";
  * `p`, its review filed on main as `FILED` in a commit of `p`'s checkout, as Limen's filing commits it (R-070); the
  * record is written by hand, as the reviewer's end and its filing write it.
  */
-async function filedFail(p: Plant, worker: string): Promise<void> {
+async function filedFail(p: TestProject, worker: string): Promise<void> {
 	const branch = jobRecord(p, worker)?.branch ?? "";
 	const candidate = git(p.root, "rev-parse", branch);
 	await writeFile(join(p.root, FILED), "# Review 1 of F002\n");
@@ -513,7 +513,7 @@ async function filedFail(p: Plant, worker: string): Promise<void> {
 // A-035, D-242 (3), R-183 Decision (1): a repair takes over the reviewed branch, so code names in its task the file
 // Limen filed on main for the branch's newest review, after the ticket's sections and criteria, before the lead.
 test("A-035: a repair's task holds ## Prior findings with main:<path> of the filed review of the branch it takes over, after its criteria and before its lead", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	await sectionedTicket(p);
 	const line = { role: "worker", words: ["F002"] };
 	const worker = await spawnedJob(p, { line, task: [], note: "commit" });
@@ -549,7 +549,7 @@ test("A-035: a repair's task holds ## Prior findings with main:<path> of the fil
 // A-035, D-242 (3), R-183 Decision (1): a re-review is bounded by the earlier findings (T-06), so code names them in its
 // task after the ticket's sections, before its lead and its candidate.
 test("A-035: a re-review's task holds ## Prior findings with main:<path> of the branch's filed review, after its ticket's sections and before its lead and candidate", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	await sectionedTicket(p);
 	const worker = await spawnedJob(p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
 	await filedFail(p, worker);
@@ -584,7 +584,7 @@ test("A-035: a re-review's task holds ## Prior findings with main:<path> of the 
 // A-034: a reviewer is one of the ticket's jobs too, so its task holds the ticket's active decisions, before the earlier
 // findings that bound its review, its lead and its candidate.
 test("A-034: a re-review's task holds ## Owner decisions with its ticket's active entries, after its ticket's sections and before its prior findings", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	await sectionedTicket(p);
 	const worker = await spawnedJob(p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
 	await filedFail(p, worker);
@@ -623,7 +623,7 @@ test("A-034: a re-review's task holds ## Owner decisions with its ticket's activ
 // between its checks and its writes ends it before its first write, rather than give the job a task without the new
 // entry.
 test("STATE_CHANGED: a worker spawn whose ticket's owner decisions change between its checks and its writes ends in a transient failure and writes nothing", async (t) => {
-	const p = await plainPlant(t);
+	const p = await plainProject(t);
 	await sectionedTicket(p);
 	const quiet = { line: () => undefined, diagnostic: () => undefined };
 	const again = "limen spawn worker F002";

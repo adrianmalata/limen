@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { runOperation, validated } from "../../src/operation.ts";
 import type { CommandText } from "../../src/outcome.ts";
 import { withEnvironment } from "../environment.ts";
-import { plant } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { testProject } from "../test-project.ts";
 
 const QUIET: CommandText = { line: () => undefined, diagnostic: () => undefined };
 /** Where git reads the hook on `main` in a repository with no `core.hooksPath`. */
@@ -19,9 +19,9 @@ const GUARD = ".git/hooks/reference-transaction";
 test("STATE_CHANGED: an init whose hook on main a hook of the project's own replaced between validate and apply exits 3, names the same init and leaves the snapshot identical", async (t) => {
 	// Imported here, so that a tree without the operation fails this test by what it checks.
 	const { initOperation } = await import("../../src/project/setup.ts");
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	// The requirements check runs in this process, so it reads the plant's tools as the plant's processes do.
+	// The requirements check runs in this process, so it reads the project's tools as the project's processes do.
 	withEnvironment(t, p.env);
 	const checked = await validated(initOperation(p.root, QUIET, "limen init"));
 	mkdirSync(join(p.root, ".git/hooks"), { recursive: true });
@@ -36,7 +36,7 @@ test("STATE_CHANGED: an init whose hook on main a hook of the project's own repl
 test("STATE_CHANGED: a workspace init whose project file another process wrote between validate and apply exits 3, names the same init and leaves the snapshot identical", async (t) => {
 	// Imported here, so that a tree without the operation fails this test by what it checks.
 	const { workspaceInitOperation } = await import("../../src/project/setup.ts");
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	withEnvironment(t, p.env);
 	const workspace = join(p.parent, "workspace");
@@ -45,7 +45,7 @@ test("STATE_CHANGED: a workspace init whose project file another process wrote b
 	await rm(join(workspace, "spec/vision.md"));
 	const checked = await validated(workspaceInitOperation(workspace, QUIET, "limen workspace init"));
 	writeFileSync(join(workspace, "spec/vision.md"), "# The workspace's own vision\n");
-	// The workspace has no Git, so the snapshot of the plant's project digests it beside it.
+	// The workspace has no Git, so the snapshot of the test project digests it beside it.
 	const also = ["../workspace", "../.limen"];
 	const changed = snapshot(p.root, also);
 	await assert.rejects(checked.apply(), { class: "transient", code: "STATE_CHANGED", next: "limen workspace init" });

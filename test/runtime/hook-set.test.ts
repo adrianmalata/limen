@@ -13,7 +13,7 @@ import groupPeer from "../../hook/group-peer.ts";
 import { hookSet } from "../../src/runtime/hook-set.ts";
 import { withEnvironment } from "../environment.ts";
 import { importsOf } from "../imports.ts";
-import { republish, switchModules } from "../plant.ts";
+import { republish, switchModules } from "../test-project.ts";
 
 // A-082, R-206 Change 4: a coordinator hears a group once, by the project's wake of its wake hook, so it never loads the
 // group hook, and steering, which only acts in a job, never either. A-047: the status line loads only in a coordinator;

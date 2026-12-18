@@ -34,7 +34,7 @@ import { AUTH_STORE, checkJobAgentFolder } from "../../src/platform/job-agent-fo
 import { checkedJson, stringsByName } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 import { readOutcome } from "../final-line.ts";
-import { writeRecord } from "../plant.ts";
+import { writeRecord } from "../test-project.ts";
 import {
 	AGENTS_UID,
 	CLAUDE_BIN,

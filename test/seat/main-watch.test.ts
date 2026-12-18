@@ -8,7 +8,7 @@ import test, { type TestContext } from "node:test";
 import { type AlertsInput, runAlerts } from "../../seat/alerts.ts";
 import type { Ran, Runner } from "../../seat/program.ts";
 import { readOutcome } from "../final-line.ts";
-import { git } from "../plant.ts";
+import { git } from "../test-project.ts";
 import { type Ntfy, ntfy } from "./ntfy.ts";
 import {
 	bareRemote,

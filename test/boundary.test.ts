@@ -33,7 +33,7 @@ import { PLANT_LIMITS, plantLimits } from "../src/project/limits.ts";
 import { GATE_FILE, startGate } from "../src/runtime/queue-reading.ts";
 import { withEnvironment } from "./environment.ts";
 import { importsOf } from "./imports.ts";
-import { republish, testCopyRoot } from "./plant.ts";
+import { republish, testCopyRoot } from "./test-project.ts";
 
 const FILE = "fixture.json";
 

@@ -13,7 +13,7 @@ import {
 	matchedGithubJob,
 	readBinding,
 } from "../../src/integrations/github-review.ts";
-import { HOSTED_FILES, writeFiles, writeRecord } from "../plant.ts";
+import { HOSTED_FILES, writeFiles, writeRecord } from "../test-project.ts";
 
 test("matchedGithubJob matches a GitHub job without a hosted file and an old hosted one, and refuses another shape", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "limen-github-review-"));

@@ -35,6 +35,7 @@ import { COPY_FOLDER, copyLayout, treeName } from "../../src/project/published-c
 import { localDay } from "../../src/spec/lanes.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	commitWithBoard,
 	editRecord,
@@ -42,21 +43,20 @@ import {
 	jobDir,
 	jobRecord,
 	limen,
-	type Plant,
-	plant,
 	release,
 	repository,
 	republish,
 	spawnJob,
 	switchModules,
+	type TestProject,
 	TICKET,
+	testProject,
 	until,
 	waitJob,
 	workspaceTicket,
 	writeRecord,
 	writeRoutes,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 const MANUAL_TEMPLATE = fileURLToPath(new URL("../../templates/manual.md", import.meta.url));
 const ALERTS_TOOL = fileURLToPath(new URL("../../seat/alerts.ts", import.meta.url));
@@ -99,7 +99,7 @@ function joinedLines(stdout: string, header: string): string[] {
 }
 
 test("limen status lists an AGENTS.md identical to the package's coordinator manual as a leftover file before Older", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	copyFileSync(MANUAL_TEMPLATE, join(p.root, "AGENTS.md"));
 	const run = limen(p, ["status"]);
@@ -116,7 +116,7 @@ test("limen status lists an AGENTS.md identical to the package's coordinator man
 
 // A-039: the register comes from the package alone, so a project's own copy, changed or not, is read by nothing.
 test("limen status lists a changed .agents/limen/communication.md as a leftover of role texts from the package", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, ".agents/limen/communication.md"), "# Communication\n\nThe project's own register.\n");
 	const run = limen(p, ["status"]);
@@ -131,7 +131,7 @@ test("limen status lists a changed .agents/limen/communication.md as a leftover 
 });
 
 test("limen status lists a .limen/finish-webhook.env left by the cut finish webhooks as a leftover file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, ".limen/finish-webhook.env"), "a credential the cut feature left\n");
 	const run = limen(p, ["status"]);
@@ -143,7 +143,7 @@ test("limen status lists a .limen/finish-webhook.env left by the cut finish webh
 });
 
 test("limen status lists a spec/linear.md left by the cut Linear mirror as a leftover file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, "spec/linear.md"), "# Linear mirror\nTeam: T\nProject: P\n");
 	const run = limen(p, ["status"]);
@@ -155,7 +155,7 @@ test("limen status lists a spec/linear.md left by the cut Linear mirror as a lef
 });
 
 test("limen status lists a .omp/extensions/limen.ts left by the cut OMP engine as a leftover file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// A loader of the package hooks, as `limen init` copied it for OMP coordinators before the cut.
 	mkdirSync(join(p.root, ".omp/extensions"), { recursive: true });
@@ -170,7 +170,7 @@ test("limen status lists a .omp/extensions/limen.ts left by the cut OMP engine a
 
 // R-130: the start tool passes every coordinator hook by its absolute path, so a project's loader is read by nothing.
 test("limen status lists a .pi/extensions/limen.ts left by the cut project stub as a leftover file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	mkdirSync(join(p.root, ".pi/extensions"), { recursive: true });
 	writeFileSync(join(p.root, ".pi/extensions/limen.ts"), "export default async function limen() {}\n");
@@ -183,7 +183,7 @@ test("limen status lists a .pi/extensions/limen.ts left by the cut project stub 
 });
 
 test("limen status lists a .limen/planning-source left by the cut private planning as a leftover file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// The planning source that the removed `limen planning private` stored.
 	writeFileSync(join(p.root, ".limen/planning-source"), "private\n");
@@ -197,7 +197,7 @@ test("limen status lists a .limen/planning-source left by the cut private planni
 
 // R-156: the map watch's hook is no leftover since the hook on main takes its place; limen migrate replaces it.
 test("limen status lists the files the cut Picture viewer and map jobs left, and names the map watch's hook as an out-of-date hook on main", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// What `picture build`, `picture tick` and `picture watch on` wrote before the cut; the hook carries the watch's marker.
 	writeFileSync(join(p.root, ".limen/picture/map.html"), "<!doctype html>\n");
@@ -233,7 +233,7 @@ test("limen status lists the files the cut Picture viewer and map jobs left, and
 });
 
 test("limen status lists no reference-transaction hook of the project's own as a leftover, and names it where the hook on main goes", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// The project's own hook: Limen did not write it, so it is never listed, dropped or replaced.
 	mkdirSync(join(p.root, ".git/hooks"), { recursive: true });
@@ -254,7 +254,7 @@ test("limen status lists no reference-transaction hook of the project's own as a
 
 // R-156 Change 6: a Git project without the hook on main names it once, with the command that writes it.
 test("limen status names a missing hook on main with limen migrate, and says nothing of one that is installed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const installed = limen(p, ["status"]).stdout;
 	rmSync(join(p.root, ".git/hooks/reference-transaction"));
@@ -271,7 +271,7 @@ test("limen status names a missing hook on main with limen migrate, and says not
 // R-132 Decision 7: when Herdr's agent list failed, status listed the tabs that running jobs recorded as their origin,
 // which no record names any more; it says that the list failed, on one line.
 test("limen status says on one line under Coordinator tabs that Herdr's agent list failed, and lists no recorded origin tab", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const herdr = join(p.parent, "herdr");
 	writeFileSync(herdr, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
@@ -291,7 +291,7 @@ test("limen status says on one line under Coordinator tabs that Herdr's agent li
 // T-27 (2): Herdr's agent list is data from outside, so a field of another type is named with its place; before, the
 // agent with it left the list unseen.
 test("limen status names under Coordinator tabs a Herdr agent list whose agent holds a field of another type, with its place", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const herdr = join(p.parent, "herdr");
 	const list = JSON.stringify({ result: { agents: [{ cwd: 5, tab_id: "w1:t9" }] } });
@@ -312,13 +312,13 @@ test("limen status names under Coordinator tabs a Herdr agent list whose agent h
 // R-237 Open point 3: a workspace repository that is gone is the environment's, with a code of its own, which the
 // summary names on the job's line, where it named git's words for a folder that is not there.
 test("limen status in a workspace names a finished job whose repository is gone with REPO_MISSING's words under Unconfirmed jobs", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const workspace = await plantedWorkspace(p);
+	const workspace = await madeWorkspace(p);
 	const id = "2026-12-16-f001-worker-1a2b3c4d";
 	const finishedAt = new Date().toISOString();
 	const job = { role: "worker", ticket: TICKET, repo: "gone", state: "done", label: "gone repo", finishedAt } as const;
-	await plantedJob(workspace, id, job);
+	await writeJob(workspace, id, job);
 	const run = limen(p, ["status"], { cwd: workspace });
 	assert.equal(run.status, 0, run.stderr);
 	const lines = unwrapped(outputText(run)).filter((line) => line.startsWith(`  gone repo (${id}) · `));
@@ -332,7 +332,7 @@ test("limen status in a workspace names a finished job whose repository is gone 
 // R-132 Decision 10 (F5): every job folder an older Limen made holds notify/subscribers, so status listed one leftover
 // line per job folder.
 test("limen status lists the subscriber folders of all job folders as one leftover line with their number", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	for (const id of ["2026-11-30-a-1a2b3c4d", "2026-11-30-b-2b3c4d5e", "2026-11-30-c-3c4d5e6f"]) {
 		await writeRecord(jobDir(p, id), { state: "done", label: id });
@@ -358,7 +358,7 @@ function questionRecord(root: string, record: Readonly<Record<string, unknown>>)
 // R-202 Change 7, B6 (i): an open question holds a slot until its judgment is filed, and a filing that failed is tried
 // each minute, so the owner sees what is filed and why the next file waits.
 test("limen status lists each open research question with the files filed and a pending filing's reason, and no ended one", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const base = {
 		version: 1,
@@ -390,7 +390,7 @@ test("limen status lists each open research question with the files filed and a 
 });
 
 test("limen status prints no Leftover files section when the project has no leftover", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
@@ -405,7 +405,7 @@ const UNREAD = "Environment settings Limen no longer reads (2); remove them:";
 // R-152 Change 3: LIMEN_WORKER_MODEL gave a continuation its model until the routes file; now it is one more name Limen
 // no longer reads, and no variable is read until a ticket replaces it.
 test("limen status names the settings of its environment that it no longer reads, LIMEN_WORKER_MODEL with the routes file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { LIMEN_PREPARE: "pnpm install", LIMEN_WORKER_MODEL: "p/m" } });
 	assert.equal(run.status, 0, run.stderr);
@@ -420,7 +420,7 @@ test("limen status names the settings of its environment that it no longer reads
 });
 
 test("limen status prints no environment section when its environment holds no such variable", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
@@ -431,7 +431,7 @@ test("limen status prints no environment section when its environment holds no s
 });
 
 test("limen status names a running job's note by its file, advisory", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "noted\nblock");
 	const dir = jobDir(p, id);
@@ -449,7 +449,7 @@ test("limen status names a running job's note by its file, advisory", async (t) 
 
 // T-10: the summary warns about a running job whose log stays still, so the coordinator looks before the time limit.
 test("limen status shows a running job whose log has had no line for 90 seconds as silent, in whole minutes", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "still\nblock");
 	const dir = jobDir(p, id);
@@ -471,7 +471,7 @@ test("limen status shows a running job whose log has had no line for 90 seconds 
 });
 
 test("limen status: --all prints the summary without the 7-day window and under it one row for each job", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const old = spawnJob(p, "say old");
 	const recent = spawnJob(p, "say recent");
@@ -492,7 +492,7 @@ test("limen status: --all prints the summary without the 7-day window and under 
 
 // A-001: the section lists what makes a worker spawn refuse, so its age does not hide a job, as the 7-day window does.
 test("limen status lists every finished job with unlanded work, whatever its age, with what it holds and both commands", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// A worker spawn refuses while a finished job holds unlanded work, so the job with a commit commits after the last spawn.
 	const clean = spawnJob(p, "say clean");
@@ -529,7 +529,7 @@ test("limen status lists every finished job with unlanded work, whatever its age
 // A-044: the task note is cut, so an older record's open checks no longer move a done job under the section of failed
 // or stopped jobs, which R-068 renamed from "Needs a decision" (R-042 Decision 2).
 test("limen status lists a done job whose older record holds open checks as a candidate, as any done job", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "checked\ncommit");
 	assert.equal(waitJob(p, id), "done");
@@ -552,7 +552,7 @@ test("limen status lists a done job whose older record holds open checks as a ca
 // T-21 (2), T-05 (3): the state "waiting for the owner" has one source, the open questions; before R-068 status named
 // none, and a job's question was a plain file in its worktree.
 test("T-21: limen status lists each open question as waiting for owner since its day, with its parts below it, and no answered one", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const asked = "2026-12-04-f001-export-1a2b3c4d";
 	const question = {
@@ -611,7 +611,7 @@ test("T-21: limen status lists each open question as waiting for owner since its
 });
 
 /** The coordinator's escalation `id` of `ticket` in `root`, as `limen escalate` writes it, with `fields` (R-178). */
-function plantEscalation(root: string, id: string, ticket: string, fields: Record<string, unknown> = {}): void {
+function writeEscalation(root: string, id: string, ticket: string, fields: Record<string, unknown> = {}): void {
 	mkdirSync(join(root, ".limen", "questions"), { recursive: true });
 	const question = {
 		id,
@@ -631,14 +631,14 @@ function plantEscalation(root: string, id: string, ticket: string, fields: Recor
 // T-05 3a, T-15, R-178 Decision (4): an open escalation waits for the owner with its four parts and the owner channel's
 // two actions; one the owner resolved, and one whose ticket left planned/ and active/, waits no more.
 test("T-05: limen status lists an open escalation with its four parts and the owner channel's two actions, and no resolved one or one of a dropped ticket", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dropped = join(p.root, "spec/features/dropped/2026-12/F009-gone");
 	mkdirSync(dropped, { recursive: true });
 	writeFileSync(join(dropped, "ticket.md"), "---\nopened: 2026-12-01\n---\n\n# F009 · Gone\n");
-	plantEscalation(p.root, "Q-001", "F001");
-	plantEscalation(p.root, "Q-002", "F001", { resolved: { by: "round", at: "2026-12-07T11:00:00.000Z" } });
-	plantEscalation(p.root, "Q-003", "F009");
+	writeEscalation(p.root, "Q-001", "F001");
+	writeEscalation(p.root, "Q-002", "F001", { resolved: { by: "round", at: "2026-12-07T11:00:00.000Z" } });
+	writeEscalation(p.root, "Q-003", "F009");
 	const run = limen(p, ["status"]);
 	const lines = run.stdout.split("\n");
 	const at = lines.indexOf("Open questions (1):");
@@ -665,7 +665,7 @@ test("T-05: limen status lists an open escalation with its four parts and the ow
 // T-21 (2), R-075: `limen migrate` turns the needs-adam pair of each open ticket into an open request, so the questions
 // older tickets held wait for the owner where every other one does.
 test("T-21: after limen migrate, limen status lists the needs-adam question of each open ticket as waiting for owner since its day", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const planned = "spec/features/planned/F002-next/ticket.md";
 	const pair = (ask: string, day: string) => `opened: 2026-10-06\nneeds-adam: ${ask}\nneeds-adam-on: ${day}\n`;
@@ -703,9 +703,10 @@ test("T-21: after limen migrate, limen status lists the needs-adam question of e
 // T-10: every generated view has lines of at most 100 characters, so a word longer than a line, such as a URL in a
 // question's parts, goes on in the next line (R-068 review round 1, finding 4). The test's systemctl says the alerts'
 // timer is active, so status prints no alerts' install hint: the hint holds the package root, so its width depends on
-// where the repository is checked out (A-100), and every test that checks each line of a plant's status needs the same.
+// where the repository is checked out (A-100), and every test that checks each line of a test project's status needs
+// the same.
 test("T-10: every line of an open question in limen status is at most 100 characters, a word of 150 characters cut across lines", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const url = `https://example.com/${"a".repeat(130)}`;
 	mkdirSync(join(p.root, ".limen", "questions"));
@@ -743,7 +744,7 @@ test("T-10: every line of an open question in limen status is at most 100 charac
 });
 
 /** Writes the owner decision `fields` into `.limen/decisions/` of `root`, as `limen decide` writes one (R-072). */
-function plantDecision(root: string, fields: Record<string, unknown>): void {
+function writeDecision(root: string, fields: Record<string, unknown>): void {
 	const folder = join(root, ".limen", "decisions");
 	mkdirSync(folder, { recursive: true });
 	const entry = { ...fields, session: "019af0c2-7b3a-7000-8000-00000000c0de", at: "2026-12-01T09:00:00.000Z" };
@@ -752,15 +753,15 @@ function plantDecision(root: string, fields: Record<string, unknown>): void {
 
 // A-034, R-072: an entry's state is derived, never stored: a later entry that names it, its date passed (the date
 // itself still holds, the seat's local day) or its ticket closed in done/ or dropped/ ends it. The test's systemctl says
-// the alerts' timer is active, so every line of the plant's status has a width that does not depend on its checkout.
+// the alerts' timer is active, so every line of the project's status has a width that does not depend on its checkout.
 test("A-034: limen status lists each active owner decision on one line within 100 characters, its text cut with …, and counts the others", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const done = join(p.root, "spec", "features", "done", "2026-11", "F002-old");
 	mkdirSync(done, { recursive: true });
 	writeFileSync(join(done, "ticket.md"), "# F002 · An old ticket\n");
 	const decision = (id: string, text: string, scope: string, until: string, more = {}) =>
-		plantDecision(p.root, { id, quote: "w UTC", decision: text, scope, until, ...more });
+		writeDecision(p.root, { id, quote: "w UTC", decision: text, scope, until, ...more });
 	const long =
 		"Keep every exported file in the old CSV layout, with the same column order and the same header names, until the partner confirms the new layout.";
 	decision("D-001", "Export dates in local time.", "project", "2026-01-01");
@@ -769,7 +770,7 @@ test("A-034: limen status lists each active owner decision on one line within 10
 	decision("D-004", "Review F001 with one reviewer.", "ticket:F001", "ticket-done");
 	decision("D-005", "Review F002 with two reviewers.", "ticket:F002", "revoked");
 	decision("D-006", "Skip the slow suite.", "project", "2099-12-31");
-	plantDecision(p.root, { id: "D-007", quote: "w UTC", revokes: "D-006" });
+	writeDecision(p.root, { id: "D-007", quote: "w UTC", revokes: "D-006" });
 	decision("D-008", "Keep the old API through today.", "project", localDay());
 	decision("D-009", long, "project", "2099-12-31");
 	const run = limen(p, ["status"], { env: { PATH: pathWithAlerts(p, "active", "inactive") } });
@@ -794,7 +795,7 @@ test("A-034: limen status lists each active owner decision on one line within 10
 });
 
 test("limen status prints no owner decisions while .limen/decisions/ holds none", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	mkdirSync(join(p.root, ".limen", "decisions"));
 	const run = limen(p, ["status"]);
@@ -805,8 +806,8 @@ test("limen status prints no owner decisions while .limen/decisions/ holds none"
 	);
 });
 
-/** A done job of the plant with one commit, which `limen abandon` gave up on; its id. */
-function abandonedJob(p: Plant): string {
+/** A done job of the project with one commit, which `limen abandon` gave up on; its id. */
+function abandonedJob(p: TestProject): string {
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	const abandoned = limen(p, ["abandon", id]);
@@ -817,7 +818,7 @@ function abandonedJob(p: Plant): string {
 // A-002: Limen never deletes a limen/abandon/<id> branch, so status names each one until a person deletes it, also once
 // retire moved its job's record to the job archive; before R-031 status named none, and before R-189 its job's label.
 test("limen status lists each limen/abandon/<id> branch of the project with its commit and its job's label", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = abandonedJob(p);
 	const branch = `limen/abandon/${id}`;
@@ -833,7 +834,7 @@ test("limen status lists each limen/abandon/<id> branch of the project with its 
 // D-244 (11), R-073 on the seat: abandon keeps the job's own branch, which holds commits HEAD lacks, so status listed
 // the job among the candidates by Git alone, beside its abandon branch.
 test("limen status lists an abandoned job under no Candidates to inspect line, by its record's abandoned marker", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = abandonedJob(p);
 	const run = limen(p, ["status"]);
@@ -846,7 +847,7 @@ test("limen status lists an abandoned job under no Candidates to inspect line, b
 
 // D-244 (11): the label comes from the record that names the branch's id, so a branch no record names has none.
 test("limen status lists an abandon branch whose job no record or archive holds with its commit alone", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const branch = "limen/abandon/2026-12-01-gone-1a2b3c4d";
 	git(p.root, "branch", branch);
@@ -860,7 +861,7 @@ test("limen status lists an abandon branch whose job no record or archive holds 
 
 // T-22 (3), R-134 Change 7: the held branches live until a person deletes them, and status lists them.
 test("limen status lists each limen/held/<sha12> branch of the project with its commit and the command that replays it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const head = git(p.root, "rev-parse", "HEAD");
 	const branch = `limen/held/${head.slice(0, 12)}`;
@@ -880,10 +881,10 @@ test("limen status lists each limen/held/<sha12> branch of the project with its 
 });
 
 /**
- * A workspace beside the plant's project with its child repository `api`, its module switched on, its routes, the
- * plant's ticket and its published copy, initialised by `limen workspace init`; its root.
+ * A workspace beside the test project with its child repository `api`, its module switched on, its routes, the
+ * project's ticket and its published copy, initialised by `limen workspace init`; its root.
  */
-async function plantedWorkspace(p: Plant): Promise<string> {
+async function madeWorkspace(p: TestProject): Promise<string> {
 	const workspace = join(p.parent, "workspace");
 	await repository(join(workspace, "api"));
 	await switchModules(workspace, ["workspace"]);
@@ -901,9 +902,9 @@ async function plantedWorkspace(p: Plant): Promise<string> {
 // .limen/jobs/ named that repository, so the retire of the job's record hid its branch. The label comes from the
 // record in the job archive (D-244 (11)).
 test("limen status in a workspace lists the abandon branch of a workspace repository after retire moved its job", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const workspace = await plantedWorkspace(p);
+	const workspace = await madeWorkspace(p);
 	const id = spawnJob(p, "commit", ["--repo", "api"], { cwd: workspace });
 	assert.equal(waitJob(p, id, { cwd: workspace }), "done");
 	const label = jobRecord(p, id, { cwd: workspace })?.label;
@@ -931,7 +932,7 @@ test("limen status in a workspace lists the abandon branch of a workspace reposi
 // Review round 1, F6: work Git cannot read never reads as none, and the failure says which worktree and whose it is;
 // before the fix the message held only Git's own words.
 test("limen status exits 4 with GIT_FAILED when git cannot read a finished job's worktree, and names the worktree and its job", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "fail 3");
 	assert.equal(waitJob(p, id), "failed");
@@ -950,10 +951,10 @@ test("limen status exits 4 with GIT_FAILED when git cannot read a finished job's
 });
 
 /**
- * The plant's PATH with a systemctl first that says `timer` for `is-active limen-alerts.timer` and `service` for
- * `is-failed limen-alerts.service`, with systemd's exit codes, and passes every other call to the plant's own.
+ * The project's PATH with a systemctl first that says `timer` for `is-active limen-alerts.timer` and `service` for
+ * `is-failed limen-alerts.service`, with systemd's exit codes, and passes every other call to the project's own.
  */
-function pathWithAlerts(p: Plant, timer: "active" | "inactive", service: "failed" | "inactive"): string {
+function pathWithAlerts(p: TestProject, timer: "active" | "inactive", service: "failed" | "inactive"): string {
 	const folder = join(p.parent, `alerts-${timer}-${service}`);
 	mkdirSync(folder);
 	const script = [
@@ -981,7 +982,7 @@ function alertsBlock(stdout: string): string[] {
 
 // A-066: the alerts are the owner's only escalation path, so status says when they do not run.
 test("A-066: limen status warns that limen-alerts.timer is not active and names the install command", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithAlerts(p, "inactive", "inactive") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -993,7 +994,7 @@ test("A-066: limen status warns that limen-alerts.timer is not active and names 
 });
 
 test("A-066: limen status warns that limen-alerts.service failed and names where to read why", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithAlerts(p, "active", "failed") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1005,7 +1006,7 @@ test("A-066: limen status warns that limen-alerts.service failed and names where
 });
 
 test("limen status prints no alerts warning when the timer is active and the service has not failed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithAlerts(p, "active", "inactive") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1017,13 +1018,13 @@ test("limen status prints no alerts warning when the timer is active and the ser
 const copyLines = (stdout: string) =>
 	unwrapped(stdout).filter((line) => /^(?:NO_PUBLISHED_COPY|BAD_DATA): /.test(line));
 
-/** The plant's folder of the copies, which its LIMEN_COPY_ROOT names (test/plant.ts). */
-const copiesOf = (p: Plant) => join(p.parent, "published");
+/** The project's folder of the copies, which its LIMEN_COPY_ROOT names (test/test-project.ts). */
+const copiesOf = (p: TestProject) => join(p.parent, "published");
 
 // D-181 (3), R-133: every spawn, continuation, coordinator start and prompt hook of a project with no published copy
 // refuses, so status names the copy on one line.
 test("NO_PUBLISHED_COPY: limen status names a project's missing published copy on one line with the step that makes it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const copies = join(p.parent, "no-copies");
 	mkdirSync(copies);
@@ -1037,7 +1038,7 @@ test("NO_PUBLISHED_COPY: limen status names a project's missing published copy o
 // R-133 Decision 11 F1: a link whose tree is gone is a missing copy, which status names as the refusal does, a link
 // that names no folder, within T-10's 100 characters on the seat.
 test("NO_PUBLISHED_COPY: limen status names a copy link whose tree is gone as one that names no folder", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { link } = copyLayout(p.root, copiesOf(p));
 	rmSync(join(copiesOf(p), readlinkSync(link)), { recursive: true, force: true });
@@ -1049,7 +1050,7 @@ test("NO_PUBLISHED_COPY: limen status names a copy link whose tree is gone as on
 // R-133 Decisions 11 F2 and 12 F4: an <id> that is no link is damaged data, which status names on its one copy line,
 // short, instead of failing as a whole; the refusal of a command keeps the whole BAD_DATA message.
 test("BAD_DATA: limen status names a copy <id> that is a folder on its one copy line and prints the rest", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const layout = copyLayout(p.root, copiesOf(p));
 	rmSync(layout.link);
@@ -1068,7 +1069,7 @@ const onSeat = (line: string, link: string) => line.replace(link, join(COPY_FOLD
 // T-10, R-133 Decision 12 F4: every generated view has lines of at most 100 characters, so each form of the copy line
 // fits with the seat's link, whatever the longer path of a test's copy.
 test("T-10: each copy line of limen status, for no link, a link whose tree is gone and an <id> that is no link, is at most 100 characters on the seat", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const layout = copyLayout(p.root, copiesOf(p));
 	const damages = [
@@ -1091,18 +1092,18 @@ test("T-10: each copy line of limen status, for no link, a link whose tree is go
 });
 
 test("limen status prints no published copy line while the project's copy is there", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(copyLines(run.stdout), []);
 });
 
-/** The folder of the plant's project that holds the refusal file of each coordinator process (R-102). */
-const refusalsOf = (p: Plant) => join(p.root, ".limen", "refusals");
+/** The folder of the test project that holds the refusal file of each coordinator process (R-102). */
+const refusalsOf = (p: TestProject) => join(p.root, ".limen", "refusals");
 
 /** A refusal file `name` of a coordinator's process in the project at `root`, holding a hook's refusal with `message`. */
-function plantRefusal(root: string, name: string, message: string): void {
+function writeRefusal(root: string, name: string, message: string): void {
 	const folder = join(root, ".limen", "refusals");
 	mkdirSync(folder, { recursive: true });
 	const refusal = { event: "message_end", field: "message", message, at: "2026-11-24T14:10:00.000Z" };
@@ -1123,9 +1124,9 @@ const REFUSED = "Pi event message_end: message: expected an object, got nothing"
 // T-32 (4), D-055 (2): Pi shows a hook's refusal only in the coordinator's chat, so status names it while the file of
 // the process that refused holds it; R-102 keyed the file by the process, since the registration went with the seat rules.
 test("limen status shows a hook's refusal in a coordinator's process as one line, wrapped, with the process, the time and the detail", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	plantRefusal(p.root, "4242-1.json", REFUSED);
+	writeRefusal(p.root, "4242-1.json", REFUSED);
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(refusalLines(run.stdout), [
@@ -1134,22 +1135,22 @@ test("limen status shows a hook's refusal in a coordinator's process as one line
 });
 
 test("T-04: limen status reads a coordinator process's refusal and writes nothing: the project's state snapshot stays identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	plantRefusal(p.root, "4242-1.json", REFUSED);
+	writeRefusal(p.root, "4242-1.json", REFUSED);
 	const before = snapshot(p.root);
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(snapshot(p.root), before);
 });
 
-// R-029 review round 1, note 6: a planted refusal file and its name are text from outside Limen that reaches the
-// coordinator, so a newline in either is escaped and adds no line (R-030's lines do the same through shownField).
+// R-029 review round 1, note 6: a refusal file written by hand and its name are text from outside Limen that reaches
+// the coordinator, so a newline in either is escaped and adds no line (R-030's lines do the same through shownField).
 test("limen status escapes a newline in a refusal file's name and in its refusal's message, so each refusal stays one line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	plantRefusal(p.root, "4242-1.json", "Pi event message_end: message\nInjected line");
-	plantRefusal(p.root, "4243-1\nInjected.json", REFUSED);
+	writeRefusal(p.root, "4242-1.json", "Pi event message_end: message\nInjected line");
+	writeRefusal(p.root, "4243-1\nInjected.json", REFUSED);
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	const lines = refusalLines(run.stdout);
@@ -1166,9 +1167,9 @@ test("limen status escapes a newline in a refusal file's name and in its refusal
 // R-029 review round 3, note (2): a file of the folder that does not read is its own line, and the rest of the status
 // prints, since one damaged file must not hide the project's state.
 test("limen status shows a directory and a malformed file in .limen/refusals/ each as a BAD_DATA line and prints the rest", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	plantRefusal(p.root, "4242-1.json", REFUSED);
+	writeRefusal(p.root, "4242-1.json", REFUSED);
 	mkdirSync(join(refusalsOf(p), "4243-1.json"));
 	writeFileSync(join(refusalsOf(p), "4244-1.json"), "not json");
 	const run = limen(p, ["status"]);
@@ -1190,7 +1191,7 @@ test("limen status shows a directory and a malformed file in .limen/refusals/ ea
 // R-102 review round 1, finding 3: a .limen/refusals that is no folder is one more entry that does not read, so it is
 // one line and the rest of the status prints; its listing failed the whole status before.
 test("limen status shows a .limen/refusals that is a regular file as one BAD_DATA line and prints the rest", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	mkdirSync(join(p.root, ".limen"), { recursive: true });
 	writeFileSync(refusalsOf(p), "not a folder\n");
@@ -1212,7 +1213,7 @@ const DEAD = { pid: 2_147_483_646, born: "1", bootId: platform.bootId() ?? null 
 
 // T-04, R-032 (d): a read shows a dead job's state without writing it; only the seat sweep finalizes it.
 test("a running job whose wrapper is dead shows wrapper dead; limen-sweep will finalize in its status row, and status leaves it running", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = "2026-11-24-dead-1a2b3c4d";
 	await writeRecord(jobDir(p, id), {
@@ -1248,7 +1249,7 @@ function block(stdout: string, header: string): string[] {
 
 // R-032 (b), T-02: the sweep counts its failed attempts in the record; the third in a row is the owner's to see.
 test("R-032: limen status names each job the sweep failed to end three times in a row, with the last reason and since when", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const since = "2026-11-24T10:00:00.000Z";
 	const detail = "limen-job-x.scope not ended: Failed to connect to bus";
@@ -1271,10 +1272,11 @@ test("R-032: limen status names each job the sweep failed to end three times in 
 });
 
 /**
- * The plant's PATH with a systemctl first that says `timer` for `--user is-active limen-sweep.timer` and `service` for
- * `--user is-failed limen-sweep.service`, with systemd's exit codes, and passes every other call to the plant's own.
+ * The project's PATH with a systemctl first that says `timer` for `--user is-active limen-sweep.timer` and `service`
+ * for `--user is-failed limen-sweep.service`, with systemd's exit codes, and passes every other call to the project's
+ * own.
  */
-function pathWithSweep(p: Plant, timer: "active" | "inactive", service: "failed" | "inactive"): string {
+function pathWithSweep(p: TestProject, timer: "active" | "inactive", service: "failed" | "inactive"): string {
 	const folder = join(p.parent, `sweep-${timer}-${service}`);
 	mkdirSync(folder);
 	const script = [
@@ -1291,7 +1293,7 @@ function pathWithSweep(p: Plant, timer: "active" | "inactive", service: "failed"
 
 // A-024, R-032 (f): without the sweep no dead job is finalized, so status says when it does not run, as for the alerts.
 test("R-032: limen status warns that limen-sweep.timer is not active and names the install on the agents' account", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithSweep(p, "inactive", "inactive") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1303,7 +1305,7 @@ test("R-032: limen status warns that limen-sweep.timer is not active and names t
 });
 
 test("R-032: limen status warns that limen-sweep.service failed and names where to read why", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithSweep(p, "active", "failed") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1315,7 +1317,7 @@ test("R-032: limen status warns that limen-sweep.service failed and names where 
 });
 
 test("limen status prints no sweep warning when the timer is active and the service has not failed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithSweep(p, "active", "inactive") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1323,10 +1325,11 @@ test("limen status prints no sweep warning when the timer is active and the serv
 });
 
 /**
- * The plant's PATH with a systemctl first that says `timer` for `--user is-active limen-usage.timer` and `service` for
- * `--user is-failed limen-usage.service`, with systemd's exit codes, and passes every other call to the plant's own.
+ * The project's PATH with a systemctl first that says `timer` for `--user is-active limen-usage.timer` and `service`
+ * for `--user is-failed limen-usage.service`, with systemd's exit codes, and passes every other call to the project's
+ * own.
  */
-function pathWithUsage(p: Plant, timer: "active" | "inactive", service: "failed" | "inactive"): string {
+function pathWithUsage(p: TestProject, timer: "active" | "inactive", service: "failed" | "inactive"): string {
 	const folder = join(p.parent, `usage-${timer}-${service}`);
 	mkdirSync(folder);
 	const script = [
@@ -1347,7 +1350,7 @@ const usageHeader = (count: number) =>
 
 // A-016 (4), R-059: without the usage poll a job stopped with no reset time keeps today's rule, so status says why.
 test("R-059: limen status warns that limen-usage.timer is not active and names the install on the agents' account", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "inactive", "inactive") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1359,7 +1362,7 @@ test("R-059: limen status warns that limen-usage.timer is not active and names t
 });
 
 test("R-059: limen status warns that limen-usage.service failed and names where to read why", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "active", "failed") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1371,7 +1374,7 @@ test("R-059: limen status warns that limen-usage.service failed and names where 
 });
 
 test("R-059: limen status counts both problems of the usage poll, a timer not active and a failed service", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "inactive", "failed") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1380,7 +1383,7 @@ test("R-059: limen status counts both problems of the usage poll, a timer not ac
 
 // R-059 Decision 6: N is at most 2, so both problems show every line `usagePollLines` can give.
 test("T-10: every line of the usage warning in limen status is at most 100 characters", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "inactive", "failed") } });
 	assert.equal(run.status, 0, run.stderr);
@@ -1389,21 +1392,21 @@ test("T-10: every line of the usage warning in limen status is at most 100 chara
 });
 
 test("limen status prints no usage warning when the usage timer is active and its service has not failed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "active", "inactive") } });
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(block(run.stdout, "Usage not read"), []);
 });
 
-/** The path of a ticket F002, which a record names as a spawn wrote it; no file of the plant holds it. */
+/** The path of a ticket F002, which a record names as a spawn wrote it; no file of the project holds it. */
 const OTHER_TICKET = "spec/features/active/F002-other/ticket.md";
 
 /**
  * Writes the record of the job `id` of the project at `root`, `fields` over those of a job that started now on its own
  * branch, with the task and the log that a job's folder holds, so that status lists it as a spawned job.
  */
-async function plantedJob(root: string, id: string, fields: Partial<JobRecord>): Promise<void> {
+async function writeJob(root: string, id: string, fields: Partial<JobRecord>): Promise<void> {
 	const dir = join(root, ".limen", "jobs", id);
 	const startedAt = new Date().toISOString();
 	await writeRecord(dir, { branch: `limen/${id}`, startedAt, ...fields });
@@ -1417,20 +1420,20 @@ const namedIds = (lines: readonly string[]) => lines.flatMap((line) => / \((\S+)
 // T-24, T-20 (2): the list filter reads the record's ticket, never a label's text, so a label that names F001 puts no
 // job of no ticket on F001's list (R-067).
 test("T-24: limen status --ticket F001 lists the running jobs whose record names F001, and none whose label alone names it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const running = { state: "running", identity: DEAD } as const;
-	await plantedJob(p.root, "2026-12-07-mine-1a2b3c4d", {
+	await writeJob(p.root, "2026-12-07-mine-1a2b3c4d", {
 		...running,
 		label: "mine · worker r1 · F001",
 		ticket: TICKET,
 	});
-	await plantedJob(p.root, "2026-12-07-other-5e6f7a8b", {
+	await writeJob(p.root, "2026-12-07-other-5e6f7a8b", {
 		...running,
 		label: "other · worker r1 · F002",
 		ticket: OTHER_TICKET,
 	});
-	await plantedJob(p.root, "2026-12-07-named-9c0d1e2f", { ...running, label: "fix F001 by hand · worker" });
+	await writeJob(p.root, "2026-12-07-named-9c0d1e2f", { ...running, label: "fix F001 by hand · worker" });
 	const run = limen(p, ["status", "--ticket", "F001"], { env: { LIMEN_REAP_CONFIRM_MS: "1" } });
 	assert.equal(run.status, 0, run.stderr);
 	const lines = block(run.stdout, "Running");
@@ -1439,13 +1442,13 @@ test("T-24: limen status --ticket F001 lists the running jobs whose record names
 
 // T-20 (2): --all adds the records older than the window, of the one ticket too, each in a row of its own.
 test("limen status --ticket F001 counts only F001's older records, and with --all lists a row for each of them alone", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const finishedAt = new Date(Date.now() - 8 * 86_400_000).toISOString();
 	const mine = "2026-11-29-mine-1a2b3c4d";
 	const other = "2026-11-29-other-5e6f7a8b";
-	await plantedJob(p.root, mine, { state: "done", finishedAt, label: "mine · worker r1 · F001", ticket: TICKET });
-	await plantedJob(p.root, other, {
+	await writeJob(p.root, mine, { state: "done", finishedAt, label: "mine · worker r1 · F001", ticket: TICKET });
+	await writeJob(p.root, other, {
 		state: "done",
 		finishedAt,
 		label: "other · worker r1 · F002",
@@ -1468,7 +1471,7 @@ test("limen status --ticket F001 counts only F001's older records, and with --al
 
 // T-20 (2): the flag takes the parser's ticket number, so any other word is a usage error before anything is read.
 test("BAD_ARGUMENT: limen status --ticket with a word that is no ticket number exits 2, names the form, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["status", "--ticket", "12"]);
@@ -1479,10 +1482,10 @@ test("BAD_ARGUMENT: limen status --ticket with a word that is no ticket number e
 });
 
 /**
- * Closes the plant's ticket F001 as `limen ticket done` does, in one commit that moves its folder to its month of
+ * Closes the project's ticket F001 as `limen ticket done` does, in one commit that moves its folder to its month of
  * `done/` with its outcome and names the command in its trailer; the path of the outcome.
  */
-async function closedByHand(p: Plant): Promise<string> {
+async function closedByHand(p: TestProject): Promise<string> {
 	const folder = `spec/features/done/${new Date().toISOString().slice(0, 7)}/F001-demo`;
 	mkdirSync(join(p.root, folder), { recursive: true });
 	git(p.root, "mv", "spec/features/active/F001-demo/ticket.md", `${folder}/ticket.md`);
@@ -1494,7 +1497,7 @@ async function closedByHand(p: Plant): Promise<string> {
 // T-18 (3), T-15's check, T-37 (3), D-244 (6) and (15): limen status opens with the project and the footer's own parts,
 // rendered over its status-days window by the one function the footer takes, then its own parts as before.
 test("T-15: limen status opens with Project <root> and the owner parts of status-days by the footer's function, then Running", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const outcome = await closedByHand(p);
 	mkdirSync(join(p.root, ".limen", "questions"), { recursive: true });
@@ -1521,7 +1524,7 @@ test("T-15: limen status opens with Project <root> and the owner parts of status
 
 // T-18: plant → project, in the coordinator part's line too (D-244 (15)).
 test("limen status says none found (not proof of an idle project) when Herdr lists no agent of the project", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const herdr = join(p.parent, "herdr-empty", "herdr");
 	mkdirSync(join(p.parent, "herdr-empty"));
@@ -1543,10 +1546,10 @@ const LONG_DECISION =
 	"Keep every exported file in the old CSV layout, with the same column order and the same header names, until the partner confirms the new layout.";
 
 /**
- * A fake Herdr in the plant's parent folder whose agent list holds one coordinator, in `folder`, and whose tab list
+ * A fake Herdr in the project's parent folder whose agent list holds one coordinator, in `folder`, and whose tab list
  * labels its tab; its binary, for LIMEN_HERDR.
  */
-function coordinatorHerdr(p: Plant, folder: string): string {
+function coordinatorHerdr(p: TestProject, folder: string): string {
 	const agent = { cwd: folder, tab_id: "w1:t9", pane_id: "w1:p9", name: "the-coordinator", agent_status: "idle" };
 	const tab = { tab_id: "w1:t9", label: "the coordinator of the width test", number: 9 };
 	const bin = join(p.parent, "herdr-coordinator");
@@ -1575,22 +1578,22 @@ function branchWithCommit(repository: string, branch: string): void {
 // kept to 100 characters, so a running job's line, a candidate's, a stuck job's, a refusal's, a coordinator's and the
 // rows of --all ran past it.
 test("T-10: every line of limen status and of limen status --all is at most 100 characters, a longer one going on 4 spaces deeper", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const workspace = await plantedWorkspace(p);
+	const workspace = await madeWorkspace(p);
 	const [running, candidate] = ["2026-12-08-f001-worker-1a2b3c4d", "2026-12-08-f001-worker-5e6f7a8b"];
 	const branch = `limen/${candidate}-with-a-branch-name-long-enough`;
 	branchWithCommit(join(workspace, "api"), branch);
 	const job = { role: "worker", ticket: TICKET, repo: "api" } as const;
-	await plantedJob(workspace, running, { ...job, state: "running", label: LABEL, identity: DEAD });
+	await writeJob(workspace, running, { ...job, state: "running", label: LABEL, identity: DEAD });
 	const finishedAt = new Date().toISOString();
-	await plantedJob(workspace, candidate, { ...job, state: "done", label: CANDIDATE_LABEL, branch, finishedAt });
+	await writeJob(workspace, candidate, { ...job, state: "done", label: CANDIDATE_LABEL, branch, finishedAt });
 	const since = "2026-12-08T10:00:00.000Z";
 	const detail = "limen-job-x.scope not ended: Failed to connect to the bus of the user manager, three times in a row";
 	const stuck = { since, attempts: 3, detail };
-	await plantedJob(workspace, "2026-12-08-f001-worker-9c0d1e2f", { ...job, state: "running", identity: DEAD, stuck });
-	plantRefusal(workspace, "4242-1.json", REFUSED);
-	plantDecision(workspace, {
+	await writeJob(workspace, "2026-12-08-f001-worker-9c0d1e2f", { ...job, state: "running", identity: DEAD, stuck });
+	writeRefusal(workspace, "4242-1.json", REFUSED);
+	writeDecision(workspace, {
 		id: "D-001",
 		quote: "w UTC",
 		decision: LONG_DECISION,
@@ -1625,13 +1628,13 @@ test("T-10: every line of limen status and of limen status --all is at most 100 
 // R-073 (R-051 OP 6, R-132 OP 3, R-133 OP 1): status in a job's worktree took the worktree as its root, so its copy
 // line named the worktree's missing copy and it listed none of the project's jobs (R-189 Decision (4)).
 test("limen status in a job's worktree reports the project: its root, its published copy and its jobs", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = "2026-12-08-f001-worker-1a2b3c4d";
 	const worktree = join(p.parent, ".repo-limen-worktrees", id);
 	git(p.root, "worktree", "add", "-q", "-b", `limen/${id}`, worktree);
 	const fields = { state: "running", role: "worker", ticket: TICKET, label: LABEL, identity: DEAD, worktree } as const;
-	await plantedJob(p.root, id, fields);
+	await writeJob(p.root, id, fields);
 	const run = limen(p, ["status"], { cwd: worktree, env: { LIMEN_REAP_CONFIRM_MS: "1" } });
 	assert.deepEqual(
 		[
@@ -1648,7 +1651,7 @@ test("limen status in a job's worktree reports the project: its root, its publis
 // The note of R-073 (review round 1, note 5): the head read Git for its Done label and threw when the published commit
 // was missing from the local repository, so status printed nothing; it names the part it cannot read and goes on.
 test("T-01: limen status with a published commit the local repository lacks says Done: unknown with git's words and prints the rest", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const layout = copyLayout(p.root, copiesOf(p));
 	const lacked = "0123456789abcdef0123456789abcdef01234567";
@@ -1668,7 +1671,7 @@ test("T-01: limen status with a published commit the local repository lacks says
 
 // D-244 (14), the note of R-073: the head's waiting line named its question's ticket, and the status's own part did not.
 test("limen status lists a question of a ticket under Open questions as waiting for owner with (Q-NNN, FNNN)", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const asked = "2026-12-04-f001-worker-1a2b3c4d";
 	const question = {
@@ -1697,15 +1700,15 @@ test("limen status lists a question of a ticket under Open questions as waiting 
 // R-189 fact 8, R-067's rule: --ticket keeps only that ticket's jobs in each part that lists jobs, and the head's
 // In progress lists jobs too, which held every running job.
 test("T-24: limen status --ticket F001 holds only the running jobs whose record names F001 under the head's In progress", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const running = { state: "running", role: "worker", identity: DEAD } as const;
-	await plantedJob(p.root, "2026-12-07-mine-1a2b3c4d", {
+	await writeJob(p.root, "2026-12-07-mine-1a2b3c4d", {
 		...running,
 		label: "mine · worker r1 · F001",
 		ticket: TICKET,
 	});
-	await plantedJob(p.root, "2026-12-07-other-5e6f7a8b", {
+	await writeJob(p.root, "2026-12-07-other-5e6f7a8b", {
 		...running,
 		label: "other · worker r1 · F002",
 		ticket: OTHER_TICKET,
@@ -1722,7 +1725,7 @@ test("T-24: limen status --ticket F001 holds only the running jobs whose record 
 // The note of R-138 (review round 1, note 1): R-138's Change 3 relies on status refusing a question file that does
 // not parse, which no test pinned; the head, which names a part it cannot read, leaves that refusal as it is.
 test("BAD_DATA: limen status refuses a question file that does not parse, naming the file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	mkdirSync(join(p.root, ".limen", "questions"));
 	const file = join(p.root, ".limen", "questions", "Q-001.json");

@@ -13,8 +13,8 @@ import { acceptBatch, type GroupEvent, shareEvent, unreadFindings } from "../../
 import { validated } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { checkedJson } from "../checked-json.ts";
-import { repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { repository } from "../test-project.ts";
 
 /** The JSON line of a delivery, as A-069 gives its fields, and the count a hold's delivery adds (R-221). */
 type DeliveryData = {

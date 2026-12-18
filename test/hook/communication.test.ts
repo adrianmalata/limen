@@ -25,15 +25,15 @@ import {
 	jobDir,
 	jobFile,
 	occurrences,
-	type Plant,
-	plant,
 	repository,
 	republish,
 	runCoordinator,
 	spawnJob,
+	type TestProject,
+	testProject,
 	waitJob,
 	writeRecord,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 const JOB_ID = "2026-11-19-context-tools-1a2b3c4d";
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
@@ -2294,10 +2294,10 @@ test("a job's session registers no entry renderer and appends no entry after age
 
 /**
  * The folder of a coordinator session run to its end, its hooks the package's coordinator hooks (`runCoordinator`),
- * in a new plant with the project's guidance (`commitGuidance`), which goes after the test `t`.
+ * in a new test project with the project's guidance (`commitGuidance`), which goes after the test `t`.
  */
 async function guidedCoordinator(t: TestContext): Promise<string> {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await commitGuidance(p);
 	return runCoordinator(p);
@@ -2325,11 +2325,11 @@ test("A-086: the system prompt a coordinator's hooks return holds none of the gu
 });
 
 /**
- * A worker's job on the fake engine's task `say hi`, ended done, in a new plant with the project's guidance
- * (`commitGuidance`), which goes after the test `t`: the plant and the job's id.
+ * A worker's job on the fake engine's task `say hi`, ended done, in a new test project with the project's guidance
+ * (`commitGuidance`), which goes after the test `t`: the project and the job's id.
  */
-async function guidedWorker(t: TestContext): Promise<{ readonly p: Plant; readonly id: string }> {
-	const p = await plant();
+async function guidedWorker(t: TestContext): Promise<{ readonly p: TestProject; readonly id: string }> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await commitGuidance(p);
 	const id = spawnJob(p, "say hi");

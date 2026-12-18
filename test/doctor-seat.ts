@@ -1,13 +1,13 @@
 // The seat of `limen github doctor` as root's setup and deploy leave it, for the tests that run the doctor (R-253): built
-// of the test's account below a plant's folder, with the stubs of a healthy seat. It lives apart from test/plant.ts, so
-// the plant that every test loads imports nothing of seat/ (R-253 Decision 1).
+// of the test's account below a test project's folder, with the stubs of a healthy seat. It lives apart from
+// test/test-project.ts, so the test project that every test loads imports nothing of seat/ (R-253 Decision 1).
 import { createHash } from "node:crypto";
 import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { githubUnitFiles } from "../seat/units.ts";
 import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
 import { ROOT_NODE } from "../src/platform/engine-install.ts";
-import { git, LIMEN, limen, type Plant, registerThisProcess } from "./plant.ts";
+import { git, LIMEN, limen, registerThisProcess, type TestProject } from "./test-project.ts";
 
 /** The Herdr pane of the coordinator that `doctorSeat` registers, as the start tool records it. */
 const DOCTOR_PANE = "coord:p1";
@@ -64,12 +64,12 @@ type PollerFiles = {
 };
 
 /**
- * The poller's files of the plant `p` below `seat`, of the tests' account, which stands for the poller: the App key
+ * The poller's files of the project `p` below `seat`, of the tests' account, which stands for the poller: the App key
  * at 0000, so the worker, the same account, cannot read it; root's settings file at 0640 naming the worker's uid
- * `worker` and the plant's registry; the root of the poller's state at 0710, with the project's folder at 0750 and
+ * `worker` and the project's registry; the root of the poller's state at 0710, with the project's folder at 0750 and
  * root's pin of `repo` in it (D-170).
  */
-async function pollerFiles(p: Plant, seat: string, repo: string, worker: number): Promise<PollerFiles> {
+async function pollerFiles(p: TestProject, seat: string, repo: string, worker: number): Promise<PollerFiles> {
 	await seatFolders(seat, ["etc/limen-github"], 0o750);
 	await seatFolders(seat, ["var", "var/lib", "var/lib/limen-github"]);
 	const key = join(seat, "etc/limen-github/app.pem");
@@ -125,16 +125,16 @@ async function seatStubs(bin: string, seat: { service: string; node: string; rel
 }
 
 /**
- * The seat of `limen github doctor` around the plant `p`, whose github module is on, as root's setup and deploy leave
+ * The seat of `limen github doctor` around the project `p`, whose github module is on, as root's setup and deploy leave
  * it, so every line of the doctor is OK (R-247 Decision 1, R-253): below `<parent>/seat`, the folder that stands for
  * `/` (LIMEN_GITHUB_SEAT), root's install (`seatInstall`) and the poller's files (`pollerFiles`); the project's
  * origin `repo`, its coordinator this process in a Herdr pane (`registerThisProcess`), and its binding, which `limen
- * github connect` writes. The tests' account owns every file, so it stands for root (LIMEN_ROOT_UID, as in every plant)
- * and for the poller, and the worker is another uid (LIMEN_WORKER_UID); the walks of root ownership stop at the plant's
- * folder, the Node's included (LIMEN_NODE_TOP). Its env: every knob the doctor reads in test mode, the plant's among
- * them, and a PATH with the stubs first (`seatStubs`), then the CLI link's folder.
+ * github connect` writes. The tests' account owns every file, so it stands for root (LIMEN_ROOT_UID, as in every test
+ * project) and for the poller, and the worker is another uid (LIMEN_WORKER_UID); the walks of root ownership stop at
+ * the project's folder, the Node's included (LIMEN_NODE_TOP). Its env: every knob the doctor reads in test mode, the
+ * project's among them, and a PATH with the stubs first (`seatStubs`), then the CLI link's folder.
  */
-export async function doctorSeat(p: Plant, repo: string): Promise<Record<string, string>> {
+export async function doctorSeat(p: TestProject, repo: string): Promise<Record<string, string>> {
 	const seat = join(p.parent, "seat");
 	const uid = process.getuid?.() ?? 0;
 	await seatInstall(seat, git(dirname(dirname(LIMEN)), "rev-parse", "HEAD"));

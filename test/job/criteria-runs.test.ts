@@ -15,7 +15,6 @@ import {
 	jobFile,
 	jobRecord,
 	limen,
-	type Plant,
 	type RunOptions,
 	registerThisProcess,
 	release,
@@ -23,16 +22,17 @@ import {
 	scopeCalls,
 	spawnJob,
 	startedJob,
+	type TestProject,
 	until,
 	waitJob,
 	writeLimits,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 /** The fixture ticket of the runner's tests, whose `## Acceptance` holds Check criteria (R-159 Decision 13). */
 const CHECKED = "spec/features/active/F002-checked/ticket.md";
 
 /** Commits the fixture ticket with `acceptance` as its lines, then publishes main, as a spawn reads the copy's. */
-async function checkedTicket(p: Plant, acceptance: readonly string[]): Promise<void> {
+async function checkedTicket(p: TestProject, acceptance: readonly string[]): Promise<void> {
 	await mkdir(join(p.root, dirname(CHECKED)), { recursive: true });
 	const head = "---\nopened: 2026-12-05\n---\n\n# F002 · Limen runs the checks\n\n## Outcome\n\nIt runs.\n";
 	await writeFile(join(p.root, CHECKED), `${head}\n## Acceptance\n\n${acceptance.join("\n")}\n`);
@@ -42,14 +42,14 @@ async function checkedTicket(p: Plant, acceptance: readonly string[]): Promise<v
 }
 
 /** A worker of the fixture ticket that commits and ends done, waited for with its run; its id. */
-function doneWorker(p: Plant, options: RunOptions = {}): string {
+function doneWorker(p: TestProject, options: RunOptions = {}): string {
 	const id = spawnJob(p, `commit\nsay done\nTicket: ${CHECKED}`, [], options);
 	assert.equal(waitJob(p, id), "done");
 	return id;
 }
 
 /** The one run the record of job `id` holds, which the test needs. */
-function onlyRun(p: Plant, id: string): NonNullable<JobRecord["criteriaRuns"]>[number] {
+function onlyRun(p: TestProject, id: string): NonNullable<JobRecord["criteriaRuns"]>[number] {
 	const runs = jobRecord(p, id)?.criteriaRuns ?? [];
 	assert.equal(runs.length, 1, JSON.stringify(jobRecord(p, id)));
 	const [run] = runs;
@@ -58,12 +58,12 @@ function onlyRun(p: Plant, id: string): NonNullable<JobRecord["criteriaRuns"]>[n
 }
 
 /** The tip of the branch of job `id`. */
-function tipOf(p: Plant, id: string): string {
+function tipOf(p: TestProject, id: string): string {
 	return git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "");
 }
 
 /** The full output of the ID `id` of the run at `tip` of the job `job`, as the file of its job folder holds it. */
-function wholeOutput(p: Plant, job: string, tip: string, id: string): string {
+function wholeOutput(p: TestProject, job: string, tip: string, id: string): string {
 	return readFileSync(join(jobDir(p, job), "criteria-runs", tip.slice(0, 12), id), "utf8");
 }
 
@@ -279,7 +279,7 @@ test("a Check with ~ inside quotes or inside a word, or that sets a variable who
 });
 
 /** The names of the environment a run's AC-1 printed with `env`, one per line, sorted, and its TMPDIR's value. */
-function printedEnvironment(p: Plant, job: string): { readonly names: string[]; readonly temporary: string } {
+function printedEnvironment(p: TestProject, job: string): { readonly names: string[]; readonly temporary: string } {
 	const lines = wholeOutput(p, job, tipOf(p, job), "AC-1").trimEnd().split("\n");
 	const names = lines.map((line) => line.slice(0, line.indexOf("=")));
 	const temporary = lines.find((line) => line.startsWith("TMPDIR="))?.slice("TMPDIR=".length) ?? "";
@@ -320,7 +320,7 @@ test("a run's environment comes from the allow-list, with the same names after t
 });
 
 /** Waits until the job `id` holds at its first `block`. */
-async function blocked(p: Plant, t: TestContext, id: string): Promise<void> {
+async function blocked(p: TestProject, t: TestContext, id: string): Promise<void> {
 	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
 }
 
@@ -330,7 +330,7 @@ async function blocked(p: Plant, t: TestContext, id: string): Promise<void> {
  * at the worktree's root, a path outside `spec/`, so the job's change is the test's own.
  */
 async function commitAndRelease(
-	p: Plant,
+	p: TestProject,
 	t: TestContext,
 	id: string,
 	files: Readonly<Record<string, string>>,
@@ -350,7 +350,11 @@ async function commitAndRelease(
 }
 
 /** A worker of the fixture ticket whose change is `files` (`commitAndRelease`); its id once its run ended. */
-async function workerCommitting(p: Plant, t: TestContext, files: Readonly<Record<string, string>>): Promise<string> {
+async function workerCommitting(
+	p: TestProject,
+	t: TestContext,
+	files: Readonly<Record<string, string>>,
+): Promise<string> {
 	const id = spawnJob(p, `block\nsay done\nTicket: ${CHECKED}`);
 	await commitAndRelease(p, t, id, files);
 	return id;
@@ -358,7 +362,7 @@ async function workerCommitting(p: Plant, t: TestContext, files: Readonly<Record
 
 /** A continuation of the job `parent` whose own change is `files` (`commitAndRelease`); its id once its run ended. */
 async function continuationCommitting(
-	p: Plant,
+	p: TestProject,
 	t: TestContext,
 	parent: string,
 	files: Readonly<Record<string, string>>,
@@ -369,7 +373,7 @@ async function continuationCommitting(
 }
 
 /** The outcome, the reason and each result's ID with its exit code of the one run of the job `id`. */
-function runSummary(p: Plant, id: string): readonly unknown[] {
+function runSummary(p: TestProject, id: string): readonly unknown[] {
 	const run = onlyRun(p, id);
 	return [run.outcome, run.reason, run.results.map((result) => [result.id, result.exit])];
 }

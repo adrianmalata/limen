@@ -12,7 +12,15 @@ import { requireRoundLeft, roundLimit, ticketRounds } from "../../src/job/rounds
 import type { Review } from "../../src/job/verdict.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { PLANT_LIMITS } from "../../src/project/limits.ts";
-import { damagedLiveJob, damageMessage, repository, republish, testCopyRoot, workAt, writeRecord } from "../plant.ts";
+import {
+	damagedLiveJob,
+	damageMessage,
+	repository,
+	republish,
+	testCopyRoot,
+	workAt,
+	writeRecord,
+} from "../test-project.ts";
 
 /** A project folder in the OS temporary folder, with no record yet. */
 async function project(t: TestContext): Promise<string> {

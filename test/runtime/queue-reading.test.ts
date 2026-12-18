@@ -21,7 +21,7 @@ import {
 	startGate,
 } from "../../src/runtime/queue-reading.ts";
 import { withEnvironment } from "../environment.ts";
-import { foreignQueueEntry, queueSeat, seatOfQueueEntries, threeQueueEntries } from "../plant.ts";
+import { foreignQueueEntry, queueSeat, seatOfQueueEntries, threeQueueEntries } from "../test-project.ts";
 
 const DEFAULTS = { cpuIdle: 25, memoryFree: 20, settleMs: 60_000 };
 /** The wait's thresholds with no gate file: a diagnosis after 30 minutes, a failure after 2 hours (A-036). */

@@ -11,13 +11,17 @@ import { judgeTips } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
 import { copyLayout, readCopyState, treeName } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { fresh, git, landable, limen, type Plant, registerThisProcess, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { fresh, git, landable, limen, registerThisProcess, type TestProject, writeRecord } from "../test-project.ts";
 
 const AT = "2026-12-02T10:00:00.000Z";
 
-/** A commit on the checked-out branch of the plant of `files`, a path with null removed; its id. */
-async function commitFiles(p: Plant, files: Readonly<Record<string, string | null>>, message: string): Promise<string> {
+/** A commit on the checked-out branch of the project of `files`, a path with null removed; its id. */
+async function commitFiles(
+	p: TestProject,
+	files: Readonly<Record<string, string | null>>,
+	message: string,
+): Promise<string> {
 	for (const [path, text] of Object.entries(files)) {
 		if (text === null) {
 			git(p.root, "rm", "-q", path);
@@ -35,7 +39,7 @@ async function commitFiles(p: Plant, files: Readonly<Record<string, string | nul
 let landed = 0;
 
 /** A land as `limen land` makes one: a job's branch from HEAD with `files`, merged, and its record's marker. */
-async function landJob(p: Plant, files: Readonly<Record<string, string | null>>): Promise<string> {
+async function landJob(p: TestProject, files: Readonly<Record<string, string | null>>): Promise<string> {
 	landed += 1;
 	const from = git(p.root, "rev-parse", "HEAD");
 	git(p.root, "checkout", "-q", "-b", `limen/job-${landed}`);
@@ -50,8 +54,8 @@ async function landJob(p: Plant, files: Readonly<Record<string, string | null>>)
 	return sha;
 }
 
-/** The published copy of the plant at the commit `sha`: its tree renamed for the commit, its link swapped in. */
-async function copyAt(p: Plant, sha: string): Promise<void> {
+/** The published copy of the project at the commit `sha`: its tree renamed for the commit, its link swapped in. */
+async function copyAt(p: TestProject, sha: string): Promise<void> {
 	const folder = p.env.LIMEN_COPY_ROOT ?? "";
 	const layout = copyLayout(p.root, folder);
 	await rename(join(folder, await readlink(layout.link)), join(folder, treeName(layout, sha)));
@@ -63,11 +67,12 @@ async function copyAt(p: Plant, sha: string): Promise<void> {
 type Held = { readonly a: string; readonly u: string; readonly b: string; readonly branch: string };
 
 /**
- * The plant with A, its copy's commit, then U, a hand commit of `held`, then B, a land of `after` from U; then the hold
- * step's move done by hand: B's line on U's held branch and `main` back at A. The plant's process is its coordinator.
+ * The test project with A, its copy's commit, then U, a hand commit of `held`, then B, a land of `after` from U; then
+ * the hold step's move done by hand: B's line on U's held branch and `main` back at A. The project's process is its
+ * coordinator.
  */
-async function heldPlant(
-	p: Plant,
+async function heldProject(
+	p: TestProject,
 	held: Readonly<Record<string, string>> = { "src/hand.ts": "by hand\n" },
 	after: Readonly<Record<string, string>> = { "src/b.ts": "b\n" },
 ): Promise<Held> {
@@ -83,17 +88,17 @@ async function heldPlant(
 }
 
 /** The stable patch-id of the commit `commit`'s diff against its first parent, as the coverage rule computes it. */
-function patchIdOf(p: Plant, commit: string): string {
+function patchIdOf(p: TestProject, commit: string): string {
 	const options = { cwd: p.root, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } } as const;
 	const diff = execFileSync("git", ["diff-tree", "-p", "--binary", "--no-renames", `${commit}^`, commit], options);
 	return execFileSync("git", ["patch-id", "--stable"], { ...options, input: diff }).split(" ")[0] ?? "";
 }
 
-const replay = (p: Plant, branch: string) => limen(p, ["replay", branch]);
+const replay = (p: TestProject, branch: string) => limen(p, ["replay", branch]);
 
 test("limen replay: each covered commit of the held branch is recreated on main with its patch-id and one replay trailer", async (t) => {
 	const p = await fresh(t);
-	const { a, u, b, branch } = await heldPlant(p);
+	const { a, u, b, branch } = await heldProject(p);
 	const run = replay(p, branch);
 	assert.equal(run.status, 0, run.stderr);
 	const main = git(p.root, "rev-parse", "main");
@@ -162,7 +167,7 @@ test("the repair of a diverged main takes it from diverged to covered: a held br
 // T-28 (3): run again, replay recreates nothing.
 test("a second replay recreates nothing, exits 0 and leaves main as it was", async (t) => {
 	const p = await fresh(t);
-	const { branch } = await heldPlant(p);
+	const { branch } = await heldProject(p);
 	assert.equal(replay(p, branch).status, 0);
 	const before = snapshot(p.root);
 	const again = replay(p, branch);
@@ -177,7 +182,7 @@ test("a second replay recreates nothing, exits 0 and leaves main as it was", asy
 // T-28 (3), z. 29: nothing is lost; the held branch keeps every original, and each is on main or named.
 test("replay keeps every commit of the held branch: each is on main by its patch-id or named as left, and the branch stays", async (t) => {
 	const p = await fresh(t);
-	const { u, b, branch } = await heldPlant(p);
+	const { u, b, branch } = await heldProject(p);
 	const run = replay(p, branch);
 	assert.equal(run.status, 0, run.stderr);
 	const onMain = git(p.root, "rev-list", "main")
@@ -240,7 +245,7 @@ test("REPLAY_PATCH_ID: replay of a commit whose recreated change differs from it
 
 test("REPLAY_CONFLICT: replay of a commit whose diff does not apply on main exits 1 and leaves main", async (t) => {
 	const p = await fresh(t);
-	const { branch } = await heldPlant(p, { "src/hand.ts": "by hand\n" }, { "src/hand.ts": "by the job\n" });
+	const { branch } = await heldProject(p, { "src/hand.ts": "by hand\n" }, { "src/hand.ts": "by the job\n" });
 	const before = snapshot(p.root);
 	const run = replay(p, branch);
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "REPLAY_CONFLICT", before]);
@@ -248,7 +253,7 @@ test("REPLAY_CONFLICT: replay of a commit whose diff does not apply on main exit
 
 test("UNCOMMITTED_OVERLAP: replay with an untracked file on a path it changes exits 1 and leaves main", async (t) => {
 	const p = await fresh(t);
-	const { branch } = await heldPlant(p);
+	const { branch } = await heldProject(p);
 	await mkdir(join(p.root, "src"));
 	await writeFile(join(p.root, "src/b.ts"), "the coordinator's own\n");
 	const before = snapshot(p.root);
@@ -260,7 +265,7 @@ test("UNCOMMITTED_OVERLAP: replay with an untracked file on a path it changes ex
 // R-134 Open point 6, R-135 Change 4: a change staged alone was met only by the read-tree after main had moved.
 test("UNCOMMITTED_OVERLAP: replay with a change staged alone on a path it changes exits 1 and leaves main", async (t) => {
 	const p = await fresh(t);
-	const { branch } = await heldPlant(p);
+	const { branch } = await heldProject(p);
 	await mkdir(join(p.root, "src"));
 	await writeFile(join(p.root, "src/b.ts"), "staged by the coordinator\n");
 	git(p.root, "add", "src/b.ts");
@@ -271,7 +276,7 @@ test("UNCOMMITTED_OVERLAP: replay with a change staged alone on a path it change
 
 test("MAIN_NOT_CHECKED_OUT: replay in a checkout whose HEAD is another branch exits 1 and moves nothing", async (t) => {
 	const p = await fresh(t);
-	const { branch } = await heldPlant(p);
+	const { branch } = await heldProject(p);
 	git(p.root, "checkout", "-q", "-b", "elsewhere");
 	const before = snapshot(p.root);
 	const run = replay(p, branch);
@@ -301,7 +306,7 @@ test("BAD_HELD_BRANCH: replay of a branch that is no held branch exits 2", async
 // D-184 (4): replay moves main, so only the registered coordinator runs it (R-131).
 test("NOT_COORDINATOR: replay by a process that does not descend from the registered coordinator exits 1", async (t) => {
 	const p = await fresh(t);
-	const { branch } = await heldPlant(p);
+	const { branch } = await heldProject(p);
 	// A coordinator whose process is gone: no process descends from a live registration.
 	await writeFile(
 		join(p.root, ".limen", "coordinator.json"),
@@ -312,7 +317,10 @@ test("NOT_COORDINATOR: replay by a process that does not descend from the regist
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "NOT_COORDINATOR", before]);
 });
 
-/** The owner channel's run, its forced command and its fixture for the plant: its folders and GitHub's bare repository. */
+/**
+ * The owner channel's run, its forced command and its fixture for the project: its folders and GitHub's bare
+ * repository.
+ */
 type Channel = {
 	readonly remote: string;
 	readonly run: () => Promise<number>;
@@ -320,10 +328,11 @@ type Channel = {
 };
 
 /**
- * The owner channel of the plant's project `repo`: root's entries among its credentials, beside a token, a state folder,
- * the plant's folder of the copies, and a bare clone of the plant in GitHub's place, as after the owner's last hand push.
+ * The owner channel of the test project `repo`: root's entries among its credentials, beside a token, a state folder,
+ * the project's folder of the copies, and a bare clone of the project in GitHub's place, as after the owner's last hand
+ * push.
  */
-async function ownerChannel(p: Plant): Promise<Channel> {
+async function ownerChannel(p: TestProject): Promise<Channel> {
 	const [credentials, state, remote] = [
 		join(p.parent, "owner-credentials"),
 		join(p.parent, "owner-state"),
@@ -392,10 +401,10 @@ test("T-22: after hold, the sweep and replay, GitHub's main is A then B′ with 
 });
 
 /**
- * A done job whose branch starts at the plant's HEAD with one commit of `src/later.ts`, made in a worktree that is
+ * A done job whose branch starts at the project's HEAD with one commit of `src/later.ts`, made in a worktree that is
  * removed after the commit, and its record written by hand, as a finished job's; its id.
  */
-async function laterJob(p: Plant): Promise<string> {
+async function laterJob(p: TestProject): Promise<string> {
 	const id = "2026-12-02-later-0a0b0c50";
 	const branch = `limen/${id}`;
 	const worktree = join(p.parent, "later");
@@ -417,7 +426,7 @@ type HeldWithJob = { readonly a: string; readonly u: string; readonly job: strin
  * Covered A, uncovered U, covered B, then a done job whose branch starts at B; the owner channel's run stops at U, the
  * owner holds U, and the seat sweep moves U and B onto U's held branch and `main` back to A.
  */
-async function heldWithLaterJob(p: Plant, channel: Channel): Promise<HeldWithJob> {
+async function heldWithLaterJob(p: TestProject, channel: Channel): Promise<HeldWithJob> {
 	const a = await landJob(p, { "src/a.ts": "a\n" });
 	const u = await commitFiles(p, { "src/hand.ts": "by hand\n" }, "an uncovered commit");
 	await landJob(p, { "src/b.ts": "b\n" });

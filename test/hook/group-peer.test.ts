@@ -31,7 +31,6 @@ import {
 	groupsOn,
 	jobDir,
 	limen,
-	plant,
 	publishTeams,
 	registerThisProcess,
 	release,
@@ -40,11 +39,12 @@ import {
 	TEAM_ROUTE,
 	TICKET,
 	testCopyRoot,
+	testProject,
 	until,
 	waitJob,
 	within,
 	writeRecord,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 /** The handlers that the hook registers on a fake `pi`, by the event's name. */
 function registered(): Map<string, unknown> {
@@ -770,7 +770,7 @@ const HOLD = join(dirname(dirname(TICKET)), "F003-hold");
 // and gives it the batch as a message; every batch is answered once. The workers' tasks hold the team's approach note
 // as well, so their spawns in it refuse (GROUP_WORKER_SPAWN) and the second worker blocks until the test releases it.
 test("a team's job with a worker allowance gets each worker's end once, the last after its run would have ended, and runs no wait", async (t) => {
-	const p = await plant({ modules: ["group"] });
+	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	// The registered coordinator, which starts the group, is this process (R-206 Change 3).
 	await registerThisProcess(p.root);

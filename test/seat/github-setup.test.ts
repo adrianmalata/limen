@@ -526,7 +526,7 @@ async function outside(seat: Seat): Promise<string> {
 }
 
 /**
- * Plants, before the install, a symbolic link at `link(seat)`, below a folder the poller's account owns, naming the
+ * Places, before the install, a symbolic link at `link(seat)`, below a folder the poller's account owns, naming the
  * folder `<root>/outside`; the install must refuse it before any change and leave the folder as it was (A-025).
  */
 async function linkedRefusal(t: TestContext, link: (seat: Seat) => string) {
@@ -539,7 +539,7 @@ async function linkedRefusal(t: TestContext, link: (seat: Seat) => string) {
 	return run;
 }
 
-// Review round 1, finding 1: root chowned and chmodded by path, so a link the poller's account planted below its home
+// Review round 1, finding 1: root chowned and chmodded by path, so a link the poller's account placed below its home
 // moved root's change onto the folder the link names.
 test("the install refuses a state root that is a symbolic link with exit 1, names it, and leaves the folder it names as it was", async (t) => {
 	const run = await linkedRefusal(t, stateRoot);
@@ -564,8 +564,8 @@ test("the install refuses a pin that is a symbolic link with exit 1 and leaves t
 test("a state root that becomes a symbolic link during the install ends it with exit 4 and its owner and mode reach no folder through it", async (t) => {
 	const seat = await fixtureSeat(t);
 	const folder = await outside(seat);
-	const plant = () => symlinkSync(folder, stateRoot(seat));
-	const { run } = seatRunner(seat, { during: { program: "usermod", act: plant } });
+	const placeLink = () => symlinkSync(folder, stateRoot(seat));
+	const { run } = seatRunner(seat, { during: { program: "usermod", act: placeLink } });
 	const outcome = await setup(seat, install(seat), run);
 	assert.deepEqual([outcome.code, (await lstat(folder)).mode & 0o7777], [4, 0o755], outcome.stderr);
 	assert.match(outcome.stderr, /var\/lib\/limen-github\/state/);

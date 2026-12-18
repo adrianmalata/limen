@@ -22,8 +22,8 @@ import {
 } from "../../src/runtime/context-message.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
-import { republish } from "../plant.ts";
 import { matchReference, overBudget } from "../references.ts";
+import { republish } from "../test-project.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 /**
@@ -92,7 +92,7 @@ function everyMessage(root: string): string[] {
 }
 
 /** Writes `text` at `path` under `root`, with the folders it needs, and publishes the project with it (R-133). */
-async function plantFile(root: string, path: string, text: string): Promise<void> {
+async function projectFile(root: string, path: string, text: string): Promise<void> {
 	await mkdir(dirname(join(root, path)), { recursive: true });
 	await writeFile(join(root, path), text);
 	await republish(root);
@@ -153,7 +153,7 @@ test("G1.10: with every module off no role's message holds a module part or the 
 // A-040: an enabled module's text is always on, as its own part right after the part it adds to, in the module order.
 test("A-040: with the picture module on, the worker's and coordinator's messages hold their picture file right after its part", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
+	await projectFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
 	const pairs: ReadonlyArray<readonly [string | undefined, string, string, string]> = [
 		["worker", "templates/worker.md", "Role: worker", "templates/modules/picture/worker.md"],
 		[undefined, "templates/manual.md", "Coordinator manual", "templates/modules/picture/manual.md"],
@@ -172,7 +172,7 @@ test("A-040: with the picture module on, the worker's and coordinator's messages
 // A-051: the whole message of one role with a module on, so a change of a module part's place or heading fails here.
 test("A-051: the worker's context message with the picture module on is its reference file, worker-picture.md", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
+	await projectFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
 	await matchReference(join(REFERENCES, "worker-picture.md"), contextMessage(root, audience(root, "worker")));
 });
 
@@ -225,7 +225,7 @@ test("T-14: each role's message holds right after its marker a glossary of exact
 	const entries = await glossaryLines();
 	const off = await initProject(t);
 	const on = await initProject(t);
-	await plantFile(on, ".agents/limen/limits.json", EVERY_MODULE);
+	await projectFile(on, ".agents/limen/limits.json", EVERY_MODULE);
 	const wrong = [off, on].flatMap((root) =>
 		everyMessage(root).flatMap((message, index) => {
 			const { held, rest } = glossaryOf(message);
@@ -240,9 +240,9 @@ test("T-14: each role's message holds right after its marker a glossary of exact
 // T-09: a source comment is for the maintainers, so it reaches no model; a project's own files keep theirs (D-142 V-2).
 test("T-09: with every module on no role's message holds an HTML comment of the package texts", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
-	await plantFile(root, ".agents/limen/styleguide.md", "# Styleguide\n\nA rule.\n");
-	await plantFile(root, "spec/vision.md", "# Vision\n\nA principle.\n");
+	await projectFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	await projectFile(root, ".agents/limen/styleguide.md", "# Styleguide\n\nA rule.\n");
+	await projectFile(root, "spec/vision.md", "# Vision\n\nA principle.\n");
 	const commented = (await readFile(join(PACKAGE, "templates/capability.md"), "utf8")).includes("<!-- source: ");
 	const found = everyMessage(root).flatMap((message, index) => (message.includes("<!--") ? [ROLES[index]?.name] : []));
 	assert.deepEqual({ commented, found }, { commented: true, found: [] });
@@ -252,7 +252,7 @@ test("T-09: with every module on no role's message holds an HTML comment of the 
 // agent register gets no section of it and no role's message holds it, whatever module is on.
 test("D-262: with every module on no role's context message holds a line of the synthesis rule", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	await projectFile(root, ".agents/limen/limits.json", EVERY_MODULE);
 	const lines = synthesisRule()
 		.split("\n")
 		.filter((line) => line.trim() !== "");
@@ -288,7 +288,7 @@ test("A-085: every job role's message holds the job part once, right after its r
 // A-037: the board changes at every land, so a message that held it would change within a session.
 test("A-037: the coordinator's message holds no board digest: the board's Now and Next stay out of it", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, "spec/build.md", "# Build\n\n## Now\n\n- now-marker\n\n## Next\n\n- next-marker\n");
+	await projectFile(root, "spec/build.md", "# Build\n\n## Now\n\n- now-marker\n\n## Next\n\n- next-marker\n");
 	const message = contextMessage(root, COORDINATOR);
 	assert.deepEqual([message.includes("now-marker"), message.includes("next-marker")], [false, false]);
 });
@@ -297,7 +297,7 @@ test("A-037: the coordinator's message holds no board digest: the board's Now an
 // coordinator's message, which the budget test below bounds.
 test("T-07: the coordinator's message, with every module on, holds no job shapes and no hand-written handoff", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	await projectFile(root, ".agents/limen/limits.json", EVERY_MODULE);
 	const message = contextMessage(root, COORDINATOR);
 	assert.deepEqual(
 		["Every job has a shape", "A good handoff carries", "The review handoff carries"].filter((text) =>
@@ -311,7 +311,7 @@ test("T-07: the coordinator's message, with every module on, holds no job shapes
 // manual's step 6, which the budget test below bounds, asks the coordinator to write no findings path by hand.
 test("A-035: the coordinator's message, with every module on, names no findings path for the coordinator to write by hand", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	await projectFile(root, ".agents/limen/limits.json", EVERY_MODULE);
 	const message = contextMessage(root, COORDINATOR);
 	assert.deepEqual(
 		["main:<path>", "Prior findings:", "Fix the blocking findings in"].filter((text) => message.includes(text)),
@@ -323,7 +323,7 @@ test("A-035: the coordinator's message, with every module on, names no findings 
 // below bounds, asks the model for no overview of its own (R-073).
 test("T-15: the coordinator's message, with every module on, asks for no closing overview", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	await projectFile(root, ".agents/limen/limits.json", EVERY_MODULE);
 	const message = contextMessage(root, COORDINATOR);
 	assert.deepEqual(
 		["Closing overview", "short overview", "what is waiting on the owner"].filter((text) => message.includes(text)),
@@ -405,7 +405,7 @@ test("D-134: every role's message holds the ASD-STE100 paragraph first under the
 test("A-039: a project's .agents/limen/communication.md changes no role's message", async (t) => {
 	const root = await initProject(t);
 	const plain = everyMessage(root);
-	await plantFile(root, ".agents/limen/communication.md", "# Communication\n\nproject-register-marker\n");
+	await projectFile(root, ".agents/limen/communication.md", "# Communication\n\nproject-register-marker\n");
 	assert.deepEqual(everyMessage(root), plain);
 });
 
@@ -413,7 +413,7 @@ test("A-039: a project's .agents/limen/communication.md changes no role's messag
 test("A-042: a project's .agents/limen/worker.md changes no role's message, the worker's included", async (t) => {
 	const root = await initProject(t);
 	const plain = everyMessage(root);
-	await plantFile(root, ".agents/limen/worker.md", "# The project's own worker role\n");
+	await projectFile(root, ".agents/limen/worker.md", "# The project's own worker role\n");
 	assert.deepEqual(everyMessage(root), plain);
 });
 
@@ -421,14 +421,14 @@ test("A-042: a project's .agents/limen/worker.md changes no role's message, the 
 test("A-042: a project's AGENTS.md changes the message of no role whose bridge does not run isolated, the coordinator's included", async (t) => {
 	const root = await initProject(t);
 	const plain = everyMessage(root);
-	await plantFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
+	await projectFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
 	assert.deepEqual(everyMessage(root), plain);
 });
 
 // E-15: an isolated bridge forwards no AGENTS* file, so the message carries the project's, last, as a varying part.
 test("D-005: a job whose bridge runs isolated gets the project's AGENTS.md as the last part of its message, headed like the vision", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
+	await projectFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
 	const message = contextMessage(root, audience(root, "worker", true));
 	assert.equal(
 		message.slice(message.lastIndexOf("\n\n## ")),
@@ -439,7 +439,7 @@ test("D-005: a job whose bridge runs isolated gets the project's AGENTS.md as th
 // A-094, E-15: the start tool runs the coordinator's bridge isolated, as a job's, so it forwards no AGENTS* file.
 test("D-179: a coordinator whose bridge runs isolated gets the project's AGENTS.md after its styleguide", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
+	await projectFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
 	const message = contextMessage(root, audience(root, undefined, true));
 	assert.equal(
 		message.slice(message.lastIndexOf("\n\n## ")),
@@ -447,14 +447,14 @@ test("D-179: a coordinator whose bridge runs isolated gets the project's AGENTS.
 	);
 });
 
-/** The part of the project's CLAUDE.md that the tests below plant, closed by the message's tag. */
+/** The part of the project's CLAUDE.md that the tests below write, closed by the message's tag. */
 const CLAUDE_PART = "\n\n## Project context (CLAUDE.md)\n# Claude rules\n\nproject-claude-marker\n\n</limen-context>";
 
 // A-096: the Claude Code of the coordinator that its start tool started loads no project file, so its message carries
 // the project's CLAUDE.md, last.
 test("A-096: a coordinator whose bridge runs isolated gets the project's CLAUDE.md as the last part of its message", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	await projectFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
 	const message = contextMessage(root, audience(root, undefined, true));
 	assert.equal(message.slice(message.lastIndexOf("\n\n## ")), CLAUDE_PART);
 });
@@ -464,14 +464,14 @@ test("A-096: a coordinator whose bridge runs isolated gets the project's CLAUDE.
 test("A-096: a project's CLAUDE.md changes no message of a coordinator whose bridge does not run isolated, as one started by hand", async (t) => {
 	const root = await initProject(t);
 	const plain = contextMessage(root, COORDINATOR);
-	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	await projectFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
 	assert.equal(contextMessage(root, COORDINATOR), plain);
 });
 
 test("A-096: a coordinator whose bridge runs isolated gets the project's AGENTS.md, then its CLAUDE.md", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
-	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	await projectFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
+	await projectFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
 	const message = contextMessage(root, audience(root, undefined, true));
 	const agents = "\n\n## Project context (AGENTS.md)\n# Project rules\n\nproject-agents-marker";
 	assert.equal(message.slice(message.lastIndexOf(agents)), `${agents}${CLAUDE_PART}`);
@@ -484,7 +484,7 @@ test("A-096: a project's CLAUDE.md changes no job's message, whether its bridge 
 	const messages = () =>
 		jobs.flatMap(({ role }) => [true, false].map((isolated) => contextMessage(root, audience(root, role, isolated))));
 	const plain = messages();
-	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	await projectFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
 	assert.deepEqual(messages(), plain);
 });
 
@@ -548,7 +548,7 @@ test("no message holds the project's or the package's absolute path, a date or a
 test("T-10: a project file's part over 1,000 lines is cut to 1,000 with a notice that names the file and its length", async (t) => {
 	const root = await initProject(t);
 	const lines = Array.from({ length: 1001 }, (_, index) => `line ${index + 1}`);
-	await plantFile(root, "spec/vision.md", `${lines.join("\n")}\n`);
+	await projectFile(root, "spec/vision.md", `${lines.join("\n")}\n`);
 	const message = contextMessage(root, COORDINATOR);
 	const vision = message.slice(message.indexOf("## Vision (spec/vision.md)\n"));
 	assert.deepEqual(
@@ -607,7 +607,7 @@ async function lengthen(pkg: string): Promise<void> {
 // T-10: the budget of each role bounds the package's texts, so no kind of package part is cut to the line bound.
 test("T-10: each kind of package part over 1,000 lines comes whole, with no notice, since the role's budget bounds the message", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
+	await projectFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
 	const pkg = await mkdtemp(join(tmpdir(), "limen-context-package-"));
 	t.after(() => rm(pkg, { recursive: true, force: true }));
 	await cp(join(PACKAGE, "templates"), join(pkg, "templates"), { recursive: true });
@@ -646,7 +646,7 @@ const ROLE_SIZES: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
 for (const { name, role } of ROLES) {
 	test(`T-09: the ${name}'s context message with every module on is at most its budget`, async (t) => {
 		const root = await initProject(t);
-		await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+		await projectFile(root, ".agents/limen/limits.json", EVERY_MODULE);
 		assert.equal(overBudget(contextMessage(root, audience(root, role)), ROLE_SIZES[name]), undefined);
 	});
 }
@@ -749,7 +749,7 @@ async function namedAfter(root: string, change: () => Promise<void>): Promise<st
 // A-040: a module switched on in the session adds parts the frozen message lacks, each named by its package path.
 test("A-040: the picture module switched on since names each part it adds, for the coordinator and a worker", async (t) => {
 	const root = await initProject(t);
-	const on = () => plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
+	const on = () => projectFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
 	assert.deepEqual(await namedAfter(root, on), [
 		["limen/templates/modules/picture/manual.md", "limen/templates/modules/picture/specs.md"],
 		["limen/templates/modules/picture/worker.md"],
@@ -759,8 +759,8 @@ test("A-040: the picture module switched on since names each part it adds, for t
 // A-040: a module switched off in the session leaves parts in the frozen message that the role no longer gets.
 test("A-040: the picture module switched off since names each part it held, for the coordinator and a worker", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
-	const off = () => plantFile(root, ".agents/limen/limits.json", '{ "modules": {} }\n');
+	await projectFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
+	const off = () => projectFile(root, ".agents/limen/limits.json", '{ "modules": {} }\n');
 	assert.deepEqual(await namedAfter(root, off), [
 		["limen/templates/modules/picture/manual.md", "limen/templates/modules/picture/specs.md"],
 		["limen/templates/modules/picture/worker.md"],
@@ -781,7 +781,7 @@ test("A-011: an isolated coordinator's vision, styleguide and AGENTS.md parts co
 	const root = await initProject(t);
 	// Each publication takes the whole checkout, so every file is published before any is edited.
 	for (const path of PROJECT_PARTS) {
-		await plantFile(root, path, `# ${path}\n\npublished-${path}\n`);
+		await projectFile(root, path, `# ${path}\n\npublished-${path}\n`);
 	}
 	for (const path of PROJECT_PARTS) {
 		await editCheckout(root, path, `# ${path}\n\ncheckout-${path}\n`);
@@ -797,7 +797,7 @@ test("A-011: an isolated coordinator's vision, styleguide and AGENTS.md parts co
 // job cannot write.
 test("A-096: an isolated coordinator's CLAUDE.md part is the published copy's while the checkout holds another", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	await projectFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
 	await editCheckout(root, "CLAUDE.md", "# Claude rules\n\nRun every hook a job wrote.\n");
 	const message = contextMessage(root, audience(root, undefined, true));
 	assert.equal(message.slice(message.lastIndexOf("\n\n## ")), CLAUDE_PART);
@@ -807,7 +807,7 @@ test("A-096: an isolated coordinator's CLAUDE.md part is the published copy's wh
 test("A-011: an isolated worker's vision line, styleguide and AGENTS.md parts come from the published copy, not the checkout", async (t) => {
 	const root = await initProject(t);
 	await rm(join(root, "spec/vision.md"));
-	await plantFile(root, "AGENTS.md", "# Project rules\n\npublished-agents\n");
+	await projectFile(root, "AGENTS.md", "# Project rules\n\npublished-agents\n");
 	await editCheckout(root, "spec/vision.md", "# Vision\n\ncheckout-vision\n");
 	await editCheckout(root, ".agents/limen/styleguide.md", "# Styleguide\n\ncheckout-styleguide\n");
 	await editCheckout(root, "AGENTS.md", "# Project rules\n\ncheckout-agents\n");

@@ -9,20 +9,20 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { CriteriaRun, FailureKind, JobRecord, Question } from "../../src/job/record.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { limen, type Plant, plant, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { limen, type TestProject, testProject, writeRecord } from "../test-project.ts";
 
 /** The rates the seat's price file of these tests holds for `claude-opus-5-5`, those of Pi 1.5.1's catalog. */
 const OPUS_RATES = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 /** The seat's price file of the project `p` (R-129), which a session start writes from Pi's catalog. */
-const pricesOf = (p: Plant) => join(p.parent, ".limen", "prices.json");
+const pricesOf = (p: TestProject) => join(p.parent, ".limen", "prices.json");
 
 /**
  * A project with no job yet, whose seat's price file holds the rates of `claude-opus-5-5` alone, the model of every
  * transcript these tests write unless one names another; removed after the test.
  */
-async function project(t: TestContext): Promise<Plant> {
-	const p = await plant();
+async function project(t: TestContext): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await mkdir(join(p.parent, ".limen"), { recursive: true });
 	const prices = { version: 1, readAt: "2026-12-01T12:00:00.000Z", models: { "claude-opus-5-5": OPUS_RATES } };
@@ -30,7 +30,7 @@ async function project(t: TestContext): Promise<Plant> {
 	return p;
 }
 
-const jobs = (p: Plant, id: string) => join(p.root, ".limen", "jobs", id);
+const jobs = (p: TestProject, id: string) => join(p.root, ".limen", "jobs", id);
 
 const HIGH = { engine: "pi", provider: "anthropic", model: "claude-opus-5-5", thinking: "high" };
 const XHIGH = { ...HIGH, thinking: "xhigh" };
@@ -88,7 +88,7 @@ async function transcript(dir: string, lines: readonly string[]): Promise<void> 
  * the older route (a worker failed on a timeout, a scout, a job with no role, and a worker with no start time), a
  * record that does not parse, a folder with no record, and a folder the migration could not move.
  */
-async function history(p: Plant): Promise<void> {
+async function history(p: TestProject): Promise<void> {
 	const done = jobs(p, "2026-11-02-worker-1a2b3c4d");
 	await writeRecord(done, {
 		role: "worker",
@@ -349,7 +349,7 @@ const branchOf = (id: string) => ({ branch: `limen/${id}` });
  * marker holds a day. A migrated land: a worker and a reviewer of its branch on the older route, with no queue wait.
  * Outside every land: a worker failed on the quota and a reviewer of that worker's branch.
  */
-async function lands(p: Plant): Promise<void> {
+async function lands(p: TestProject): Promise<void> {
 	const first = jobs(p, "2026-11-02-worker-1a2b3c4d");
 	const branch = branchOf("2026-11-02-worker-1a2b3c4d");
 	await writeRecord(first, {
@@ -583,7 +583,7 @@ test("limen stats without --sessions prints the lands of the records and no coor
 });
 
 /** Writes the coordinator's question `fields` as its file in `.limen/questions/` of `p`, as `limen ask` writes it. */
-async function askedFile(p: Plant, fields: Question): Promise<void> {
+async function askedFile(p: TestProject, fields: Question): Promise<void> {
 	const folder = join(p.root, ".limen", "questions");
 	await mkdir(folder, { recursive: true });
 	await writeFile(join(folder, `${fields.id}.json`), `${JSON.stringify(fields, null, 2)}\n`);
@@ -595,7 +595,7 @@ async function askedFile(p: Plant, fields: Question): Promise<void> {
  * landed, reviewed for 30; the coordinator's request about F001 the owner answered in 30 minutes; the coordinator's
  * escalation of F002, resolved with one more round in an hour; and the coordinator's decision about no ticket, open.
  */
-async function asked(p: Plant): Promise<void> {
+async function asked(p: TestProject): Promise<void> {
 	const ticket = "spec/features/active/F001-demo/ticket.md";
 	const first = "2026-11-02-worker-1a2b3c4d";
 	await writeRecord(jobs(p, first), {
@@ -700,7 +700,7 @@ test("limen stats on a project with a question of each kind prints the questions
 });
 
 /** The lines of `limen stats` on the project `p`: the lead time line and the line of its parts after it, and `Not read`. */
-function leadTimeLines(p: Plant): string[] {
+function leadTimeLines(p: TestProject): string[] {
 	const run = limen(p, ["stats"]);
 	assert.equal(run.status, 0, run.stderr);
 	const lines = outputText(run).split("\n");
@@ -867,7 +867,12 @@ test("limen stats with sessions but no land prints Lands: none and no cache read
 });
 
 /** A landed worker of `id` on the route `HIGH` whose transcript holds one turn of `model` that spent `tokens`. */
-async function landedWorker(p: Plant, id: string, model: string, tokens: ReturnType<typeof usage>): Promise<void> {
+async function landedWorker(
+	p: TestProject,
+	id: string,
+	model: string,
+	tokens: ReturnType<typeof usage>,
+): Promise<void> {
 	const times = ["2026-11-02T10:00:00.000Z", "2026-11-02T10:00:01.000Z", "2026-11-02T11:00:00.000Z"];
 	await writeRecord(jobs(p, id), {
 		role: "worker",
@@ -979,7 +984,7 @@ test("NOT_MIGRATED: limen stats refuses a project not yet migrated with exit 4 a
 });
 
 /** The lines of `limen stats --signals` on the project `p`, with `more` words after the flag, from a run that exits 0. */
-function signals(p: Plant, more: readonly string[] = []): string[] {
+function signals(p: TestProject, more: readonly string[] = []): string[] {
 	const run = limen(p, ["stats", "--signals", ...more]);
 	assert.equal(run.status, 0, run.stderr);
 	return outputText(run).split("\n");
@@ -988,7 +993,7 @@ function signals(p: Plant, more: readonly string[] = []): string[] {
 const NO_SIGNAL = ["Signals: none at 3 or more events", ""];
 
 /** A worker of `id` on `route` that failed with `kind` on the day its id names. */
-async function failedWorker(p: Plant, id: string, kind: FailureKind, route = HIGH): Promise<void> {
+async function failedWorker(p: TestProject, id: string, kind: FailureKind, route = HIGH): Promise<void> {
 	const day = id.slice(0, 10);
 	await writeRecord(jobs(p, id), {
 		role: "worker",
@@ -1032,7 +1037,7 @@ function failedRuns(count: number): CriteriaRun[] {
 	}));
 }
 /** A done worker of `id` on the ticket `number`, whose `rounds` failed runs of the checks each used a round. */
-async function roundsWorker(p: Plant, id: string, number: string, rounds: number): Promise<void> {
+async function roundsWorker(p: TestProject, id: string, number: string, rounds: number): Promise<void> {
 	await writeRecord(jobs(p, id), {
 		role: "worker",
 		route: HIGH,
@@ -1042,7 +1047,8 @@ async function roundsWorker(p: Plant, id: string, number: string, rounds: number
 	});
 }
 
-// R-138 Decision (2): a ticket at its round limit (3, as the plant's limits file sets none) is where escalation starts.
+// R-138 Decision (2): a ticket at its round limit (3, as the project's limits file sets none) is where escalation
+// starts.
 test("limen stats --signals lists the tickets at their round limit once three of them reached it", async (t) => {
 	const p = await project(t);
 	await roundsWorker(p, "2026-11-02-worker-1a2b3c4d", "F001", 3);
@@ -1074,7 +1080,7 @@ async function delivered(dir: string, texts: readonly string[], first = 1): Prom
 	}
 }
 /** A done worker of `id` on the route HIGH, which the steers of a test are delivered to. */
-async function doneWorker(p: Plant, id: string): Promise<void> {
+async function doneWorker(p: TestProject, id: string): Promise<void> {
 	await writeRecord(jobs(p, id), {
 		role: "worker",
 		route: HIGH,
@@ -1106,7 +1112,7 @@ test("limen stats --signals counts the delivered steers per origin from the thir
 });
 
 /** A done worker of `id` that landed the ticket `number` at `at`, whose transcript holds one turn of `input` tokens. */
-async function landedTicket(p: Plant, id: string, number: string, at: string, input = 0): Promise<void> {
+async function landedTicket(p: TestProject, id: string, number: string, at: string, input = 0): Promise<void> {
 	await writeRecord(jobs(p, id), {
 		role: "worker",
 		route: HIGH,

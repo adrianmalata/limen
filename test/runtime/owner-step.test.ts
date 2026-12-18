@@ -10,7 +10,7 @@ import { LimenError } from "../../src/outcome.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { ownerStep } from "../../src/runtime/owner-step.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, own, repository, writeRecord } from "../plant.ts";
+import { git, own, repository, writeRecord } from "../test-project.ts";
 
 const AT = "2026-12-03T10:00:00.000Z";
 const LATER = "2026-12-03T11:00:00.000Z";

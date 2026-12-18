@@ -14,30 +14,30 @@ import { GUARD_MARKER, mainGuardState, mainGuardText } from "../../src/project/m
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { generateBoard, treeBoard } from "../../src/spec/board.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	git,
 	installHook,
 	limen,
-	type Plant,
-	plant,
 	RUN_STARTED,
 	republish,
 	switchModules,
+	type TestProject,
 	TICKET,
+	testProject,
 	writeLimits,
 	writeRecord,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 /** A project with no job yet; removed after the test. */
-async function project(t: TestContext): Promise<Plant> {
-	const p = await plant();
+async function project(t: TestContext): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	return p;
 }
 
 /** Writes the folder `id` of the older record with `files`, each a path below the folder and its text. */
-async function oldFolder(p: Plant, id: string, files: Readonly<Record<string, string>>): Promise<string> {
+async function oldFolder(p: TestProject, id: string, files: Readonly<Record<string, string>>): Promise<string> {
 	const dir = join(p.root, ".limen", "jobs", id);
 	await mkdir(dir, { recursive: true });
 	for (const [name, text] of Object.entries(files)) {
@@ -504,7 +504,7 @@ function markersOf(dir: string) {
  * Three finished records of this Limen with no marker, each with its worktree gone: one that land's closing commit
  * names, one whose `limen/abandon/<id>` branch exists, and one with neither; with the markers the migration owes them.
  */
-async function unmarkedJobs(p: Plant) {
+async function unmarkedJobs(p: TestProject) {
 	const [landed, abandoned, open] = ["2026-11-17-old-1a2b3c4d", "2026-11-17-gone-5e6f7a8b", "2026-11-17-open-9c0d1e2f"];
 	const dirs = [landed, abandoned, open].map((id) => join(p.root, ".limen", "jobs", id));
 	for (const dir of dirs) {
@@ -761,7 +761,7 @@ test("the report names a damaged archived record it could not read and calls the
 });
 
 /** Writes the run `id` of the group of `p`'s ticket with `fields`, as group start and its later steps leave it. */
-async function groupRun(p: Plant, id: string, fields: Readonly<Record<string, unknown>>): Promise<void> {
+async function groupRun(p: TestProject, id: string, fields: Readonly<Record<string, unknown>>): Promise<void> {
 	const run = { id, root: p.root, feature: dirname(TICKET), ...RUN_STARTED, members: [], ...fields };
 	await mkdir(join(p.root, ".limen/groups", id), { recursive: true });
 	await writeFile(join(p.root, ".limen/groups", id, "run.json"), `${JSON.stringify(run)}\n`);
@@ -911,7 +911,7 @@ test("the report names each owner file and spec/build.md in which the checkout d
 // R-137 Change 4, Risk 1: a module switched on only by a checkout edit is off once the readers take the copy, so the
 // report names it; a module the copy switches on too is not named. The changed limits file is the file line's.
 test("the report names each module switched on only in the checkout, and none the published copy switches on too", async (t) => {
-	const p = await plant({ modules: ["github"] });
+	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
 	await switchModules(p.root, ["github", "group"]);
 	const run = limen(p, ["migrate", "--dry-run"]);
@@ -956,7 +956,7 @@ test("with no published copy the report names each owner file in which the check
 // last hand push publishes it, so the report names a module switched on only by a checkout edit, and not one HEAD
 // switches on too. The changed limits file is the file line's.
 test("with no published copy the report names each module switched on only in the checkout, and none HEAD switches on too", async (t) => {
-	const p = await plant({ modules: ["github"] });
+	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
 	await rm(copyLayout(p.root, p.env.LIMEN_COPY_ROOT).link);
 	await switchModules(p.root, ["github", "group"]);
@@ -1241,7 +1241,7 @@ const QUOTED = "spec/features/active/F003-quoted/ticket.md";
 const NEXT = "spec/features/planned/F002-next/ticket.md";
 
 /** Writes `tickets`, each a path and its text, and commits them on the checked-out branch; the commit's day. */
-async function commitTickets(p: Plant, tickets: Readonly<Record<string, string>>): Promise<string> {
+async function commitTickets(p: TestProject, tickets: Readonly<Record<string, string>>): Promise<string> {
 	for (const [path, text] of Object.entries(tickets)) {
 		await mkdir(dirname(join(p.root, path)), { recursive: true });
 		await writeFile(join(p.root, path), text);
@@ -1506,8 +1506,8 @@ function printedProse(holder: string): string[] {
 	];
 }
 
-/** Commits `OLD_BOARD` in place of the plant's board, as a person wrote it; the commit that holds it. */
-async function commitOldBoard(p: Plant): Promise<string> {
+/** Commits `OLD_BOARD` in place of the project's board, as a person wrote it; the commit that holds it. */
+async function commitOldBoard(p: TestProject): Promise<string> {
 	await writeFile(join(p.root, BOARD), OLD_BOARD);
 	git(p.root, "commit", "-qam", "an older board written by hand");
 	return git(p.root, "rev-parse", "HEAD");
@@ -1713,8 +1713,8 @@ test("--dry-run names an uncommitted edit of the board as refused, writes nothin
 	);
 });
 
-/** A workspace with no Git beside the plant's project, holding `OLD_BOARD`; its root. */
-async function oldBoardWorkspace(p: Plant): Promise<string> {
+/** A workspace with no Git beside the test project, holding `OLD_BOARD`; its root. */
+async function oldBoardWorkspace(p: TestProject): Promise<string> {
 	const workspace = join(p.parent, "workspace");
 	await mkdir(join(workspace, ".agents/limen"), { recursive: true });
 	await mkdir(join(workspace, "spec"), { recursive: true });
@@ -1798,7 +1798,7 @@ test("NOT_MIGRATED: a spawn in a project not yet migrated refuses with exit 4 an
 	assert.deepEqual(readdirSync(p.parent).sort(), beside, "no worktree root beside the repository");
 });
 
-/** The place of the hook on main in a plant, whose configuration names no hooks folder. */
+/** The place of the hook on main in a test project, whose configuration names no hooks folder. */
 const GUARD = ".git/hooks/reference-transaction";
 /** The map watch's hook (R-007) as `picture watch on` wrote it, and a guard of an older release. */
 const OLDER_HOOKS = {

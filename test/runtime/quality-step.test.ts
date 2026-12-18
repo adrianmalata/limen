@@ -9,7 +9,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { projectWakes } from "../../src/project/project-wake.ts";
 import { qualityStep } from "../../src/runtime/quality-step.ts";
-import { git, repository, republish, testCopyRoot, writeLimits } from "../plant.ts";
+import { git, repository, republish, testCopyRoot, writeLimits } from "../test-project.ts";
 
 /** The limits of a project whose owner switched the quality module on and set nothing else of it. */
 const QUALITY_ON = { modules: { quality: true } } as const;

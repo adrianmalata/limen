@@ -6,6 +6,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	git,
 	herdrFake,
@@ -13,21 +14,20 @@ import {
 	jobRecord,
 	limen,
 	nestedJob,
-	type Plant,
-	plant,
 	recordTab,
 	spawnJob,
+	type TestProject,
 	TICKET,
+	testProject,
 	waitJob,
 	writeRecord,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 /** The cause of a kept worktree whose nested repository `vendor/lib` holds a commit the project's repository lacks. */
 const UNSAVED = "the nested repository vendor/lib holds a commit that the project's repository lacks";
 
-/** A done job of the plant whose branch holds one commit outside HEAD: its id, branch, worktree and tip. */
-function doneJob(p: Plant): { id: string; branch: string; worktree: string; tip: string } {
+/** A done job of the project whose branch holds one commit outside HEAD: its id, branch, worktree and tip. */
+function doneJob(p: TestProject): { id: string; branch: string; worktree: string; tip: string } {
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	const [branch, worktree] = [jobRecord(p, id)?.branch ?? "", jobRecord(p, id)?.worktree ?? ""];
@@ -36,7 +36,7 @@ function doneJob(p: Plant): { id: string; branch: string; worktree: string; tip:
 
 /**
  * Changes the worktree as a job that stopped half way leaves it: an edit of a tracked file, a deleted tracked file, an
- * untracked file in a new folder, and an ignored file (the plant ignores `.limen/`).
+ * untracked file in a new folder, and an ignored file (the project ignores `.limen/`).
  */
 async function leaveWork(worktree: string): Promise<void> {
 	await writeFile(join(worktree, "README.md"), "plant, edited\n");
@@ -54,7 +54,7 @@ function shown(root: string, ref: string, path: string): string | undefined {
 }
 
 test("limen abandon: a done job's work goes on limen/abandon/<id> above its worktree's HEAD, its branch stays and its worktree goes", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	await leaveWork(job.worktree);
@@ -86,7 +86,7 @@ test("abandon names a moved worktree it cannot delete on a line of its output, a
 		t.skip("root deletes a file whatever the folder's mode");
 		return;
 	}
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	await leaveWork(job.worktree);
@@ -113,7 +113,7 @@ test("abandon names a moved worktree it cannot delete on a line of its output, a
 
 // A-002: before R-031 only the branch's existence said that a job was abandoned; the record now holds what was saved.
 test("abandon writes the abandoned marker with its branch, its commit and the time once it removed the worktree", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	await leaveWork(job.worktree);
@@ -129,7 +129,7 @@ test("abandon writes the abandoned marker with its branch, its commit and the ti
 });
 
 /** The lines of the section of `limen status` that lists unlanded work, without its header. */
-function unlandedLines(p: Plant): string[] {
+function unlandedLines(p: TestProject): string[] {
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	const lines = run.stdout.split("\n");
@@ -139,7 +139,7 @@ function unlandedLines(p: Plant): string[] {
 
 // D-088: the marker says that the branch holds the whole worktree, so a worktree abandon keeps leaves the job open.
 test("abandon writes no abandoned marker when it keeps the worktree, so the job's unlanded work stays listed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	git(p.root, "worktree", "lock", job.worktree);
@@ -153,7 +153,7 @@ test("abandon writes no abandoned marker when it keeps the worktree, so the job'
 // R-030, Decision 2: R-031 replaces the branch test with the record's marker, so a branch of that name made by hand
 // resolves nothing; before R-031 its existence alone took the job off the list and let a worker spawn.
 test("a limen/abandon/<id> branch without the record's abandoned marker resolves no job, which status still lists", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	git(p.root, "worktree", "remove", job.worktree);
@@ -167,7 +167,7 @@ test("a limen/abandon/<id> branch without the record's abandoned marker resolves
 
 // T-28 (3): the worktree holds every kind of change; what Git does not ignore is on the branch byte for byte.
 test("abandon keeps every changed, deleted and untracked file of the worktree on its branch byte for byte, and no ignored one", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	await leaveWork(job.worktree);
@@ -190,7 +190,7 @@ test("abandon keeps every changed, deleted and untracked file of the worktree on
 });
 
 test("a second abandon after all its steps prints the branch, exits 0 and changes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	await leaveWork(job.worktree);
@@ -208,7 +208,7 @@ test("a second abandon after all its steps prints the branch, exits 0 and change
 // Review round 1, F7 (T-28 (3)): the record's marker says the job is abandoned; before the fix a run again after a
 // person deleted the branch made it again at the job's tip and exited 5 MARKER_DIFFERS.
 test("abandon run again after a person deleted limen/abandon/<id> says that the branch is gone, makes none and exits 0", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	await leaveWork(job.worktree);
@@ -228,7 +228,7 @@ test("abandon run again after a person deleted limen/abandon/<id> says that the 
 // A stop between the steps leaves the branch made and the worktree in place; the branch here is made as step (1) makes it
 // for a clean worktree: its state is the tree of the job's tip.
 test("an abandon that stopped after its save removes the worktree whose state its branch holds when it runs again", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	const saved = `limen/abandon/${job.id}`;
@@ -242,7 +242,7 @@ test("an abandon that stopped after its save removes the worktree whose state it
 });
 
 test("an abandon run again keeps and names a worktree that changed after its save", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	const saved = `limen/abandon/${job.id}`;
@@ -262,7 +262,7 @@ test("an abandon run again keeps and names a worktree that changed after its sav
 // Review round 1, F1: `add -A` saves a nested repository only as a gitlink to its checked-out commit, so before the fix
 // abandon removed the worktree with the nested repository's own commit and its untracked file.
 test("abandon keeps and names a worktree whose nested repository holds a commit and an untracked file the save does not", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { id, worktree, nested } = await nestedJob(p, "vendor/lib", { committed: false, untracked: true });
 	const run = limen(p, ["abandon", id]);
@@ -285,7 +285,7 @@ test("abandon keeps and names a worktree whose nested repository holds a commit 
 // Review round 2, G4: F1's second cause; HEAD records the nested repository at its commit, which the project's object
 // store holds too (the nested repository is a clone of the project), so only its own untracked file is outside the save.
 test("abandon keeps and names a worktree whose nested repository, at the commit HEAD records, holds changes of its own", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const how = { committed: true, known: true, untracked: true } as const;
 	const { id, worktree, nested } = await nestedJob(p, "vendor/lib", how);
@@ -304,7 +304,7 @@ test("abandon keeps and names a worktree whose nested repository, at the commit 
 // repository is clean; that commit lives only in the nested `.git`, and before the fix abandon removed it with the
 // worktree.
 test("abandon keeps and names a worktree whose nested repository's commit, recorded at HEAD, the project's object store lacks", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { id, worktree, nested, head } = await nestedJob(p, "vendor/lib", { committed: true, untracked: false });
 	assert.equal(git(p.root, "ls-tree", `limen/${id}`, "vendor/lib"), `160000 commit ${head}\tvendor/lib`);
@@ -326,7 +326,9 @@ test("abandon keeps and names a worktree whose nested repository's commit, recor
 const NESTED_REF =
 	"the nested repository vendor/lib holds a branch, tag, stash or reflog entry at a commit that the project's repository lacks";
 
-/** Git in the nested repository `nested` with an identity, which the plant's clone of the project has none of. */
+/**
+ * Git in the nested repository `nested` with an identity, which the test project's clone of the project has none of.
+ */
 function nestedGit(nested: string, ...args: readonly string[]): string {
 	return git(nested, "-c", "user.name=Nested", "-c", "user.email=nested@example.test", ...args);
 }
@@ -336,7 +338,7 @@ function nestedGit(nested: string, ...args: readonly string[]): string {
  * the project's object store holds, after `make` gave the clone a commit only it holds outside its checkout; and the
  * abandon of the job that follows.
  */
-async function abandonWithNestedRef(p: Plant, make: (nested: string) => Promise<void>) {
+async function abandonWithNestedRef(p: TestProject, make: (nested: string) => Promise<void>) {
 	const job = await nestedJob(p, "vendor/lib", { committed: true, known: true, untracked: false });
 	await make(job.nested);
 	assert.equal(git(job.nested, "status", "--porcelain"), "");
@@ -346,7 +348,7 @@ async function abandonWithNestedRef(p: Plant, make: (nested: string) => Promise<
 // D-088 (R-030 review round 4, note 2): before R-031 abandon read only the gitlink's commit and the nested status, so
 // it removed the worktree and the commits the nested repository held elsewhere with it.
 test("abandon keeps a worktree whose nested repository has a branch at a commit the project lacks, and writes no marker", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { id, worktree, run } = await abandonWithNestedRef(p, async (nested) => {
 		const commit = nestedGit(
@@ -368,7 +370,7 @@ test("abandon keeps a worktree whose nested repository has a branch at a commit 
 });
 
 test("abandon keeps a worktree whose nested repository has a stash the project lacks, and writes no marker", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { id, worktree, run } = await abandonWithNestedRef(p, async (nested) => {
 		await writeFile(join(nested, "README.md"), "plant, edited in the nested repository\n");
@@ -382,7 +384,7 @@ test("abandon keeps a worktree whose nested repository has a stash the project l
 });
 
 test("abandon keeps a worktree whose nested repository has a reflog entry at a commit the project lacks, and writes no marker", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { id, worktree, run } = await abandonWithNestedRef(p, async (nested) => {
 		await writeFile(join(nested, "later.txt"), "a commit that a reset left only in the reflog\n");
@@ -403,7 +405,7 @@ test("abandon keeps a worktree whose nested repository has a reflog entry at a c
 // unlanded work; before R-031 the line named the nested commit instead. Since R-101 prune is a daily step of the seat
 // sweep.
 test("a worktree abandon kept for a nested commit the project lacks survives the next prune, which names it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { id, worktree, nested, head } = await nestedJob(p, "vendor/lib", { committed: true, untracked: false });
 	assert.equal(limen(p, ["abandon", id]).status, 0);
@@ -416,7 +418,7 @@ test("a worktree abandon kept for a nested commit the project lacks survives the
 // Review round 2, G6 (z. 15): a job names its own folders, so a newline in one must not add a line to what the
 // coordinator reads; before the fix the kept line broke in two.
 test("abandon escapes a control character in the nested repository's path, so its kept line stays one line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { id, worktree } = await nestedJob(p, "vendor/li\nb", { committed: false, untracked: true });
 	const run = limen(p, ["abandon", id]);
@@ -430,7 +432,7 @@ test("abandon escapes a control character in the nested repository's path, so it
 // Review round 1, F2: removing the worktree would take the registered worktree inside it, which its ignored `.limen/`
 // hides from its own `git status`.
 test("abandon keeps and names a worktree that holds another registered worktree", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	const inner = join(job.worktree, ".limen/inner");
@@ -445,7 +447,7 @@ test("abandon keeps and names a worktree that holds another registered worktree"
 
 // Review round 1, F4: abandon removes only what prune could remove, and prune leaves a Git-locked worktree alone.
 test("abandon keeps and names a Git-locked worktree, and still writes its branch", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	git(p.root, "worktree", "lock", job.worktree);
@@ -461,7 +463,7 @@ test("abandon keeps and names a Git-locked worktree, and still writes its branch
 // T-18 (1), D-096 (3) (i): closing the job's Herdr tabs is part of abandon's cleaned step; before R-103 a detached closer
 // closed only the log tab, and the diff tab stayed open.
 test("abandon closes the job's recorded log and diff tabs before it ends, names each, and logs each close in the job's log", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	const label = jobRecord(p, job.id)?.label ?? "";
@@ -487,17 +489,17 @@ test("abandon closes the job's recorded log and diff tabs before it ends, names 
 });
 
 /** Abandons `id` and returns the run with the snapshots before and after it. */
-function refusedAbandon(p: Plant, id: string) {
+function refusedAbandon(p: TestProject, id: string) {
 	const before = snapshot(p.root);
 	const run = limen(p, ["abandon", id]);
 	return { run, before, after: snapshot(p.root) };
 }
 
 test("JOB_NOT_FINISHED: abandon of a running job exits 1, names limen stop with its id and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = "2026-11-22-running-1a2b3c4d";
-	// No process owns the record, so nothing writes in the plant beside the command under test.
+	// No process owns the record, so nothing writes in the project beside the command under test.
 	await writeRecord(jobDir(p, id), { state: "running", branch: `limen/${id}` });
 	const { run, before, after } = refusedAbandon(p, id);
 	assert.deepEqual(
@@ -508,7 +510,7 @@ test("JOB_NOT_FINISHED: abandon of a running job exits 1, names limen stop with 
 });
 
 test("JOB_IN_GROUP: abandon of a finished member of an open group exits 1, names the group and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = "2026-11-22-f001-worker-5e6f7a8b";
 	const now = Date.now();
@@ -542,7 +544,7 @@ test("JOB_IN_GROUP: abandon of a finished member of an open group exits 1, names
 });
 
 test("JOB_CONTINUED: abandon of a job whose worktree a newer job holds exits 1, names that job's abandon and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const [parent, child] = ["2026-11-22-first-1a2b3c4d", "2026-11-22-first-continue-5e6f7a8b"];
 	const shared = { state: "failed" as const, branch: `limen/${parent}`, worktree: join(p.parent, "tree") };
@@ -559,7 +561,7 @@ test("JOB_CONTINUED: abandon of a job whose worktree a newer job holds exits 1, 
 // Review round 1, F3: a marker never hides work (R-031, Decision 3); before the fix abandon took a limen/abandon/<id>
 // made elsewhere as the job's save and marked the job, whose own commit the branch does not hold.
 test("ABANDON_BRANCH_LACKS_WORK: abandon of a job with no worktree whose limen/abandon/<id> lacks its branch's tip exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
 	git(p.root, "worktree", "remove", job.worktree);
@@ -574,7 +576,7 @@ test("ABANDON_BRANCH_LACKS_WORK: abandon of a job with no worktree whose limen/a
 
 // D-097 (4) (b): `limen prune` became a daily step of the seat sweep, which removes what is left.
 test("NO_UNLANDED_WORK: abandon of a done job with a clean worktree and no commit exits 1, names limen seat sweep and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say nothing to keep");
 	assert.equal(waitJob(p, id), "done");
@@ -587,10 +589,10 @@ test("NO_UNLANDED_WORK: abandon of a done job with a clean worktree and no commi
 });
 
 /**
- * The plant's folder of job worktrees, beside its root, and a migrated record there, finished a month ago: older
+ * The project's folder of job worktrees, beside its root, and a migrated record there, finished a month ago: older
  * records reach the summary only through its section of unlanded work.
  */
-function migratedRecord(p: Plant, id: string, state: "failed" | "stopped") {
+function migratedRecord(p: TestProject, id: string, state: "failed" | "stopped") {
 	const ended = new Date(Date.now() - 30 * 86_400_000).toISOString();
 	const worktree = join(dirname(p.root), `.${basename(p.root)}-limen-worktrees`, id);
 	const record = {
@@ -607,7 +609,7 @@ function migratedRecord(p: Plant, id: string, state: "failed" | "stopped") {
 // The migration of R-030: records an older Limen left, with work it would have pruned, block worker spawns until each
 // is resolved.
 test("migrated finished jobs with unlanded work are listed, block a worker spawn, and limen abandon resolves each", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const [failed, stopped] = ["2026-10-20-old-failed-1a2b3c4d", "2026-10-21-old-stopped-5e6f7a8b"];
 	// The failed job's worktree holds an untracked file.

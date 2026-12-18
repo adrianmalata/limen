@@ -4,8 +4,10 @@
    taki plik (od R-078 bez sędziego i badacza, bo przebieg badań nie dostaje wiadomości kontekstowej), oraz niepuste
    cue (także cue budzenia koordynatora) z pierwszego handlera hooka (od R-110 są trzy), a bez `src/job/task-note.ts`
    (od R-042) żadnej linii o notatce zadania; rola zespołu grupy to od R-208 `team`. Forma stara: ref a0.3.0, gdzie
-   zostają kolumny promptu systemowego, rozmiary notatki i zespół grupy jako `coordinator.md`. Oba przebiegi idą bez
-   `pi` na PATH, bo fikstura daje atrapę (od R-127 fiksturę robi plant testów refu z instalacją silnika i kopią
+   zostają kolumny promptu systemowego, rozmiary notatki i zespół grupy jako `coordinator.md`; od R-259 także ref
+   a0.8.0, którego projekt testowy to jeszcze `test/plant.ts`, z wierszem dla każdej roli jego własnych szablonów
+   (lista z gita, nie z drzewa roboczego), bo narzędzie wraca tam do starej nazwy modułu. Przebiegi idą bez `pi`
+   na PATH, bo fikstura daje atrapę (od R-127 fiksturę robi projekt testowy refu z instalacją silnika i kopią
    opublikowaną, więc repozytorium tymczasowe ma też `test/`), a raport trafia do katalogu tymczasowego systemu.
    Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-context-size.mjs   (from the repo root)
@@ -16,14 +18,20 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { rolesOf } from "./role-context.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
 const REPO = join(TOOLS, "..", "..");
 const SIZE = join(TOOLS, "context-size.mjs");
-/** The paths of the code that context-size.mjs extracts at a ref (role-context.mjs), the test plant's among them. */
+/** The paths of the code that context-size.mjs extracts at a ref (role-context.mjs), the test project's among them. */
 const CODE = ["bin", "src", "hook", "templates", "test", "package.json"];
 /** The older ref: the tag of stage 3, whose hooks appended Limen's text to Pi's system prompt. */
 const OLDER = "a0.3.0";
+/**
+ * The tag of stage 8, the "before" of stage 9's close, whose test project is still the module `test/plant.ts` with its
+ * `plant()`, the name before R-259 (R-259 Decision 2).
+ */
+const OLD_MODULE_REF = "a0.8.0";
 const IDENTITY = ["-c", "user.name=context-size", "-c", "user.email=context-size@example.invalid"];
 /**
  * Each row's name with the reference file of its context message (test/runtime/context-message/), or null for the
@@ -94,6 +102,33 @@ function row(report, name) {
 	return report.split("\n").find((line) => line.startsWith(`| ${name} |`));
 }
 
+/** The first cell of each row of the context message table of `report`, in its order. */
+function messageRows(report) {
+	const lines = report.slice(report.indexOf("| Role | Context message | Cue |")).split("\n").slice(2);
+	const table = lines.slice(
+		0,
+		lines.findIndex((line) => !line.startsWith("| ")),
+	);
+	return table.map((line) => line.split(" | ")[0]?.slice(2));
+}
+
+/**
+ * The rows of the context message table of a report at the tag `ref`: the owner-facing coordinator's, then one for each
+ * role of the tag's own templates, which git lists (`rolesOf`), so no change of the working tree's roles moves them.
+ * Each is the role's name, as from R-208 on, where a group team is the role `team`.
+ */
+function rowsAt(ref) {
+	const files = run("git", ["ls-tree", "--name-only", `${ref}:templates`], { cwd: REPO }).split("\n");
+	return ["coordinator (owner-facing)", ...rolesOf(files)];
+}
+
+/** A test's skip at the local tag `ref`: none where this repository holds it, else why a fresh clone skips it. */
+function withoutTag(ref) {
+	return spawnSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd: REPO }).status === 0
+		? false
+		: `no ${ref} in this repository; a fresh clone has no local tags`;
+}
+
 test("for a ref with the context message module, the report gives each role's context message, the size of its reference, and the cue", (t) => {
 	const report = measure(t, scratch(t), "HEAD");
 	const sized = REFERENCED.map(([name, reference]) => {
@@ -125,15 +160,19 @@ test("for a ref with the context message module, each role's cue is the turn cue
 
 test("for a ref with the context message module, the report has a row for each role template of the ref and no other", (t) => {
 	const report = measure(t, scratch(t), "HEAD");
-	const lines = report.slice(report.indexOf("| Role | Context message | Cue |")).split("\n").slice(2);
-	const table = lines.slice(
-		0,
-		lines.findIndex((line) => !line.startsWith("| ")),
-	);
 	assert.deepEqual(
-		table.map((line) => line.split(" | ")[0]?.slice(2)),
+		messageRows(report),
 		ROWS.map(([name]) => name),
 	);
+});
+
+// R-259 Decision 2: a ref before R-259 holds its test project as `test/plant.ts` with `plant()`, so the measurement
+// falls back to that module for it; without the fallback no ref before R-259, a0.8.0 among them, could be measured.
+test(`for ${OLD_MODULE_REF}, a ref whose test project is the module of the older name, the report has a row for each role`, {
+	skip: withoutTag(OLD_MODULE_REF),
+}, (t) => {
+	const report = measure(t, REPO, OLD_MODULE_REF);
+	assert.deepEqual(messageRows(report), rowsAt(OLD_MODULE_REF));
 });
 
 // From R-133 on a job's message reads the published copy, and from R-048 on it holds the project's AGENTS.md, so a
@@ -167,10 +206,7 @@ test("for a ref without the task note module, the report has the context message
 });
 
 test(`for an older ref, ${OLDER}, the report keeps the system prompt's columns and the roles of that ref's templates`, {
-	skip:
-		spawnSync("git", ["rev-parse", "--verify", "--quiet", `${OLDER}^{commit}`], { cwd: REPO }).status === 0
-			? false
-			: `no ${OLDER} in this repository; a fresh clone has no local tags`,
+	skip: withoutTag(OLDER),
 }, (t) => {
 	const report = measure(t, REPO, OLDER);
 	const header = "| Role | Preamble | Limen block | Limen tools | Fixed per request | Per prompt | Once per session |";

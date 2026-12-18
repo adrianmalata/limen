@@ -9,7 +9,7 @@ import test, { type TestContext } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import type { Landed } from "../../src/job/record.ts";
 import { type GitReader, type Judgment, judgeCommits, judgeTips } from "../../src/project/coverage-rule.ts";
-import { git, repository } from "../plant.ts";
+import { git, repository } from "../test-project.ts";
 
 const AT = "2026-12-02T10:00:00.000Z";
 const TICKET = "spec/features/active/F001-demo/ticket.md";

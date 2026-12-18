@@ -18,7 +18,7 @@ import {
 } from "../../src/runtime/engine.ts";
 import { ENGINE_ROLES } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
-import { engineInstallRoot, folderWithPi } from "../plant.ts";
+import { engineInstallRoot, folderWithPi } from "../test-project.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 const SLOTS = { jobDir: "/j", label: "l", extensions: [], taskFile: "/j/task.md" };

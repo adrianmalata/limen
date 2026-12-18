@@ -16,8 +16,8 @@ import {
 	ticketLines,
 	ticketsRefusal,
 } from "../../src/spec/ticket-migration.ts";
-import { git, repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { git, repository } from "../test-project.ts";
 
 // The step runs git in this process: neither the user's nor the system's configuration may name hooks or identities.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";

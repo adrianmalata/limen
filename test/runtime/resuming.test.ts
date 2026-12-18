@@ -1,7 +1,7 @@
-// src/runtime/resuming.ts: the seat sweep's step after the subscription limit on planted records: which failed jobs it
-// resumes, when, on which route and as which attempt, the line of a group member, of a resume another path won and of
-// one the job limit held back, a failure to start that stops no other job, the task it builds, the release of owed
-// wakes, and the reset a fresh usage reading gives a job and a wake whose text named none.
+// src/runtime/resuming.ts: the seat sweep's step after the subscription limit on hand-written records: which failed
+// jobs it resumes, when, on which route and as which attempt, the line of a group member, of a resume another path won
+// and of one the job limit held back, a failure to start that stops no other job, the task it builds, the release of
+// owed wakes, and the reset a fresh usage reading gives a job and a wake whose text named none.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ import { stateChanged } from "../../src/operation.ts";
 import { type CommandText, environmentError, refused, type Success } from "../../src/outcome.ts";
 import { resumeAfterQuota } from "../../src/runtime/resuming.ts";
 import { withEnvironment } from "../environment.ts";
-import { repository, writeRecord } from "../plant.ts";
+import { repository, writeRecord } from "../test-project.ts";
 
 const MINUTE = 60_000;
 /** The provider's text of the 5-hour limit: a synthetic copy of the format of audit.md, gate 2 §1, Q1. */

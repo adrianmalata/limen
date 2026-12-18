@@ -8,8 +8,8 @@ import test, { type TestContext } from "node:test";
 import { jobArgument, resolveJob, withNewJobId } from "../../src/job/reference.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { type Command, parse } from "../../src/parser.ts";
-import { RUN_STARTED, repository, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { RUN_STARTED, repository, writeRecord } from "../test-project.ts";
 
 const IMPL = "2026-08-13-f001-implementation-7a2f0b1c";
 const REVIEW = "2026-08-14-f001-review-d4821e3f";

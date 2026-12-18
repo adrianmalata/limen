@@ -12,12 +12,12 @@ import {
 	jobDir,
 	jobRecord,
 	landable,
-	type Plant,
-	plant,
 	spawnJob,
+	type TestProject,
 	TICKET,
+	testProject,
 	waitJob,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 /** The request of `limen land <id>`, as the command builds it with no flag. */
 function request(id: string): LandRequest {
@@ -41,9 +41,9 @@ function inTerminal(t: TestContext): void {
 // A-012, R-185 Change 2: before R-185 land asked `Land <label> onto <target>? [y/N]` in a terminal, after the lines the
 // owner read to decide, and a no refused; code decides a land from its conditions, so land behaves the same anywhere.
 test("A-012: land in a terminal asks nothing: it prints the uncommitted-files line before its merge and lands", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	// This land runs in-process, so this process reads the plant's published copy, where its test-line cap is (R-137).
+	// This land runs in-process, so this process reads the project's published copy, where its test-line cap is (R-137).
 	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -69,9 +69,9 @@ test("A-012: land in a terminal asks nothing: it prints the uncommitted-files li
 // R-055, Decision 9 (R-054 review round 2, note 1): the checks read the branch by name and git merge read it again, so
 // a process still writing in a done job's worktree could add a commit between them that no check had read.
 test("a commit added to the job's branch after land's checks is not merged: the land ends in STATE_CHANGED and writes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	// This land runs in-process, so this process reads the plant's published copy, where its test-line cap is (R-137).
+	// This land runs in-process, so this process reads the project's published copy, where its test-line cap is (R-137).
 	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -100,9 +100,9 @@ test("a commit added to the job's branch after land's checks is not merged: the 
 // T-38, R-071 Change 2: land's conditions read the records through its validate's view and hold the reading, so a
 // review that fails the tip between the checks and the land's lock leaves no PASS to merge on.
 test("a review that fails the tip after land's checks ends the land in STATE_CHANGED before its merge and writes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	// This land runs in-process, so this process reads the plant's published copy, where its test-line cap is (R-137).
+	// This land runs in-process, so this process reads the project's published copy, where its test-line cap is (R-137).
 	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -136,10 +136,10 @@ test("a review that fails the tip after land's checks ends the land in STATE_CHA
 });
 
 /**
- * A done job of the plant, landable, whose land runs in this process with the plant's published copy, where its
+ * A done job of the project, landable, whose land runs in this process with the project's published copy, where its
  * test-line cap is (R-137), once the runner of its criteria released the job's lock, as `waitJob` waits.
  */
-async function landableJob(p: Plant, t: TestContext): Promise<string> {
+async function landableJob(p: TestProject, t: TestContext): Promise<string> {
 	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -148,7 +148,7 @@ async function landableJob(p: Plant, t: TestContext): Promise<string> {
 }
 
 /** The land of the job `id` with `inject`, quiet: undefined when it lands, else what it threw. */
-function failedLand(p: Plant, id: string, inject: LandInjection): Promise<unknown> {
+function failedLand(p: TestProject, id: string, inject: LandInjection): Promise<unknown> {
 	const out: CommandText = { line: () => undefined, diagnostic: () => undefined };
 	return landJob(request(id), p.root, out, inject).then(
 		() => undefined,
@@ -163,7 +163,7 @@ const outcomeOf = (failed: unknown): unknown =>
 // R-187 Change 3, R-134 open point 2: land's merge was git merge in the checkout, which nothing compared with the HEAD
 // the checks read, so a commit made on the target after them rode on the land.
 test("a commit made on the target after land built its merge and before the target moves ends the land in STATE_CHANGED: nothing merged, no landed marker, and the commit stays the target's tip", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = await landableJob(p, t);
 	let hand = "";
@@ -184,7 +184,7 @@ test("a commit made on the target after land built its merge and before the targ
 // R-187 Change 3, R-134 open point 2: the hold step moves the target back off a commit through the one mover of main,
 // so a land that merged onto that commit would bring it back.
 test("a hold step's move of the target off a commit after land built its merge ends the land in STATE_CHANGED, and the target stays at that commit's parent", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = await landableJob(p, t);
 	await writeFile(join(p.root, "held.txt"), "a commit the hold moves off\n");
@@ -208,7 +208,7 @@ test("a hold step's move of the target off a commit after land built its merge e
 // nothing; run it again", which land put after "merged onto main, but its tickets stay active:", so the land said it
 // wrote nothing though its merge was written.
 test("a close whose held facts change before its lock fails with a message that says the merge onto the target is written and only the close wrote nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = await landableJob(p, t);
 	const target = git(p.root, "branch", "--show-current");

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { renderJobDirectory } from "../../src/job/listing.ts";
 import type { JobRecord } from "../../src/job/record.ts";
-import { writeRecord } from "../plant.ts";
+import { writeRecord } from "../test-project.ts";
 
 const ID = "2026-11-22-demo-1a2b3c4d";
 

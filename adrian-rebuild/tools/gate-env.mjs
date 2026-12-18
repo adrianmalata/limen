@@ -41,7 +41,7 @@ function placeNode(target) {
 }
 
 /**
- * The gate's environment for the checkout at `repo`. Test plants put the node binary's directory before /usr/bin on
+ * The gate's environment for the checkout at `repo`. Test projects put the node binary's directory before /usr/bin on
  * PATH, so the git shim must sit next to the node that runs the tests.
  */
 export function gateEnv(repo, base = process.env) {

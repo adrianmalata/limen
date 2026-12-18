@@ -11,7 +11,7 @@ import { EXIT_CODES, FINAL_LINE_KEYS } from "../src/outcome.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { outputText, readOutcome } from "./final-line.ts";
-import { LIMEN, republish } from "./plant.ts";
+import { LIMEN, republish } from "./test-project.ts";
 
 // `--help` reads only the module switches of the published copy of the project at the cwd, so a folder outside every
 // repository serves, and every module is off there (G1.10).

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { spawnerLine } from "../../src/job/creation.ts";
 import { withEnvironment } from "../environment.ts";
-import { registerThisProcess } from "../plant.ts";
+import { registerThisProcess } from "../test-project.ts";
 
 /**
  * A project in the OS temporary folder, removed after `t`, for a spawner outside every job, in a login session of the

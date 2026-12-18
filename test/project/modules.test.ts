@@ -14,8 +14,8 @@ import { MODULES, moduleOn, requireModule } from "../../src/project/modules.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { GROUPS } from "../../src/registry.ts";
 import { ENGINE_ROLES, JOB_ROLES } from "../../src/runtime/roles.ts";
-import { moduleRequest, republish, switchModules, testCopyRoot } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { moduleRequest, republish, switchModules, testCopyRoot } from "../test-project.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 

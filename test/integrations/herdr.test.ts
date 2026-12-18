@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { closeJobTabs, closeLeftoverTabs } from "../../src/integrations/herdr.ts";
 import { withEnvironment } from "../environment.ts";
-import { type HerdrState, herdrFake, recordTab, writeRecord } from "../plant.ts";
+import { type HerdrState, herdrFake, recordTab, writeRecord } from "../test-project.ts";
 
 type Tabs = HerdrState["tabs"];
 /** How the fake Herdr misbehaves, and whether Limen finds it at all. */

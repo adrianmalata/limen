@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ownerState } from "../../src/runtime/liveness.ts";
-import { OTHER_BOOT, own } from "../plant.ts";
+import { OTHER_BOOT, own } from "../test-project.ts";
 
 test("A-056: a missing identity, or a pid without its start time, is unknown and never alive", async () => {
 	const self = await own();

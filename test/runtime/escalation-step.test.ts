@@ -16,8 +16,8 @@ import { escalationStep } from "../../src/runtime/escalation-step.ts";
 import { dropOperation } from "../../src/spec/ticket-moves.ts";
 import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
-import { commitWithBoard, git, own, repository, republish, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { commitWithBoard, git, own, repository, republish, writeRecord } from "../test-project.ts";
 
 /** The ticket F012 of the fixture, active, and its folder. */
 const TICKET = "spec/features/active/F012-login/ticket.md";

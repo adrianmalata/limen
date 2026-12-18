@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import type { JobRecord, Question } from "../../src/job/record.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { limen, type Plant, plant, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { limen, type TestProject, testProject, writeRecord } from "../test-project.ts";
 
 const SHA = "a".repeat(40);
 const ROUTE = { engine: "pi", provider: "anthropic", model: "claude-opus-5-5", thinking: "high" };
@@ -24,7 +24,7 @@ type Landing = {
 };
 
 /** Writes the record of a done worker of `landing` that landed, with the ticket path a job of a done ticket holds. */
-async function landed(p: Plant, landing: Landing): Promise<void> {
+async function landed(p: TestProject, landing: Landing): Promise<void> {
 	const { id, ticket, start, at, migrated } = landing;
 	const fields: Partial<JobRecord> = {
 		role: "worker",
@@ -45,7 +45,7 @@ async function landed(p: Plant, landing: Landing): Promise<void> {
 }
 
 /** Writes the ticket `number` in the folder `lane` (below spec/features/) with the front matter lines `fields`. */
-async function ticketFile(p: Plant, lane: string, number: string, fields: readonly string[]): Promise<void> {
+async function ticketFile(p: TestProject, lane: string, number: string, fields: readonly string[]): Promise<void> {
 	const folder = join(p.root, "spec", "features", lane, `${number}-work`);
 	await mkdir(folder, { recursive: true });
 	const text = ["---", "opened: 2026-11-01", ...fields, "---", "", `# ${number} · Work ${number} is done`, ""];
@@ -53,7 +53,7 @@ async function ticketFile(p: Plant, lane: string, number: string, fields: readon
 }
 
 /** Writes the coordinator's request `id` about the ticket `number`, asked at `asked` and answered by the owner at `at`. */
-async function request(p: Plant, id: string, number: string, asked: string, at: string): Promise<void> {
+async function request(p: TestProject, id: string, number: string, asked: string, at: string): Promise<void> {
 	const question: Question = {
 		id,
 		kind: "request",
@@ -134,11 +134,11 @@ const LEFT_OUT: readonly Landing[] = [
  * A project with the lands of `HISTORY` and `LEFT_OUT`; the owner's answers to three requests, which kept F003's land
  * waiting 1 hour, F006's 2 hours and F008's 30 minutes; the done tickets with their estimates, 120m, 4h, 1d, none,
  * 4h, 1d and 1d, F002 naming the milestone m1, so their work times over them are 1, 1.5, 0.5, 2 and 1.02, and F007's
- * migrated job has none; and the open tickets: the plant's active F001, and the planned F010, F011 and F012 of the
+ * migrated job has none; and the open tickets: the project's active F001, and the planned F010, F011 and F012 of the
  * milestone m2.
  */
-async function project(): Promise<Plant> {
-	const p = await plant();
+async function project(): Promise<TestProject> {
+	const p = await testProject();
 	for (const landing of [...HISTORY, ...LEFT_OUT]) {
 		await landed(p, landing);
 	}
@@ -230,7 +230,7 @@ test("limen forecast: --milestone, the planned and active tickets whose mileston
 });
 
 test("T-10: limen forecast wraps a heading wider than 100 characters at a word, as every generated view", async (t) => {
-	const long = await plant();
+	const long = await testProject();
 	t.after(() => long.cleanup());
 	for (const landing of HISTORY.slice(0, 5)) {
 		await landed(long, landing);
@@ -248,7 +248,7 @@ test("T-10: limen forecast wraps a heading wider than 100 characters at a word, 
 
 // A question file that does not parse would make a land's owner wait look known and smaller, so it is named (T-01).
 test("limen forecast names on Not read a record and a question file that do not parse, beside the lands it left out", async (t) => {
-	const damaged = await plant();
+	const damaged = await testProject();
 	t.after(() => damaged.cleanup());
 	for (const landing of [...HISTORY.slice(0, 5), ...LEFT_OUT]) {
 		await landed(damaged, landing);
@@ -314,7 +314,7 @@ test("FORECAST_TICKETS_AND_MILESTONE: limen forecast with a ticket number and --
 
 // T-10: the minimum history is a limit of the registry, `forecast-lands`.
 test("FORECAST_NO_HISTORY: limen forecast refuses 4 lands with a ticket and a lead time, fewer than 5, and forecasts from the fifth", async (t) => {
-	const short = await plant();
+	const short = await testProject();
 	t.after(() => short.cleanup());
 	const [fifth] = HISTORY.slice(4, 5);
 	assert.ok(fifth);

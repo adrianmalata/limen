@@ -14,7 +14,7 @@ import { ticketAcceptance } from "../../src/spec/acceptance.ts";
 import { boardDiffers } from "../../src/spec/board.ts";
 import { checkTicketText } from "../../src/spec/ticket-check.ts";
 import { checkNext } from "../final-line.ts";
-import { engineInstallRoot, fakeSystemd } from "../plant.ts";
+import { engineInstallRoot, fakeSystemd } from "../test-project.ts";
 
 const FIXTURE = fileURLToPath(new URL("../../bin/limen-group-fixture.mjs", import.meta.url));
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));

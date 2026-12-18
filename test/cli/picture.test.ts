@@ -6,8 +6,8 @@ import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, jobDir, LIMEN, limen, plant, until, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { git, jobDir, LIMEN, limen, testProject, until, writeRecord } from "../test-project.ts";
 
 /** A module node whose id does not match its file name, an error of the map. */
 const MISNAMED = `---
@@ -24,7 +24,7 @@ sources:
 `;
 
 test("PICTURE_INVALID: picture build --strict with an error diagnostic exits 1, lists it and names the build again in next", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, ".limen/picture/nodes/misnamed.md"), MISNAMED);
 	const before = snapshot(p.root);
@@ -39,7 +39,7 @@ test("PICTURE_INVALID: picture build --strict with an error diagnostic exits 1, 
 });
 
 test("PICTURE_INVALID: picture build --strict --dir names the same folder in next", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, ".limen/picture/nodes/misnamed.md"), MISNAMED);
 	const before = snapshot(p.root);
@@ -53,7 +53,7 @@ test("PICTURE_INVALID: picture build --strict --dir names the same folder in nex
 
 // D-045 (5.1): the fix is prose, so it leaves `next` for the stderr line after the refusal's own.
 test("PICTURE_INVALID: picture build --strict says on stderr to fix the errors listed above", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, ".limen/picture/nodes/misnamed.md"), MISNAMED);
 	const before = snapshot(p.root);
@@ -66,7 +66,7 @@ test("PICTURE_INVALID: picture build --strict says on stderr to fix the errors l
 
 // Before R-092 the build wrote the --json model before the strict check refused.
 test("PICTURE_INVALID: picture build --strict --json with an error diagnostic writes no model and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, ".limen/picture/nodes/misnamed.md"), MISNAMED);
 	const before = snapshot(p.root);
@@ -76,7 +76,7 @@ test("PICTURE_INVALID: picture build --strict --json with an error diagnostic wr
 });
 
 test("limen picture build: --json of a map with no error writes the model and says where", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const run = limen(p, ["picture", "build", "--strict", "--json", ".limen/model/picture.json"]);
 	assert.equal(run.status, 0, run.stderr);
@@ -86,7 +86,7 @@ test("limen picture build: --json of a map with no error writes the model and sa
 });
 
 /**
- * The coordinator's open questions about the plant's ticket F001, as `limen ask` writes their files: a request and a
+ * The coordinator's open questions about the project's ticket F001, as `limen ask` writes their files: a request and a
  * decision.
  */
 const QUESTIONS = [
@@ -125,7 +125,7 @@ async function writeQuestions(root: string): Promise<void> {
 
 // R-080 Change 2 and Decision 3: the model pins the open requests of the records; a decision stays in limen status.
 test("limen picture build: --json pins an open request about a ticket of the model on its work item, and no open decision about it", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await writeQuestions(p.root);
 	const run = limen(p, ["picture", "build", "--json", ".limen/model/picture.json"]);
@@ -138,7 +138,7 @@ test("limen picture build: --json pins an open request about a ticket of the mod
 // primary checkout, as `picture serve` reads its jobs. The run carries the project as a job's environment does, so the
 // module switch is the project's (Decision 2).
 test("limen picture build: in a linked worktree with --dir naming the map, --json pins the open requests of the primary checkout", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await writeQuestions(p.root);
 	const worktree = join(p.parent, "worktree");
@@ -154,7 +154,7 @@ test("limen picture build: in a linked worktree with --dir naming the map, --jso
 });
 
 test("PICTURE_NO_MAP: picture build --dir of a folder that does not exist exits 1, names it, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const missing = join(p.root, ".limen/no-map");
 	const before = snapshot(p.root);
@@ -168,11 +168,11 @@ test("PICTURE_NO_MAP: picture build --dir of a folder that does not exist exits 
 
 // T-01: a map folder that could not be read for another reason than its absence read as no map at all, PICTURE_NO_MAP.
 test("picture build --dir of a folder whose nodes cannot be listed exits 4 with the listing's failure and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const map = join(p.parent, "locked-map");
 	await mkdir(join(map, "nodes"), { recursive: true });
-	// The folder is empty, so the plant's removal takes it whatever its mode.
+	// The folder is empty, so the project's removal takes it whatever its mode.
 	await chmod(join(map, "nodes"), 0o000);
 	const before = snapshot(p.root);
 	const run = limen(p, ["picture", "build", "--dir", map]);
@@ -183,14 +183,14 @@ test("picture build --dir of a folder whose nodes cannot be listed exits 4 with 
 	);
 });
 
-/** A job of the plant that ended done a minute before the test, which the served activity lists. */
+/** A job of the project that ended done a minute before the test, which the served activity lists. */
 const SERVED = "2026-12-17-f001-worker-1a2b3c4d";
 
 // D-076, R-247 Decision 2: a server has no other output, so serve's success test reads its served answer whole. It
 // starts on a port the system gives (--port 0) and says where it serves; both its streams go to one file beside the
-// plant, whose writes are file events, so `until` reads its lines as they come; the server stops with the test.
+// project, whose writes are file events, so `until` reads its lines as they come; the server stops with the test.
 test("limen picture serve: it says where it serves, and /activity.json answers the activity of the project's jobs whole", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, SERVED);
 	const ended = Date.now() - 60_000;
@@ -252,7 +252,7 @@ test("limen picture serve: it says where it serves, and /activity.json answers t
 
 // T-02: a port the command cannot take is a usage error (exit 2), where it was an untyped refusal (exit 1).
 test("BAD_PORT: picture serve --port of a word that is no port exits 2 and names the port", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const run = limen(p, ["picture", "serve", "--port", "http"]);
 	assert.deepEqual(
@@ -268,7 +268,7 @@ test("BAD_PORT: picture serve --port of a word that is no port exits 2 and names
 
 // Before R-092 a map path that is a file ended in a plain Error, UNTYPED.
 test("PICTURE_NOT_A_FOLDER: picture build where .limen/picture is a file exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await rm(join(p.root, ".limen/picture"), { recursive: true });
 	await writeFile(join(p.root, ".limen/picture"), "no map\n");

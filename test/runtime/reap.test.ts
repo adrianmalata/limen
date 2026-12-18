@@ -25,7 +25,7 @@ import {
 	SCOPE_READINGS,
 	scopeProcess,
 	writeRecord,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 /** A sleeping child, its exit and its recorded identity; the test kills it when it ends. */
 async function sleeper(t: TestContext) {
@@ -47,8 +47,8 @@ async function killedWrapper(t: TestContext): Promise<Identity> {
 
 /**
  * A jobs folder and a folder for the test's own files in the OS temporary folder, removed after the test. The reaper
- * reads and ends each job's systemd user scope, so the test runs with the tests' systemd (test/plant.ts), never the
- * machine's; `cgroups` is where its scopes keep their folders.
+ * reads and ends each job's systemd user scope, so the test runs with the tests' systemd (test/test-project.ts), never
+ * the machine's; `cgroups` is where its scopes keep their folders.
  */
 async function jobsFolder(
 	t: TestContext,

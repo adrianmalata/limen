@@ -26,8 +26,8 @@ import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
-import { engineInstallRoot, release, until, viewedAlone } from "../plant.ts";
 import { overBudget } from "../references.ts";
+import { engineInstallRoot, release, until, viewedAlone } from "../test-project.ts";
 
 const PROJECT = "0123456789ab";
 const FOLDER = "2026-12-11-why-does-url-parse";

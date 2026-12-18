@@ -8,8 +8,8 @@ import { runOperation, type StateView } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { generateBoard } from "../../src/spec/board.ts";
 import { closeOperation, landClosingCommitOf, type TicketClose } from "../../src/spec/lanes.ts";
-import { git, installHook, plant, repository, TICKET } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { git, installHook, repository, TICKET, testProject } from "../test-project.ts";
 
 // The close runs git in this process: neither the user's nor the system's configuration may name hooks or identities.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -26,8 +26,8 @@ const outcome = (ticket: { readonly code: string; readonly title: string }, day:
 	`# ${ticket.code} · ${ticket.title}\n\nLanded: ${day}\n`;
 
 /**
- * What the close of the plant's ticket F001 on `DAY` is asked, with no command that runs it again, and a rewrite of the
- * map's sources that does nothing: this process has no published copy to read the picture module's switch from, and
+ * What the close of the project's ticket F001 on `DAY` is asked, with no command that runs it again, and a rewrite of
+ * the map's sources that does nothing: this process has no published copy to read the picture module's switch from, and
  * the rewrite is proved by test/picture/ticket-map.test.ts and the CLI's land and ticket tests (R-167).
  */
 function requestF001(root: string) {
@@ -44,7 +44,9 @@ function requestF001(root: string) {
 	};
 }
 
-/** The close of the plant's ticket F001 on `DAY`, validated and applied by the runner as `limen ticket done` runs it. */
+/**
+ * The close of the project's ticket F001 on `DAY`, validated and applied by the runner as `limen ticket done` runs it.
+ */
 function closeF001(root: string) {
 	return runOperation(closeOperation(requestF001(root)));
 }
@@ -61,7 +63,7 @@ async function rejection(promise: Promise<unknown>): Promise<LimenError> {
 }
 
 test("a close commits on HEAD alone the moved ticket with its landed date and outcome.md and the board its tree generates, and keeps another session's edit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const head = git(p.root, "rev-parse", "HEAD");
 	await writeFile(join(p.root, "README.md"), "another session's edit\n");
@@ -95,7 +97,7 @@ test("a close commits on HEAD alone the moved ticket with its landed date and ou
 });
 
 test("HOOK_REJECTED: a pre-commit hook that rejects the closing commit ends the close with the hook's last 20 lines and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await installHook(p, "pre-commit", 'for n in $(seq 1 25); do echo "lint line $n"; done; exit 1');
 	const before = snapshot(p.root);
@@ -116,7 +118,7 @@ test("HOOK_REJECTED: a pre-commit hook that rejects the closing commit ends the 
 });
 
 test("a pre-commit hook under core.hooksPath sees the close's rename in the index it is given", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const seen = join(p.parent, "seen.txt");
 	await installHook(p, "pre-commit", `git diff --cached --name-status > "${seen}"`);
@@ -127,7 +129,7 @@ test("a pre-commit hook under core.hooksPath sees the close's rename in the inde
 // R-066 review round 1, finding 2 (Decision (8) (2)): the board went into the index before the pre-commit hook,
 // so a ticket file the hook staged was committed with a board that did not name it.
 test("the board of a closing commit is generated after the pre-commit hook, so a ticket the hook stages is on it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const ticket = ["---", "opened: 2026-11-20", "---", "", "# F002 · A ticket the hook stages"].map(
 		(line) => `'${line}'`,
@@ -153,7 +155,7 @@ test("the board of a closing commit is generated after the pre-commit hook, so a
 });
 
 test("a commit-msg hook's edit of the message is the closing commit's message", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await installHook(p, "commit-msg", `printf '\\nReviewed-by: the project hook\\n' >> "$1"`);
 	await closeF001(p.root);
@@ -164,7 +166,7 @@ test("a commit-msg hook's edit of the message is the closing commit's message", 
 });
 
 test("STATE_CHANGED: a commit another process makes on the branch during the hooks stays the tip, and nothing of the close is written", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const head = git(p.root, "rev-parse", "HEAD");
 	// The other process commits through the checkout's own index, not the close's, and takes no lock of Limen's.
@@ -187,7 +189,7 @@ test("STATE_CHANGED: a commit another process makes on the branch during the hoo
 });
 
 test("TICKETS_UNCOMMITTED: a file in the close's destination folder refuses the close before it writes, with the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await mkdir(join(p.root, DONE), { recursive: true });
 	await writeFile(join(p.root, DONE, "outcome.md"), "another session's draft\n");
@@ -203,7 +205,7 @@ test("TICKETS_UNCOMMITTED: a file in the close's destination folder refuses the 
 // R-061 Decision 14: the close read the ticket with no regard to its parse errors, and on a CRLF or BOM ticket it put a
 // second front matter before the first.
 test("TICKET_CHECK_FAILED: a close of a ticket whose front matter does not parse refuses before it writes, names the line, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, TICKET), (await readFile(join(p.root, TICKET), "utf8")).replaceAll("\n", "\r\n"));
 	git(p.root, "commit", "-qam", "F001: the ticket with CRLF line endings");
@@ -217,7 +219,7 @@ test("TICKET_CHECK_FAILED: a close of a ticket whose front matter does not parse
 });
 
 test("CHECKOUT_BEHIND: a board another session edits during the hooks stays byte for byte, the closing commit is on the branch, and the message names the read-tree that finishes the checkout", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const head = git(p.root, "rev-parse", "HEAD");
 	const board = `${await readFile(join(p.root, BOARD), "utf8")}another session's line\n`;
@@ -241,7 +243,7 @@ test("CHECKOUT_BEHIND: a board another session edits during the hooks stays byte
 // Review round 1, F2: the message said "once the files there are committed or moved", and a commit in that state
 // reverts the close, after which the read-tree it names no longer finishes it (the ticket's Risk 3).
 test("CHECKOUT_BEHIND: the message tells to move the changed file aside and never to commit it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await installHook(p, "pre-commit", `printf "another session's line\\n" >> ${BOARD}`);
 	const failure = await rejection(closeF001(p.root));
@@ -259,7 +261,7 @@ test("CHECKOUT_BEHIND: the message tells to move the changed file aside and neve
 // Review round 1, F3 (T-25): `ticket done` built a second operation from the close's parts, so a later change of the
 // close would not have reached it; one operation takes the caller's reads instead.
 test("the close operation joins its caller's reads to the plan and returns them with what the close did", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const seen: string[][] = [];
 	const added = async (_view: StateView, close: TicketClose) => {

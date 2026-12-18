@@ -29,7 +29,7 @@ import {
 import { EXIT_CODES, LimenError } from "../src/outcome.ts";
 import { platform } from "../src/platform/platform.ts";
 import { withEnvironment } from "./environment.ts";
-import { OTHER_BOOT } from "./plant.ts";
+import { OTHER_BOOT } from "./test-project.ts";
 
 const LOCK_MODULE = new URL("../src/lock.ts", import.meta.url).href;
 /** A pid above every Linux pid_max, so no process ever has it. */

@@ -24,8 +24,8 @@ import { type CommandText, EXIT_CODES, failureOf, LimenError, refused } from "..
 import { ticketDoneOperation } from "../src/spec/ticket-folders.ts";
 import { dropOperation, renumberOperation, startOperation, ticketCommitOperation } from "../src/spec/ticket-moves.ts";
 import { withEnvironment } from "./environment.ts";
-import { git, plant, TICKET } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
+import { git, TICKET, testProject } from "./test-project.ts";
 
 /**
  * Never called; `npx tsc --noEmit` compiles it (T-38 (1)). Each line tries a write on the read view of validate, and
@@ -261,7 +261,7 @@ test("OPERATION_SKIPPED: a handler marked as going through the runner that retur
 // T-38 (2): the spawn's validate read the base commit and checked the ticket at it; a commit on main in between is a
 // base the check never read. The jobs lock is a file in `.limen/`, which exists, so the lock leaves no file behind.
 test("STATE_CHANGED: a spawn whose base commit moved between validate and apply exits 3 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	withEnvironment(t, p.env);
 	const request = { task: [`Implement F001. Ticket: ${TICKET}`] };
@@ -274,7 +274,7 @@ test("STATE_CHANGED: a spawn whose base commit moved between validate and apply 
 });
 
 test("STATE_CHANGED: a ticket done whose ticket moved between validate and apply exits 3 and moves nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const checked = await validated(ticketDoneOperation(["F001"], undefined, p.root, "limen ticket done F001"));
 	await writeFile(join(p.root, TICKET), "# F001 · The demo plant has one ticket, edited\n");
@@ -285,7 +285,7 @@ test("STATE_CHANGED: a ticket done whose ticket moved between validate and apply
 });
 
 const PLANNED = "spec/features/planned/F002-next/ticket.md";
-/** Writes the planned ticket F002 of the plant, typed, and commits it on main when `commit` says so. */
+/** Writes the planned ticket F002 of the project, typed, and commits it on main when `commit` says so. */
 async function plannedTicket(root: string, commit: boolean): Promise<void> {
 	await mkdir(join(root, dirname(PLANNED)), { recursive: true });
 	await writeFile(
@@ -300,7 +300,7 @@ async function plannedTicket(root: string, commit: boolean): Promise<void> {
 
 // T-38's Check (R-065 Decisions (9) 5): the start's validate read the ticket and HEAD, which its commit builds on.
 test("STATE_CHANGED: a ticket start whose HEAD moved between validate and apply exits 3 and moves nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await plannedTicket(p.root, true);
 	const again = "limen ticket start F002";
@@ -313,7 +313,7 @@ test("STATE_CHANGED: a ticket start whose HEAD moved between validate and apply 
 
 // R-166 Decision (6): a number the renumber's validate found free, which a branch named before its apply, is taken.
 test("STATE_CHANGED: a ticket renumber whose number a branch took between validate and apply exits 3 and moves nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await plannedTicket(p.root, true);
 	const again = "limen ticket renumber F002 F005";
@@ -326,7 +326,7 @@ test("STATE_CHANGED: a ticket renumber whose number a branch took between valida
 
 // The drop's outcome.md holds the ticket's title, which a commit of the ticket between validate and apply changed.
 test("STATE_CHANGED: a ticket drop whose ticket changed between validate and apply exits 3 and moves nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const again = "limen ticket drop F001 'another way'";
 	const checked = await validated(dropOperation({ root: () => p.root, code: "F001", again }, "another way"));
@@ -340,7 +340,7 @@ test("STATE_CHANGED: a ticket drop whose ticket changed between validate and app
 
 // The commit's validate held the folder's uncommitted content, so an edit there in between is content no check read.
 test("STATE_CHANGED: a ticket commit whose folder changed between validate and apply exits 3 and commits nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await plannedTicket(p.root, false);
 	const again = "limen ticket commit F002";

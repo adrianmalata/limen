@@ -10,8 +10,8 @@ import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
 import { generateBoard } from "../../src/spec/board.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, limen, type Plant, plant, repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { git, limen, repository, type TestProject, testProject } from "../test-project.ts";
 
 // The fixtures commit with git in this process: neither the user's nor the system's configuration may name hooks.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -267,15 +267,15 @@ const OK = { class: "ok", code: null, next: null };
 
 /**
  * Commits a line by hand at the end of the board of `p`, so the board its HEAD holds differs from the one its ticket
- * folders generate: the plant commits its active ticket F001 with the generated board (test/plant.ts).
+ * folders generate: the test project commits its active ticket F001 with the generated board (test/test-project.ts).
  */
-async function boardByHand(p: Plant): Promise<void> {
+async function boardByHand(p: TestProject): Promise<void> {
 	await appendFile(join(p.root, BOARD), "A line by hand.\n");
 	git(p.root, "commit", "-qm", "the board by hand", "--", BOARD);
 }
 
 test("limen spec fix: commits the generated board alone with its subject and trailer, and prints its commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await boardByHand(p);
 	const head = git(p.root, "rev-parse", "HEAD");
@@ -307,7 +307,7 @@ test("limen spec fix: commits the generated board alone with its subject and tra
 });
 
 test("a second spec fix on a board that matches spec/features/ says so, exits 0 and changes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	assert.equal(limen(p, ["spec", "fix"]).status, 0);
 	const before = snapshot(p.root);
@@ -320,7 +320,7 @@ test("a second spec fix on a board that matches spec/features/ says so, exits 0 
 });
 
 test("spec fix keeps every other change of the checkout uncommitted and untouched, and the old board in its parent", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await boardByHand(p);
 	const old = git(p.root, "show", `HEAD:${BOARD}`);
@@ -343,7 +343,7 @@ test("spec fix keeps every other change of the checkout uncommitted and untouche
 
 // T-01, T-38: no command writes the board over prose a person wrote; the migration takes it (R-164).
 test("BOARD_NOT_GENERATED: spec fix on an old board with no generated header exits 1, names limen migrate, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, BOARD), "# Build\n\n## TRACK\n\n- the owner's direction\n\n## NOW\n\n");
 	git(p.root, "commit", "-qam", "an old board");
@@ -363,7 +363,7 @@ const UNCOMMITTED = { class: "refused", code: "TICKETS_UNCOMMITTED", next: "lime
 
 // D-224 (6), the ticket's Decision (6): the next of a refusal is a Limen command, so the restore goes in its words.
 test("TICKETS_UNCOMMITTED: spec fix with an uncommitted edit of the board exits 1, says to restore it, names spec fix in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await appendFile(join(p.root, BOARD), "a line by hand\n");
 	const before = snapshot(p.root);
@@ -385,7 +385,7 @@ test("TICKETS_UNCOMMITTED: spec fix with an uncommitted edit of the board exits 
 // R-164 Decision (6): every writer of the board refuses an older one with `limen migrate` in next, so for an edit of an
 // older board the refusal names the commit by which limen migrate prints it, before the restore that drops it.
 test("TICKETS_UNCOMMITTED: spec fix with an uncommitted edit of an older board says to commit it for limen migrate or restore it to drop it, names spec fix in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, BOARD), "# Build\n\n## TRACK\n\n- the owner's direction\n");
 	git(p.root, "commit", "-qam", "an old board");
@@ -401,13 +401,13 @@ test("TICKETS_UNCOMMITTED: spec fix with an uncommitted edit of an older board s
 });
 
 /**
- * Spec fix on the board's state that `prepare` leaves in the plant `p`, then again after `fix`, the command its refusal
- * names for that state: the refusal's exit code, final line, whether its message names `words` before `then run limen
- * spec fix`, and whether it leaves the snapshot identical; then the exit code of the run after the fix and the status it
- * leaves (R-066 review round 1, finding 1: the fix it named did not clear every state that refuses).
+ * Spec fix on the board's state that `prepare` leaves in the project `p`, then again after `fix`, the command its
+ * refusal names for that state: the refusal's exit code, final line, whether its message names `words` before `then run
+ * limen spec fix`, and whether it leaves the snapshot identical; then the exit code of the run after the fix and the
+ * status it leaves (R-066 review round 1, finding 1: the fix it named did not clear every state that refuses).
  */
 async function refusedThenFixed(
-	p: Plant,
+	p: TestProject,
 	prepare: () => void,
 	words: string,
 	fix: () => void,
@@ -430,7 +430,7 @@ const FIXED = [1, UNCOMMITTED, true, true, 0, ""];
 
 // R-066 review round 1, finding 1 (Decision (8) (1)): a plain `git restore spec/build.md` leaves a staged edit.
 test("TICKETS_UNCOMMITTED: spec fix with a staged edit of the board names the restore of the index and the file, after which spec fix commits", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { runs, stderr } = await refusedThenFixed(
 		p,
@@ -445,7 +445,7 @@ test("TICKETS_UNCOMMITTED: spec fix with a staged edit of the board names the re
 });
 
 /** Takes the board out of HEAD in a commit by hand and keeps its file in the checkout, untracked, as `limen init` leaves it. */
-function boardOutOfHead(p: Plant): void {
+function boardOutOfHead(p: TestProject): void {
 	git(p.root, "rm", "-q", "--cached", BOARD);
 	git(p.root, "commit", "-qm", "the board leaves HEAD");
 }
@@ -456,7 +456,7 @@ const NOT_AT_HEAD =
 
 // Review round 1, finding 1: a plain `git restore spec/build.md` fails on a file git does not track.
 test("TICKETS_UNCOMMITTED: spec fix with an untracked board HEAD does not hold says to commit it or remove it, after which spec fix commits", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { runs, stderr } = await refusedThenFixed(
 		p,
@@ -468,7 +468,7 @@ test("TICKETS_UNCOMMITTED: spec fix with an untracked board HEAD does not hold s
 });
 
 test("TICKETS_UNCOMMITTED: spec fix with a staged board HEAD does not hold says to commit it or remove it from the index too, after which spec fix commits", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { runs, stderr } = await refusedThenFixed(
 		p,
@@ -484,7 +484,7 @@ test("TICKETS_UNCOMMITTED: spec fix with a staged board HEAD does not hold says 
 
 // D-182 (2): the owner channel publishes the commit by its trailer, since it changes the board alone.
 test("the commit of spec fix is covered by its trailer under the coverage rule", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await boardByHand(p);
 	assert.equal(limen(p, ["spec", "fix"]).status, 0);
@@ -493,7 +493,7 @@ test("the commit of spec fix is covered by its trailer under the coverage rule",
 });
 
 test("spec fix in a workspace with no Git writes the board in place and makes no commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const root = join(p.parent, "workspace");
 	const [path, text] = ticketOf({ folder: "planned/F002-next", title: "The next ticket is planned", fields: {} });

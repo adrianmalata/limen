@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { inheritedPlanning } from "../../src/project/planning.ts";
 import { withEnvironment } from "../environment.ts";
-import { writeRecord } from "../plant.ts";
+import { writeRecord } from "../test-project.ts";
 
 /** A project root in the OS temporary folder, removed after `t`, and a job worktree in it. */
 async function project(t: TestContext): Promise<{ readonly root: string; readonly worktree: string }> {

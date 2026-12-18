@@ -10,7 +10,7 @@ import { closedWorkTimes, landsOf, leadTimeOf, projectStatistics, workTimeOf } f
 import type { QuestionEntry } from "../../src/owner/questions.ts";
 import { WIDTH } from "../../src/parser.ts";
 import { type TicketRecord, ticketRecords } from "../../src/spec/tickets.ts";
-import { type Plant, plant, writeRecord } from "../plant.ts";
+import { type TestProject, testProject, writeRecord } from "../test-project.ts";
 
 type Tokens = {
 	readonly input: number;
@@ -28,7 +28,7 @@ async function report(
 	tokens: Tokens,
 	{ model = "claude-opus-5-5", models }: { readonly model?: string; readonly models?: object } = {},
 ): Promise<string[]> {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = join(p.root, ".limen", "jobs", "2026-11-02-worker-1a2b3c4d");
 	await writeRecord(dir);
@@ -485,21 +485,21 @@ test("a land with an open question of its ticket has no owner wait part", () => 
 });
 
 /** A project removed after the test, with no price file: these tests read no transcript. */
-async function project(t: TestContext): Promise<Plant> {
-	const p = await plant();
+async function project(t: TestContext): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	return p;
 }
 /** The job folder `id` of the project `p`. */
-const jobDir = (p: Plant, id: string) => join(p.root, ".limen", "jobs", id);
+const jobDir = (p: TestProject, id: string) => join(p.root, ".limen", "jobs", id);
 /** Writes the coordinator's `asked` as its file in `.limen/questions/` of the project `p`, as `limen ask` writes it. */
-async function askedFile(p: Plant, asked: Question): Promise<void> {
+async function askedFile(p: TestProject, asked: Question): Promise<void> {
 	const folder = join(p.root, ".limen", "questions");
 	await mkdir(folder, { recursive: true });
 	await writeFile(join(folder, `${asked.id}.json`), `${JSON.stringify(asked, null, 2)}\n`);
 }
 /** The lines of `limen stats` on the project `p`. */
-async function statistics(p: Plant): Promise<string[]> {
+async function statistics(p: TestProject): Promise<string[]> {
 	return (await projectStatistics(p.root, undefined, join(p.parent, ".limen", "prices.json"))).split("\n");
 }
 /** The lines of `lines` from the one that starts with `first`, `count` of them. */
@@ -513,7 +513,7 @@ function linesFrom(lines: readonly string[], first: string, count: number): stri
  * decision on F001 answered by the owner in two, the coordinator's request about no ticket, open, and the coordinator's
  * escalation of F002, resolved with one more round in 45 minutes. F001 and F003 landed, F002 did not.
  */
-async function questions(p: Plant): Promise<void> {
+async function questions(p: TestProject): Promise<void> {
 	const id = "2026-11-02-worker-1a2b3c4d";
 	await writeRecord(
 		jobDir(p, id),

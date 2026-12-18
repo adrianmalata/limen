@@ -18,6 +18,8 @@ import { processIdentity } from "../../src/runtime/reap.ts";
 import type { Criterion } from "../../src/spec/acceptance.ts";
 import { checkedJson } from "../checked-json.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { matchReference } from "../references.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	BRIDGED,
 	commitWithBoard,
@@ -39,8 +41,6 @@ import {
 	limen,
 	moduleRequest,
 	noWorktreeOf,
-	type Plant,
-	plant,
 	publishResearcherList,
 	type Run,
 	registerThisProcess,
@@ -53,7 +53,9 @@ import {
 	spentRounds,
 	startedJob,
 	switchModules,
+	type TestProject,
 	TICKET,
+	testProject,
 	transcriptEntry,
 	until,
 	waitJob,
@@ -62,15 +64,13 @@ import {
 	writeLimits,
 	writeRecord,
 	writeRoutes,
-} from "../plant.ts";
-import { matchReference } from "../references.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 /** A job id that names no job: a usage error comes before any record is read. */
 const NO_JOB = "2026-11-18-none-1a2b3c4d";
 
 test("limen continue: a continuation started from a subdirectory of the project continues its parent and ends done", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	await jobEnded(p, parent, t.signal);
@@ -83,7 +83,7 @@ test("limen continue: a continuation started from a subdirectory of the project 
 
 // D-046 (3): the sentence is text for the coordinator, so it is the last text line, and nothing follows in `next`.
 test("a continuation says to end the turn on its last text line and ends with a null next and the job in ids", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	await jobEnded(p, parent, t.signal);
@@ -100,7 +100,7 @@ test("a continuation says to end the turn on its last text line and ends with a 
 // D-242 (2), R-067's point 8: Limen builds a ticket's task at a spawn (T-07); a continuation goes on in the same session,
 // which holds that task, so its task is the coordinator's instruction alone, with no template.
 test("a continuation of a ticket's worker has the coordinator's instruction as its whole task, with none of the ticket's sections", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -111,14 +111,14 @@ test("a continuation of a ticket's worker has the coordinator's instruction as i
 	);
 });
 
-/** The file of the first review of the plant's ticket F001 that a filing names on main (R-070). */
+/** The file of the first review of the project's ticket F001 that a filing names on main (R-070). */
 const FILED_REVIEW = "spec/features/active/F001-demo/review-1.md";
 
 /**
- * Writes a reviewer of the plant's ticket that ended done with `verdict` on the branch of the worker `worker` of `p`,
+ * Writes a reviewer of the project's ticket that ended done with `verdict` on the branch of the worker `worker` of `p`,
  * its review filed as `FILED_REVIEW`, as its end and its filing write it (`reviewToFile`).
  */
-async function filedReviewOf(p: Plant, worker: string, verdict: "PASS" | "FAIL"): Promise<void> {
+async function filedReviewOf(p: TestProject, worker: string, verdict: "PASS" | "FAIL"): Promise<void> {
 	const at = "2026-12-08T10:00:00.000Z";
 	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at };
 	const filing = { outcome: "filed", path: FILED_REVIEW, commit: "0".repeat(40), runner, endedAt: at } as const;
@@ -129,7 +129,7 @@ async function filedReviewOf(p: Plant, worker: string, verdict: "PASS" | "FAIL")
 // T-05 3a, D-242 (3): after a FAIL the writing job goes on with the reviewer's findings as its brief, so code names the
 // filed review before the coordinator's instruction, as a repair's task names it (R-183).
 test("a continuation of a ticket's worker after a filed FAIL of its branch has the Prior findings line with main:<path> before the coordinator's instruction", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	assert.equal(waitJob(p, parent), "done");
@@ -143,7 +143,7 @@ test("a continuation of a ticket's worker after a filed FAIL of its branch has t
 
 // D-242 (3): a PASS holds no blocking finding, so the continuation's task is the coordinator's instruction alone.
 test("a continuation of a ticket's worker after a filed PASS of its branch has the coordinator's instruction alone", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	assert.equal(waitJob(p, parent), "done");
@@ -153,15 +153,15 @@ test("a continuation of a ticket's worker after a filed PASS of its branch has t
 });
 
 /** The provider, the model and the reasoning level that the engine of the job `id` was started with. */
-function engineRoute(p: Plant, id: string): readonly (string | undefined)[] {
+function engineRoute(p: TestProject, id: string): readonly (string | undefined)[] {
 	const argv = engineArgs(p, id);
 	return ["--provider", "--model", "--thinking"].map((flag) =>
 		argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined,
 	);
 }
 
-/** Gives the worker's entry of the plant's routes file `fields` and publishes it, as the owner channel would. */
-async function routeWorker(p: Plant, fields: Readonly<Record<string, string>>): Promise<void> {
+/** Gives the worker's entry of the project's routes file `fields` and publishes it, as the owner channel would. */
+async function routeWorker(p: TestProject, fields: Readonly<Record<string, string>>): Promise<void> {
 	await writeRoutes(p.root, { worker: fields });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 }
@@ -169,7 +169,7 @@ async function routeWorker(p: Plant, fields: Readonly<Record<string, string>>): 
 // A-030: a continuation runs on the route its parent ran on, its provider and reasoning level included, never one the
 // routes file names since, so the owner's later change of the file does not change a job half way.
 test("a continuation runs on its parent's recorded route and time limit, provider and reasoning level included, after the routes file changed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await routeWorker(p, { provider: "first-p", model: "first-m", thinking: "low", timeout: "45m" });
 	const parent = spawnJob(p, "say first");
@@ -187,7 +187,7 @@ test("a continuation runs on its parent's recorded route and time limit, provide
 });
 
 /** A finished worker of `p` whose record holds no model, provider, reasoning level or time limit, as before D-043. */
-async function routelessParent(p: Plant): Promise<string> {
+async function routelessParent(p: TestProject): Promise<string> {
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
 	await editRecord(jobDir(p, parent), () => ({ route: { engine: "pi", model: null, provider: null, thinking: null } }));
@@ -197,7 +197,7 @@ async function routelessParent(p: Plant): Promise<string> {
 // R-034 open point 4, Change 3: a record from before D-043 holds no model, and before this ticket none holds a time
 // limit, so its continuation takes its role's route and time limit from the routes file, never a package default.
 test("a continuation of a parent whose record holds no model and no time limit runs on its role's route and time limit from the routes file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = await routelessParent(p);
 	await routeWorker(p, { provider: "file-p", model: "file-m", thinking: "medium", timeout: "30m" });
@@ -214,7 +214,7 @@ test("a continuation of a parent whose record holds no model and no time limit r
 
 // T-03, A-030: LIMEN_WORKER_MODEL is a removed name, so it no longer gives a continuation its model.
 test("T-03: a continuation of a parent whose record holds no model takes the routes file's model while LIMEN_WORKER_MODEL is set", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = await routelessParent(p);
 	await routeWorker(p, { model: "file-m" });
@@ -227,7 +227,7 @@ test("T-03: a continuation of a parent whose record holds no model takes the rou
 });
 
 test("limen continue copies the parent's session transcript with the transcript's permission bits", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	await jobEnded(p, parent, t.signal);
@@ -242,14 +242,14 @@ test("limen continue copies the parent's session transcript with the transcript'
 });
 
 /** The entries of type `limen-context` in the job `id`'s session transcript: the context messages its session holds. */
-function contextEntries(p: Plant, id: string): number {
+function contextEntries(p: TestProject, id: string): number {
 	const entries = engineLines(join(jobDir(p, id), "session"), "fake.jsonl", transcriptEntry);
 	return entries.filter((entry) => entry.customType === "limen-context").length;
 }
 
 // A-079: the child carries the message its parent's session holds, not one built again from files that changed since.
 test("A-079: a continuation is created with its parent's context.md byte for byte, also after the project's styleguide changed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	await jobEnded(p, parent, t.signal);
@@ -266,7 +266,7 @@ test("A-079: a continuation is created with its parent's context.md byte for byt
 // A second message beside the copied transcript would give the child two, and its parent's cached prefix would be lost
 // (A-079).
 test("a continued job's session holds the one context message its parent's transcript brings, and sends no second one", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	await jobEnded(p, parent, t.signal);
@@ -275,13 +275,15 @@ test("a continued job's session holds the one context message its parent's trans
 	assert.equal(contextEntries(p, child), 1);
 });
 
-/** The reference of the worker's context message for a project as `limen init` leaves it, as the plant's is (A-051). */
+/**
+ * The reference of the worker's context message for a project as `limen init` leaves it, as the project's is (A-051).
+ */
 const WORKER_CONTEXT = fileURLToPath(new URL("../runtime/context-message/worker.md", import.meta.url));
 
 // R-039's migration: a job folder created before context.md existed holds none, and its session's transcript no
 // context message, so its continuation gets one built at its creation.
 test("a continuation of a parent folder without context.md is created with one built for its role", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -319,7 +321,7 @@ function heldCount(view: BridgeView | undefined, text: string): number {
 }
 
 /** A finished parent of `p` spawned with `flags` on the script `say first`. */
-function spawned(flags: readonly string[]): (p: Plant) => Promise<string> {
+function spawned(flags: readonly string[]): (p: TestProject) => Promise<string> {
 	return async (p) => {
 		const id = spawnJob(p, "say first", flags);
 		assert.equal(waitJob(p, id), "done");
@@ -328,7 +330,7 @@ function spawned(flags: readonly string[]): (p: Plant) => Promise<string> {
 }
 
 /** A finished reviewer of `p`, whose candidate is a worker's commit. */
-async function reviewerParent(p: Plant): Promise<string> {
+async function reviewerParent(p: TestProject): Promise<string> {
 	const candidate = spawnJob(p, "commit");
 	assert.equal(waitJob(p, candidate), "done");
 	return spawned(["--review", "--branch", jobRecord(p, candidate)?.branch ?? ""])(p);
@@ -338,7 +340,7 @@ async function reviewerParent(p: Plant): Promise<string> {
  * A finished quality pass of `p`. Limen writes its task from the landings on main (R-079 Change 5), so one closing
  * commit of `limen ticket done` comes first, and the fake engine does nothing on the task's fact lines.
  */
-async function qualityParent(p: Plant): Promise<string> {
+async function qualityParent(p: TestProject): Promise<string> {
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "Close F001: landed");
 	const id = startedJob(limen(p, ["spawn", "quality"]));
 	assert.equal(waitJob(p, id), "done");
@@ -350,7 +352,7 @@ async function qualityParent(p: Plant): Promise<string> {
  * registered lead, so a worker's finished job is made a team's: its record's role, its `context.md` and the context
  * message its transcript holds, each the team's reference message.
  */
-async function teamParent(p: Plant): Promise<string> {
+async function teamParent(p: TestProject): Promise<string> {
 	const id = await spawned([])(p);
 	const dir = jobDir(p, id);
 	const team = readFileSync(join(REFERENCES, "group-team.md"), "utf8");
@@ -367,15 +369,15 @@ async function teamParent(p: Plant): Promise<string> {
 }
 
 /**
- * Each job role of R-039's list that a continuation starts: its name, its reference file's name, the modules its plant
- * switches on (R-044), and the start of its finished parent. The research runner alone starts a researcher and a judge,
- * so no continuation does (D-251 (13), R-215).
+ * Each job role of R-039's list that a continuation starts: its name, its reference file's name, the modules its test
+ * project switches on (R-044), and the start of its finished parent. The research runner alone starts a researcher and
+ * a judge, so no continuation does (D-251 (13), R-215).
  */
 const CONTINUED: ReadonlyArray<{
 	readonly name: string;
 	readonly reference: string;
 	readonly modules: readonly Module[];
-	readonly parent: (p: Plant) => Promise<string>;
+	readonly parent: (p: TestProject) => Promise<string>;
 }> = [
 	{ name: "worker", reference: "worker", modules: [], parent: spawned([]) },
 	{ name: "reviewer", reference: "reviewer", modules: [], parent: reviewerParent },
@@ -387,10 +389,10 @@ const CONTINUED: ReadonlyArray<{
 async function continuedView(
 	t: TestContext,
 	modules: readonly Module[],
-	parent: (p: Plant) => Promise<string>,
-	change: (p: Plant) => Promise<void>,
+	parent: (p: TestProject) => Promise<string>,
+	change: (p: TestProject) => Promise<void>,
 ): Promise<BridgeView | undefined> {
-	const p = await plant({ modules });
+	const p = await testProject({ modules });
 	t.after(() => p.cleanup());
 	const id = await parent(p);
 	await change(p);
@@ -400,7 +402,7 @@ async function continuedView(
 }
 
 /** Adds a rule to the project's styleguide after the parent ended, and publishes it, so the child's hook sees it (R-133). */
-async function changeStyleguide(p: Plant): Promise<void> {
+async function changeStyleguide(p: TestProject): Promise<void> {
 	await appendFile(join(p.root, ".agents/limen/styleguide.md"), "\nA rule added after the parent ended.\n");
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 }
@@ -431,7 +433,7 @@ test("A-079: a worker's continuation with no file changed since its parent makes
 // message, so a child whose isolation differed would be told of an AGENTS.md that did not change. Every bridged route
 // runs the bridge isolated, so a bridged parent and its bridged continuation build the same parts.
 test("A-037: a bridged worker's continuation on a bridged route holds its parent's AGENTS.md part and gets no notice for it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, "AGENTS.md"), "# Project rules\n\nproject-agents-marker\n");
 	git(p.root, "add", "AGENTS.md");
@@ -450,7 +452,7 @@ test("A-037: a bridged worker's continuation on a bridged route holds its parent
 
 // T-32 (3): a missing system requirement exits 4 naming it, before the continuation writes anything (T-38).
 test("JOB_AGENT_FOLDER: continue exits 4 naming a missing job agent folder and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -465,7 +467,7 @@ test("JOB_AGENT_FOLDER: continue exits 4 naming a missing job agent folder and l
 // D-181 (3): the continued session's hooks read the published copy at every run, so a continuation refuses without one
 // before any write (T-38), also when it carries its parent's message and so builds none.
 test("NO_PUBLISHED_COPY: continue with no published copy exits 4 naming the copy and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -484,7 +486,7 @@ test("NO_PUBLISHED_COPY: continue with no published copy exits 4 naming the copy
 // A-081, R-045 Decision 14: a continuation, a quota resume included, carries its parent's start state, so a write in
 // an earlier run is still a difference at the last run's end; it keeps its parent's role, and with it the role's tools.
 test("a reviewer's continuation runs with the reviewer's tool list and its parent's start state, so the untracked file its parent left fails its done", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const candidate = spawnJob(p, "commit");
 	assert.equal(waitJob(p, candidate), "done");
@@ -512,7 +514,7 @@ test("a reviewer's continuation runs with the reviewer's tool list and its paren
 // A-044: the task note is cut, so an older parent's note files stay in its folder as content (D-057 (3)) and go no
 // further.
 test("a continuation of a parent folder that holds note.md and note.first.md creates a child with neither", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	await jobEnded(p, parent, t.signal);
@@ -527,7 +529,7 @@ test("a continuation of a parent folder that holds note.md and note.first.md cre
 });
 
 test("a job continued with limen continue starts an engine whose environment holds no LIMEN_CONTINUE", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	await jobEnded(p, parent, t.signal);
@@ -543,7 +545,7 @@ test("a job continued with limen continue starts an engine whose environment hol
 });
 
 test("limen continue of a finished job recorded with the removed engine devin refuses with its line and starts no job", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	// Its wrapper has exited, after its last write to the job's folder, so the snapshot below holds still.
@@ -563,7 +565,7 @@ test("limen continue of a finished job recorded with the removed engine devin re
 });
 
 test("limen continue of a finished job recorded with the removed engine omp refuses with its line and starts no job", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	waitJob(p, parent);
@@ -577,7 +579,7 @@ test("limen continue of a finished job recorded with the removed engine omp refu
 });
 
 test("BAD_ARGUMENT: continue with --priority given twice exits 2, as every value flag given twice does, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", NO_JOB, "x", "--priority", "1", "--priority", "2"]);
@@ -591,7 +593,7 @@ test("BAD_ARGUMENT: continue with --priority given twice exits 2, as every value
 
 // T-24: Limen builds a job's label from its record, so no flag names a continuation's either (R-067).
 test("REMOVED: continue --label exits 2, names the removal, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -616,7 +618,7 @@ const WORKER = "2026-11-21-f001-team-1-worker-1a2b3c4d";
  * left them: its record, its session transcript, and `fields` of the run. No process owns the job. The lead is the
  * project's registered coordinator, this process (R-206 Change 3); the lead's environment.
  */
-async function finishedWorker(p: Plant, worker: Record<string, unknown>, fields: Record<string, unknown>) {
+async function finishedWorker(p: TestProject, worker: Record<string, unknown>, fields: Record<string, unknown>) {
 	await registerThisProcess(p.root);
 	const now = Date.now();
 	const run = {
@@ -658,7 +660,7 @@ async function finishedWorker(p: Plant, worker: Record<string, unknown>, fields:
 // Before R-092 a worker's continuation took the group's launch lock (a folder that stays) and claimed its member slot in
 // run.json before it found the parent's worktree and branch gone.
 test("JOB_TREE_GONE: the lead's continuation of a group worker whose worktree and branch are gone exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const env = await finishedWorker(p, {}, {});
 	const before = snapshot(p.root);
@@ -672,7 +674,7 @@ test("JOB_TREE_GONE: the lead's continuation of a group worker whose worktree an
 
 // Before R-092 the allowance was checked when the slot was claimed, after the group's launch lock, a folder that stays.
 test("GROUP_ALLOWANCE: the lead's continuation of a worker past its team's worker allowance exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	git(p.root, "branch", "limen/gone");
 	const env = await finishedWorker(p, {}, { workersPerTeam: 1 });
@@ -688,7 +690,7 @@ test("GROUP_ALLOWANCE: the lead's continuation of a worker past its team's worke
 // A-033, R-132 Decision 5: continue kept its parent's Pi session, tab and pane, or took its shell's, to route the
 // wake, and refused a pane not safe to route by; a job's wake is the project's coordinator's, so it routes nothing.
 test("a continuation from a shell whose Pi session and Herdr pane are not safe to route by records no origin, as its parent's", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
 	await jobEnded(p, parent, t.signal);
@@ -703,7 +705,7 @@ test("a continuation from a shell whose Pi session and Herdr pane are not safe t
 
 // T-02: the group id comes from the parent's record, not from the command line, so a run that is gone is a refusal.
 test("GROUP_GONE: continue of a job whose record names a group with no run exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const dir = jobDir(p, WORKER);
 	await writeRecord(dir, {
@@ -723,13 +725,13 @@ test("GROUP_GONE: continue of a job whose record names a group with no run exits
 	);
 });
 
-// The refusals of a continuation's words and of its parent's record, on one plant: each test writes its own parent by
-// hand, or the group run of `finishedWorker` again, no process owns a job, and a refused continue writes nothing, so no
-// test sees another's parent.
+// The refusals of a continuation's words and of its parent's record, on one test project: each test writes its own
+// parent by hand, or the group run of `finishedWorker` again, no process owns a job, and a refused continue writes
+// nothing, so no test sees another's parent.
 describe("a continuation's refusal of its words or its parent's record", () => {
-	let q: Plant;
+	let q: TestProject;
 	before(async () => {
-		q = await plant();
+		q = await testProject();
 	});
 	after(() => q.cleanup());
 	/** Writes the finished parent `id` of `q` by hand, with a worktree and a branch and `fields` over them; its folder. */
@@ -818,7 +820,7 @@ describe("a continuation's refusal of its words or its parent's record", () => {
 });
 
 test("continue resumes the parent's session, linked, with its extensions or a replacement", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const [first, second] = [join(p.parent, "first.ts"), join(p.parent, "second.ts")];
 	// The mode is given, so no umask makes a selected extension group-writable, which spawn refuses (R-128).
@@ -853,7 +855,7 @@ test("continue resumes the parent's session, linked, with its extensions or a re
 // The parent's own recorded extensions differ from its team's: a refusal of a record, apart from the usage error of an
 // --extension that differs (GROUP_EXTENSIONS).
 test("GROUP_EXTENSIONS_PARENT: the continuation of a group worker whose extensions differ from its team's exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const extension = join(p.parent, "team.ts");
 	// The mode is given, so no umask makes the team's extension group-writable, which the check refuses first (R-128).
@@ -872,7 +874,7 @@ test("GROUP_EXTENSIONS_PARENT: the continuation of a group worker whose extensio
 // The parent's recorded extensions are its team's, and the lead names another: an argument the command cannot take
 // (T-02), refused before the continuation writes (T-38 (1)).
 test("GROUP_EXTENSIONS: the lead's continuation of a group worker with an --extension that differs from its team's exits 2 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const [team, other] = [join(p.parent, "team.ts"), join(p.parent, "other.ts")];
 	// Each mode is given, so no umask makes an extension group-writable, which the check refuses first (R-128).
@@ -898,7 +900,7 @@ test("GROUP_EXTENSIONS: the lead's continuation of a group worker with an --exte
 // A-025 (R-128): a record that names an extension in a folder others can write keeps it, and the continuation that
 // would load it refuses, as a refusal of a record (exit 1, T-02), before it writes (T-38 (1)), naming the folder.
 test("BAD_EXTENSION: a continuation whose parent's record names an extension in a folder others can write exits 1 naming the folder and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -920,7 +922,7 @@ test("BAD_EXTENSION: a continuation whose parent's record names an extension in 
 
 // G1.10, R-044 Decision 6: every job start passes the module check of its role, a continuation as a spawn does.
 test("MODULE_OFF: a continuation of a quality pass after the quality module went off exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["quality"] });
+	const p = await testProject({ modules: ["quality"] });
 	t.after(() => p.cleanup());
 	const parent = await qualityParent(p);
 	await switchModules(p.root, []);
@@ -940,7 +942,7 @@ test("MODULE_OFF: a continuation of a quality pass after the quality module went
  * continuation that took its route would read the routes file: a worker's finished job, its record's role and route
  * changed, as `teamParent` makes a team's.
  */
-async function runnerParent(p: Plant, role: "researcher" | "judge"): Promise<string> {
+async function runnerParent(p: TestProject, role: "researcher" | "judge"): Promise<string> {
 	const id = await spawned([])(p);
 	await editRecord(jobDir(p, id), (record) => ({ role, route: { ...record.route, timeout: null } }));
 	return id;
@@ -953,7 +955,7 @@ const byRunner = (role: string) =>
 // D-251 (13), R-215 B15: an older record of a researcher or a judge still reads, and no command starts its job again,
 // so its continuation refuses as a record's refusal, with no next.
 test("ROLE_BY_RUNNER: a continuation of an older researcher's or judge's job exits 1 with no next and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+	const p = await testProject({ modules: ["research"] });
 	t.after(() => p.cleanup());
 	const parents = [await runnerParent(p, "researcher"), await runnerParent(p, "judge")];
 	const before = snapshot(p.root);
@@ -974,7 +976,7 @@ test("ROLE_BY_RUNNER: a continuation of an older researcher's or judge's job exi
 
 // R-215 B15: the refusal comes before the module's switch is read, so with the module off it is the same.
 test("ROLE_BY_RUNNER: a continuation of an older researcher's job with the research module off exits 1 before the module's switch is read and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+	const p = await testProject({ modules: ["research"] });
 	t.after(() => p.cleanup());
 	const parent = await runnerParent(p, "researcher");
 	await switchModules(p.root, []);
@@ -991,7 +993,7 @@ test("ROLE_BY_RUNNER: a continuation of an older researcher's job with the resea
 // R-214 review round 1 note 3: a researcher list of two, valid for a question, is no job route, so a continuation that
 // read its role's route refused with ROUTE_MISSING; it refuses before any route is read (R-215 B15).
 test("ROLE_BY_RUNNER: a continuation of an older researcher's job while the routes file holds a researcher list of two exits 1 with no refusal of a missing route, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["research"] });
+	const p = await testProject({ modules: ["research"] });
 	t.after(() => p.cleanup());
 	const parent = await runnerParent(p, "researcher");
 	await publishResearcherList(p);
@@ -1008,7 +1010,7 @@ test("ROLE_BY_RUNNER: a continuation of an older researcher's job while the rout
 // refuses while the module is off, as its spawn does. The snapshot is the child repository's, with the workspace's
 // `.limen/` and `spec/` beside it.
 test("MODULE_OFF: a continuation of a workspace job after the workspace module went off exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const workspace = join(p.parent, "workspace");
 	const api = join(workspace, "api");
@@ -1037,7 +1039,7 @@ test("MODULE_OFF: a continuation of a workspace job after the workspace module w
 // D-097 (5) (d), z. 14: only a group worker was checked, so two continuations of one ordinary job could both run on
 // its worktree, and a resume after the subscription limit beside a coordinator's own continue started a second job.
 test("LIVE_CONTINUATION: a second continuation of an ordinary job while its first one runs exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -1064,7 +1066,7 @@ test("LIVE_CONTINUATION: a second continuation of an ordinary job while its firs
 // A-014: a continuation is a job, so it takes a slot as a spawn does; before R-062 it started beside any number of
 // running jobs.
 test("MAX_JOBS: continue while maxJobs jobs run exits 1, names the job that holds the slot, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -1089,7 +1091,7 @@ test("MAX_JOBS: continue while maxJobs jobs run exits 1, names the job that hold
 
 // A-001: the continuation takes its parent's worktree, and the work in it, so the parent no longer holds it.
 test("a continuation takes its parent's unlanded work: a worker spawn starts while it runs, and status names it alone after", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "fail 3");
 	assert.equal(waitJob(p, parent), "failed");
@@ -1114,7 +1116,7 @@ test("a continuation takes its parent's unlanded work: a worker spawn starts whi
  * Writes a damaged registration of the project's coordinator, one whose `startedAt` is no ISO time, which every read of
  * the registration refuses with BAD_DATA naming the file and the field.
  */
-async function damagedRegistration(p: Plant): Promise<void> {
+async function damagedRegistration(p: TestProject): Promise<void> {
 	await writeFile(
 		registrationFile(p.root),
 		`${JSON.stringify({ root: p.root, pid: process.pid, startedAt: "yesterday" })}\n`,
@@ -1124,7 +1126,7 @@ async function damagedRegistration(p: Plant): Promise<void> {
 // R-131 review round 1, finding 4 (T-38): asked in the apply, a damaged registration failed the continuation only after
 // it waited for the jobs lock. Held here, that lock tells a failure in the checks from one in the apply.
 test("BAD_DATA: a continuation whose project holds a damaged coordinator registration exits 4 in its checks, before the jobs lock, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
@@ -1142,8 +1144,10 @@ test("BAD_DATA: a continuation whose project holds a damaged coordinator registr
 	);
 });
 
-/** The plant's ticket with `acceptance` as the lines of its `## Acceptance`, written in its checkout and published. */
-async function publishTicket(p: Plant, acceptance: readonly string[]): Promise<void> {
+/**
+ * The project's ticket with `acceptance` as the lines of its `## Acceptance`, written in its checkout and published.
+ */
+async function publishTicket(p: TestProject, acceptance: readonly string[]): Promise<void> {
 	const text = readFileSync(join(p.root, TICKET), "utf8");
 	await writeFile(
 		join(p.root, TICKET),
@@ -1152,8 +1156,8 @@ async function publishTicket(p: Plant, acceptance: readonly string[]): Promise<v
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 }
 
-/** The criteria of the plant's ticket as its spawn records them. */
-const PLANT_CRITERIA: readonly Criterion[] = [
+/** The criteria of the project's ticket as its spawn records them. */
+const PROJECT_CRITERIA: readonly Criterion[] = [
 	{ id: "AC-1", kind: "judgment", text: "The plant holds this one ticket." },
 ];
 
@@ -1161,7 +1165,7 @@ const PLANT_CRITERIA: readonly Criterion[] = [
  * A finished worker of `p` whose record names `ticket` with `criteria` and a commit of an earlier copy, as a spawn
  * writes them.
  */
-async function ticketParent(p: Plant, criteria: readonly Criterion[], ticket = TICKET): Promise<string> {
+async function ticketParent(p: TestProject, criteria: readonly Criterion[], ticket = TICKET): Promise<string> {
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
 	await editRecord(jobDir(p, parent), () => ({ ticket, criteria, criteriaCommit: "0".repeat(40) }));
@@ -1177,7 +1181,7 @@ const criteriaLines = (run: Run) =>
 // A-031 (2), R-063 Decision 7: a change of the criteria after the spawn is a ticket change on main and a continue, and
 // the continue names what changed.
 test("a continuation reads its parent's ticket from the published copy again, records its criteria and the copy's commit, and names the IDs added, removed and changed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = await ticketParent(p, [
 		{ id: "AC-1", kind: "judgment", text: "The first wording." },
@@ -1210,22 +1214,22 @@ test("a continuation reads its parent's ticket from the published copy again, re
 });
 
 test("a continuation whose parent's criteria the published copy still holds records them with the copy's commit and names no change", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const parent = await ticketParent(p, PLANT_CRITERIA);
+	const parent = await ticketParent(p, PROJECT_CRITERIA);
 	const run = limen(p, ["continue", parent, "say next"]);
 	const child = startedJob(run);
 	assert.equal(waitJob(p, child), "done");
 	const record = jobRecord(p, child);
 	assert.deepEqual(
 		[record?.ticket, record?.criteria, record?.criteriaCommit, criteriaLines(run)],
-		[TICKET, PLANT_CRITERIA, await copiedSha(p), []],
+		[TICKET, PROJECT_CRITERIA, await copiedSha(p), []],
 		run.stderr,
 	);
 });
 
 /** Writes the ticket at `path` of `p`'s checkout with one Judgment, `criterion`, and commits it on main. */
-async function commitTicket(p: Plant, path: string, criterion: string): Promise<void> {
+async function commitTicket(p: TestProject, path: string, criterion: string): Promise<void> {
 	await mkdir(join(p.root, dirname(path)), { recursive: true });
 	const head = "---\nopened: 2026-12-04\n---\n\n# F002 · A ticket that moves\n\n## Acceptance\n\n";
 	await writeFile(join(p.root, path), `${head}- AC-1 Judgment: ${criterion}\n`);
@@ -1238,7 +1242,7 @@ async function commitTicket(p: Plant, path: string, criterion: string): Promise<
 // Since R-181 a worker's spawn moves a planned ticket itself and records it in active/, so the parent's record names
 // the planned path as a record from before R-181 named it, from its task's pointer.
 test("a continuation of a job whose ticket moved from planned/ to active/ on main reads it in active/ and records that path", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const planned = "spec/features/planned/F002-moves/ticket.md";
 	const active = "spec/features/active/F002-moves/ticket.md";
@@ -1262,10 +1266,10 @@ test("a continuation of a job whose ticket moved from planned/ to active/ on mai
 });
 
 /**
- * A review of the candidate of a worker of the plant's ticket that commits, ended done with no verdict, as a review
+ * A review of the candidate of a worker of the project's ticket that commits, ended done with no verdict, as a review
  * whose reply is not in the form ends; its id and its candidate, the worker's branch tip.
  */
-function unansweredReview(p: Plant): { readonly review: string; readonly candidate: string } {
+function unansweredReview(p: TestProject): { readonly review: string; readonly candidate: string } {
 	const worker = spawnJob(p, `commit\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, worker), "done");
 	const branch = jobRecord(p, worker)?.branch ?? "";
@@ -1284,7 +1288,7 @@ const TESTS_JUDGMENT: Criterion = {
 // R-177 Decision 1: a continued reviewer resumes the same review, its parent's candidate against its parent's criteria,
 // so it reads no ticket, and a change of the ticket on main since is no change of what it answers.
 test("a continued reviewer records its parent's candidate, ticket, criteria with AC-tests and their commit, and names no change of the ticket's criteria on main", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { review: parent, candidate } = unansweredReview(p);
 	const commit = await copiedSha(p);
@@ -1295,7 +1299,7 @@ test("a continued reviewer records its parent's candidate, ticket, criteria with
 	const record = jobRecord(p, child);
 	assert.deepEqual(
 		[record?.candidate, record?.ticket, record?.criteria, record?.criteriaCommit, criteriaLines(run)],
-		[candidate, TICKET, [...PLANT_CRITERIA, TESTS_JUDGMENT], commit, []],
+		[candidate, TICKET, [...PROJECT_CRITERIA, TESTS_JUDGMENT], commit, []],
 		run.stderr,
 	);
 });
@@ -1303,7 +1307,7 @@ test("a continued reviewer records its parent's candidate, ticket, criteria with
 // R-177 Change 2: the carry-over was decided at the review's spawn, so its continuation keeps it, and its end answers
 // each carried ID as the review's would.
 test("a continued reviewer records its parent's carried judgments, and its done end answers each as met with the job and sha it comes from", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { review: parent } = unansweredReview(p);
 	const [job, sha] = ["2026-12-06-review-0c0ffee0", "0123456789abcdef0123456789abcdef01234567"];
@@ -1318,7 +1322,7 @@ test("a continued reviewer records its parent's carried judgments, and its done 
 
 // R-064 Decision 12 (7): a continued reviewer had no candidate, so its done was no verdict; it takes its parent's now.
 test("a continued reviewer whose done reply is in the form gives the verdict on its parent's candidate", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const { review: parent, candidate } = unansweredReview(p);
 	const sha = candidate.slice(0, 12);
@@ -1341,7 +1345,7 @@ test("a continued reviewer whose done reply is in the form gives the verdict on 
 // so a reviewer that gave one is not continued; the work goes on in the job it reviewed, whose task names the filed
 // findings on a line of its own (R-183), so the instruction names the review alone (R-185 Decision (4)).
 test("REVIEW_GIVEN: continue of a reviewer whose record holds a filed FAIL exits 1, names the continue of the job it reviewed that addresses that review in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const worker = spawnJob(p, `commit\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, worker), "done");
@@ -1374,7 +1378,7 @@ test("REVIEW_GIVEN: continue of a reviewer whose record holds a filed FAIL exits
 // R-178 review round 1 (2): after a PASS nothing blocks, so the refusal's next is the PASS's successor, the land of the
 // job the reviewer reviewed, built from identifiers (D-046 (1)).
 test("REVIEW_GIVEN: continue of a reviewer whose record holds a PASS exits 1, says the review passed with no blocking findings, names the land of the job it reviewed in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const worker = spawnJob(p, `commit\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, worker), "done");
@@ -1404,9 +1408,9 @@ test("REVIEW_GIVEN: continue of a reviewer whose record holds a PASS exits 1, sa
 
 // R-063 Decision 7: the continuation reads the ticket as a spawn does, so a section a later edit left untyped refuses.
 test("ACCEPTANCE_INVALID: continue of a job whose ticket the published copy now holds untyped exits 1, names the line and its rule, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const parent = await ticketParent(p, PLANT_CRITERIA);
+	const parent = await ticketParent(p, PROJECT_CRITERIA);
 	await publishTicket(p, ["Prose written since the spawn."]);
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say next"]);
@@ -1423,9 +1427,9 @@ test("ACCEPTANCE_INVALID: continue of a job whose ticket the published copy now 
 });
 
 test("TICKET_NOT_PUBLISHED: continue of a job whose ticket the published copy no longer holds exits 1, names the same continue in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const parent = await ticketParent(p, PLANT_CRITERIA, "spec/features/active/F009-gone/ticket.md");
+	const parent = await ticketParent(p, PROJECT_CRITERIA, "spec/features/active/F009-gone/ticket.md");
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say next"]);
 	assert.deepEqual(
@@ -1438,9 +1442,9 @@ test("TICKET_NOT_PUBLISHED: continue of a job whose ticket the published copy no
 // A-015 L2, L3: rounds are counted across jobs and continuations, so a continue of a ticket's job, a repair, refuses
 // once the ticket used its rounds, before a job exists.
 test("ROUNDS_SPENT: continue of a job whose ticket used maxReviewRounds rounds exits 1, names the ticket, the count, the limit and limen escalate, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const parent = await ticketParent(p, PLANT_CRITERIA);
+	const parent = await ticketParent(p, PROJECT_CRITERIA);
 	await spentRounds(p, TICKET, 3);
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say next"]);
@@ -1462,9 +1466,9 @@ test("ROUNDS_SPENT: continue of a job whose ticket used maxReviewRounds rounds e
 // so a record there that does not read ends it before any write, naming the record and the one step of a damaged
 // record (R-237), which no longer moves the folder out of .limen/.
 test("BAD_DATA: continue of a ticket's job whose project's job archive holds a record that does not read exits 4, names the record and the one step of a damaged record, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const parent = await ticketParent(p, PLANT_CRITERIA);
+	const parent = await ticketParent(p, PROJECT_CRITERIA);
 	const dir = await damagedArchive(p);
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say next"]);
@@ -1479,7 +1483,7 @@ test("BAD_DATA: continue of a ticket's job whose project's job archive holds a r
 // no step, while the round count named a move of the folder out of .limen/, which leaves a live job's worktree to the
 // daily prune as no job's (D-269 (4) (b)).
 test("BAD_DATA: continue whose project holds another job's live record that does not read exits 4, names that job's worktree and branch and the repair from its log, and leaves the job folder and the snapshot as they were", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say done");
 	assert.equal(waitJob(p, parent), "done");
@@ -1498,7 +1502,7 @@ test("BAD_DATA: continue whose project holds another job's live record that does
  * A worker of the ticket at TICKET, its first job, so round 1, that ended on the subscription limit with a reset ten
  * minutes ago, which the seat sweep's next run resumes.
  */
-function limitedJob(p: Plant): string {
+function limitedJob(p: TestProject): string {
 	const reset = Date.now() - 10 * 60_000;
 	const limit = `rate-limit five_hour ${reset}\nerror You've hit your session limit · resets 3pm (UTC)`;
 	const parent = spawnJob(p, `${limit}\nTicket: ${TICKET}`);
@@ -1507,7 +1511,7 @@ function limitedJob(p: Plant): string {
 }
 
 /** One run of the seat sweep over `p`, and the continuations of the job `parent` that the project then holds. */
-function sweepResume(p: Plant, parent: string): { readonly sweep: Run; readonly children: readonly string[] } {
+function sweepResume(p: TestProject, parent: string): { readonly sweep: Run; readonly children: readonly string[] } {
 	const sweep = limen(p, ["seat", "sweep"], { env: { LIMEN_REAP_CONFIRM_MS: "1" } });
 	const jobs = join(p.root, ".limen", "jobs");
 	return { sweep, children: readdirSync(jobs).filter((id) => jobRecord(p, id)?.parent === parent) };
@@ -1516,7 +1520,7 @@ function sweepResume(p: Plant, parent: string): { readonly sweep: Run; readonly 
 // A-015 L2, AC-10: an end on the subscription limit is a failure without a result, no round, so the seat sweep's resume
 // after it goes on, the ticket's rounds spent or not.
 test("the seat sweep's resume after the subscription limit continues a job whose ticket used maxReviewRounds rounds", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = limitedJob(p);
 	await spentRounds(p, TICKET, 3);
@@ -1532,7 +1536,7 @@ test("the seat sweep's resume after the subscription limit continues a job whose
 // R-069 review round 1 (a), finding 5: a limit is no round (L2), so the resume goes on in the round the limit stopped,
 // its parent's, and a round that another job of the ticket counted while it waited does not move it past the limit.
 test("the seat sweep's resume after the subscription limit records its parent's round, whatever rounds the ticket counted while it waited", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = limitedJob(p);
 	await spentRounds(p, TICKET, 3);
@@ -1544,7 +1548,7 @@ test("the seat sweep's resume after the subscription limit records its parent's 
 // R-069 review round 1 (a), finding 3: the resume reads no record of the ticket's other jobs, so one in the job archive
 // that does not read cannot stop it.
 test("the seat sweep's resume after the subscription limit continues a job whose project's job archive holds a record that does not read", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = limitedJob(p);
 	await damagedArchive(p);
@@ -1557,9 +1561,9 @@ test("the seat sweep's resume after the subscription limit continues a job whose
 // R-069 Decision (2): a continuation is a job of its parent's ticket, so its record holds the ticket's count at the
 // continue plus one.
 test("a continuation of a ticket's job records the round after the ticket's count at the continue", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const parent = await ticketParent(p, PLANT_CRITERIA);
+	const parent = await ticketParent(p, PROJECT_CRITERIA);
 	await spentRounds(p, TICKET, 1);
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
 	assert.deepEqual([waitJob(p, child), jobRecord(p, child)?.round], ["done", 2]);
@@ -1568,9 +1572,9 @@ test("a continuation of a ticket's job records the round after the ticket's coun
 // T-24, R-069 Decision (2): a continuation's label is built from its own record as a spawn's, so a worker continued
 // after one counted round is the ticket's repair of round 2, and no ` · continue` is added (R-067).
 test("a continuation of a ticket's job records the label built from its own record: the ticket's title, its role word and round", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	const parent = await ticketParent(p, PLANT_CRITERIA);
+	const parent = await ticketParent(p, PROJECT_CRITERIA);
 	await spentRounds(p, TICKET, 1);
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
 	assert.deepEqual([waitJob(p, child), jobRecord(p, child)?.label], ["done", "The demo plant has… · repair r2 · F001"]);
@@ -1578,7 +1582,7 @@ test("a continuation of a ticket's job records the label built from its own reco
 
 // T-24: a job of no ticket has no record to build a label from, so its continuation keeps its parent's (R-067).
 test("a continuation of a job whose record names no ticket records its parent's label", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");

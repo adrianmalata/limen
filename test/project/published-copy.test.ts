@@ -32,7 +32,7 @@ import {
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { hasCode } from "../../src/system-error.ts";
 import { withEnvironment } from "../environment.ts";
-import { repository } from "../plant.ts";
+import { repository } from "../test-project.ts";
 
 const ROOT = "/home/agents/synchronizer";
 const SHA = "0123456789abcdef0123456789abcdef01234567";

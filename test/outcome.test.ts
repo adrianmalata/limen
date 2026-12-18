@@ -17,8 +17,8 @@ import {
 	readOutcome,
 } from "../src/outcome.ts";
 import { readOutcome as readChecked, outputText as textChecked } from "./final-line.ts";
-import { jobDir, limen, type Plant, plant, writeRecord } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
+import { jobDir, limen, type TestProject, testProject, writeRecord } from "./test-project.ts";
 
 const JOB = "2026-11-19-f001-demo-1a2b3c4d";
 const OK = '{"class":"ok","code":null,"next":null}';
@@ -245,9 +245,9 @@ test("outputText gives the text for people on the stream of the final line, with
 	assert.equal(outputText({ status: 0, stdout: `${OK}\n`, stderr: "" }), "");
 });
 
-let p: Plant;
+let p: TestProject;
 before(async () => {
-	p = await plant();
+	p = await testProject();
 });
 after(() => p.cleanup());
 
@@ -289,7 +289,7 @@ test("UNTYPED: a failure that carries no type of its own exits 1 with code UNTYP
 	// maps such a failure (4(b)3): here the summary's read of a job's recorded Herdr tab, a folder. A port picture serve
 	// cannot take was the example until R-238 typed it, a group member's land until R-103 did, and a ticket's blank
 	// title until R-232 did.
-	const own = await plant();
+	const own = await testProject();
 	t.after(() => own.cleanup());
 	const dir = jobDir(own, "2026-12-16-tabbed-1a2b3c4d");
 	await writeRecord(dir, { state: "done", label: "tabbed", finishedAt: new Date().toISOString() });

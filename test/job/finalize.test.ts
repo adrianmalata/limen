@@ -18,14 +18,15 @@ import {
 	scopeProcess,
 	systemdCalls,
 	writeRecord,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 const IDENTITY = { pid: 4242, born: "123", bootId: null } as const;
 const UNIT = "limen-job-job.scope";
 
 /**
  * A job folder `job` in the OS temporary folder `folder`, removed after the test, and the folder of the tests' cgroups:
- * the end of a job ends its scope, so the test runs with the tests' systemd (test/plant.ts), never the machine's.
+ * the end of a job ends its scope, so the test runs with the tests' systemd (test/test-project.ts), never the
+ * machine's.
  */
 async function jobFolder(
 	t: TestContext,

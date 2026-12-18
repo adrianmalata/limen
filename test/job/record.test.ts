@@ -31,7 +31,7 @@ import {
 	writeMarker,
 } from "../../src/job/record.ts";
 import { LimenError } from "../../src/outcome.ts";
-import { branchAt, damagedLiveJob, damageMessage, git, noWorktreeOf, repository } from "../plant.ts";
+import { branchAt, damagedLiveJob, damageMessage, git, noWorktreeOf, repository } from "../test-project.ts";
 
 const ID = "2026-11-21-record-1a2b3c4d";
 

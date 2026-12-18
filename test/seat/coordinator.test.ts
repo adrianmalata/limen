@@ -25,7 +25,7 @@ import {
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { engineInstallRoot, OTHER_BOOT, repository, republish } from "../plant.ts";
+import { engineInstallRoot, OTHER_BOOT, repository, republish } from "../test-project.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 /** The user id the tests run with; the fixtures count it as root's, so the files they make are root's. */

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { difference, readOnlyEffect, recordStartState, startState } from "../../src/job/read-only.ts";
-import { git, repository } from "../plant.ts";
+import { git, repository } from "../test-project.ts";
 
 /** A repository with one commit, a `.gitignore` that ignores `node_modules/`, and `own` at HEAD; removed after `t`. */
 async function worktree(t: TestContext): Promise<string> {

@@ -1,9 +1,9 @@
 // src/platform/linux.ts: its parsers on fixture text (/proc/<pid>/stat, /proc/meminfo, the boot id, a process's cgroup,
 // a scope's readings, a command line, a listing of timers, the files of a unit), the CPU time and the processes of one
 // cgroup and the units of the user manager on a fake cgroup hierarchy, which only test mode reads, the account's
-// processes on a fake process tree, the state and the signals of a user scope on the tests' systemd (test/plant.ts),
-// the linger file, the user unit folder, the user manager's answers of the seat sweep's units and of a unit's files,
-// and the listings of the crontab and the `at` jobs.
+// processes on a fake process tree, the state and the signals of a user scope on the tests' systemd
+// (test/test-project.ts), the linger file, the user unit folder, the user manager's answers of the seat sweep's units
+// and of a unit's files, and the listings of the crontab and the `at` jobs.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +24,14 @@ import {
 	parseUnitFiles,
 } from "../../src/platform/linux.ts";
 import { withEnvironment } from "../environment.ts";
-import { failingSystemctl, failingSystemdRun, fakeCgroup, fakeSystemd, scopeProcess, systemdCalls } from "../plant.ts";
+import {
+	failingSystemctl,
+	failingSystemdRun,
+	fakeCgroup,
+	fakeSystemd,
+	scopeProcess,
+	systemdCalls,
+} from "../test-project.ts";
 
 /** A stat line: the fields after the command are state, parent, group, session, then fields 7-21, start ticks last. */
 const stat = (pid: number, command: string, state: string, startTicks: string) =>

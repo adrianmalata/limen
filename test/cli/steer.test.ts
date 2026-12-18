@@ -8,6 +8,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { JobRecord } from "../../src/job/record.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	engineEvents,
 	engineViews,
@@ -15,32 +16,31 @@ import {
 	jobFile,
 	limen,
 	liveProcess,
-	type Plant,
-	plant,
 	registerThisProcess,
 	release,
 	spawnJob,
+	type TestProject,
+	testProject,
 	until,
 	waitJob,
 	within,
 	writeRecord,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 /** The job the refusal tests below steer. */
 const ID = "2026-12-16-steer-1a2b3c4d";
 
 /**
- * A plant whose registered coordinator this process is, so the `limen steer` a test runs, a child of this process, is
- * the registered coordinator's (gate 2 §2), with the job `ID`, a worker whose record says running with `fields` over
- * it: its process is a sleeping child in a process group of its own, as a job's engine is, which writes nothing, and its
- * steering hook has marked its inbox ready. The plant and the child go after the test.
+ * A test project whose registered coordinator this process is, so the `limen steer` a test runs, a child of this
+ * process, is the registered coordinator's (gate 2 §2), with the job `ID`, a worker whose record says running with
+ * `fields` over it: its process is a sleeping child in a process group of its own, as a job's engine is, which writes
+ * nothing, and its steering hook has marked its inbox ready. The project and the child go after the test.
  */
-async function steeredPlant(
+async function steeredProject(
 	t: TestContext,
 	fields: Partial<JobRecord> = {},
-): Promise<{ readonly p: Plant; readonly dir: string; readonly child: ChildProcess }> {
-	const p = await plant();
+): Promise<{ readonly p: TestProject; readonly dir: string; readonly child: ChildProcess }> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await registerThisProcess(p.root);
 	const { child, identity } = await liveProcess(t);
@@ -54,7 +54,7 @@ async function steeredPlant(
 
 // T-02: the correction is the steer's argument, so a blank one is a usage error, found before any job is read.
 test("STEER_EMPTY: a steer whose message is blank exits 2 and leaves the snapshot identical", async (t) => {
-	const { p } = await steeredPlant(t);
+	const { p } = await steeredProject(t);
 	const before = snapshot(p.root);
 	const run = limen(p, ["steer", ID, "  "]);
 	assert.deepEqual(
@@ -66,7 +66,7 @@ test("STEER_EMPTY: a steer whose message is blank exits 2 and leaves the snapsho
 
 // A-028: only a running job's steering hook reads its inbox, so an envelope for an ended job would never be read.
 test("JOB_NOT_RUNNING: a steer of a job that ended exits 1, names its state, and leaves the snapshot identical", async (t) => {
-	const { p } = await steeredPlant(t, { state: "done", finishedAt: new Date().toISOString() });
+	const { p } = await steeredProject(t, { state: "done", finishedAt: new Date().toISOString() });
 	const before = snapshot(p.root);
 	const run = limen(p, ["steer", ID, "fix the test first"]);
 	assert.deepEqual(
@@ -78,7 +78,7 @@ test("JOB_NOT_RUNNING: a steer of a job that ended exits 1, names its state, and
 
 // A record that says running whose process group is gone is a job no hook serves any more, which the seat sweep ends.
 test("JOB_NOT_RUNNING: a steer of a running record whose process group is gone exits 1 and leaves the snapshot identical", async (t) => {
-	const { p, child } = await steeredPlant(t);
+	const { p, child } = await steeredProject(t);
 	const exited = once(child, "exit");
 	child.kill("SIGKILL");
 	await exited;
@@ -98,7 +98,7 @@ test("JOB_NOT_RUNNING: a steer of a running record whose process group is gone e
 
 // R-231 → Risk: the steer waits up to 2 s for the hook's ready mark in its validate, which may wait but writes nothing.
 test("STEER_NOT_READY: a steer of a running job whose steering hook never marked its inbox ready exits 1 after its wait and leaves the snapshot identical", async (t) => {
-	const { p, dir } = await steeredPlant(t);
+	const { p, dir } = await steeredProject(t);
 	await rm(join(dir, "steer", "ready"));
 	const before = snapshot(p.root);
 	const run = limen(p, ["steer", ID, "fix the test first"]);
@@ -112,7 +112,7 @@ test("STEER_NOT_READY: a steer of a running job whose steering hook never marked
 // A delivered or rejected entry keeps its number (src/job/steer-inbox.ts), so a job whose last number is taken never
 // takes another steer and a rerun fails the same way: a refusal, which T-38 (1) lets arise only in validate (T-02).
 test("STEER_INBOX_FULL: a steer of a job whose entry numbers are all taken exits 1, says no steer can reach it any more, and leaves the snapshot identical", async (t) => {
-	const { p, dir } = await steeredPlant(t);
+	const { p, dir } = await steeredProject(t);
 	await mkdir(join(dir, "steer", "delivered", "9999"), { recursive: true });
 	const before = snapshot(p.root);
 	const run = limen(p, ["steer", ID, "fix the test first"]);
@@ -131,7 +131,7 @@ test("STEER_INBOX_FULL: a steer of a job whose entry numbers are all taken exits
 // D-076: the steer's success test. A-028: the correction goes into the job's inbox as the coordinator's envelope, under
 // the next free number, which the steer names; the job's steering hook delivers it, which the tests below prove.
 test("limen steer: a steer of a running worker writes the correction as its inbox's first entry and names that entry", async (t) => {
-	const { p, dir } = await steeredPlant(t);
+	const { p, dir } = await steeredProject(t);
 	const run = limen(p, ["steer", ID, "fix the test first"]);
 	const inbox = join(dir, "steer", "inbox");
 	assert.deepEqual(
@@ -153,7 +153,7 @@ const steers = (dir: string) => engineEvents(dir).flatMap((entry) => (entry.even
 // A-028: the hook names a steer's origin first, so the worker reads the coordinator's text as its correction. The fake's
 // task makes no tool call, so its one turn ends with none, where the hook sends each pending steer (R-149).
 test("a running worker gets each coordinator steer once, in order, as a coordinator correction; an ended one refuses a late steer and writes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block", ["--detached"]);
 	const dir = jobDir(p, id);
@@ -177,7 +177,7 @@ test("a running worker gets each coordinator steer once, in order, as a coordina
 // model; it is kept in steer/rejected with a line in the job's log, and the steers after it still arrive. The steer
 // test above owns the delivered text (T-29 (3)).
 test("an inbox entry without a valid envelope never reaches a running worker's model: it moves to steer/rejected with a log line, and the next steer arrives", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block");
 	const dir = jobDir(p, id);
@@ -210,7 +210,7 @@ test("an inbox entry without a valid envelope never reaches a running worker's m
 // holds a user message to the query's end, so a steer sent while the worker works ends its next tool result, after the
 // tool's own output, and the model reads it in the same query (T-31 (1): the fake's view under the bridge).
 test("a steer sent while a worker works reaches its model at the end of its next tool result, with no message", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "tool true\nblock\ntool true");
 	const dir = jobDir(p, id);

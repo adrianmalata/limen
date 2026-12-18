@@ -7,8 +7,8 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { enqueueSteer, steerEnvelope } from "../../src/job/steer-inbox.ts";
 import { LimenError } from "../../src/outcome.ts";
-import { repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { repository } from "../test-project.ts";
 
 /** An empty job folder in the OS temporary folder, removed after the test. */
 async function jobFolder(t: TestContext): Promise<string> {

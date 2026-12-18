@@ -1,4 +1,5 @@
-// test/plant.ts: the shared helpers' waits, hand-written records, git, cleanup, fake Herdr readers and landable jobs.
+// test/test-project.ts: the shared helpers' waits, hand-written records, git, cleanup, fake Herdr readers and landable
+// jobs.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -22,16 +23,16 @@ import {
 	jobWait,
 	landable,
 	limen,
-	plant as newPlant,
-	type Plant,
 	processExited,
 	spawnJob,
+	type TestProject,
 	TICKET,
+	testProject,
 	until,
 	waitJob,
 	writeRecord,
 	writeStartReading,
-} from "./plant.ts";
+} from "./test-project.ts";
 
 const JOB = "2026-11-18-waited-1a2b3c4d";
 /**
@@ -56,9 +57,9 @@ test("A-088: waitJob returns only after the job's state is terminal and its pid 
 	const pid = tail.pid ?? 0;
 	// The record names the tail's process without its start time, as a record whose start time is unknown does.
 	await writeRecord(dir, { state: "done", identity: { pid, born: null, bootId: null } });
-	// `waitJob` reads only the plant's root; the other fields are never used here.
-	const plant = { parent: root, root, bin: root, pi: root, env: {}, cleanup: async () => {} } satisfies Plant;
-	const state = waitJob(plant, JOB);
+	// `waitJob` reads only the project's root; the other fields are never used here.
+	const project = { parent: root, root, bin: root, pi: root, env: {}, cleanup: async () => {} } satisfies TestProject;
+	const state = waitJob(project, JOB);
 	assert.deepEqual([state, processExited(pid)], ["done", true]);
 });
 
@@ -105,7 +106,7 @@ const READER = [
 
 // D-063 (1): a test that rewrites a record while a Limen process reads it, as the race test of test/cli/stop.test.ts
 // does, must meet only whole records, as production writes them (src/atomic-write.ts).
-test("a reader running while the plant writes record.json reads only whole records", async (t) => {
+test("a reader running while the project writes record.json reads only whole records", async (t) => {
 	const root = mkdtempSync(join(tmpdir(), "limen-plant-write-"));
 	const dir = join(root, ".limen", "jobs", JOB);
 	const stop = join(root, "stop");
@@ -158,9 +159,9 @@ test("the fake Herdr's calls and pids are the whole lines of their files, none o
 	);
 });
 
-// D-060: the laptop's first git is not the system's, and a plant's PATH is fixed, so without the link a plant would
-// meet the system's git instead of the one the suite runs with.
-test("D-060: a plant runs the git that comes first on the runner's PATH", async (t) => {
+// D-060: the laptop's first git is not the system's, and a test project's PATH is fixed, so without the link a test
+// project would meet the system's git instead of the one the suite runs with.
+test("D-060: a test project runs the git that comes first on the runner's PATH", async (t) => {
 	const folder = mkdtempSync(join(tmpdir(), "limen-runner-git-"));
 	const runnerPath = process.env.PATH ?? "";
 	// The fixture answers --version itself and passes every other call to the git of the runner's own PATH.
@@ -178,7 +179,7 @@ test("D-060: a plant runs the git that comes first on the runner's PATH", async 
 		process.env.PATH = runnerPath;
 		rmSync(folder, { recursive: true, force: true });
 	});
-	const p = await newPlant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	assert.equal(execFileSync("git", ["--version"], { env: p.env, encoding: "utf8" }), "git version 0.0.0-fixture\n");
 });
@@ -189,14 +190,14 @@ test("D-060: a plant runs the git that comes first on the runner's PATH", async 
  */
 const QUEUED_POLL_MS = "600000";
 
-// D-063 (3): a queued wrapper has no engine and no path of the plant in its command line, so the plant's `pkill -f`
-// missed it, and it outlived the plant that cleanup removed.
-test("cleanup stops every wrapper the plant started, a queued one with no engine included", async (t) => {
-	const p = await newPlant();
+// D-063 (3): a queued wrapper has no engine and no path of the project in its command line, so the project's
+// `pkill -f` missed it, and it outlived the project that cleanup removed.
+test("cleanup stops every wrapper the project started, a queued one with no engine included", async (t) => {
+	const p = await testProject();
 	const wrappers: Identity[] = [];
 	t.after(async () => {
 		// For a cleanup that misses one: only a live process that still has the recorded start time gets the signal. The
-		// platform adapter sends it, so a process that exits after the check is `missing` and the plant's cleanup still
+		// platform adapter sends it, so a process that exits after the check is `missing` and the project's cleanup still
 		// runs; a signal the system refuses fails the test once that cleanup has run.
 		const denied: number[] = [];
 		for (const { pid, born } of wrappers) {
@@ -207,7 +208,7 @@ test("cleanup stops every wrapper the plant started, a queued one with no engine
 			}
 		}
 		await p.cleanup();
-		assert.deepEqual(denied, [], "the test may signal every wrapper the plant started");
+		assert.deepEqual(denied, [], "the test may signal every wrapper the project started");
 	});
 	const running = spawnJob(p, "block");
 	await until(jobDir(p, running), () => existsSync(join(jobDir(p, running), "fake-blocked-1")), t.signal);
@@ -229,7 +230,7 @@ test("cleanup stops every wrapper the plant started, a queued one with no engine
 	assert.deepEqual(
 		wrappers.map(({ pid }) => processExited(pid ?? 0)),
 		[true, true],
-		"no wrapper of the plant runs after cleanup",
+		"no wrapper of the project runs after cleanup",
 	);
 });
 
@@ -240,7 +241,7 @@ const SHORT_TIMEOUT_MS = 500;
  * file's process open, so the run is still open at the bound and is killed there.
  */
 const RUN_BOUND_MS = 30_000;
-const PLANT_MODULE = new URL("./plant.ts", import.meta.url).href;
+const PROJECT_MODULE = new URL("./test-project.ts", import.meta.url).href;
 
 // A-098: without --test-force-exit, a wait whose watch and interval outlive its timed-out test keeps the file's
 // process open, and `node --test` waits for that process forever (R-158).
@@ -250,7 +251,7 @@ test("A-098: a wait of until whose check never holds ends with its timed-out tes
 	const file = join(folder, "never.test.mts");
 	const source = [
 		'import { test } from "node:test";',
-		`import { until } from ${JSON.stringify(PLANT_MODULE)};`,
+		`import { until } from ${JSON.stringify(PROJECT_MODULE)};`,
 		`test("a wait that never holds", (t) => until(${JSON.stringify(folder)}, () => false, t.signal));`,
 	].join("\n");
 	writeFileSync(file, `${source}\n`);
@@ -268,12 +269,15 @@ test("A-098: a wait of until whose check never holds ends with its timed-out tes
 	assert.match(run.stdout, new RegExp(`test timed out after ${SHORT_TIMEOUT_MS}ms`));
 });
 
-/** A done job of a fresh plant, removed after the test, that ran `task`: the plant, the job and its branch's tip. */
+/**
+ * A done job of a fresh test project, removed after the test, that ran `task`: the project, the job and its branch's
+ * tip.
+ */
 async function doneJob(
 	t: TestContext,
 	task: string,
-): Promise<{ readonly p: Plant; readonly id: string; readonly tip: string }> {
-	const p = await newPlant();
+): Promise<{ readonly p: TestProject; readonly id: string; readonly tip: string }> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, task);
 	assert.equal(waitJob(p, id), "done");
@@ -284,10 +288,10 @@ async function doneJob(
  * Writes the record of the done job `id` of `p` again without its ticket, criteria, run and round, as a record from
  * before a0.6.0 holds none: a worker's job is its ticket's since R-181.
  */
-async function ticketless(p: Plant, id: string): Promise<void> {
+async function ticketless(p: TestProject, id: string): Promise<void> {
 	const { ticket, criteria, criteriaCommit, criteriaRuns, round, ...older } = jobRecord(p, id) ?? emptyRecord(id);
 	const held = [ticket, criteria?.length, criteriaCommit === undefined, criteriaRuns?.length, round];
-	assert.deepEqual(held, [TICKET, 1, false, 1, 1], `job ${id} is the plant ticket's, with its run`);
+	assert.deepEqual(held, [TICKET, 1, false, 1, 1], `job ${id} is the project ticket's, with its run`);
 	await writeRecord(jobDir(p, id), older);
 }
 
@@ -347,7 +351,7 @@ test("landable: limen show of its reviewer prints the PASS at the job's tip", as
 });
 
 // A-031 (6): a run that passed holds the gate's result, since a gate that did not run leaves the run not run.
-test("landable: a job of the plant's ticket whose branch moved after its end keeps Limen's run and gains one at the new tip with the gate's result", async (t) => {
+test("landable: a job of the project's ticket whose branch moved after its end keeps Limen's run and gains one at the new tip with the gate's result", async (t) => {
 	const { p, id, tip } = await doneJob(t, `commit\nsay done\nTicket: ${TICKET}`);
 	const worktree = jobRecord(p, id)?.worktree ?? "";
 	git(worktree, "commit", "-q", "--allow-empty", "-m", "a commit after the job's end");
@@ -364,7 +368,7 @@ test("landable: a job of the plant's ticket whose branch moved after its end kee
 });
 
 // R-064 Decision 1, A-015: a review of a ticket's job asks its criteria and takes the ticket's next round.
-test("landable: the reviewer of a job of the plant's ticket asks its criteria and the fixed judgment, in round 1, with a pending filing", async (t) => {
+test("landable: the reviewer of a job of the project's ticket asks its criteria and the fixed judgment, in round 1, with a pending filing", async (t) => {
 	const { p, id, tip } = await doneJob(t, `commit\nsay done\nTicket: ${TICKET}`);
 	const reviewer = await landable(p, id);
 	const [job, review] = [jobRecord(p, id), jobRecord(p, reviewer)];

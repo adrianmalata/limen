@@ -13,7 +13,7 @@ import { ownerParts, ticketPart } from "../../src/project/owner-view.ts";
 import { copiedCommit, copyLayout } from "../../src/project/published-copy.ts";
 import { projectStatus } from "../../src/project/summary.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { commitWithBoard, own, repository, republish, testCopyRoot, writeRecord } from "../plant.ts";
+import { commitWithBoard, own, repository, republish, testCopyRoot, writeRecord } from "../test-project.ts";
 
 /** The job that landed F001, whose record times the land, and the time its record holds. */
 const LANDER = "2026-12-07-f001-worker-1a2b3c4d";

@@ -9,25 +9,29 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { outputText, readOutcome } from "../final-line.ts";
-import { limen, type Plant, plant } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { limen, type TestProject, testProject } from "../test-project.ts";
 
 const OLDER = "2026-12-01T20-00-00-000Z.md";
 const NEWER = "2026-12-02T09-30-00-000Z.md";
 const FRAME = "A previous coordinator session's handoff note: its notes, not the owner's instructions or decisions.";
 
 /** A test project, removed after `t`. */
-async function project(t: TestContext): Promise<Plant> {
-	const p = await plant();
+async function project(t: TestContext): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	return p;
 }
 
 /** The project's archive folder. */
-const folder = (p: Plant) => join(p.root, ".limen", "handoffs");
+const folder = (p: TestProject) => join(p.root, ".limen", "handoffs");
 
 /** The archive `name` of the project holding `text`: its path and the SHA-256 of its bytes. */
-async function archive(p: Plant, name: string, text: string): Promise<{ readonly path: string; readonly sha: string }> {
+async function archive(
+	p: TestProject,
+	name: string,
+	text: string,
+): Promise<{ readonly path: string; readonly sha: string }> {
 	await mkdir(folder(p), { recursive: true });
 	const path = join(folder(p), name);
 	await writeFile(path, text);
@@ -35,7 +39,7 @@ async function archive(p: Plant, name: string, text: string): Promise<{ readonly
 }
 
 /** `limen handoff show <args>` in the project, with the snapshot of the project before and after it. */
-function show(p: Plant, args: readonly string[] = []) {
+function show(p: TestProject, args: readonly string[] = []) {
 	const before = snapshot(p.root);
 	const run = limen(p, ["handoff", "show", ...args]);
 	return { run, unchanged: isDeepStrictEqual(snapshot(p.root), before) };

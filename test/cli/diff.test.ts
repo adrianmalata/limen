@@ -3,12 +3,23 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, type TestContext, test } from "node:test";
 import { outputText } from "../final-line.ts";
-import { git, type HerdrFake, herdrFake, jobDir, jobFile, limen, type Plant, plant, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import {
+	git,
+	type HerdrFake,
+	herdrFake,
+	jobDir,
+	jobFile,
+	limen,
+	type TestProject,
+	testProject,
+	writeRecord,
+} from "../test-project.ts";
 
-// The tests share one plant, `p`, and the plant's fake Herdr (`herdrFake`) beside it, whose binary stands in for Hunk.
-let p: Plant;
-/** The folder of the plant's fake Herdr. */
+// The tests share one test project, `p`, and the project's fake Herdr (`herdrFake`) beside it, whose binary stands in
+// for Hunk.
+let p: TestProject;
+/** The folder of the project's fake Herdr. */
 let herdr: string;
 let fake: HerdrFake;
 /** The environment of a run from a coordinator's Herdr pane. */
@@ -16,7 +27,7 @@ let env: Record<string, string>;
 /** The calls the fake Herdr got whose first two words are `noun` and `verb`. */
 const named = (noun: string, verb: string) => fake.calls().filter((args) => args[0] === noun && args[1] === verb);
 before(async () => {
-	p = await plant();
+	p = await testProject();
 	herdr = join(p.parent, "herdr");
 	fake = await herdrFake(herdr, { tabs: {} });
 	env = {
@@ -29,18 +40,20 @@ before(async () => {
 after(() => p.cleanup());
 
 /**
- * A done job of the plant `on` (the shared one by default) written by hand, labelled `label`, whose branch and base are
- * main, with no recorded tab.
+ * A done job of the project `on` (the shared one by default) written by hand, labelled `label`, whose branch and base
+ * are main, with no recorded tab.
  */
-async function handJob(id: string, label: string, on: Plant = p): Promise<string> {
+async function handJob(id: string, label: string, on: TestProject = p): Promise<string> {
 	const head = git(on.root, "rev-parse", "HEAD");
 	await writeRecord(jobDir(on, id), { state: "done", label, branch: "main", base: head });
 	return id;
 }
 
-/** A plant of its own for a test that compares snapshots, so they hold its own job alone; removed after the test. */
-async function quiet(t: TestContext): Promise<Plant> {
-	const own = await plant();
+/**
+ * A test project of its own for a test that compares snapshots, so they hold its own job alone; removed after the test.
+ */
+async function quiet(t: TestContext): Promise<TestProject> {
+	const own = await testProject();
 	t.after(() => own.cleanup());
 	return own;
 }

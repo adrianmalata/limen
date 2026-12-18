@@ -46,7 +46,7 @@ import { copyLayout } from "../../src/project/published-copy.ts";
 import { refuseRequest } from "../../src/research/requests.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, repository, republish, testCopyRoot, writeLimits, writeRecord } from "../plant.ts";
+import { git, repository, republish, testCopyRoot, writeLimits, writeRecord } from "../test-project.ts";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 

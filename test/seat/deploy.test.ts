@@ -18,7 +18,7 @@ import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { fakeCgroup, fakeSystemd, git, writeRecord } from "../plant.ts";
+import { fakeCgroup, fakeSystemd, git, writeRecord } from "../test-project.ts";
 
 // The deployment's git gets this process's environment (`deployTo`), so the laptop's own git configuration must not
 // reach the fixtures.

@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { jobDir, limen, OPEN, plant, writeRecord, writeStartReading } from "../plant.ts";
+import { jobDir, limen, OPEN, testProject, writeRecord, writeStartReading } from "../test-project.ts";
 
 // D-076: the golden test of the whole output.
-test("limen seat queue: the open gate with its reading, and two waiting jobs of the plant, the higher priority first", async (t) => {
-	const p = await plant();
+test("limen seat queue: the open gate with its reading, and two waiting jobs of the project, the higher priority first", async (t) => {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	writeStartReading(p, OPEN);
 	const entries = join(p.parent, ".limen", "start-queue", "entries");

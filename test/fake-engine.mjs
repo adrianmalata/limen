@@ -907,7 +907,8 @@ async function noLogin() {
 	process.exit(1);
 }
 
-// A `script <path>` line stands for the lines of that file: a test's script over a note's 120 words (test/plant.ts).
+// A `script <path>` line stands for the lines of that file: a test's script over a note's 120 words
+// (test/test-project.ts).
 const lines = task
 	.split("\n")
 	.flatMap((line) => (line.startsWith("script ") ? readFileSync(line.slice(7).trim(), "utf8").split("\n") : [line]));

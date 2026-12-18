@@ -22,7 +22,7 @@ import {
 	until,
 	within,
 	writeRecord,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 const JOB = "2026-11-21-queued-1a2b3c4d";
 /** The poll of the folder tests. */
@@ -52,7 +52,7 @@ const readingText = (reading: object): string => `${JSON.stringify(reading)}\n`;
 type JobPaths = { readonly dir: string; readonly entry: string; readonly queue: string; readonly home: string };
 /**
  * A job in the seat of one test whose record says it waits in the queue, with `reading` as the load it reads; its wait
- * started `waitedMs` ago, so a test plants a long wait without waiting for it (T-31 (4)).
+ * started `waitedMs` ago, so a test writes a long wait without waiting for it (T-31 (4)).
  */
 async function queuedJob(t: TestContext, reading: typeof HELD, waitedMs = 0): Promise<JobPaths> {
 	const home = await queueSeat(t);
@@ -81,7 +81,7 @@ function recordOf(dir: string): JobRecord {
 	return readRecordSync(dir) ?? assert.fail(`${dir} holds no record`);
 }
 
-// A-036: a wait had no threshold, so a job the gate held waited with no word to anyone. The wait is planted 31 minutes
+// A-036: a wait had no threshold, so a job the gate held waited with no word to anyone. The wait is written 31 minutes
 // long; the test then makes the next decision `settle`, whose record change follows that poll's threshold check, so
 // it reads the record after a second poll by the order of events, not by time (T-31 (4)). The diagnosis is the one
 // `queueDiagnosis` gives for the gate's reading, whose text test/runtime/queue-diagnosis.test.ts checks.
@@ -252,7 +252,8 @@ const failureFacts = (failure: LimenError) => ({
 });
 const CHECK_FAILED = { class: "environment", code: "QUEUE_RECORD_UNREADABLE", cause: true };
 
-// D-063 (3): a wrapper whose plant was removed polled the queue until it was killed, since no poll read its own folder.
+// D-063 (3): a wrapper whose test project was removed polled the queue until it was killed, since no poll read its own
+// folder.
 test("a job queued behind a held gate whose folder is removed stops waiting, leaves the queue and recreates nothing", (t) =>
 	whileQueued(t, async ({ dir, entry, waiting }) => {
 		assert.ok(existsSync(entry), "the queued job holds its place in the queue");

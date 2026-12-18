@@ -14,6 +14,7 @@ import { platform } from "../../src/platform/platform.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	fakeCgroup,
 	fakeSystemd,
@@ -25,24 +26,23 @@ import {
 	jobRecord,
 	jobState,
 	limen,
-	type Plant,
-	plant,
 	RUN_STARTED,
 	registerThisProcess,
 	repository,
 	spawnJob,
+	type TestProject,
+	testProject,
 	until,
 	waitJob,
 	writeRecord,
 	writeStartReading,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 const ID = "2026-11-21-stop-1a2b3c4d";
 
 /**
  * A folder for a project in the OS temporary folder, removed after the test. A stop that ends a job ends its systemd
- * user scope, so the test runs with the tests' systemd (test/plant.ts), never the machine's.
+ * user scope, so the test runs with the tests' systemd (test/test-project.ts), never the machine's.
  */
 async function project(t: TestContext): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), "limen-stop-"));
@@ -85,13 +85,16 @@ test("a stop that read a starting job, whose wrapper then won the race to runnin
 });
 
 /** The terminal lines of the job's log: one per job, from the finisher that won (A-019). */
-function terminalLines(p: Plant, id: string): string[] {
+function terminalLines(p: TestProject, id: string): string[] {
 	return jobFile(p, id, "log").match(/\] (?:done|failed|stopped): .*/g) ?? [];
 }
 
-/** A running job of a fresh plant whose engine waits at its first `block`, and the plant, removed after the test. */
-async function blockedJob(t: TestContext): Promise<{ readonly p: Plant; readonly id: string }> {
-	const p = await plant();
+/**
+ * A running job of a fresh test project whose engine waits at its first `block`, and the project, removed after the
+ * test.
+ */
+async function blockedJob(t: TestContext): Promise<{ readonly p: TestProject; readonly id: string }> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block");
 	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
@@ -115,7 +118,7 @@ test("limen stop: a running job's stop records its reason as the job's stop requ
 // A-019: a stop of a job that waits in the start queue and the job's waiting wrapper may both finish the job, and the
 // first finisher wins, so the job's log holds one terminal line.
 test("limen stop of a job that waits in the start queue ends it stopped with its reason, in one terminal line", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
 	writeStartReading(p, HELD);
@@ -133,7 +136,7 @@ test("limen stop of a job that waits in the start queue ends it stopped with its
 test("a declared done stop of a running job whose wrapper ends the job first ends it done, with the stop's reason", async (t) => {
 	const { p, id } = await blockedJob(t);
 	await registerThisProcess(p.root);
-	// The stop runs in this process, so it gets the plant's environment: its systemd, its seat folder and no Herdr.
+	// The stop runs in this process, so it gets the project's environment: its systemd, its seat folder and no Herdr.
 	withEnvironment(t, {
 		PATH: p.env.PATH ?? "",
 		LIMEN_HOME: p.env.LIMEN_HOME ?? "",
@@ -156,14 +159,14 @@ test("a declared done stop of a running job whose wrapper ends the job first end
 // first stop's TERM; the plain stop runs in that stop's seam `signalled` and opens the gate in its own, once its request
 // is written, then waits for the wrapper's end, so the wrapper ends the job by the order of events.
 test("a plain stop that replaces a declared done before the end removes doneBy, so the wrapper ends the job stopped with its reason", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const gate = join(p.parent, "end-gate");
 	const id = spawnJob(p, "block", [], { env: { LIMEN_END_GATE: gate } });
 	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
 	await registerThisProcess(p.root);
-	// Both stops and the wake run in this process, so they get the plant's environment: its systemd, its seat folder, no
-	// Herdr, and its published copy, whose limits the wake's round line reads.
+	// Both stops and the wake run in this process, so they get the project's environment: its systemd, its seat folder,
+	// no Herdr, and its published copy, whose limits the wake's round line reads.
 	withEnvironment(t, {
 		PATH: p.env.PATH ?? "",
 		LIMEN_HOME: p.env.LIMEN_HOME ?? "",
@@ -203,7 +206,7 @@ test("a plain stop that replaces a declared done before the end removes doneBy, 
 // stop's own transition ends the job, by the order of events. Each stop descends from this process, the registered
 // coordinator (R-186 Decision (4)).
 test("a stop --done of a review job whose script committed prints the failed end its record holds, while a worker's prints done", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	await registerThisProcess(p.root);
 	const held = { env: { LIMEN_END_GATE: join(p.parent, "end-gate") } };
@@ -256,7 +259,7 @@ test("stop --done of a running worker ends it done with doneBy coordinator and i
 });
 
 test("DONE_NO_REASON: stop --done with no reason or a blank one exits 2, names limen stop --help and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	await registerThisProcess(p.root);
 	await writeRecord(jobDir(p, ID), { state: "starting", label: "demo", spawnerPid: process.pid });
@@ -279,7 +282,7 @@ test("DONE_NO_REASON: stop --done with no reason or a blank one exits 2, names l
 // D-243 (10): a prefix of the reason's text changes no state, and a coordinator used to it gets the one form that
 // declares the job done in `next`, with the call's job and the rest of its reason (D-046 (1)).
 test("DONE_PREFIX: stop with a reason that starts with done: exits 2, writes nothing and names stop --done with the rest of the reason", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	await writeRecord(jobDir(p, ID), { state: "starting", label: "demo", spawnerPid: process.pid });
 	const before = snapshot(p.root);
@@ -294,7 +297,7 @@ test("DONE_PREFIX: stop with a reason that starts with done: exits 2, writes not
 // R-186 Decision (4), A-008: `doneBy: "coordinator"` and the reason a wake carries are the coordinator's only when the
 // coordinator wrote them, so a job's own `limen stop --done`, which its scope proves, declares nothing.
 test("NOT_COORDINATOR: stop --done from a job's scope exits 1, names that scope and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	await registerThisProcess(p.root);
 	await writeRecord(jobDir(p, ID), { state: "starting", label: "demo", spawnerPid: process.pid });
@@ -310,7 +313,7 @@ test("NOT_COORDINATOR: stop --done from a job's scope exits 1, names that scope 
 });
 
 test("JOB_NOT_EXACT: stop with a job's label exits 2, names the command with the token in next and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	await writeRecord(jobDir(p, ID), { state: "starting", label: "demo", spawnerPid: process.pid });
 	const before = snapshot(p.root);
@@ -324,12 +327,12 @@ test("JOB_NOT_EXACT: stop with a job's label exits 2, names the command with the
 	assert.deepEqual(snapshot(p.root), before);
 });
 
-// The resolver's refusals of a job word through a change command (T-20, N2), on one plant: each test writes its own jobs
-// by hand, no process owns them, and a refused stop writes nothing, so no test sees another's.
+// The resolver's refusals of a job word through a change command (T-20, N2), on one test project: each test writes its
+// own jobs by hand, no process owns them, and a refused stop writes nothing, so no test sees another's.
 describe("stop refuses a word that names no one job it controls", () => {
-	let q: Plant;
+	let q: TestProject;
 	before(async () => {
-		q = await plant();
+		q = await testProject();
 	});
 	after(() => q.cleanup());
 	/** `limen stop` of `word` with a reason, with `env`; the run and the snapshots before and after it. */
@@ -391,7 +394,7 @@ describe("stop refuses a word that names no one job it controls", () => {
 
 // Before R-092 the stop appended its "stop requested" line to the job's log before it found no pid.
 test("JOB_NO_PID: stop of a running job whose record has no pid exits 1 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	await writeRecord(jobDir(p, ID), { state: "running", label: "demo", startedAt: new Date().toISOString() });
 	const before = snapshot(p.root);

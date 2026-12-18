@@ -63,7 +63,7 @@ test("atomicWrite gives a new target the mode it is asked for", async (t) => {
 const OWN = { uid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1 };
 
 // Review round 1 of the GitHub setup, finding 1: a path-based chown and chmod after the rename followed a link that
-// another account planted in the folder; with `owner`, the temp gets both on its descriptor before the rename.
+// another account placed in the folder; with `owner`, the temp gets both on its descriptor before the rename.
 test("atomicWrite with an owner gives the target that owner and its mode whatever the umask", async (t) => {
 	const target = join(folder(t), "repo");
 	const earlier = process.umask(0o077);

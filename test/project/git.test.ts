@@ -22,7 +22,7 @@ import {
 	workspaceRepository,
 	worktreeState,
 } from "../../src/project/git.ts";
-import { git, repository } from "../plant.ts";
+import { git, repository } from "../test-project.ts";
 
 /** The module under test, for a test that runs it in a process of its own because the module keeps its git. */
 const GIT_MODULE = new URL("../../src/project/git.ts", import.meta.url).href;

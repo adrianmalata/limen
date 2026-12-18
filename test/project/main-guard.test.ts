@@ -20,13 +20,13 @@ import {
 	jobRecord,
 	landable,
 	limen,
-	plant,
 	repository,
 	reviewToFile,
 	spawnJob,
 	TICKET,
+	testProject,
 	waitJob,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 // The tests run git in this process too: neither the user's nor the system's configuration may name hooks.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -568,7 +568,7 @@ test("the install refuses a hooks folder inside the working tree with MAIN_HOOK_
 
 // R-156 Change 9: Limen's own commands pass with the marker set, since each names itself to the hook.
 test("T-22: limen ticket commit, ticket renumber and ticket start of a coordinator session pass the hook on main", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const ticket = "spec/features/planned/F002-next/ticket.md";
 	await mkdir(join(p.root, dirname(ticket)), { recursive: true });
@@ -597,7 +597,7 @@ test("T-22: limen ticket commit, ticket renumber and ticket start of a coordinat
 
 // R-070 Change 6, D-224 (1): the filing of a review names its command to the hook, as every mover of main does.
 test("T-22: limen file-review of a coordinator session passes the hook on main with its filing commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = "2026-12-07-review-1a2b3c4d";
 	await reviewToFile(p, id);
@@ -616,9 +616,9 @@ test("T-22: limen file-review of a coordinator session passes the hook on main w
 });
 
 test("T-22: limen land of a coordinator session passes the hook on main with its merge and its closing commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
-	// The job's record names the plant's ticket, so its land makes a closing commit (R-071).
+	// The job's record names the project's ticket, so its land makes a closing commit (R-071).
 	const id = spawnJob(p, `commit\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, id), "done");
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "a person's commit on the target");

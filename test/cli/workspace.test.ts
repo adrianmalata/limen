@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { generateBoard } from "../../src/spec/board.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { limen, pathWithout, plant, republish, switchModules } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { limen, pathWithout, republish, switchModules, testProject } from "../test-project.ts";
 
 /** The package's templates, which a setup copies into a new workspace. */
 const TEMPLATES = fileURLToPath(new URL("../../templates/", import.meta.url));
@@ -38,7 +38,7 @@ function copiedTexts(folder: string, pathOf: (inWorkspace: string, inTemplates: 
 // project file of the templates, the board its empty ticket folders generate, its jobs folder and its line in the
 // seat's registry of projects, and the output names each file in the order the setup writes it.
 test("limen workspace init: a folder outside Git gets the templates' files, its board, its jobs folder and its line in the seat's registry", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const workspace = join(p.parent, "workspace");
 	await mkdir(workspace);
@@ -81,7 +81,7 @@ test("limen workspace init: a folder outside Git gets the templates' files, its 
 });
 
 test("MISSING_TOOL: limen workspace init refuses with exit code 4 and names tar when tar is not on PATH, before it writes", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const workspace = join(p.parent, "workspace");
 	await mkdir(workspace);
@@ -99,7 +99,7 @@ test("MISSING_TOOL: limen workspace init refuses with exit code 4 and names tar 
 // D-181 (3), R-137 Change 5: the module step reads the switch from the published copy alone, and a folder outside Git
 // has no published main, so its own limits file switches nothing on and the init ends before it writes.
 test("NO_PUBLISHED_COPY: limen workspace init in a folder whose own limits file switches the module on exits 4, names the missing copy and that a workspace has none, and writes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	const workspace = join(p.parent, "workspace");
 	await mkdir(workspace);
@@ -119,10 +119,10 @@ test("NO_PUBLISHED_COPY: limen workspace init in a folder whose own limits file 
 	);
 });
 
-// T-38, T-02: the refusal was a plain error (UNTYPED) before R-232. The plant's project is a Git repository whose
+// T-38, T-02: the refusal was a plain error (UNTYPED) before R-232. The test project is a Git repository whose
 // published copy switches the module on, so the shared step passes and the command's own check refuses.
 test("WORKSPACE_IN_GIT: limen workspace init inside a Git repository exits 1, names limen init in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["workspace"] });
+	const p = await testProject({ modules: ["workspace"] });
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root, ["../.limen"]);
 	const run = limen(p, ["workspace", "init"]);

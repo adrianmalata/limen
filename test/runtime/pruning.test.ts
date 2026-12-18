@@ -1,4 +1,5 @@
-// src/runtime/pruning.ts on a plant: the daily prune that moves what Git does not hold elsewhere into the job archive.
+// src/runtime/pruning.ts on a test project: the daily prune that moves what Git does not hold elsewhere into the job
+// archive.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs, { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
@@ -29,12 +30,12 @@ import {
 	jobDir,
 	jobRecord,
 	nestedJob,
-	type Plant,
 	repository,
 	spawnJob,
+	type TestProject,
 	waitJob,
 	writeRecord,
-} from "../plant.ts";
+} from "../test-project.ts";
 
 /** The sink of a moved worktree whose delete fails, in a test that expects none: such a failure fails the step. */
 const STRICT_TRASH: SideFailureSink = {
@@ -58,14 +59,14 @@ function tree(dir: string): Record<string, string> {
 	return files;
 }
 
-/** The folder beside the plant's repository that Limen makes its job worktrees in. */
-const worktreeRoot = (p: Plant) => join(p.parent, ".repo-limen-worktrees");
+/** The folder beside the project's repository that Limen makes its job worktrees in. */
+const worktreeRoot = (p: TestProject) => join(p.parent, ".repo-limen-worktrees");
 
 /** The month folder of the job archive for the UTC month of `at`. */
-const archiveOf = (p: Plant, at: string) => join(p.root, ".limen", "archive", at.slice(0, 7));
+const archiveOf = (p: TestProject, at: string) => join(p.root, ".limen", "archive", at.slice(0, 7));
 
 /** The folder of the project's archive that takes the folders of the worktree root Git does not register. */
-const unregisteredOf = (p: Plant) => join(p.root, ".limen", "archive", "unregistered");
+const unregisteredOf = (p: TestProject) => join(p.root, ".limen", "archive", "unregistered");
 
 /** The one reason of every folder of the worktree root that Git does not register (R-104 Decision 2). */
 const UNREGISTERED = "the directory is not a registered Git worktree";
@@ -220,11 +221,11 @@ test("the line of a folder prune moves names the folder and its archive folder e
 });
 
 /**
- * Two prunes of the plant `p` and what they show of the folder `path` of its worktree root, which Git does not
+ * Two prunes of the project `p` and what they show of the folder `path` of its worktree root, which Git does not
  * register: where the first moved it (`to`), whether it is still there, the folder that took it and what that holds,
  * the first's lines, and what the second removed.
  */
-async function prunedTwice(p: Plant, path: string) {
+async function prunedTwice(p: TestProject, path: string) {
 	const first = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const second = await pruneFinishedWorktrees(p.root, STRICT_TRASH);
 	const [to = ""] = first.removed.map((removal) => removal.to ?? "");
@@ -336,11 +337,11 @@ test("a registered worktree whose .git names a gitdir that is gone fails the pru
 });
 
 /**
- * Plants a finished job of the plant `p`, whose record names as its worktree the folder `recorded` of the worktree
+ * Writes a finished job of the project `p`, whose record names as its worktree the folder `recorded` of the worktree
  * root, which Git does not register, and `branch`, when one is given; the folder holds a `.git` file that names a
  * gitdir that is gone and a note no branch holds. Returns the job's id and the folder.
  */
-async function recordedStaleFolder(p: Plant, branch: string | null = null) {
+async function recordedStaleFolder(p: TestProject, branch: string | null = null) {
 	const id = "2026-11-30-recorded-1a2b3c4d";
 	const folder = join(worktreeRoot(p), "recorded");
 	await mkdir(folder, { recursive: true });
@@ -464,7 +465,7 @@ test("prune keeps a record that never started while another process holds its lo
 	);
 });
 
-/** Plants a creation folder `.limen/.creating-<id>` below `root` that a spawn left in October 2026; its path. */
+/** Makes a creation folder `.limen/.creating-<id>` below `root` that a spawn left in October 2026; its path. */
 async function leftCreation(root: string, id: string): Promise<string> {
 	const jobs = join(root, ".limen", "jobs");
 	await writeRecord(join(jobs, id), { state: "starting", startedAt: "2026-10-04T00:00:00.000Z", spawnerPid: null });

@@ -36,7 +36,7 @@ import { scanQuestion } from "../../src/research/scanner.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { republish, writeLimits, writeRoutes } from "../plant.ts";
+import { republish, writeLimits, writeRoutes } from "../test-project.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../seat/research-account.ts", import.meta.url));
 const ACCOUNT = "research-test";
@@ -49,7 +49,7 @@ const AGENTS_GID = "1001";
 /** A question that names its source and holds no secret, and one whose sixth word has a random key's form. */
 const QUESTION = "Why does URL.parse return null where new URL throws? Read https://nodejs.org/api/url.html";
 const SECRET_QUESTION = "Read https://nodejs.org/api/url.html with the word Zq8xV3mN7pR2tY6wK9bL in mind.";
-/** The route of a researcher in the plant's routes file: its fields, and its time limit of 90 minutes. */
+/** The route of a researcher in the test project's routes file: its fields, and its time limit of 90 minutes. */
 const ROUTE = { provider: "p", model: "m", thinking: "high", timeout: 90 * 60_000 };
 /**
  * The research entries of a routes file whose researcher entry is a list of two routes, one per researcher, and whose
@@ -349,9 +349,9 @@ test("the entry point runs as a program: without a subcommand it exits 2", () =>
 });
 
 /**
- * A project for `f` whose published copy switches the research module on, unless `off`, and holds the plant's routes,
- * or a routes file with no researcher entry when `noResearcher`, or one of the entries `routes` alone; its root, which
- * only its id names in the copy.
+ * A project for `f` whose published copy switches the research module on, unless `off`, and holds the test project's
+ * routes, or a routes file with no researcher entry when `noResearcher`, or one of the entries `routes` alone; its
+ * root, which only its id names in the copy.
  */
 async function project(
 	t: TestContext,
@@ -615,8 +615,9 @@ test("BAD_DATA: a scan whose queued request does not read exits 4 naming the fil
 });
 
 /**
- * A question of `f`'s project, `question` in the folder `folder` unless others are given, whose copy holds the plant's
- * routes or the entries `routes` alone, queued by a scan, which hands run 1 to the runner; its request and its run 1.
+ * A question of `f`'s project, `question` in the folder `folder` unless others are given, whose copy holds the test
+ * project's routes or the entries `routes` alone, queued by a scan, which hands run 1 to the runner; its request and
+ * its run 1.
  */
 async function queuedQuestion(
 	t: TestContext,

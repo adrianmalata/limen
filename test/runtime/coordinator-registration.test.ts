@@ -19,7 +19,7 @@ import {
 } from "../../src/runtime/coordinator-registration.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
-import { fakeCgroup, OTHER_BOOT } from "../plant.ts";
+import { fakeCgroup, OTHER_BOOT } from "../test-project.ts";
 
 /** A pid above every Linux pid_max, so no process ever has it. */
 const GONE_PID = 999_999_999;

@@ -3798,7 +3798,7 @@ test("the placement rule places each form of a subject and no near miss of one",
 			"seat/setup.mjs",
 			"bin/limen",
 			"bin/run.sh",
-			"test/plant.ts",
+			"test/test-project.ts",
 			"test/fake-engine.mjs",
 		]),
 		commands: ["spawn", "handoff show", "seat sweep"],
@@ -3809,7 +3809,7 @@ test("the placement rule places each form of a subject and no near miss of one",
 		"test/hook/entry.test.ts",
 		"test/seat/setup.test.ts",
 		"test/bin/limen.test.ts",
-		"test/plant.test.ts",
+		"test/test-project.test.ts",
 		"test/fake-engine.test.ts",
 		"test/cli/spawn.test.ts",
 		"test/cli/handoff-show.test.ts",
@@ -3857,7 +3857,7 @@ test("the number scan finds an s<N>- or u<N>- file at any depth and skips a numb
 		"test/seat/s3.test.ts",
 		"test/su1-twice.test.ts",
 		"test/runtime/stream-s1-.test.ts",
-		"test/plant.ts",
+		"test/test-project.ts",
 	];
 	assert.deepEqual(numberedFiles(paths), [
 		"test/s1-spawn.test.ts",
@@ -4203,29 +4203,29 @@ test("T-21: no person's name in src/, hook/, seat/, bin/, templates/ and biome.j
 const WAIT_SCANNED = /\.(?:[cm]?ts|[cm]?js)$/;
 
 /**
- * The kept helpers of test/plant.ts, the only places of test/ that wait in real time, each with its reason: the waits
- * on real processes of the author's suite, which T-31 keeps (N2 of R-083, R-246 Decision 1).
+ * The kept helpers of test/test-project.ts, the only places of test/ that wait in real time, each with its reason: the
+ * waits on real processes of the author's suite, which T-31 keeps (N2 of R-083, R-246 Decision 1).
  */
 const KEPT_WAITS: ReadonlyArray<{ readonly path: string; readonly holder: string; readonly reason: string }> = [
 	{
-		path: "test/plant.ts",
+		path: "test/test-project.ts",
 		holder: "WAITER",
 		reason:
 			"waitJob's child watches a job folder and reads the job's process every 50 ms, since an exit raises no file event",
 	},
 	{
-		path: "test/plant.ts",
+		path: "test/test-project.ts",
 		holder: "until",
 		reason:
 			"the wait on file events, bounded by the test's signal; its one-second re-check covers a watch that starts late",
 	},
 	{
-		path: "test/plant.ts",
+		path: "test/test-project.ts",
 		holder: "within",
 		reason: "the one bound of a wait on file events, with the same re-check, for a test that names its bound",
 	},
 	{
-		path: "test/plant.ts",
+		path: "test/test-project.ts",
 		holder: "exitedWithin",
 		reason:
 			"the one poll of processes, every 50 ms and bounded, since an exit raises no file event: cleanup and a wrapper's end",
@@ -4527,7 +4527,7 @@ test("the scan of real waiting counts a sleep, a poll, a bound, a spin, a timed 
 
 // T-31 (4): the author's suite stays, with a deterministic fake and no waiting (z. 41); only the helpers that wait on
 // real processes by design wait in real time, and an exception that no longer waits leaves the list.
-test("T-31: no file of test/ waits in real time but the kept helpers of test/plant.ts, and each of them still does", async () => {
+test("T-31: no file of test/ waits in real time but the kept helpers of test/test-project.ts, and each of them still does", async () => {
 	const sources = (await knownSources(["test"])).filter(({ path }) => WAIT_SCANNED.test(path));
 	const helpers = sources.filter(({ path }) => !path.endsWith(".test.ts"));
 	const shared = new Set(helpers.flatMap(({ path, text }) => [...fifoNames(codeTree(path, text))]));

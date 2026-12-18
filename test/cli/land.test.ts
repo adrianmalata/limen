@@ -13,6 +13,7 @@ import { ownerRequest } from "../../src/owner/request.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { doneFolder, localDay } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { type Snapshot, snapshot } from "../snapshot.ts";
 import {
 	commitWithBoard,
 	editRecord,
@@ -25,8 +26,6 @@ import {
 	landable,
 	limen,
 	nestedJob,
-	type Plant,
-	plant,
 	type Run,
 	type RunOptions,
 	recordTab,
@@ -35,20 +34,21 @@ import {
 	SEAM,
 	seamText,
 	spawnJob,
+	type TestProject,
 	TICKET,
+	testProject,
 	until,
 	waitJob,
 	writeFiles,
 	writeLimits,
 	writeRecord,
 	writeSeam,
-} from "../plant.ts";
-import { type Snapshot, snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
 const ID = "2026-11-21-land-label-5e6f7a8b";
 
 test("JOB_NOT_EXACT: land with a job's label exits 2, names the command with the token in next and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	await writeRecord(jobDir(p, ID), { state: "done", label: "F001 demo work", branch: "main", base: "HEAD" });
 	const before = snapshot(p.root);
@@ -64,7 +64,7 @@ test("JOB_NOT_EXACT: land with a job's label exits 2, names the command with the
 
 // A-001: before R-030 land deleted the branch and moved this worktree out of reach, the untracked file with it.
 test("limen land: a done job lands, and its worktree that holds an untracked file stays with its branch and says why", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -91,7 +91,7 @@ test("land names a moved worktree its cleaned step cannot delete on a line of it
 		t.skip("root deletes a file whatever the folder's mode");
 		return;
 	}
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "write held/file\ncommit");
 	assert.equal(waitJob(p, id), "done");
@@ -119,7 +119,7 @@ test("land names a moved worktree its cleaned step cannot delete on a line of it
 // T-11: the test-line cap is testLineCap of the limits file alone, unset by default; before R-062 the land read the cap
 // from a sentence of the published vision, so a vision that named one refused this land.
 test("T-11: with no testLineCap a land of a branch that adds test lines passes, though the published vision's sentence caps test/ below them", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	await appendFile(join(p.root, "spec/vision.md"), "\n`test/` holds at most 5 lines.\n");
 	await mkdir(join(p.root, "test"));
@@ -149,9 +149,9 @@ test("T-11: with no testLineCap a land of a branch that adds test lines passes, 
 
 // A-002: before R-031 land wrote nothing in the job's record, so retire could only guess the land from the git graph.
 test("land writes the landed marker with the commit its merge left on the target and the time of the land", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
-	// The record names the plant's ticket, so land's closing commit follows the merge: the marker names the merge's.
+	// The record names the project's ticket, so land's closing commit follows the merge: the marker names the merge's.
 	const id = ticketJob(p);
 	await landable(p, id);
 	const before = Date.now();
@@ -169,7 +169,7 @@ test("land writes the landed marker with the commit its merge left on the target
 // R-055, Decision 1: the owner channel covers what a land brought from its marker's from, the target's HEAD before it.
 // R-187 Change 1: the target moves to the branch's tip itself, with no merge commit, and the close follows it.
 test("a fast-forward land moves the target to the branch's tip with no merge commit and writes from, the target's HEAD before its merge, beside it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -187,7 +187,7 @@ test("a fast-forward land moves the target to the branch's tip with no merge com
 
 /** A done job landed by a merge commit after a commit on the target: its branch, the target's HEAD before, its marker. */
 async function mergeLand(
-	p: Plant,
+	p: TestProject,
 ): Promise<{ readonly branch: string; readonly before: string; readonly landed: Landed }> {
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -203,7 +203,7 @@ async function mergeLand(
 }
 
 test("a merge land writes from, the target's HEAD before its merge, the merge commit's first parent", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const { before, landed } = await mergeLand(p);
 	assert.deepEqual(
@@ -214,7 +214,7 @@ test("a merge land writes from, the target's HEAD before its merge, the merge co
 });
 
 test("a merge land's merge commit keeps git's message for the branch", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const { branch, landed } = await mergeLand(p);
 	assert.equal(git(p.root, "log", "-1", "--format=%s", landed.sha), `Merge branch '${branch}'`, JSON.stringify(landed));
@@ -226,7 +226,7 @@ const LINES = ["one", "two", "three", "four", "five", "six", "seven"];
 // R-187 Decision (1): land's merge is git merge's own merge, built outside the checkout; a read-tree in a temporary
 // index merges no file's content, so it would leave this file unmerged though the two hunks lie apart.
 test("a land of a branch that changes a file in a hunk apart from the target's change lands a merge commit whose tree holds both changes", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	await writeFile(join(p.root, "notes.txt"), `${LINES.join("\n")}\n`);
 	git(p.root, "add", "notes.txt");
@@ -256,7 +256,7 @@ test("a land of a branch that changes a file in a hunk apart from the target's c
 // R-055, Decision 14 (F1): when git merge makes no commit, the first parent of the target's HEAD, a merge made by hand,
 // is no place where the target was when the land merged.
 test("a land whose branch a merge by hand holds already merges nothing, and its marker's from is its commit, so it covers nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -271,7 +271,7 @@ test("a land whose branch a merge by hand holds already merges nothing, and its 
 
 // R-055, D-182 (2): the owner channel covers a closing commit by the trailer of the command that made it.
 test("land's closing commit ends its message with the trailer Limen-Command: land <id>", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -283,7 +283,7 @@ test("land's closing commit ends its message with the trailer Limen-Command: lan
 // R-167, A-045: before it the closing commit left the map's sources at the ticket's active folder, which land warned of
 // only at the next land of a branch that changed the ticket.
 test("land's closing commit rewrites the map source of the ticket's active folder to its done folder, and land names it", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(p.cleanup);
 	await writeSeam(p.root, [TICKET]);
 	const id = ticketJob(p);
@@ -303,7 +303,7 @@ test("land's closing commit rewrites the map source of the ticket's active folde
 
 // A-021: before R-103 the record held only the merge, so a land that failed after it could not say what was left.
 test("land records its closing commit as the closed step and then the cleaned step, each with its time", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -324,7 +324,7 @@ test("land records its closing commit as the closed step and then the cleaned st
 // R-031, review round 1, F1: a land whose worktree stays leaves its branch for a land run again; before the fix that land
 // wrote the target's new HEAD as the marker and exited 5 MARKER_DIFFERS once a commit had moved the target.
 test("land run again after a new commit on the target exits 0 and keeps the landed marker of the first land", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -342,7 +342,7 @@ test("land run again after a new commit on the target exits 0 and keeps the land
 
 // T-28 (3), D-096 (3) (e): a land run again after all its steps has nothing left to do.
 test("a second land after all its steps prints the steps' line, exits 0 and changes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -370,11 +370,11 @@ const fact = (outcome: string, label: string): string =>
 		.join(" ");
 
 /**
- * What the outcome of the land of the done job `id` of the plant's ticket, landable with the reviewer `reviewer` at the
- * branch's tip `tip`, says of the land's conditions and rounds: its run there passed, the PASS, and one round, the
+ * What the outcome of the land of the done job `id` of the project's ticket, landable with the reviewer `reviewer` at
+ * the branch's tip `tip`, says of the land's conditions and rounds: its run there passed, the PASS, and one round, the
  * review's.
  */
-function landFacts(p: Plant, id: string, reviewer: string, tip: string): readonly string[] {
+function landFacts(p: TestProject, id: string, reviewer: string, tip: string): readonly string[] {
 	const ran = jobRecord(p, id)?.criteriaRuns?.find((run) => run.tip === tip)?.results.length;
 	return [`passed at ${tip.slice(0, 12)} (${ran} of ${ran})`, `PASS at ${tip.slice(0, 12)}, review ${reviewer}`, "1"];
 }
@@ -382,7 +382,7 @@ function landFacts(p: Plant, id: string, reviewer: string, tip: string): readonl
 // A-070, D-214 65.1 (a): before R-065 no code wrote outcome.md; the coordinator wrote prose in it by hand after a land.
 // D-243 (16): before R-185 it said nothing of what let the land pass.
 test("land writes the closed ticket's outcome.md in its closing commit: the title, the land's date, merge and job, what its conditions read, the rounds and the job's commits", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	const reviewer = await landable(p, id);
@@ -410,8 +410,8 @@ test("land writes the closed ticket's outcome.md in its closing commit: the titl
 	);
 });
 
-/** The outcome of the plant's ticket that a land closed today, as the closing commit at HEAD holds it. */
-const closedOutcome = (p: Plant): string =>
+/** The outcome of the project's ticket that a land closed today, as the closing commit at HEAD holds it. */
+const closedOutcome = (p: TestProject): string =>
 	git(p.root, "show", `HEAD:${doneFolder(dirname(TICKET), localDay())}/outcome.md`);
 
 /** What `Checks:` and `Verdict:` say in the outcome of a land run again after its merge. */
@@ -420,7 +420,7 @@ const UNKNOWN = "unknown; the run of this land that merged read it, and it stopp
 // D-096 (3) (c), R-185 review round 1, F1: a land run again after its merge makes no check of the merge, yet it read the
 // conditions again for its outcome alone, at the branch's tip, where a change only in spec/ read as none after a merge.
 test("a land run again after its close failed reads no land condition: its outcome's checks and verdict are unknown, and its rounds counted", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = await rejectedClose(p);
 	const again = limen(p, ["land", id]);
@@ -436,7 +436,7 @@ test("a land run again after its close failed reads no land condition: its outco
 // R-185 review round 1, F1: a record of another job that does not read ended the land run again after its merge in
 // BAD_DATA, read only for the outcome's lines, so the merged land could not close its ticket.
 test("a land run again after its merge, beside a job record that does not read, closes its ticket and says the ticket's rounds are unknown", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = await rejectedClose(p);
 	const damaged = jobDir(p, "2026-12-08-damaged-0a1b2c3d");
@@ -460,7 +460,7 @@ test("a land run again after its merge, beside a job record that does not read, 
 
 // D-214 (2): the coordinator's note is part of the closing commit, not an edit after it.
 test("land --note writes the coordinator's note as the last line of the closed ticket's outcome.md", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -470,7 +470,7 @@ test("land --note writes the coordinator's note as the last line of the closed t
 	assert.equal(outcome.split("\n").at(-1), "Note: The flag stays until the next release.", outcome);
 });
 
-/** The title of the survey ticket of the T-34 test, which `ticket new --survey` numbers F002 in the plant. */
+/** The title of the survey ticket of the T-34 test, which `ticket new --survey` numbers F002 in the project. */
 const SURVEY_TITLE = "Which seams the importer has";
 const SURVEY = "spec/features/planned/F002-which-seams-the-importer-has/ticket.md";
 
@@ -478,7 +478,7 @@ const SURVEY = "spec/features/planned/F002-which-seams-the-importer-has/ticket.m
  * Writes, commits, starts and publishes the survey ticket F002 (T-34 (2)): its Outcome holds its question, its
  * template's Scope and Out of scope removed, as the ticket check asks of a new ticket; returns its path in `active/`.
  */
-async function startedSurvey(p: Plant): Promise<string> {
+async function startedSurvey(p: TestProject): Promise<string> {
 	assert.equal(limen(p, ["ticket", "new", SURVEY_TITLE, "--survey"]).status, 0);
 	const text = await readFile(join(p.root, SURVEY), "utf8");
 	const outcome = `## Outcome\n\nWhich modules read the import file?\n\n`;
@@ -500,7 +500,7 @@ async function startedSurvey(p: Plant): Promise<string> {
 // T-34 (2)'s Check, D-224 (2), (3): a survey's notes are a change only in spec/, so its land needs no review and no
 // Judgment met, and the run that skipped the gate for it passes; before R-071 land read none of the records.
 test("T-34: a land of a survey's notes, a change only in spec/ whose run skipped the gate, passes with no review and closes the survey", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const survey = await startedSurvey(p);
 	const id = spawnJob(p, `block\nsay done\nTicket: ${survey}`);
@@ -527,7 +527,7 @@ test("T-34: a land of a survey's notes, a change only in spec/ whose run skipped
 // The note of R-067, D-243 (16): since R-067 a job's label carries its ticket's title, so before R-071 a title that
 // named another ticket put that ticket among those the land closed.
 test("a land of a job whose ticket's title names another ticket closes only the ticket the job's record names", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const other = "spec/features/active/F002-follow-up/ticket.md";
 	await mkdir(join(p.root, dirname(other)), { recursive: true });
@@ -554,12 +554,13 @@ test("a land of a job whose ticket's title names another ticket closes only the 
 
 // D-243 (7): a job with no recorded ticket, as one from before a0.6.0, closes none, though its label names one; `limen
 // ticket done` closes that ticket. Before R-071 land closed the ticket its label named.
-test("a land of a job whose record names no ticket closes none, though its label names the plant's ticket", async (t) => {
-	const p = await plant();
+test("a land of a job whose record names no ticket closes none, though its label names the project's ticket", async (t) => {
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
-	// A worker's record names its ticket since R-181, so the record of a job from before a0.6.0 is planted: one with none.
+	// A worker's record names its ticket since R-181, so the record of a job from before a0.6.0 is written by hand: one
+	// with none.
 	const { ticket, criteria, criteriaCommit, criteriaRuns, round, ...older } = jobRecord(p, id) ?? emptyRecord(id);
 	assert.deepEqual(
 		[ticket, criteria?.length, criteriaCommit === undefined, criteriaRuns?.length, round],
@@ -585,7 +586,7 @@ test("a land of a job whose record names no ticket closes none, though its label
 
 // T-28 (3), z. 29: land deletes the branch only once its tip is in the target's history.
 test("land keeps the merge, the closed ticket and every commit of the job's branch on the target, so the branch it deletes loses nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	const [branch, base] = [jobRecord(p, id)?.branch ?? "", jobRecord(p, id)?.base ?? ""];
@@ -609,7 +610,7 @@ const plannedText = (code: string, title: string) =>
 	`---\nopened: 2026-12-08\n---\n\n# ${code} · ${title}\n\n## Outcome\n\nIt runs.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n`;
 
 /** Commits a planned ticket F002 on the branch of the done job `id`, in its worktree, and makes the job landable. */
-async function branchAddsTicket(p: Plant, id: string): Promise<void> {
+async function branchAddsTicket(p: TestProject, id: string): Promise<void> {
 	const worktree = jobRecord(p, id)?.worktree ?? "";
 	const path = "spec/features/planned/F002-later-work/ticket.md";
 	await mkdir(join(worktree, dirname(path)), { recursive: true });
@@ -624,7 +625,7 @@ async function branchAddsTicket(p: Plant, id: string): Promise<void> {
  * the closed step's commit, and the exit code of `limen ticket check` of a branch at HEAD, which checks main's board
  * first (A-072).
  */
-function afterMerge(p: Plant, id: string): readonly unknown[] {
+function afterMerge(p: TestProject, id: string): readonly unknown[] {
 	git(p.root, "branch", "after-land", "HEAD");
 	return [
 		git(p.root, "log", "-1", "--format=%B"),
@@ -636,7 +637,7 @@ function afterMerge(p: Plant, id: string): readonly unknown[] {
 }
 
 /** What `afterMerge` reads after a land whose merge `merge` changed the board: the board's commit after it. */
-function boardCommitAfter(p: Plant, id: string, merge: string | undefined): readonly unknown[] {
+function boardCommitAfter(p: TestProject, id: string, merge: string | undefined): readonly unknown[] {
 	const head = git(p.root, "rev-parse", "HEAD");
 	return [`Board: after the land of job ${id}\n\nLimen-Command: land ${id}`, "spec/build.md", merge, head, 0];
 }
@@ -644,7 +645,7 @@ function boardCommitAfter(p: Plant, id: string, merge: string | undefined): read
 // R-165 open point 2, D-243 (14): a land that closes nothing made no closing commit, so a branch that added a ticket
 // left main's board stale, and the next land or ticket check refused with limen spec fix.
 test("a land with --keep-open of a branch that adds a ticket ends with a commit after the merge that writes only the board, with the land's trailer, recorded as the closed step, and ticket check passes", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -655,11 +656,12 @@ test("a land with --keep-open of a branch that adds a ticket ends with a commit 
 });
 
 test("a land of a job whose record names no ticket, of a branch that adds a ticket, ends with a commit after the merge that writes only the board, recorded as the closed step", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
-	// A worker's record names its ticket since R-181, so the record of a job from before a0.6.0 is planted: one with none.
+	// A worker's record names its ticket since R-181, so the record of a job from before a0.6.0 is written by hand: one
+	// with none.
 	const {
 		ticket: _ticket,
 		criteria: _criteria,
@@ -676,7 +678,7 @@ test("a land of a job whose record names no ticket, of a branch that adds a tick
 });
 
 test("a land with --keep-open whose merge leaves the board as its ticket folders generate it makes no commit after the merge and records no closing commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -692,7 +694,7 @@ test("a land with --keep-open whose merge leaves the board as its ticket folders
 // R-030, review round 2, G1: before the fix land removed this clean worktree, and the registered worktree in its ignored
 // `.limen/` with the untracked file there.
 test("land keeps a landed job's clean worktree that holds a registered worktree with an untracked file, and names it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
@@ -719,7 +721,7 @@ test("land keeps a landed job's clean worktree that holds a registered worktree 
 // R-030, review round 4, I1: the job committed a clean nested repository as a gitlink, whose commit lives only in the
 // nested `.git`; before the fix land removed the worktree it found clean, and the nested commit with it.
 test("land keeps a landed job's clean worktree whose nested repository holds a commit the project lacks, and names it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const { id, worktree, nested, head } = await nestedJob(p, "vendor/lib", {
 		committed: true,
@@ -735,10 +737,10 @@ test("land keeps a landed job's clean worktree whose nested repository holds a c
 });
 
 /**
- * A done job of the plant's ticket F001, with one commit on its branch, waited for with Limen's run of its criteria:
+ * A done job of the project's ticket F001, with one commit on its branch, waited for with Limen's run of its criteria:
  * its task names the ticket with `Ticket:`, so its record holds the ticket, which its land closes (R-063, R-071).
  */
-function ticketJob(p: Plant): string {
+function ticketJob(p: TestProject): string {
 	const id = spawnJob(p, `commit\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, id), "done");
 	return id;
@@ -753,7 +755,7 @@ function untouched(state: Snapshot): unknown {
 // R-037, review round 1, F1: the refusal named `limen ticket done F001`, which would close the ticket with the job
 // unmerged.
 test("TICKETS_UNCOMMITTED: land of a job whose ticket folder has uncommitted changes exits 1 before its merge, names land again, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -774,7 +776,7 @@ test("TICKETS_UNCOMMITTED: land of a job whose ticket folder has uncommitted cha
 
 // R-037, review round 1, F1: the refusal of a file where the ticket moves named `limen ticket done F001` too.
 test("TICKETS_UNCOMMITTED: land of a job whose ticket's destination folder holds a file exits 1 before its merge, names land again, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -798,7 +800,7 @@ test("TICKETS_UNCOMMITTED: land of a job whose ticket's destination folder holds
 // move and the board staged in the checkout; before R-103 the land had deleted the branch by then and named `limen
 // ticket done F001`, so a land run again refused that the job had no commits to land.
 test("HOOK_REJECTED: land whose closing commit a pre-commit hook rejects exits 4 with the land in next, records the merge, keeps the branch, and leaves the ticket active with nothing staged", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	const branch = jobRecord(p, id)?.branch ?? "";
@@ -825,7 +827,7 @@ test("HOOK_REJECTED: land whose closing commit a pre-commit hook rejects exits 4
 });
 
 /** A land of a ticket job whose closing commit the pre-commit hook rejected, then that hook made to pass. */
-async function rejectedClose(p: Plant): Promise<string> {
+async function rejectedClose(p: TestProject): Promise<string> {
 	const id = ticketJob(p);
 	await landable(p, id);
 	await installHook(p, "pre-commit", "exit 1");
@@ -836,7 +838,7 @@ async function rejectedClose(p: Plant): Promise<string> {
 
 // D-096 (3) (e): a land run again after its merge never merges again; before R-103 it refused "has no commits to land".
 test("a land run again after its close failed closes the ticket in one commit on the merge, cleans up and merges nothing again", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = await rejectedClose(p);
 	const merge = git(p.root, "rev-parse", "HEAD");
@@ -860,7 +862,7 @@ test("a land run again after its close failed closes the ticket in one commit on
 // R-103, review round 1, F1: the close's refusal named `limen ticket done F001`, which, followed, closed the ticket with
 // `Close F001: landed`, so the next land recorded no closing commit.
 test("a land run again after its merge whose ticket folder has uncommitted changes names the land again in its message and next", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = await rejectedClose(p);
 	await writeFile(join(p.root, dirname(TICKET), "notes.md"), "a note in progress\n");
@@ -879,7 +881,7 @@ test("a land run again after its merge whose ticket folder has uncommitted chang
 
 // z. 29, D-097 (4) (d): a branch that holds a commit the target lacks is work that only the branch holds.
 test("a land run again keeps the job's branch that holds a commit outside the target, names it, and records cleaned", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = await rejectedClose(p);
 	const [branch, worktree] = [jobRecord(p, id)?.branch ?? "", jobRecord(p, id)?.worktree ?? ""];
@@ -903,7 +905,7 @@ test("a land run again keeps the job's branch that holds a commit outside the ta
 // R-092, review round 1, finding 12: before R-037 land closed its tickets without the ticket-lanes lock, so a
 // `ticket done` that held it did not keep land out.
 test("LOCK_TIMEOUT: land while a live process holds the ticket-lanes lock exits 3 with the land in next and closes nothing", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -920,7 +922,7 @@ test("LOCK_TIMEOUT: land while a live process holds the ticket-lanes lock exits 
 
 // D-096 (3) (e): the cleaned step's failure leaves the closed step recorded, so a land run again makes no second close.
 test("a land run again after its clean-up failed on a held worktree lock cleans up and makes no second closing commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -944,7 +946,7 @@ test("a land run again after its clean-up failed on a held worktree lock cleans 
 // R-037 Risk 3, D-096 (3) (f): a land killed after its closing commit moved the branch and before the checkout followed
 // left the checkout behind, which a land run again before R-103 refused as staged changes.
 test("a land run again after a stop between the branch's move and the checkout's finishes the checkout and records the closing commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = await rejectedClose(p);
 	const close = await closeByHand(p, `Close F001: landed by ${id}`);
@@ -966,7 +968,7 @@ test("a land run again after a stop between the branch's move and the checkout's
 // R-103, review round 1, F4, Decision 6: land's CHECKOUT_BEHIND names the land itself, whose run again finishes the
 // checkout and records the commit; `ticket done`'s keeps `next` null (test/spec/lanes.test.ts).
 test("CHECKOUT_BEHIND: a land run again after a stop past the branch's move, with a file of the close changed in the checkout, exits 4 with the land in next and keeps the file", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = await rejectedClose(p);
 	const parent = git(p.root, "rev-parse", "HEAD");
@@ -989,10 +991,10 @@ test("CHECKOUT_BEHIND: a land run again after a stop past the branch's move, wit
 });
 
 /**
- * The commit a close makes of the plant's ticket on HEAD, built in a worktree of its own, with `subject`; the checkout
- * of the plant and its branch stay as they are.
+ * The commit a close makes of the project's ticket on HEAD, built in a worktree of its own, with `subject`; the
+ * checkout of the project and its branch stay as they are.
  */
-async function closeByHand(p: Plant, subject: string): Promise<string> {
+async function closeByHand(p: TestProject, subject: string): Promise<string> {
 	const scratch = join(p.parent, "close-by-hand");
 	git(p.root, "worktree", "add", "-q", "--detach", scratch, "HEAD");
 	const to = doneFolder(dirname(TICKET), localDay());
@@ -1007,7 +1009,7 @@ async function closeByHand(p: Plant, subject: string): Promise<string> {
 // R-037, review round 1, note 6: a release of the ticket-lanes lock that failed after the closing commit was said to
 // have written nothing of the close, and named `limen ticket done F001`, which then refused.
 test("a land whose ticket-lanes lock is lost after its closing commit says the commit is on the branch, and a land run again records it", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await installHook(p, "pre-commit", `rm -f '${lockPath({ file: join(p.root, ".limen", "ticket-lanes") })}'`);
@@ -1036,7 +1038,7 @@ test("a land whose ticket-lanes lock is lost after its closing commit says the c
 // D-096 (3) (g), A-021: a land before R-103 that failed in its close had deleted the branch and left the tickets active,
 // with the `landed` marker and no `land`.
 test("a land of a record an older land marked, whose close failed, closes the ticket from Git and records the steps", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	// Before the branch goes, as the older land deleted it: the helper reads the branch's tip.
@@ -1063,7 +1065,7 @@ test("a land of a record an older land marked, whose close failed, closes the ti
 
 // D-096 (3) (g): `limen ticket done` marks a job with its closing commit, so that commit is the job's close.
 test("a land of a record that limen ticket done marked records its closing commit as closed and deletes the landed branch", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	const branch = jobRecord(p, id)?.branch ?? "";
@@ -1087,7 +1089,7 @@ test("a land of a record that limen ticket done marked records its closing commi
 // R-103, review round 2, G1 (z. 15, T-01): a job's own commit with its land's closing subject was taken as the close,
 // so land said it recorded the closing commit while the ticket stayed active.
 test("a land of a job whose own commit carries its closing subject closes the ticket and records its own closing commit", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	const worktree = jobRecord(p, id)?.worktree ?? "";
@@ -1111,7 +1113,7 @@ test("a land of a job whose own commit carries its closing subject closes the ti
 
 // D-096 (3) (g), D-057 (4): the migration marks a job with the closing commit of its land, which names the job.
 test("a land of a record the migration marked with its land's closing commit records that commit as closed", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await landable(p, id);
@@ -1130,7 +1132,7 @@ test("a land of a record the migration marked with its land's closing commit rec
 // R-103 open point 6: once Git no longer held the merged commit (a target rewritten and pruned), the test of a closing
 // commit failed on it, so a land run again ended exit 4 each time while HEAD's history held a closing commit of the job.
 test("a land run again on a record whose merged commit Git no longer holds closes its ticket and cleans up", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	git(p.root, "commit", "-q", "--allow-empty", "-m", `Close F001: landed by ${id}`);
@@ -1159,7 +1161,7 @@ test("a land run again on a record whose merged commit Git no longer holds close
 
 // D-096 (3) (i), T-18 (1): before R-103 land closed no Herdr tab of the job, so its log and diff tabs stayed open.
 test("land closes the job's recorded log and diff tabs in its cleaned step and names each", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	// The tabs carry the label Limen built from the ticket's title, and the tail Limen adds (R-067).
@@ -1190,17 +1192,17 @@ test("land closes the job's recorded log and diff tabs in its cleaned step and n
 // that changes files that are no owner files.
 
 /**
- * A done job of the plant that ran `task`, a worker of the plant's ticket (R-181), once the runner of its criteria
+ * A done job of the project that ran `task`, a worker of the project's ticket (R-181), once the runner of its criteria
  * released the job's lock, which `waitJob` waits for, so a snapshot taken after it holds still.
  */
-function done(p: Plant, task = "commit", flags: readonly string[] = []): string {
+function done(p: TestProject, task = "commit", flags: readonly string[] = []): string {
 	const id = spawnJob(p, task, flags);
 	assert.equal(waitJob(p, id), "done");
 	return id;
 }
 
 /** Commits `files` on the branch of the done job `id`, in its worktree, which its unlanded commit keeps (A-001). */
-async function amend(p: Plant, id: string, files: Readonly<Record<string, string>>): Promise<void> {
+async function amend(p: TestProject, id: string, files: Readonly<Record<string, string>>): Promise<void> {
 	const worktree = jobRecord(p, id)?.worktree ?? "";
 	for (const [path, text] of Object.entries(files)) {
 		await mkdir(dirname(join(worktree, path)), { recursive: true });
@@ -1211,14 +1213,14 @@ async function amend(p: Plant, id: string, files: Readonly<Record<string, string
 }
 
 /** Lands with `args` and returns the run with the snapshots before and after it. */
-function refusedLand(p: Plant, args: readonly string[], options: RunOptions = {}) {
+function refusedLand(p: TestProject, args: readonly string[], options: RunOptions = {}) {
 	const before = snapshot(p.root);
 	const run = limen(p, ["land", ...args], options);
 	return { run, before, after: snapshot(p.root) };
 }
 
-/** A done job's record written by hand with `fields`, whose branch and base are the plant's main. */
-async function handJob(p: Plant, id: string, fields: Parameters<typeof writeRecord>[1]): Promise<string> {
+/** A done job's record written by hand with `fields`, whose branch and base are the project's main. */
+async function handJob(p: TestProject, id: string, fields: Parameters<typeof writeRecord>[1]): Promise<string> {
 	const head = git(p.root, "rev-parse", "HEAD");
 	await writeRecord(jobDir(p, id), { state: "done", label: "hand", branch: "limen/hand", base: head, ...fields });
 	return id;
@@ -1228,10 +1230,10 @@ const HAND = "2026-11-25-hand-1a2b3c4d";
 
 /**
  * A done job's record written by hand, as `handJob` writes it, whose branch `limen/<id>` holds one commit on the
- * plant's main: `change` runs in a worktree of the branch, which is removed after the commit, so the checkout, the
+ * project's main: `change` runs in a worktree of the branch, which is removed after the commit, so the checkout, the
  * worktree list and the job's record are all a snapshot holds of it.
  */
-async function branchJob(p: Plant, id: string, change: (worktree: string) => Promise<void>): Promise<string> {
+async function branchJob(p: TestProject, id: string, change: (worktree: string) => Promise<void>): Promise<string> {
 	const branch = `limen/${id}`;
 	const worktree = join(p.parent, `branch-${id}`);
 	git(p.root, "worktree", "add", "-q", "-b", branch, worktree, "HEAD");
@@ -1312,14 +1314,14 @@ test("LAND_IN_GROUP: land of a done job whose record names a group not of a grou
 /** The group of `HAND` in the record-based LAND_IN_GROUP tests below, which its run file and the job's record name. */
 const GROUP = "g1";
 
-/** The file of the run `GROUP` in the plant `p`. */
-const groupRunFile = (p: Plant) => join(p.root, ".limen", "groups", GROUP, "run.json");
+/** The file of the run `GROUP` in the project `p`. */
+const groupRunFile = (p: TestProject) => join(p.root, ".limen", "groups", GROUP, "run.json");
 
 /**
  * `HAND`, done on a branch of its own, as the job of the final round of the run `GROUP`, two rounds of one team, whose
  * run file holds `fields` over a run whose final round runs: the land of that job, refused by its record.
  */
-async function groupLand(p: Plant, fields: Readonly<Record<string, unknown>>) {
+async function groupLand(p: TestProject, fields: Readonly<Record<string, unknown>>) {
 	await groupJob(p);
 	await writeGroupRun(p, fields);
 	return refusedLand(p, [HAND]);
@@ -1330,7 +1332,7 @@ async function groupLand(p: Plant, fields: Readonly<Record<string, unknown>>) {
  * over its one member, `HAND` as team-1's job of the final round.
  */
 async function writeGroupRun(
-	p: Plant,
+	p: TestProject,
 	fields: Readonly<Record<string, unknown>>,
 	member: Readonly<Record<string, unknown>> = {},
 ): Promise<void> {
@@ -1357,7 +1359,7 @@ async function writeGroupRun(
 }
 
 /** `HAND`, done on a branch of its own, whose record names the group `GROUP` and its team. */
-async function groupJob(p: Plant): Promise<void> {
+async function groupJob(p: TestProject): Promise<void> {
 	await branchJob(p, HAND, (worktree) => writeFiles(worktree, { "team-work.txt": "a team's work\n" }));
 	await editRecord(jobDir(p, HAND), () => ({ group: GROUP, team: "team-1" }));
 }
@@ -1634,7 +1636,7 @@ test("NOTE_WITHOUT_CLOSE: land --note with --keep-open exits 1 before its merge,
 // The ticket fails on a place id the map lacks, which land checks only with the picture module on (A-048). The fix line
 // names the job's continuation, the job's own way to change its branch, since R-165 cut the keeper it named before.
 test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check exits 1 with the job's continuation and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const id = done(p);
 	// The job files a ticket that touches no known place.
@@ -1659,7 +1661,7 @@ test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check 
 // R-167, A-072: a map source at a ticket's old folder was a warning that land printed only for the tickets its branch
 // changed; now land refuses it before its merge, as limen ticket check does, and limen spec fix rewrites it.
 test("MAP_SOURCE_MOVED: land while a map source names a ticket's old folder exits 1 before its merge, names the source's file and line, has limen spec fix in next, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const id = done(p);
 	await landable(p, id);
@@ -1674,7 +1676,7 @@ test("MAP_SOURCE_MOVED: land while a map source names a ticket's old folder exit
 });
 
 test("MAP_SOURCE_GONE: land while a map source names a ticket folder no lane holds exits 1 before its merge, names the source's file and line with the fix to edit it, has no next, and leaves the snapshot identical", async (t) => {
-	const p = await plant({ modules: ["picture"] });
+	const p = await testProject({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const id = done(p);
 	await landable(p, id);
@@ -1689,10 +1691,10 @@ test("MAP_SOURCE_GONE: land while a map source names a ticket folder no lane hol
 });
 
 /**
- * Commits 8 lines under `checks/` and 20 under `test/` on the plant's main, so a cap of 5 on `checks` lies below the
+ * Commits 8 lines under `checks/` and 20 under `test/` on the project's main, so a cap of 5 on `checks` lies below the
  * lines it counts, and the lines of `test/` lie outside its path.
  */
-async function overTheCap(p: Plant): Promise<void> {
+async function overTheCap(p: TestProject): Promise<void> {
 	await mkdir(join(p.root, "checks"));
 	await mkdir(join(p.root, "test"));
 	await writeFile(join(p.root, "checks/old.test.ts"), "x\n".repeat(8));
@@ -1781,7 +1783,7 @@ test("NO_PUBLISHED_COPY: land of a done job with no published copy exits 4 namin
 });
 
 // A-011 (b), A-095, z. 16: before R-054 land merged a branch that raised the project's limits, rewrote the rules every
-// later role reads or planted a Claude Code hook for later jobs.
+// later role reads or placed a Claude Code hook for later jobs.
 test("OWNER_FILES: land of a branch that changes CLAUDE.md, limits.json, .claude/settings.json or a nested CLAUDE.local.md beside other work exits 1, names that file and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	const changes = [
@@ -1908,7 +1910,7 @@ let reviewers = 0;
  * Writes the done reviewer `id` of the branch of the job `job` at the commit `candidate`, with `review`, as its end
  * writes one, started after every record before it, so it is the newest review on the branch.
  */
-async function handReviewer(p: Plant, id: string, job: string, candidate: string, review: Review): Promise<void> {
+async function handReviewer(p: TestProject, id: string, job: string, candidate: string, review: Review): Promise<void> {
 	reviewers += 1;
 	const startedAt = new Date(Date.now() + reviewers * 60_000).toISOString();
 	const branch = jobRecord(p, job)?.branch ?? "";
@@ -1927,7 +1929,7 @@ function handReview(verdict: "PASS" | "FAIL", candidate: string, met: readonly s
 }
 
 /** Commits `files` on the branch of the hand job `id`, in a worktree removed after the commit; returns the new tip. */
-async function commitOnBranch(p: Plant, id: string, files: Readonly<Record<string, string>>): Promise<string> {
+async function commitOnBranch(p: TestProject, id: string, files: Readonly<Record<string, string>>): Promise<string> {
 	const worktree = join(p.parent, `again-${id}`);
 	git(p.root, "worktree", "add", "-q", worktree, jobRecord(p, id)?.branch ?? "");
 	await writeFiles(worktree, files);
@@ -1939,7 +1941,7 @@ async function commitOnBranch(p: Plant, id: string, files: Readonly<Record<strin
 }
 
 /** The hand job `id` whose branch changes `src/work.ts`, outside spec/; its branch's tip. */
-async function codeJob(p: Plant, id: string): Promise<string> {
+async function codeJob(p: TestProject, id: string): Promise<string> {
 	await branchJob(p, id, (worktree) => writeFiles(worktree, { "src/work.ts": "export const work = 1;\n" }));
 	return git(p.root, "rev-parse", `limen/${id}`);
 }
@@ -1953,10 +1955,10 @@ const reviewOfTip = (tip: string, code?: string) =>
 	code === undefined ? null : `limen spawn reviewer ${code} --head ${tip}`;
 
 /**
- * Makes the hand job `id` a job of the plant's ticket F001 with no criteria but Limen's run at `tip`, which passed, as
- * a worker's record holds them, so land reads its review conditions and names the review of its ticket (R-181).
+ * Makes the hand job `id` a job of the project's ticket F001 with no criteria but Limen's run at `tip`, which passed,
+ * as a worker's record holds them, so land reads its review conditions and names the review of its ticket (R-181).
  */
-async function toTicketJob(p: Plant, id: string, tip: string): Promise<void> {
+async function toTicketJob(p: TestProject, id: string, tip: string): Promise<void> {
 	const passed = handRun(tip, "passed", [handResult("AC-gate", "true", 0, "")]);
 	await editRecord(jobDir(p, id), () => ({ ticket: TICKET, criteria: [], criteriaRuns: [passed] }));
 }
@@ -2262,7 +2264,7 @@ test("BOARD_DIFFERS: land while main's board misses a ticket committed without i
  * A done job, landable, whose branch and main each change `README.md` and add `notes.txt` with other words, so that
  * their merge conflicts in both.
  */
-async function conflictingJob(p: Plant): Promise<string> {
+async function conflictingJob(p: TestProject): Promise<string> {
 	const id = done(p, "say nothing to commit");
 	await amend(p, id, { "README.md": "the job's readme\n", "notes.txt": "the job's notes\n" });
 	await writeFiles(p.root, { "README.md": "main's readme\n", "notes.txt": "main's notes\n" });
@@ -2276,7 +2278,7 @@ async function conflictingJob(p: Plant): Promise<string> {
  * The land of the conflicting job `id` (`conflictingJob`) and what it must leave as it was: its exit code and outcome,
  * whether its text names both conflicted paths, the snapshot, the index's entries, no `MERGE_HEAD`, and no marker.
  */
-function conflictedLand(p: Plant, id: string): { readonly found: unknown; readonly expected: unknown } {
+function conflictedLand(p: TestProject, id: string): { readonly found: unknown; readonly expected: unknown } {
 	const index = git(p.root, "ls-files", "--stage");
 	const { run, before, after } = refusedLand(p, [id]);
 	return {
@@ -2331,7 +2333,7 @@ test("limen land: a done job fast-forwards with no question, a landed branch is 
 	const [branchA, branchB] = [jobRecord(p, a)?.branch ?? "", jobRecord(p, b)?.branch ?? ""];
 	const tipA = git(p.root, "rev-parse", branchA);
 	await landable(p, a);
-	// Both jobs are the plant ticket's (R-181), so the first land keeps it open and only fast-forwards, and the second
+	// Both jobs are the project ticket's (R-181), so the first land keeps it open and only fast-forwards, and the second
 	// closes it.
 	assert.equal(limen(p, ["land", a, "--keep-open"]).status, 0);
 	assert.equal(git(p.root, "rev-parse", "main"), tipA);

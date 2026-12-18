@@ -1,6 +1,6 @@
 // The readers behind the coverage scans of T-28 in test/registry.test.ts: the codes the code throws, read through the
 // TypeScript syntax tree, and the names of the tests, with how many times each takes the shared snapshot (T-38 (4))
-// and the words of each command it runs through the plant's `limen` (N2).
+// and the words of each command it runs through the test project's `limen` (N2).
 import ts from "typescript";
 
 /** A file of code by its path from the repository root. */
@@ -16,16 +16,16 @@ export type Declaring = { readonly name: string; readonly refuses: readonly stri
 export type Kinded = Declaring & { readonly kind: "read" | "change" };
 
 /**
- * The first words, at most two, of one run of the CLI through the plant's `limen`, as written: each a literal word, or
- * undefined for a word the test computes (a name, a call, a spread), after which no word is read; empty for a run with
- * no word.
+ * The first words, at most two, of one run of the CLI through the test project's `limen`, as written: each a literal
+ * word, or undefined for a word the test computes (a name, a call, a spread), after which no word is read; empty for a
+ * run with no word.
  */
 export type Words = readonly (string | undefined)[];
 
 /**
  * One test of a test file: its file, its name, how many times its body takes the shared snapshot of test/snapshot.ts,
- * and the words of each run of the CLI it makes through the plant's `limen`, as written, itself or through the file's
- * functions.
+ * and the words of each run of the CLI it makes through the test project's `limen`, as written, itself or through the
+ * file's functions.
  */
 export type Case = {
 	readonly file: string;
@@ -156,9 +156,9 @@ export function declarationProblems(
 /**
  * Every test that `files` hold: each call of `test` with its name as written, `${…}` parts included; how many calls of
  * `snapshot`, which the file imports from test/snapshot.ts, its body makes as written; and the words of each call of
- * `limen`, which the file imports from test/plant.ts, its body makes as written (`Words`). Each counts its own calls,
- * and at each call of a function of the file what that function makes (a function that takes the snapshot twice counts
- * twice). A call inside a loop counts once, and a recursive call adds none.
+ * `limen`, which the file imports from test/test-project.ts, its body makes as written (`Words`). Each counts its own
+ * calls, and at each call of a function of the file what that function makes (a function that takes the snapshot twice
+ * counts twice). A call inside a loop counts once, and a recursive call adds none.
  */
 export function testCases(files: readonly Code[]): Case[] {
 	const cases: Case[] = [];
@@ -205,8 +205,8 @@ export function codesWithoutTest(codes: Iterable<string>, cases: readonly Case[]
 
 /**
  * The tests named `CODE: …` that T-38's Check holds to the shared snapshot and that do not compare it, as `<file>:
- * <name>`. A test in which the scan reads a run of the plant's `limen` is held by the command it runs (N2): when its
- * code is a declared one, an entry's refusal or usage code (T-28 (1)) or a `shared` one, which any command can end
+ * <name>`. A test in which the scan reads a run of the test project's `limen` is held by the command it runs (N2): when
+ * its code is a declared one, an entry's refusal or usage code (T-28 (1)) or a `shared` one, which any command can end
  * with (D-075), and a run is of a `change` command of `entries`, or of one whose words it computes, whichever entry
  * declares the code. A test in which the scan reads no run, as one that runs the CLI through a method (`f.start(…)`)
  * or a function of another module, is held by its code, as before N2, so a run the scan cannot see fails safe
@@ -612,9 +612,9 @@ function snapshotReading(source: ts.SourceFile): Reading<number> {
 	};
 }
 
-/** The words of each call of `limen`, when the file imports it from test/plant.ts (N2). */
+/** The words of each call of `limen`, when the file imports it from test/test-project.ts (N2). */
 function runReading(source: ts.SourceFile): Reading<readonly Words[]> {
-	const imported = imports(source, /(?:^|\/)plant\.ts$/, "limen");
+	const imported = imports(source, /(?:^|\/)test-project\.ts$/, "limen");
 	return {
 		own: (call) =>
 			imported && ts.isIdentifier(call.expression) && call.expression.text === "limen"

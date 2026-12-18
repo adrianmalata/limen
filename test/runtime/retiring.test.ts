@@ -1,4 +1,5 @@
-// src/runtime/retiring.ts on a plant: retire takes a finished job a day after its marker, under the job's own lock.
+// src/runtime/retiring.ts on a test project: retire takes a finished job a day after its marker, under the job's own
+// lock.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { test } from "node:test";
 import { withLock } from "../../src/lock.ts";
 import { retireMarkedJobs } from "../../src/runtime/retiring.ts";
 import type { SideFailureSink } from "../../src/side.ts";
-import { fresh, jobDir, type Plant, writeRecord } from "../plant.ts";
+import { fresh, jobDir, type TestProject, writeRecord } from "../test-project.ts";
 
 const HOUR = 60 * 60_000;
 
@@ -17,8 +18,8 @@ const STRICT_TRASH: SideFailureSink = {
 	},
 };
 
-/** A done job of the plant with no branch and no worktree, whose `abandoned` marker is `hoursAgo` hours old. */
-async function abandonedJob(p: Plant, id: string, hoursAgo: number): Promise<string> {
+/** A done job of the project with no branch and no worktree, whose `abandoned` marker is `hoursAgo` hours old. */
+async function abandonedJob(p: TestProject, id: string, hoursAgo: number): Promise<string> {
 	const at = new Date(Date.now() - hoursAgo * HOUR).toISOString();
 	const abandoned = { branch: `limen/abandon/${id}`, commit: "2".repeat(40), at };
 	await writeRecord(jobDir(p, id), { state: "done", startedAt: at, finishedAt: at, abandoned });

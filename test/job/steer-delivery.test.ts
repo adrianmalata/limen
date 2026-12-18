@@ -14,8 +14,8 @@ import { validated } from "../../src/operation.ts";
 import { type CommandText, LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { withEnvironment } from "../environment.ts";
-import { registerThisProcess, repository, writeRecord } from "../plant.ts";
 import { type Snapshot, snapshot } from "../snapshot.ts";
+import { registerThisProcess, repository, writeRecord } from "../test-project.ts";
 
 const ID = "2026-12-02-steer-1a2b3c4d";
 /** The output of a steer that a test does not read. */

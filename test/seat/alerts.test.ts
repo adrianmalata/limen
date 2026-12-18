@@ -18,7 +18,7 @@ import { type CopyState, copyLayout, firstCopyState, writeCopyState } from "../.
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, writeForeignWork } from "../../src/runtime/foreign-work.ts";
 import { readOutcome } from "../final-line.ts";
-import { republish, testCopyRoot, writeRecord } from "../plant.ts";
+import { republish, testCopyRoot, writeRecord } from "../test-project.ts";
 import { type Ntfy, ntfy } from "./ntfy.ts";
 import {
 	bareRemote,
@@ -610,7 +610,7 @@ test("a failed job whose record names the kind launch sends the kind launch", as
 const LIMIT_TEXT = "error: You've hit your session limit · resets 3pm (UTC)";
 /** An ISO time `minutes` from now: in the past when negative. */
 const fromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
-/** The ids of the quota jobs these tests plant in the ledger project. */
+/** The ids of the quota jobs these tests place in the ledger project. */
 const QUOTA_ID = "2026-11-24-f001-limit-1a2b3c4d";
 const NEWER_ID = "2026-11-24-f001-continued-2b3c4d5e";
 
@@ -861,7 +861,7 @@ test("escalation: an open escalation past the grace rings once by its number, an
 	assert.deepEqual(await twoRuns(f, server), ["synchronizer escalation Q-005"]);
 });
 
-/** The folder of the research question these tests plant in the synchronizer project. */
+/** The folder of the research question these tests place in the synchronizer project. */
 const QUESTION_FOLDER = "2026-12-11-does-the-page-say-so";
 
 /**

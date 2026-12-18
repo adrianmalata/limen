@@ -9,7 +9,7 @@ import limenFinish from "../../hook/finish.ts";
 import { readRecordSync } from "../../src/job/record.ts";
 import type { PiTool, PiToolOutput } from "../../src/runtime/pi-api.ts";
 import { withEnvironment } from "../environment.ts";
-import { writeRecord } from "../plant.ts";
+import { writeRecord } from "../test-project.ts";
 
 const JOB_ID = "2026-11-27-finish-1a2b3c4d";
 

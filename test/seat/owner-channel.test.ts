@@ -27,7 +27,7 @@ import { copyLayout, readCopyState, treeName } from "../../src/project/published
 import { ownerStep } from "../../src/runtime/owner-step.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, repository, writeRecord } from "../plant.ts";
+import { git, repository, writeRecord } from "../test-project.ts";
 
 const NOW = new Date("2026-12-02T10:00:00.000Z");
 /** The write token of the fixtures, which no argument and no environment of a run may hold. */

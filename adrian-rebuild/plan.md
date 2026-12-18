@@ -4842,7 +4842,7 @@ Columns:
 | R-256 | Tests read JSON through the boundary's validators, and the cast scan counts an annotation on `JSON.parse` | 9 | T-25, T-27, D-269, D-278 | R-239, R-240 | M | delegated | night | — | — | — | done |
 | R-257 | Two waits get seams: the wrapper's decoder is a function, `finalizeJob` has a seam before its transition, and the wake fixtures write valid progress | 9 | T-31, D-270, D-276, D-278 | R-246, R-252 | S | delegated | night | — | — | — | done |
 | R-258 | Limen's own time limits run on a clock a test can drive, the spawn's handshake included | 9 | T-31, D-270, D-276, D-278 | R-257 | L | delegated | night | — | — | — | planned |
-| R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | ready |
+| R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | done |
 | R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | ready (D-280) |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
@@ -7187,7 +7187,14 @@ Night run (2026-12-17/18, run 2 of D-279's restart, from 22:41 after run 1 ended
 (4600/4600, tools 872/872), `fails-before.mjs` exit 1 as a change of tests only expects (D-276 (4)), recorded in
 `outcome.md`; the reviewer of round 1 was cut by the limit. R-256 `done`: round 1 ran again from protocol step 5 (the
 cut reviewer had changed nothing), PASS with two notes; note 1 fixed in `outcome.md`, note 2 kept in its Open point 3
-for R-082. Next: R-259.
+for R-082. R-259 `active`: its facts moved (`role-context.mjs` loads `test/plant.ts` by name; `PLANT_ROUTE` is
+`test/`'s own), settled as its Decision 2 under D-183 (Change 4: the tool loads the new module, the old one at an older
+ref). Implementer `DONE`; gate exit 0 (4600/4600, tools 873/873); `fails-before.mjs` exit 0 (2 of 3733 fail at
+`414f253d`); review round 1 FAIL on one blocking finding (135 comment lines past 120 columns) and four notes, all
+fixed by a fresh implementer (Decision 3: 138 comment lines rewrapped, eight test titles left); gate exit 0 again;
+review round 2 PASS with five notes, none to change. R-259 `done`. R-085 takes R-259's kept fixture strings of `test/`
+(its `outcome.md` → "What keeps the word", Open point 1) into Change 6's list or renames them: add that fact to its
+`ticket.md` before it starts.
 
 Next (for `limen-rebuild-127` and the night of D-279, 2026-12-17, about 19:45; stage 9 goes on, the prompt's stage 5;
 tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 9 tickets left: R-255, R-256, R-258, R-259, R-260

@@ -17,8 +17,8 @@ import {
 	type JobRole,
 	resolvePreamble,
 } from "../../src/runtime/roles.ts";
-import { repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
+import { repository } from "../test-project.ts";
 
 const TEMPLATES = fileURLToPath(new URL("../../templates", import.meta.url));
 

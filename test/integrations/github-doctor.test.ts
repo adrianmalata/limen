@@ -26,7 +26,7 @@ import { registrationFile } from "../../src/runtime/coordinator-registration.ts"
 import { hasCode } from "../../src/system-error.ts";
 import { doctorSeat } from "../doctor-seat.ts";
 import { withEnvironment } from "../environment.ts";
-import { own, plant } from "../plant.ts";
+import { own, testProject } from "../test-project.ts";
 
 const REPO = "acme/widget";
 const LABEL = "project p";
@@ -580,7 +580,7 @@ const notOk = (lines: readonly string[]) => lines.filter((line) => !line.startsW
 // R-253 Change 5, T-03: the knobs of the doctor's test seat change what a security check reads, so only test mode
 // reads them, and outside it the seat's run reads root's paths, uid 0 as root's and its own uid as the worker's.
 test("T-03: github doctor reads its test seat's knobs in test mode alone, and outside it reports as with none of them set", async (t) => {
-	const p = await plant({ modules: ["github"] });
+	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
 	const env = await doctorSeat(p, REPO);
 	withEnvironment(t, { ...env, LIMEN_TEST_MODE: "0" });
@@ -601,7 +601,7 @@ const UNIT_ROWS = ["safe poller service command and PATH", "root-owned narrow su
 // R-253 Change 2: the doctor asked uid 0 for the owner of the poller's unit and its sudo policy, where its other
 // checks of root's files ask the uid that stands for root's (R-228), so no seat a test builds passed those two.
 test("the poller's unit and sudo policy lines take the files of LIMEN_ROOT_UID's account as root's, and ask to repair them for uid 0", async (t) => {
-	const p = await plant({ modules: ["github"] });
+	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
 	withEnvironment(t, await doctorSeat(p, REPO));
 	const rows = (lines: readonly string[]) => lines.filter((line) => UNIT_ROWS.some((row) => line.includes(row)));

@@ -13,12 +13,12 @@ import {
 	engineEvents,
 	engineLines,
 	engineViews,
-	plant,
 	registerThisProcess,
+	testProject,
 	transcriptEntry,
 	until,
 	writeRecord,
-} from "./plant.ts";
+} from "./test-project.ts";
 
 const FAKE_ENGINE = fileURLToPath(new URL("./fake-engine.mjs", import.meta.url));
 /** Pi's agent directory of the fake engine in these tests, below each test's own folder. */
@@ -632,7 +632,7 @@ async function finished(jobs: string, id: string): Promise<void> {
 // A run that settled before the follow-up queued during its turn entered made the wake hook count that wake as
 // unconfirmed and send it again: the extra wake of test/hook/wake.test.ts (R-096).
 test("a wake sent while a coordinator's turn runs enters the same run before the run settles, so the session hears it once", async (t) => {
-	const p = await plant();
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	// The engine below is this process's child, so its hook is the project's registered coordinator's.
 	await registerThisProcess(p.root);

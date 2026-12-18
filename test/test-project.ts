@@ -1,21 +1,21 @@
-// The shared throwaway plant every scenario runs on: a temp Git repo after a real `limen init` with its published copy,
-// which its prompts and settings read (`republish`, R-133, R-137), an environment built from an allow-list in test
-// mode, an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs the scripted fake
-// engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the engine's install
-// declares and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on PATH, the tests'
-// systemd-run, systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh that fails every
-// call (`GH`), crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, with the writer
-// of a process into such a tree (`treeProcess`), a fetch sink that records every request a Limen process makes, a
-// seat with its start queue for the queue's tests (`queueSeat`), the writer of a plant's start reading, which writes
-// it whole (`writeStartReading`, R-212), this process's identity as a job's live owner
+// The shared throwaway test project every scenario runs on: a temp Git repo after a real `limen init` with its
+// published copy, which its prompts and settings read (`republish`, R-133, R-137), an environment built from an
+// allow-list in test mode, an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs
+// the scripted fake engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the
+// engine's install declares and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on
+// PATH, the tests' systemd-run, systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh
+// that fails every call (`GH`), crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report,
+// with the writer of a process into such a tree (`treeProcess`), a fetch sink that records every request a Limen
+// process makes, a seat with its start queue for the queue's tests (`queueSeat`), the writer of a test project's start
+// reading, which writes it whole (`writeStartReading`, R-212), this process's identity as a job's live owner
 // (`own`), a job's live process with no wrapper, which a stop or a steer finds (`liveProcess`, R-247), the folder of
 // an in-process test's copies (`testCopyRoot`), the records that make a done job
 // landable, a passed run and a reviewer's PASS at its tip (`landable`), the words of a spawn of a worker or a reviewer
-// by its ticket's number, the plant's own F001 unless the script names another, with the test's script as its lead
-// (`spawnWords`, R-181), a place of the plant's map whose `sources:` a test writes (`writeSeam`, R-167), and the
+// by its ticket's number, the project's own F001 unless the script names another, with the test's script as its lead
+// (`spawnWords`, R-181), a place of the project's map whose `sources:` a test writes (`writeSeam`, R-167), and the
 // project's guidance with a marker in each source (`commitGuidance`) and a coordinator session run to its end
-// (`runCoordinator`), which the tests of what a model sees read (R-243), and the group packet of the plant's ticket, a
-// group of it run to its finish, and a feature of a group test beside the plant's own (`commitGroupPacket`,
+// (`runCoordinator`), which the tests of what a model sees read (R-243), and the group packet of the project's ticket,
+// a group of it run to its finish, and a feature of a group test beside the project's own (`commitGroupPacket`,
 // `ranGroup`, `commitFeature`, R-244), and the files an old hosted job had beside a job's own (`HOSTED_FILES`,
 // `addHostedFiles`, R-245). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
 // process's exit, which raises no file event, is read again on a short interval (`waitJob` and `exitedWithin`, R-246).
@@ -121,7 +121,7 @@ export type JobWait = { readonly settled: string } | { readonly poll: boolean };
  * the record's state is one of `terminal`, the process the record names has exited, no criteria run (R-159) and no
  * filing (R-070) of the record is `pending`, and the lock is gone. The wrapper writes the terminal record first and
  * then finishes, and while its process lives a reader of the job's liveness still counts it alive (A-088); a run's and
- * a filing's runners write the record, their files, a worktree and a commit on the plant's `main` after the end, and
+ * a filing's runners write the record, their files, a worktree and a commit on the project's `main` after the end, and
  * the criteria runner writes its outcome under the job's lock and releases the lock after it (N6 of R-083, R-246). A
  * live process or a pending run or filing asks for a `poll`; a state that is starting or running, or a lock that
  * stands, changes with a file event in the folder. The record is read by the record module's validator
@@ -188,14 +188,14 @@ settle();
 `;
 /** The bound of one `waitJob`: below the suite's 180-second test timeout, which cannot fire while `spawnSync` blocks. */
 const WAIT_MS = 120_000;
-/** How long cleanup goes on stopping the plant's processes; SIGKILL ends a process within milliseconds. */
+/** How long cleanup goes on stopping the project's processes; SIGKILL ends a process within milliseconds. */
 const STOP_MS = 10_000;
 
-export type Plant = {
+export type TestProject = {
 	readonly parent: string;
 	readonly root: string;
 	readonly bin: string;
-	/** Pi's CLI file in the plant's install root: the fake engine, which a test also starts as a coordinator's Pi. */
+	/** Pi's CLI file in the project's install root: the fake engine, which a test also starts as a coordinator's Pi. */
 	readonly pi: string;
 	readonly env: Readonly<Record<string, string>>;
 	cleanup(): Promise<void>;
@@ -206,7 +206,7 @@ export type RunOptions = { readonly cwd?: string; readonly env?: Readonly<Record
 export const TICKET = "spec/features/active/F001-demo/ticket.md";
 const report = `Done: ż € 🦀 stay whole.\n${"Done: one report line, long enough to count.\n".repeat(200)}Note check: not proven yet: none`;
 export const FINAL = { text: report, line: report.replaceAll("\n", "\\n") };
-/** The plant's one ticket, its `## Acceptance` typed, since a spawn of a job of it records its criteria (R-063). */
+/** The project's one ticket, its `## Acceptance` typed, since a spawn of a job of it records its criteria (R-063). */
 const ticket = `---
 touches:
   - demo.place
@@ -224,10 +224,10 @@ A throwaway plant for one test file.
 - AC-1 Judgment: The plant holds this one ticket.
 `;
 /**
- * The task Limen builds for a worker of the plant's ticket before a seam and a lead (T-07, R-182): its path, its
+ * The task Limen builds for a worker of the project's ticket before a seam and a lead (T-07, R-182): its path, its
  * Outcome, its criteria and who answers them, from the text above.
  */
-export const PLANT_TASK = [
+export const PROJECT_TASK = [
 	"## Ticket",
 	"",
 	TICKET,
@@ -255,10 +255,13 @@ sources:
 ---
 `;
 
-/** The map file of the place `demo.seam` of the plant, which the tests of the map's ticket sources write (R-167). */
+/** The map file of the place `demo.seam` of the project, which the tests of the map's ticket sources write (R-167). */
 export const SEAM = ".limen/picture/nodes/demo.seam.md";
 
-/** The text of `SEAM`: a module of the plant's `demo` whose `sources:` list `sources`, the first at line 10 of the file. */
+/**
+ * The text of `SEAM`: a module of the project's `demo` whose `sources:` list `sources`, the first at line 10 of the
+ * file.
+ */
 export function seamText(sources: readonly string[]): string {
 	const front = ["schema: architecture-map/1", "kind: module", "id: demo.seam", "project: demo", "title: Seam"];
 	return [
@@ -273,7 +276,7 @@ export function seamText(sources: readonly string[]): string {
 	].join("\n");
 }
 
-/** Writes `SEAM` of the plant at `root` as `seamText` gives it for `sources`. */
+/** Writes `SEAM` of the project at `root` as `seamText` gives it for `sources`. */
 export async function writeSeam(root: string, sources: readonly string[]): Promise<void> {
 	await writeFile(join(root, SEAM), seamText(sources));
 }
@@ -293,8 +296,8 @@ export function fakeCgroup(unit: string): string {
 	return `${fakeManager()}/app.slice/${unit}`;
 }
 /**
- * The cgroup of the tests' user manager, the account's own, which `userUnits` lists (src/platform/linux.ts); a plant
- * and `fakeSystemd` make its folder, as a seat whose account lingers has it.
+ * The cgroup of the tests' user manager, the account's own, which `userUnits` lists (src/platform/linux.ts); a test
+ * project and `fakeSystemd` make its folder, as a seat whose account lingers has it.
  */
 export function fakeManager(): string {
 	const uid = process.getuid?.() ?? 0;
@@ -445,9 +448,9 @@ export async function writeScheduleFakes(bin: string, folder: string): Promise<v
 }
 
 /**
- * The tests' gh, a declared requirement (src/platform/requirements.ts), so that a plant's `limen init` passes on a host
- * without the GitHub CLI and no test reaches the machine's own, which would call GitHub with the account's login. Every
- * call fails; a test that reads check runs writes its own gh over it.
+ * The tests' gh, a declared requirement (src/platform/requirements.ts), so that a test project's `limen init` passes on
+ * a host without the GitHub CLI and no test reaches the machine's own, which would call GitHub with the account's
+ * login. Every call fails; a test that reads check runs writes its own gh over it.
  */
 const GH = [
 	"#!/bin/sh",
@@ -482,9 +485,9 @@ export function systemdCalls(cgroups: string, program: "systemd-run" | "systemct
 	return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
 }
 
-/** Each call of the plant's systemd-run or systemctl, as its words. */
-export function scopeCalls(plant: Plant, program: "systemd-run" | "systemctl"): string[] {
-	return systemdCalls(plant.env.LIMEN_CGROUP_ROOT ?? "", program);
+/** Each call of the project's systemd-run or systemctl, as its words. */
+export function scopeCalls(project: TestProject, program: "systemd-run" | "systemctl"): string[] {
+	return systemdCalls(project.env.LIMEN_CGROUP_ROOT ?? "", program);
 }
 
 /** A folder below `parent` whose systemd-run fails as on a host where the account's user instance does not run. */
@@ -496,9 +499,9 @@ export async function failingSystemdRun(parent: string): Promise<string> {
 	return folder;
 }
 
-/** The plant's PATH with a systemd-run first that fails as on a host without the account's user instance. */
-export async function pathWithFailingScope(plant: Plant): Promise<string> {
-	return `${await failingSystemdRun(plant.parent)}:${plant.env.PATH}`;
+/** The project's PATH with a systemd-run first that fails as on a host without the account's user instance. */
+export async function pathWithFailingScope(project: TestProject): Promise<string> {
+	return `${await failingSystemdRun(project.parent)}:${project.env.PATH}`;
 }
 
 /** A folder below `parent` whose systemctl fails every call, as it does when the user manager cannot be reached. */
@@ -510,9 +513,11 @@ export async function failingSystemctl(parent: string): Promise<string> {
 	return folder;
 }
 
-/** The plant's PATH with a systemctl first that fails every call, as it does when the user manager cannot be reached. */
-export async function pathWithFailingScopeEnd(plant: Plant): Promise<string> {
-	return `${await failingSystemctl(plant.parent)}:${plant.env.PATH}`;
+/**
+ * The project's PATH with a systemctl first that fails every call, as it does when the user manager cannot be reached.
+ */
+export async function pathWithFailingScopeEnd(project: TestProject): Promise<string> {
+	return `${await failingSystemctl(project.parent)}:${project.env.PATH}`;
 }
 
 /** A process of a tests' scope: its pid, and how it ended, or "still running" once its test ended first. */
@@ -550,9 +555,9 @@ export async function scopeProcess(
 	return { pid: child.pid ?? 0, end: () => exited };
 }
 
-/** The plant's PATH with a systemd-run first that runs the command in place in no scope at all. */
-export async function pathWithUnscopedRun(plant: Plant): Promise<string> {
-	const folder = join(plant.parent, "unscoped-systemd-run");
+/** The project's PATH with a systemd-run first that runs the command in place in no scope at all. */
+export async function pathWithUnscopedRun(project: TestProject): Promise<string> {
+	const folder = join(project.parent, "unscoped-systemd-run");
 	await mkdir(folder);
 	const script = [
 		"#!/bin/sh",
@@ -560,13 +565,13 @@ export async function pathWithUnscopedRun(plant: Plant): Promise<string> {
 		'exec "$@"',
 	];
 	await writeFile(join(folder, "systemd-run"), `${script.join("\n")}\n`, { mode: 0o755 });
-	return `${folder}:${plant.env.PATH}`;
+	return `${folder}:${project.env.PATH}`;
 }
 
 /**
- * The plant's folder for the runner's git (D-060): a link to the first `git` on the PATH of the process that runs the
- * tests, so a plant meets the git the suite runs with, not the system's in /usr/bin. None when that git sits in the
- * node's folder `nodeFolder` (the gate's shim, which then comes first and never meets a link to itself) or there is
+ * The project's folder for the runner's git (D-060): a link to the first `git` on the PATH of the process that runs the
+ * tests, so a test project meets the git the suite runs with, not the system's in /usr/bin. None when that git sits in
+ * the node's folder `nodeFolder` (the gate's shim, which then comes first and never meets a link to itself) or there is
  * none.
  */
 async function runnerGit(parent: string, nodeFolder: string): Promise<string[]> {
@@ -582,24 +587,24 @@ async function runnerGit(parent: string, nodeFolder: string): Promise<string[]> 
 
 /**
  * The `maxJobs` of every limits file the fixture writes (R-062): a start refuses without one (T-03), and the tests of a
- * plant run several jobs at once, so it is above what any of them starts; a test of the limit writes its own.
+ * project run several jobs at once, so it is above what any of them starts; a test of the limit writes its own.
  */
-export const PLANT_MAX_JOBS = 100;
+export const PROJECT_MAX_JOBS = 100;
 /**
  * The `gateCommand` of every limits file the fixture writes (R-159 Decision 13): a done job of a ticket runs the gate
  * at its tip, and `true` passes at once, so a test job's run ends with no work; the tests of the runner write their own.
  */
-export const PLANT_GATE = "true";
+export const PROJECT_GATE = "true";
 
 /**
  * Writes the limits file of the checkout of the project at `root` with `fields`, the fixture's `maxJobs`
- * (`PLANT_MAX_JOBS`) and its `gateCommand` (`PLANT_GATE`), each of which a field of `fields` replaces, and a field
+ * (`PROJECT_MAX_JOBS`) and its `gateCommand` (`PROJECT_GATE`), each of which a field of `fields` replaces, and a field
  * whose value is undefined leaves out, replacing the file it held. Limen reads the file only from the published copy,
  * so a test publishes it with `republish` before a reader takes it (R-137).
  */
 export async function writeLimits(root: string, fields: Readonly<Record<string, unknown>> = {}): Promise<void> {
 	await mkdir(join(root, ".agents/limen"), { recursive: true });
-	const limits = { maxJobs: PLANT_MAX_JOBS, gateCommand: PLANT_GATE, ...fields };
+	const limits = { maxJobs: PROJECT_MAX_JOBS, gateCommand: PROJECT_GATE, ...fields };
 	await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify(limits)}\n`);
 }
 
@@ -628,7 +633,7 @@ export function roundsEscalation(ticket: string): string {
  * Writes into the job archive of `p` `count` reviews of the ticket at `ticket` that ended with the verdict FAIL, each
  * one round of that ticket (A-015 L2), as the archive keeps the records of a ticket's earlier jobs (A-002).
  */
-export async function spentRounds(p: Plant, ticket: string, count: number): Promise<void> {
+export async function spentRounds(p: TestProject, ticket: string, count: number): Promise<void> {
 	const review = { verdict: "FAIL", sha: "0123456", reason: null, answers: [], findings: [] } as const;
 	for (let index = 1; index <= count; index += 1) {
 		const dir = join(p.root, ".limen", "archive", "2026-11", `2026-11-0${index}-review-${index}a2b3c4d`);
@@ -647,7 +652,7 @@ export async function damagedRecord(dir: string): Promise<string> {
 }
 
 /** Writes a job folder of `damagedRecord` into the job archive of `p`, and returns it. */
-export function damagedArchive(p: Plant): Promise<string> {
+export function damagedArchive(p: TestProject): Promise<string> {
 	return damagedRecord(join(p.root, ".limen", "archive", "2026-11", "2026-11-09-review-9a2b3c4d"));
 }
 
@@ -711,23 +716,23 @@ export async function switchModules(root: string, modules: readonly Module[]): P
 const ROUTES_FILE = ".agents/limen/routes.json";
 
 /** The provider, the model and the reasoning level of every role in the fixture's routes file: the fake engine runs any. */
-export const PLANT_ROUTE = { provider: "p", model: "m", thinking: "high" } as const;
+export const PROJECT_ROUTE = { provider: "p", model: "m", thinking: "high" } as const;
 
 /**
- * Each role's entry in the fixture's routes file (R-152): every route `PLANT_ROUTE`, and each job role's time limit
+ * Each role's entry in the fixture's routes file (R-152): every route `PROJECT_ROUTE`, and each job role's time limit
  * the one a job had before routes came from the file, 90 minutes, so the tests' jobs run as they did.
  */
 const FIXTURE_ROUTES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-	coordinator: PLANT_ROUTE,
-	worker: { ...PLANT_ROUTE, timeout: "90m" },
-	reviewer: { ...PLANT_ROUTE, timeout: "90m" },
-	researcher: { ...PLANT_ROUTE, timeout: "90m" },
-	judge: { ...PLANT_ROUTE, timeout: "90m" },
-	quality: { ...PLANT_ROUTE, timeout: "90m" },
+	coordinator: PROJECT_ROUTE,
+	worker: { ...PROJECT_ROUTE, timeout: "90m" },
+	reviewer: { ...PROJECT_ROUTE, timeout: "90m" },
+	researcher: { ...PROJECT_ROUTE, timeout: "90m" },
+	judge: { ...PROJECT_ROUTE, timeout: "90m" },
+	quality: { ...PROJECT_ROUTE, timeout: "90m" },
 };
 
-/** The fixture's team list (R-208): one team on `PLANT_ROUTE`, so a test's group start starts one team. */
-const FIXTURE_TEAMS: readonly Readonly<Record<string, unknown>>[] = [PLANT_ROUTE];
+/** The fixture's team list (R-208): one team on `PROJECT_ROUTE`, so a test's group start starts one team. */
+const FIXTURE_TEAMS: readonly Readonly<Record<string, unknown>>[] = [PROJECT_ROUTE];
 
 /**
  * Writes the routes file of the checkout of the project at `root`: each role's fixture entry (`FIXTURE_ROUTES`) with
@@ -749,11 +754,11 @@ export async function writeRoutes(
 }
 
 /**
- * Gives the plant `p` the team list `teams`, or no team key for null, over the fixture's routes, and publishes it, so
+ * Gives the project `p` the team list `teams`, or no team key for null, over the fixture's routes, and publishes it, so
  * the next group start takes its teams from it (R-208).
  */
 export async function publishTeams(
-	p: Plant,
+	p: TestProject,
 	teams: readonly Readonly<Record<string, unknown>>[] | null,
 ): Promise<void> {
 	await writeRoutes(p.root, {}, teams);
@@ -789,29 +794,31 @@ export const RUN_STARTED = {
 	closed: false,
 } as const;
 
-/** The members of the group `id` of the plant `p`, in the order its run.json lists them now. */
-export function groupMembers(p: Plant, id: string): GroupRunMember[] {
+/** The members of the group `id` of the project `p`, in the order its run.json lists them now. */
+export function groupMembers(p: TestProject, id: string): GroupRunMember[] {
 	return JSON.parse(readFileSync(join(p.root, ".limen/groups", id, "run.json"), "utf8")).members;
 }
 
-/** The ids of the groups of the plant `p` recorded for `feature`: a start's final line names no group (D-022). */
-export function groupsOn(p: Plant, feature: string): string[] {
+/** The ids of the groups of the project `p` recorded for `feature`: a start's final line names no group (D-022). */
+export function groupsOn(p: TestProject, feature: string): string[] {
 	const groups = join(p.root, ".limen/groups");
 	return readdirSync(groups).filter(
 		(id) => JSON.parse(readFileSync(join(groups, id, "run.json"), "utf8")).feature === feature,
 	);
 }
 
-/** The environment of the job `id` of the team `team` of the group `group` in the plant `p`, as a member's job has it. */
-export function memberEnv(p: Plant, group: string, id: string, team: string): Record<string, string> {
+/**
+ * The environment of the job `id` of the team `team` of the group `group` in the project `p`, as a member's job has it.
+ */
+export function memberEnv(p: TestProject, group: string, id: string, team: string): Record<string, string> {
 	return { LIMEN_JOB: "1", LIMEN_JOB_ID: id, LIMEN_CONTEXT_ROOT: p.root, LIMEN_GROUP_ID: group, LIMEN_TEAM_ID: team };
 }
 
 /**
- * Commits in the plant `p` the group packet of its own ticket's feature, a brief and a file per team, team-1's a draft
- * that says the plant's `FINAL` report, and publishes a team list of two teams on `TEAM_ROUTE` (R-208).
+ * Commits in the project `p` the group packet of its own ticket's feature, a brief and a file per team, team-1's a
+ * draft that says the project's `FINAL` report, and publishes a team list of two teams on `TEAM_ROUTE` (R-208).
  */
-export async function commitGroupPacket(p: Plant): Promise<void> {
+export async function commitGroupPacket(p: TestProject): Promise<void> {
 	const group = join(p.root, dirname(TICKET), "group");
 	await mkdir(join(group, "teams"), { recursive: true });
 	await writeFile(join(group, "brief.md"), "# brief\n");
@@ -823,13 +830,13 @@ export async function commitGroupPacket(p: Plant): Promise<void> {
 }
 
 /**
- * Commits in the plant `p` a feature folder `feature`, `<code>-<name>` beside the plant's own, with the group files
+ * Commits in the project `p` a feature folder `feature`, `<code>-<name>` beside the project's own, with the group files
  * `files` by their path in the folder and a ticket with the front matter `ticket new` writes and a typed criterion, from
  * which a team's job records its criteria and which the ticket check of a spawn requires (R-063, R-065). The next
  * `publishTeams` publishes the commit.
  */
 export async function commitFeature(
-	p: Plant,
+	p: TestProject,
 	feature: string,
 	files: Readonly<Record<string, string>> = {},
 ): Promise<void> {
@@ -852,12 +859,13 @@ export type RanGroup = {
 };
 
 /**
- * Commits the packet of `commitGroupPacket` in the plant `p`, whose registered coordinator this process must be, starts
- * its group with `GROUP_SETTINGS`, and returns once the group finished: its two teams' draft jobs and its final round's
- * job ended done, and its finish left the coordinator's wake, the last step of a finish (src/job/group-rounds.ts), so
- * no process of the group writes in its cabinet any more. Each wait ends with an error after `WAIT_MS`.
+ * Commits the packet of `commitGroupPacket` in the project `p`, whose registered coordinator this process must be,
+ * starts its group with `GROUP_SETTINGS`, and returns once the group finished: its two teams' draft jobs and its final
+ * round's job ended done, and its finish left the coordinator's wake, the last step of a finish
+ * (src/job/group-rounds.ts), so no process of the group writes in its cabinet any more. Each wait ends with an error
+ * after `WAIT_MS`.
  */
-export async function ranGroup(p: Plant): Promise<RanGroup> {
+export async function ranGroup(p: TestProject): Promise<RanGroup> {
 	await commitGroupPacket(p);
 	const feature = dirname(TICKET);
 	const started = limen(p, ["group", "start", feature, ...GROUP_SETTINGS]);
@@ -882,11 +890,11 @@ export async function ranGroup(p: Plant): Promise<RanGroup> {
 }
 
 /**
- * Returns once the group `id` of the plant `p` finished: its finish left the coordinator's wake, its last step, after
+ * Returns once the group `id` of the project `p` finished: its finish left the coordinator's wake, its last step, after
  * its result and its run's mark (src/job/group-rounds.ts). The wait ends with an error after `WAIT_MS`, so a hook's
  * setup, whose signal never aborts, may wait here as well.
  */
-export async function groupFinished(p: Plant, id: string): Promise<void> {
+export async function groupFinished(p: TestProject, id: string): Promise<void> {
 	const wake = join(p.root, ".limen", "project-wakes", `group-${id}`);
 	if (!(await within(join(p.root, ".limen"), () => existsSync(wake), WAIT_MS))) {
 		throw new Error(`group ${id} left no wake within ${WAIT_MS} ms`);
@@ -894,18 +902,19 @@ export async function groupFinished(p: Plant, id: string): Promise<void> {
 }
 
 /**
- * Gives the plant `p` a `researcher` entry that is a list of two routes, which a question's two researchers take since
- * R-214 and a job route's reader refuses (`jobRoute`, ROUTE_MISSING), over the fixture's routes, and publishes it.
+ * Gives the project `p` a `researcher` entry that is a list of two routes, which a question's two researchers take
+ * since R-214 and a job route's reader refuses (`jobRoute`, ROUTE_MISSING), over the fixture's routes, and publishes
+ * it.
  */
-export async function publishResearcherList(p: Plant): Promise<void> {
+export async function publishResearcherList(p: TestProject): Promise<void> {
 	const file = join(p.root, ROUTES_FILE);
 	const routes = JSON.parse(await readFile(file, "utf8"));
-	const route = { ...PLANT_ROUTE, timeout: "90m" };
+	const route = { ...PROJECT_ROUTE, timeout: "90m" };
 	await writeFile(file, `${JSON.stringify({ ...routes, researcher: [route, route] })}\n`);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 }
 
-/** The version of Claude Code in a plant's install root: no test runs Claude Code, so it is a fixture's own. */
+/** The version of Claude Code in a test project's install root: no test runs Claude Code, so it is a fixture's own. */
 export const CLAUDE_CODE_VERSION = "2.0.0-test";
 
 /** Claude Code's executable in the install root `root`: the `claude` entry of the `bin` of its package.json. */
@@ -948,8 +957,8 @@ export async function agentFolder(
 }
 
 /**
- * The provider and the model of a route on the Claude bridge, whose folder every plant's install root holds: a test
- * gives a role this route in the routes file (`writeRoutes`), since no flag gives a job its route (R-152).
+ * The provider and the model of a route on the Claude bridge, whose folder every test project's install root holds: a
+ * test gives a role this route in the routes file (`writeRoutes`), since no flag gives a job its route (R-152).
  */
 export const BRIDGED = { provider: "pi-claude", model: "claude-opus-5-5" } as const;
 
@@ -1086,9 +1095,9 @@ function publishedCommit(root: string): string | undefined {
 	return execFileSync("git", words, { cwd: root, encoding: "utf8", env }).trim();
 }
 
-/** The commit of the plant's published copy, which its link names (`republish`); undefined while it has none. */
-export async function copiedSha(plant: Plant): Promise<string | undefined> {
-	return (await readCopy(copyLayout(plant.root, plant.env.LIMEN_COPY_ROOT)))?.sha;
+/** The commit of the project's published copy, which its link names (`republish`); undefined while it has none. */
+export async function copiedSha(project: TestProject): Promise<string | undefined> {
+	return (await readCopy(copyLayout(project.root, project.env.LIMEN_COPY_ROOT)))?.sha;
 }
 
 /** The folder of the published copies of each in-process test, by the test's context (`testCopyRoot`). */
@@ -1115,14 +1124,14 @@ export function testCopyRoot(t: TestContext): Promise<string> {
 }
 
 /**
- * A fresh plant. `root` is the real path: macOS tmpdir is a /var symlink and Git reports /private/var. Every module is
- * off, as `limen init` leaves a project; a test that runs a module's command or role switches it on with `modules`,
- * in the limits file of the plant's first commit, which also sets the fixture's `maxJobs` (`switchModules`), since a
- * start refuses without one (R-062). The commit holds the fixture's routes file too, since a start refuses without
- * its role's route (`writeRoutes`, R-152). The project's published copy holds that commit's files, in the folder of
- * the copies that the plant's LIMEN_COPY_ROOT names (`republish`).
+ * A fresh test project. `root` is the real path: macOS tmpdir is a /var symlink and Git reports /private/var. Every
+ * module is off, as `limen init` leaves a project; a test that runs a module's command or role switches it on with
+ * `modules`, in the limits file of the project's first commit, which also sets the fixture's `maxJobs`
+ * (`switchModules`), since a start refuses without one (R-062). The commit holds the fixture's routes file too, since a
+ * start refuses without its role's route (`writeRoutes`, R-152). The project's published copy holds that commit's
+ * files, in the folder of the copies that the project's LIMEN_COPY_ROOT names (`republish`).
  */
-export async function plant(options: { readonly modules?: readonly Module[] } = {}): Promise<Plant> {
+export async function testProject(options: { readonly modules?: readonly Module[] } = {}): Promise<TestProject> {
 	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-plant-")));
 	const root = join(parent, "repo");
 	const bin = join(parent, "bin");
@@ -1148,7 +1157,8 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		),
 		HOME: join(parent, "home"),
 		TMPDIR: tmpdir(),
-		// Test mode: every Limen process of the plant reads the knobs below, and a job's environment carries them (R-087).
+		// Test mode: every Limen process of the project reads the knobs below, and a job's environment carries them
+		// (R-087).
 		LIMEN_TEST_MODE: "1",
 		LIMEN_HOME: parent,
 		LIMEN_HERDR: "0",
@@ -1162,7 +1172,7 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		LIMEN_STALL_TICK_MS: "50",
 		// The tests' systemd keeps each scope's readings and its logs here.
 		LIMEN_CGROUP_ROOT: cgroups,
-		// The plant's own processes run in a login session of the account, beside its user manager, whose units the
+		// The project's own processes run in a login session of the account, beside its user manager, whose units the
 		// tests' systemd keeps under `cgroups` (`fakeCgroup`); a job's scope replaces it for the job's processes.
 		LIMEN_CGROUP: `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-tests.scope`,
 		// The process tree the seat sweep reads for engines (R-060): an empty folder, so a run finds none of the machine's
@@ -1172,17 +1182,18 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		// stands for root, the owner of its job agent folder and of the extensions a test selects (R-128).
 		LIMEN_ENGINE_DIR: engine,
 		LIMEN_ROOT_UID: String(process.getuid?.() ?? 0),
-		// The folders above the plant are not the test account's, so a root-owned check stops at the plant's own.
+		// The folders above the project are not the test account's, so a root-owned check stops at the project's own.
 		LIMEN_ROOT_TOP: parent,
-		// The Node that runs the tests, and so every Limen process of the plant and every job's Pi, lies outside the plant,
-		// below folders that are not the test account's, so the check of that Node stops at its own folder (R-142).
+		// The Node that runs the tests, and so every Limen process of the project and every job's Pi, lies outside the
+		// project, below folders that are not the test account's, so the check of that Node stops at its own folder
+		// (R-142).
 		LIMEN_NODE_TOP: nodeFolder,
-		// The folder of the projects' published copies, whose copy of the plant's project its prompts read (R-133).
+		// The folder of the projects' published copies, whose copy of the test project its prompts read (R-133).
 		LIMEN_COPY_ROOT: join(parent, "published"),
 		NODE_NO_WARNINGS: "1",
 		NODE_OPTIONS: `--import=${join(parent, "sink.mjs")}`,
 	};
-	const made: Plant = {
+	const made: TestProject = {
 		parent,
 		root,
 		bin,
@@ -1190,7 +1201,7 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		env,
 		cleanup: async () => {
 			await stopProcesses(parent);
-			// A process started outside the plant's environment still ends here when its argv holds the plant path.
+			// A process started outside the project's environment still ends here when its argv holds the project path.
 			spawnSync("pkill", ["-f", parent]);
 			await rm(parent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 		},
@@ -1212,9 +1223,9 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	return made;
 }
 
-/** A fresh plant with every module off, which cleanup removes after the test `t`. */
-export async function fresh(t: TestContext): Promise<Plant> {
-	const p = await plant();
+/** A fresh test project with every module off, which cleanup removes after the test `t`. */
+export async function fresh(t: TestContext): Promise<TestProject> {
+	const p = await testProject();
 	t.after(() => p.cleanup());
 	return p;
 }
@@ -1256,11 +1267,11 @@ export const GUIDANCE = {
 } as const;
 
 /**
- * Commits in the plant `p` the project's guidance, a styleguide, a register, a vision and a board that each hold their
- * marker of `GUIDANCE`, with the files `files`, by path, and publishes the commit, since the prompts read a project's
- * guidance from its published copy (R-133).
+ * Commits in the project `p` the project's guidance, a styleguide, a register, a vision and a board that each hold
+ * their marker of `GUIDANCE`, with the files `files`, by path, and publishes the commit, since the prompts read a
+ * project's guidance from its published copy (R-133).
  */
-export async function commitGuidance(p: Plant, files: Readonly<Record<string, string>> = {}): Promise<void> {
+export async function commitGuidance(p: TestProject, files: Readonly<Record<string, string>> = {}): Promise<void> {
 	const guidance: Readonly<Record<string, string>> = {
 		".agents/limen/styleguide.md": `# Styleguide\n\n${GUIDANCE.style}\n`,
 		".agents/limen/communication.md": `# Communication\n\n${GUIDANCE.register}\n`,
@@ -1278,12 +1289,12 @@ export async function commitGuidance(p: Plant, files: Readonly<Record<string, st
 }
 
 /**
- * Runs one coordinator session of the plant `p` to its end in the new folder `coord` of the plant, on the fake engine's
- * task `say hi`, and returns the folder, which holds what the engine recorded. The engine gets every coordinator hook
- * of the running package by its own path, as the start tool passes them (R-130), then each extension of `extensions`.
- * It throws when the engine exits with another code than 0, or runs longer than `WAIT_MS`.
+ * Runs one coordinator session of the project `p` to its end in the new folder `coord` of the project, on the fake
+ * engine's task `say hi`, and returns the folder, which holds what the engine recorded. The engine gets every
+ * coordinator hook of the running package by its own path, as the start tool passes them (R-130), then each extension
+ * of `extensions`. It throws when the engine exits with another code than 0, or runs longer than `WAIT_MS`.
  */
-export function runCoordinator(p: Plant, extensions: readonly string[] = []): string {
+export function runCoordinator(p: TestProject, extensions: readonly string[] = []): string {
 	const coord = join(p.parent, "coord");
 	mkdirSync(coord);
 	writeFileSync(join(coord, "task.md"), "say hi\n");
@@ -1306,36 +1317,36 @@ export function runCoordinator(p: Plant, extensions: readonly string[] = []): st
 }
 
 /**
- * Stops every process of the plant `parent` and returns once none is left. Each process the plant starts inherits the
- * plant's `LIMEN_HOME` (a test knob, src/config.ts, which a job's environment carries in the plant's test mode), so the
- * environment names them all, a queued wrapper included, which has no engine yet and no path of the plant in its
- * command line (D-063 (3)). The processes are listed again after each round of signals until the list is empty: a
- * process can start another one between the listing and its signal, and that one inherits the plant's environment
- * too. The signal is SIGKILL: a stopped process (a test's SIGSTOP) holds a SIGTERM until it continues, and a wrapper
- * that ends normally writes into the folder that cleanup removes next. The platform adapter sends it (src/platform/):
- * a process that exited after the listing is `missing` and needs none. The rounds go through `exitedWithin`, since an
- * exit raises no file event. A process the system does not let the test signal, or one of the plant still running
- * after `STOP_MS`, fails the cleanup, and the folder stays.
+ * Stops every process of the project `parent` and returns once none is left. Each process the project starts inherits
+ * the project's `LIMEN_HOME` (a test knob, src/config.ts, which a job's environment carries in the project's test
+ * mode), so the environment names them all, a queued wrapper included, which has no engine yet and no path of the
+ * project in its command line (D-063 (3)). The processes are listed again after each round of signals until the list is
+ * empty: a process can start another one between the listing and its signal, and that one inherits the project's
+ * environment too. The signal is SIGKILL: a stopped process (a test's SIGSTOP) holds a SIGTERM until it continues, and
+ * a wrapper that ends normally writes into the folder that cleanup removes next. The platform adapter sends it
+ * (src/platform/): a process that exited after the listing is `missing` and needs none. The rounds go through
+ * `exitedWithin`, since an exit raises no file event. A process the system does not let the test signal, or one of the
+ * project still running after `STOP_MS`, fails the cleanup, and the folder stays.
  */
 async function stopProcesses(parent: string): Promise<void> {
 	let left: number[] = [];
 	const round = async (): Promise<boolean> => {
-		left = await plantProcesses(parent);
+		left = await projectProcesses(parent);
 		const denied = left.filter((pid) => platform.signalProcess(pid, "SIGKILL") === "denied");
 		if (denied.length > 0) {
-			throw new Error(`cleanup: the test may not signal processes ${denied.join(", ")} of the plant ${parent}`);
+			throw new Error(`cleanup: the test may not signal processes ${denied.join(", ")} of the project ${parent}`);
 		}
 		return left.length === 0;
 	};
 	if (!(await exitedWithin(round, STOP_MS))) {
-		throw new Error(`cleanup: processes ${left.join(", ")} of the plant ${parent} still run after SIGKILL`);
+		throw new Error(`cleanup: processes ${left.join(", ")} of the project ${parent} still run after SIGKILL`);
 	}
 }
 /**
- * The processes that carry the plant's environment and have not exited, the test's own process aside. A process that
+ * The processes that carry the project's environment and have not exited, the test's own process aside. A process that
  * is gone or a zombie is absent for the platform adapter (src/platform/); one the system cannot describe still counts.
  */
-async function plantProcesses(parent: string): Promise<number[]> {
+async function projectProcesses(parent: string): Promise<number[]> {
 	const mark = `LIMEN_HOME=${parent}`;
 	const marked = (await readdir("/proc"))
 		.filter((name) => /^\d+$/.test(name))
@@ -1372,12 +1383,12 @@ export async function repository(root: string): Promise<void> {
 	git(root, "commit", "-q", "-m", "initial");
 }
 
-/** Runs the real CLI in the plant with the allow-listed environment plus `options.env`. */
-export function limen(plant: Plant, args: readonly string[], options: RunOptions = {}): Run {
+/** Runs the real CLI in the project with the allow-listed environment plus `options.env`. */
+export function limen(project: TestProject, args: readonly string[], options: RunOptions = {}): Run {
 	const result = spawnSync(process.execPath, [LIMEN, ...args], {
-		cwd: options.cwd ?? plant.root,
+		cwd: options.cwd ?? project.root,
 		encoding: "utf8",
-		env: { ...plant.env, ...options.env },
+		env: { ...project.env, ...options.env },
 	});
 	if (result.error) {
 		throw result.error;
@@ -1386,10 +1397,10 @@ export function limen(plant: Plant, args: readonly string[], options: RunOptions
 }
 
 /** Runs the real CLI beside the test and other runs; `done` resolves once it exits. */
-export function start(plant: Plant, args: readonly string[], options: RunOptions = {}) {
+export function start(project: TestProject, args: readonly string[], options: RunOptions = {}) {
 	const child: ChildProcess = spawn(process.execPath, [LIMEN, ...args], {
-		cwd: options.cwd ?? plant.root,
-		env: { ...plant.env, ...options.env },
+		cwd: options.cwd ?? project.root,
+		env: { ...project.env, ...options.env },
 	});
 	const run = { stdout: "", stderr: "", status: 1 };
 	child.stdout?.on("data", (chunk) => (run.stdout += chunk));
@@ -1400,19 +1411,24 @@ export function start(plant: Plant, args: readonly string[], options: RunOptions
 
 /**
  * `limen spawn` of a job that runs the fake engine's script `task`, as the call `limen spawn [flags] <task>` asked it
- * before R-181 (`spawnWords`), on the route of its role in the plant's routes file (`writeRoutes`); returns the job id
- * or throws with the CLI output.
+ * before R-181 (`spawnWords`), on the route of its role in the project's routes file (`writeRoutes`); returns the job
+ * id or throws with the CLI output.
  */
-export function spawnJob(plant: Plant, task: string, flags: readonly string[] = [], options: RunOptions = {}): string {
-	const run = limen(plant, ["spawn", ...spawnWords(plant, task, flags, options)], options);
+export function spawnJob(
+	project: TestProject,
+	task: string,
+	flags: readonly string[] = [],
+	options: RunOptions = {},
+): string {
+	const run = limen(project, ["spawn", ...spawnWords(project, task, flags, options)], options);
 	if (run.status !== 0) {
 		throw new Error(`spawn failed (${run.status}): ${run.stdout}${run.stderr}`);
 	}
 	return startedJob(run);
 }
 
-/** The plant's own ticket, whose job a spawn of a worker or a reviewer is when nothing names another. */
-export const PLANT_TICKET = "F001";
+/** The project's own ticket, whose job a spawn of a worker or a reviewer is when nothing names another. */
+export const PROJECT_TICKET = "F001";
 /** The most words of a `--note` (T-07); a longer script goes into a file the note names (`script <path>`). */
 const NOTE_WORDS = 120;
 
@@ -1421,12 +1437,17 @@ const NOTE_WORDS = 120;
  * a role that takes a task, `--role <role>`, takes the script as its task words, and so does a group member's spawn,
  * whose environment `options.env` names its group, as a worker or with `--review` as a reviewer. Any other is a
  * worker's, or with `--review` a reviewer's, of a ticket by its number (R-181): the one the script's `Ticket:` line
- * names, else the one of the job whose branch `--branch` names, else the plant's `PLANT_TICKET`; its script, its
+ * names, else the one of the job whose branch `--branch` names, else the project's `PROJECT_TICKET`; its script, its
  * `Ticket:` lines left out, is its `--note`, which the fake engine runs as its task's lines, and a script over the note's
- * words goes into a file of the plant that the note names, `script <path>`. A reviewer reviews its ticket's newest
+ * words goes into a file of the project that the note names, `script <path>`. A reviewer reviews its ticket's newest
  * finished worker with unlanded work, so its `--branch` goes.
  */
-export function spawnWords(plant: Plant, task: string, flags: readonly string[], options: RunOptions = {}): string[] {
+export function spawnWords(
+	project: TestProject,
+	task: string,
+	flags: readonly string[],
+	options: RunOptions = {},
+): string[] {
 	const words = [...flags];
 	const at = words.indexOf("--role");
 	const role = at === -1 ? undefined : words.splice(at, 2)[1];
@@ -1450,23 +1471,23 @@ export function spawnWords(plant: Plant, task: string, flags: readonly string[],
 	const named = ticketPointersOf(task)[0];
 	const code =
 		(named === undefined ? undefined : ticketNumberOf(named)) ??
-		(branch === undefined ? undefined : branchTicket(join(options.cwd ?? plant.root, ".limen", "jobs"), branch)) ??
-		PLANT_TICKET;
+		(branch === undefined ? undefined : branchTicket(join(options.cwd ?? project.root, ".limen", "jobs"), branch)) ??
+		PROJECT_TICKET;
 	const script = task
 		.split("\n")
 		.filter((line) => !line.startsWith("Ticket: "))
 		.join("\n")
 		.trim();
-	return [ticketRole, code, ...words, ...noteWords(plant, script)];
+	return [ticketRole, code, ...words, ...noteWords(project, script)];
 }
 
 /**
- * Writes the plant's ticket into the workspace `workspace` as its own: a worker's job there is its ticket's (R-181),
+ * Writes the project's ticket into the workspace `workspace` as its own: a worker's job there is its ticket's (R-181),
  * and the workspace's copy, which the test's `republish` writes after it, holds it.
  */
-export async function workspaceTicket(plant: Plant, workspace: string): Promise<void> {
+export async function workspaceTicket(project: TestProject, workspace: string): Promise<void> {
 	await mkdir(join(workspace, dirname(TICKET)), { recursive: true });
-	await writeFile(join(workspace, TICKET), await readFile(join(plant.root, TICKET), "utf8"));
+	await writeFile(join(workspace, TICKET), await readFile(join(project.root, TICKET), "utf8"));
 }
 
 /** The `Ticket:` paths that `task` names, in order. */
@@ -1483,15 +1504,17 @@ function branchTicket(jobs: string, branch: string): string | undefined {
 	return ticket === undefined ? undefined : ticketNumberOf(ticket);
 }
 
-/** The `--note` of the script `script`: none for no script, and a file of the plant's for one over the note's words. */
-function noteWords(plant: Plant, script: string): string[] {
+/**
+ * The `--note` of the script `script`: none for no script, and a file of the project's for one over the note's words.
+ */
+function noteWords(project: TestProject, script: string): string[] {
 	if (script === "") {
 		return [];
 	}
 	if (script.split(/\s+/).length <= NOTE_WORDS) {
 		return ["--note", script];
 	}
-	const file = join(plant.parent, `script-${randomBytes(4).toString("hex")}.txt`);
+	const file = join(project.parent, `script-${randomBytes(4).toString("hex")}.txt`);
 	writeFileSync(file, `${script}\n`);
 	return ["--note", `script ${file}`];
 }
@@ -1508,13 +1531,13 @@ export function startedJob(run: Run): string {
 /**
  * Blocks until the job's record is terminal, the wrapper it names has exited, its runs and its filing ended, and its
  * folder's lock is gone (`jobWait`), then returns the state, so the caller acts on a job no process owns any more and a
- * snapshot of the plant after it holds still (T-38 (4), test/snapshot.ts). The job folder is under `options.cwd` when
- * given, as for a job of a workspace or of another checkout, otherwise under the plant root; `options.env` plays no
+ * snapshot of the project after it holds still (T-38 (4), test/snapshot.ts). The job folder is under `options.cwd` when
+ * given, as for a job of a workspace or of another checkout, otherwise under the project root; `options.env` plays no
  * part. A child node process watches the folder (`WAITER`), so the caller needs no `await` and nothing sleeps; the wait
  * ends with an error that names the job after `WAIT_MS`, as a test that held the job's lock meanwhile would meet it.
  */
-export function waitJob(plant: Plant, id: string, options: RunOptions = {}): string {
-	const dir = join(options.cwd ?? plant.root, ".limen", "jobs", id);
+export function waitJob(project: TestProject, id: string, options: RunOptions = {}): string {
+	const dir = join(options.cwd ?? project.root, ".limen", "jobs", id);
 	const terminal = JSON.stringify(TERMINAL_STATES);
 	const lock = lockPath({ folder: dir });
 	const run = spawnSync(process.execPath, ["--input-type=module", "--eval", WAITER, dir, terminal, lock], {
@@ -1534,13 +1557,13 @@ export function waitJob(plant: Plant, id: string, options: RunOptions = {}): str
 	return run.stdout;
 }
 
-export function jobDir(plant: Plant, id: string): string {
-	return join(plant.root, ".limen", "jobs", id);
+export function jobDir(project: TestProject, id: string): string {
+	return join(project.root, ".limen", "jobs", id);
 }
 
 /** A content file of a job (`log`, `result`, `task.md`, …) as trimmed text; "" when it does not exist. */
-export function jobFile(plant: Plant, id: string, name: string): string {
-	const path = join(jobDir(plant, id), name);
+export function jobFile(project: TestProject, id: string, name: string): string {
+	const path = join(jobDir(project, id), name);
 	return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
 }
 
@@ -1548,14 +1571,14 @@ export function jobFile(plant: Plant, id: string, name: string): string {
  * The words the fake engine of the job `id` was started with, as it records them in the job's fake-argv.json, read as
  * a list of strings (T-27 (2)); a missing file throws.
  */
-export function engineArgs(plant: Plant, id: string): string[] {
-	const path = join(jobDir(plant, id), "fake-argv.json");
+export function engineArgs(project: TestProject, id: string): string[] {
+	const path = join(jobDir(project, id), "fake-argv.json");
 	return checkedJson(path, readFileSync(path, "utf8"), arrayOf(string));
 }
 
 /** The time of the first Limen line of job `id`'s log whose message starts with `text`; NaN without one. */
-export function loggedAt(plant: Plant, id: string, text: string): number {
-	for (const entry of jobFile(plant, id, "log").split("\n")) {
+export function loggedAt(project: TestProject, id: string, text: string): number {
+	for (const entry of jobFile(project, id, "log").split("\n")) {
 		const [, at = "", message = ""] = /^\[limen (\S+)\] (.*)$/.exec(entry) ?? [];
 		if (message.startsWith(text)) {
 			return Date.parse(at);
@@ -1565,12 +1588,12 @@ export function loggedAt(plant: Plant, id: string, text: string): number {
 }
 
 /** The job's record, read through the record module; undefined when the folder holds none. */
-export function jobRecord(plant: Plant, id: string, options: RunOptions = {}): JobRecord | undefined {
-	return readRecordSync(join(options.cwd ?? plant.root, ".limen", "jobs", id));
+export function jobRecord(project: TestProject, id: string, options: RunOptions = {}): JobRecord | undefined {
+	return readRecordSync(join(options.cwd ?? project.root, ".limen", "jobs", id));
 }
 
 /**
- * Writes the record of the job folder `dir` by hand, as a test that plants a job without a wrapper needs: the empty
+ * Writes the record of the job folder `dir` by hand, as a test that makes a job without a wrapper needs: the empty
  * record of the folder's name (src/job/record.ts) with `fields`. The write is atomicWrite's, as every write of a
  * record is, so a Limen process that reads the record meanwhile reads the old one or the new one, never a part
  * (D-063 (1)).
@@ -1581,7 +1604,7 @@ export async function writeRecord(dir: string, fields: Partial<JobRecord> = {}):
 }
 
 /**
- * Changes fields of the record of the job folder `dir` by hand, as a test that plants an older or odd record does;
+ * Changes fields of the record of the job folder `dir` by hand, as a test that writes an older or odd record does;
  * written whole, as `writeRecord` writes.
  */
 export async function editRecord(dir: string, fields: (record: JobRecord) => Partial<JobRecord>): Promise<void> {
@@ -1626,7 +1649,7 @@ export async function addHostedFiles(dir: string): Promise<void> {
 /** The scope of a review filing's runner that no process runs in, which the tests' systemctl reads as gone (R-070). */
 export const LOST_FILER = "limen-run-0badf11e.scope";
 
-/** A reviewer's reply to the plant's ticket F001 at the commit `sha`, with trailing white space a filing strips. */
+/** A reviewer's reply to the project's ticket F001 at the commit `sha`, with trailing white space a filing strips. */
 export function reviewReply(verdict: "PASS" | "FAIL", sha: string): string {
 	const pass = ["AC-1: met: the plant holds its one ticket  ", "AC-tests: met: no test changed"];
 	const fail = [
@@ -1638,13 +1661,13 @@ export function reviewReply(verdict: "PASS" | "FAIL", sha: string): string {
 }
 
 /**
- * A reviewer `id` of the plant's ticket F001 that ended done with `verdict` at the plant's HEAD, its record written by
- * hand as its end writes it, with the review round `round` and a pending filing whose runner is `LOST_FILER`, started
- * now, and `reviewReply` as its result (R-070); `fields` changes the record. Its folder holds a task and a log, as
- * `limen show` needs.
+ * A reviewer `id` of the project's ticket F001 that ended done with `verdict` at the project's HEAD, its record written
+ * by hand as its end writes it, with the review round `round` and a pending filing whose runner is `LOST_FILER`,
+ * started now, and `reviewReply` as its result (R-070); `fields` changes the record. Its folder holds a task and a log,
+ * as `limen show` needs.
  */
 export async function reviewToFile(
-	p: Plant,
+	p: TestProject,
 	id: string,
 	options: { readonly verdict?: "PASS" | "FAIL"; readonly round?: number; readonly fields?: Partial<JobRecord> } = {},
 ): Promise<string> {
@@ -1691,14 +1714,14 @@ export async function reviewToFile(
 }
 
 /**
- * Makes the done job `id` of the plant landable under D-243's readings of A-012 and A-013, the land conditions R-071
+ * Makes the done job `id` of the project landable under D-243's readings of A-012 and A-013, the land conditions R-071
  * added (src/job/land-conditions.ts): the newest reviewer record on the job's branch holds a PASS at exactly the
  * branch's tip (A-013 V3) that answers every Judgment met, and the job's run of its Checks and the gate at that tip
  * passed (A-031 (7)). A land test that expects to get past those conditions calls it first. The job's record gains a
  * `passed` run at the tip (`passedAt`), unless Limen's runner wrote one there already; then a reviewer of the tip is
  * written beside it (`writeReviewer`). Returns the reviewer's id.
  */
-export async function landable(p: Plant, id: string): Promise<string> {
+export async function landable(p: TestProject, id: string): Promise<string> {
 	const record = jobRecord(p, id);
 	if (record?.state !== "done" || !record.branch) {
 		throw new Error(
@@ -1717,7 +1740,7 @@ export async function landable(p: Plant, id: string): Promise<string> {
 /**
  * Adds to the record of the done job in `dir` a `passed` run at `tip`, written through `editRecord` as Limen's runner
  * ends one (src/job/criteria-runs.ts): a result of exit 0 for each Check the record holds, in the order of its ID's
- * number, then, for a job of a ticket, for the gate as `AC-gate`, the plant's `PLANT_GATE`, since a real run that
+ * number, then, for a job of a ticket, for the gate as `AC-gate`, the project's `PROJECT_GATE`, since a real run that
  * passed always holds the gate's result; none for a job that recorded no criteria. A run already at `tip` stays when
  * it passed; any other one throws, since a review of that tip could not start and no land of it may pass.
  */
@@ -1733,7 +1756,7 @@ async function passedAt(dir: string, record: JobRecord, tip: string): Promise<vo
 	const checks = (record.criteria ?? [])
 		.flatMap((criterion) => (criterion.kind === "check" ? [{ id: criterion.id, command: criterion.text }] : []))
 		.sort((left, right) => number(left.id) - number(right.id));
-	const ran = record.ticket === undefined ? checks : [...checks, { id: GATE_ID, command: PLANT_GATE }];
+	const ran = record.ticket === undefined ? checks : [...checks, { id: GATE_ID, command: PROJECT_GATE }];
 	const cut = { lines: 0, bytes: 0 };
 	const results = ran.map(({ id, command }) => ({
 		id,
@@ -1769,7 +1792,7 @@ type Reviewed = {
  * the ticket's count gives and the pending filing its end writes (src/job/filing.ts). Its worktree is a path that no
  * checkout holds, as after the daily prune. Its folder holds a task and a log, as `limen show` needs. Returns its id.
  */
-async function writeReviewer(p: Plant, job: Reviewed): Promise<string> {
+async function writeReviewer(p: TestProject, job: Reviewed): Promise<string> {
 	const { id, branch, record, repository, tip } = job;
 	const reader = { jobs: jobFolders, record: readRecord };
 	const place = { root: p.root, repo: record.repo ?? undefined, repository };
@@ -1826,7 +1849,7 @@ async function writeReviewer(p: Plant, job: Reviewed): Promise<string> {
  * The label a reviewer's spawn builds (src/job/label.ts): for criteria of a ticket, its number with its title at the
  * commit the criteria came from and the reviewer's round; for none, the first line of its task.
  */
-function reviewLabel(p: Plant, criteria: RecordedCriteria, round: number | undefined, task: string): string {
+function reviewLabel(p: TestProject, criteria: RecordedCriteria, round: number | undefined, task: string): string {
 	const { ticket, criteriaCommit } = criteria;
 	const number = ticket === undefined ? undefined : ticketNumberOf(ticket);
 	if (ticket === undefined || number === undefined || criteriaCommit === undefined) {
@@ -1881,12 +1904,12 @@ export async function registerThisProcess(root: string, pane?: string): Promise<
 }
 
 /**
- * Writes the start reading `reading` of the plant `p`, the file its LIMEN_START_READING names, whole: a temp and a
+ * Writes the start reading `reading` of the project `p`, the file its LIMEN_START_READING names, whole: a temp and a
  * rename, so a queued job's poll while a test changes the reading reads the old one or the new one, never the empty
  * file that a write in place leaves for a moment (A-112, R-212). A value it leaves out is unknown and does not hold the
  * gate.
  */
-export function writeStartReading(p: Plant, reading: Partial<Reading>): void {
+export function writeStartReading(p: TestProject, reading: Partial<Reading>): void {
 	atomicWriteSync(join(p.parent, "start-reading.json"), JSON.stringify(reading));
 }
 
@@ -1958,7 +1981,7 @@ export const STARTED_AT = new Date(BOOT_SECONDS * 1000 + 123_450).toISOString();
 export const SESSION = `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-3.scope`;
 
 /**
- * A process of the test's account in the process tree `tree`, the folder of LIMEN_PROC_ROOT (a plant's, or an
+ * A process of the test's account in the process tree `tree`, the folder of LIMEN_PROC_ROOT (a test project's, or an
  * in-process test's), as the kernel shows it: its argv, its cgroup and its stat, which names it after its program and
  * starts it `BORN` ticks after the boot the tree's stat names.
  */
@@ -1973,13 +1996,13 @@ export function treeProcess(tree: string, pid: number, argv: readonly string[], 
 }
 
 /** The state of the job's record, or "" while it has none. */
-export function jobState(plant: Plant, id: string, options: RunOptions = {}): string {
-	return jobRecord(plant, id, options)?.state ?? "";
+export function jobState(project: TestProject, id: string, options: RunOptions = {}): string {
+	return jobRecord(project, id, options)?.state ?? "";
 }
 
 /** Resolves once the job's record is terminal, the commit point of its end; the wait ends with the test of `signal`. */
-export function jobEnded(plant: Plant, id: string, signal: AbortSignal): Promise<void> {
-	return until(jobDir(plant, id), () => isTerminal(jobState(plant, id)), signal);
+export function jobEnded(project: TestProject, id: string, signal: AbortSignal): Promise<void> {
+	return until(jobDir(project, id), () => isTerminal(jobState(project, id)), signal);
 }
 
 /**
@@ -2214,11 +2237,11 @@ export type Nested = {
 };
 
 /**
- * A finished job of the plant with a nested repository at `name` below its worktree, made as `how` says (R-030: what
+ * A finished job of the project with a nested repository at `name` below its worktree, made as `how` says (R-030: what
  * abandon, prune and land must not lose). Returns the job's id, its worktree, the nested repository's folder and the
  * commit it has checked out.
  */
-export async function nestedJob(p: Plant, name: string, how: Nested) {
+export async function nestedJob(p: TestProject, name: string, how: Nested) {
 	const id = spawnJob(p, how.done ? "say done" : "fail 3");
 	const state = waitJob(p, id);
 	if (state !== (how.done ? "done" : "failed")) {
@@ -2249,7 +2272,7 @@ export async function nestedJob(p: Plant, name: string, how: Nested) {
  * Makes `body` the project's git hook `name`, a shell script in a folder beside the repository that `core.hooksPath`
  * names, so the hook is no file of the tree and `git status` stays as it was. Installing it again replaces it.
  */
-export async function installHook(p: Plant, name: string, body: string): Promise<void> {
+export async function installHook(p: TestProject, name: string, body: string): Promise<void> {
 	const folder = join(p.parent, "hooks");
 	await mkdir(folder, { recursive: true });
 	await writeFile(join(folder, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -2367,7 +2390,9 @@ export async function recordTab(jobDir: string, place: "log" | "diff", tab: stri
 	}
 }
 
-/** One fetch a Limen process of a plant made, as the fetch sink records it in `fetch.jsonl` beside the plant. */
+/**
+ * One fetch a Limen process of a test project made, as the fetch sink records it in `fetch.jsonl` beside the project.
+ */
 type Fetched = {
 	readonly url: string;
 	readonly method: string;
@@ -2388,18 +2413,18 @@ function fetched(value: unknown, field: string): Fetched {
 }
 
 /**
- * Every fetch any Limen process in this plant made, read through `engineLines`, since the sink appends while a test
+ * Every fetch any Limen process in this project made, read through `engineLines`, since the sink appends while a test
  * reads; `respond` rows answer the first request whose URL contains `match`.
  */
-export function requests(plant: Plant): Fetched[] {
-	return engineLines(plant.parent, "fetch.jsonl", fetched);
+export function requests(project: TestProject): Fetched[] {
+	return engineLines(project.parent, "fetch.jsonl", fetched);
 }
 /**
  * A row answers at once, with its `headers` beside the JSON content type, and only the first `upTo` requests to its
  * URL; later ones fall to the next row or 200.
  */
 export async function respond(
-	plant: Plant,
+	project: TestProject,
 	rows: ReadonlyArray<{
 		match: string;
 		status?: number;
@@ -2408,22 +2433,22 @@ export async function respond(
 		upTo?: number;
 	}>,
 ): Promise<void> {
-	await writeFile(join(plant.parent, "fetch-responses.json"), JSON.stringify(rows));
+	await writeFile(join(project.parent, "fetch-responses.json"), JSON.stringify(rows));
 }
 
 /**
- * The plant's PATH without `tool`: each folder that holds it gives way to a new folder of links to its other entries, so
- * every other program stays where the plant finds it, the runner's git and the gate's git shim included.
+ * The project's PATH without `tool`: each folder that holds it gives way to a new folder of links to its other entries,
+ * so every other program stays where the project finds it, the runner's git and the gate's git shim included.
  */
-export async function pathWithout(plant: Plant, tool: string): Promise<string> {
-	const folders = (plant.env.PATH ?? "").split(":");
+export async function pathWithout(project: TestProject, tool: string): Promise<string> {
+	const folders = (project.env.PATH ?? "").split(":");
 	const kept: string[] = [];
 	for (const [index, folder] of folders.entries()) {
 		if (!existsSync(join(folder, tool))) {
 			kept.push(folder);
 			continue;
 		}
-		const links = join(plant.parent, `path-without-${tool}-${index}`);
+		const links = join(project.parent, `path-without-${tool}-${index}`);
 		await mkdir(links);
 		const names = (await readdir(folder)).filter((name) => name !== tool);
 		await Promise.all(names.map((name) => symlink(join(folder, name), join(links, name))));
@@ -2434,13 +2459,13 @@ export async function pathWithout(plant: Plant, tool: string): Promise<string> {
 
 /**
  * A PATH whose `git` refuses `option` as a git older than the one that added it does and passes every other call to the
- * plant's git (`oldGit`): `-z`, which `git worktree list` takes since git 2.36, or `--write-tree`, which `git
+ * project's git (`oldGit`): `-z`, which `git worktree list` takes since git 2.36, or `--write-tree`, which `git
  * merge-tree` takes since git 2.38 (R-187).
  */
-export async function pathWithOldGit(plant: Plant, option = "-z"): Promise<string> {
-	const folder = join(plant.parent, `old-git${option}`);
-	await oldGit(folder, option, plant.env.PATH ?? "");
-	return `${folder}:${plant.env.PATH}`;
+export async function pathWithOldGit(project: TestProject, option = "-z"): Promise<string> {
+	const folder = join(project.parent, `old-git${option}`);
+	await oldGit(folder, option, project.env.PATH ?? "");
+	return `${folder}:${project.env.PATH}`;
 }
 
 /**
@@ -2465,24 +2490,24 @@ export async function oldGit(folder: string, option: string, path: string): Prom
 }
 
 /**
- * Pull request `pr` of the plant as GitHub serves it, from a local remote in GitHub's place: a clone of the plant whose
- * `refs/pull/<pr>/head` is one commit past `main`. Returns the base, the head and a PATH whose first `git` reads
+ * Pull request `pr` of the project as GitHub serves it, from a local remote in GitHub's place: a clone of the project
+ * whose `refs/pull/<pr>/head` is one commit past `main`. Returns the base, the head and a PATH whose first `git` reads
  * `origin` in `ls-remote` and `fetch` as that remote, so a review's checks reach no network, and passes every call to
- * the plant's git; `git remote get-url origin` still names what the plant set.
+ * the project's git; `git remote get-url origin` still names what the project set.
  */
 export async function pullRequestOrigin(
-	plant: Plant,
+	project: TestProject,
 	pr: number,
 ): Promise<{ readonly base: string; readonly head: string; readonly path: string }> {
-	const remote = join(plant.parent, "remote");
-	git(plant.parent, "clone", "-q", plant.root, remote);
+	const remote = join(project.parent, "remote");
+	git(project.parent, "clone", "-q", project.root, remote);
 	git(remote, "checkout", "-qb", "pull");
 	const identity = ["-c", "user.name=Limen Test", "-c", "user.email=limen@example.test"];
 	git(remote, ...identity, "commit", "-q", "--allow-empty", "-m", "the pull request");
 	const head = git(remote, "rev-parse", "pull");
 	git(remote, "update-ref", `refs/pull/${pr}/head`, head);
 	const base = git(remote, "rev-parse", "main");
-	const folder = join(plant.parent, "pull-request-origin");
+	const folder = join(project.parent, "pull-request-origin");
 	await mkdir(folder);
 	const script = [
 		"#!/bin/sh",
@@ -2492,10 +2517,10 @@ export async function pullRequestOrigin(
 		`\t\tif [ "$arg" = origin ]; then set -- "$@" '${remote}'; else set -- "$@" "$arg"; fi`,
 		"\tdone",
 		"fi",
-		`PATH='${plant.env.PATH}' exec git "$@"`,
+		`PATH='${project.env.PATH}' exec git "$@"`,
 	].join("\n");
 	await writeFile(join(folder, "git"), `${script}\n`, { mode: 0o755 });
-	return { base, head, path: `${folder}:${plant.env.PATH}` };
+	return { base, head, path: `${folder}:${project.env.PATH}` };
 }
 
 export function git(cwd: string, ...args: readonly string[]): string {

@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import type { JobRecord } from "../../src/job/record.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { outputText, readOutcome } from "../final-line.ts";
+import { snapshot } from "../snapshot.ts";
 import {
 	engineEvents,
 	fakeCgroup,
@@ -16,17 +17,19 @@ import {
 	jobFile,
 	jobRecord,
 	limen,
-	type Plant,
 	registerThisProcess,
 	republish,
 	spawnJob,
+	type TestProject,
 	waitJob,
 	writeRecord,
-} from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
+} from "../test-project.ts";
 
-/** A fresh plant whose registered coordinator is this process, so every `limen` the test runs is the coordinator's. */
-async function coordinated(t: TestContext): Promise<Plant> {
+/**
+ * A fresh test project whose registered coordinator is this process, so every `limen` the test runs is the
+ * coordinator's.
+ */
+async function coordinated(t: TestContext): Promise<TestProject> {
 	const p = await fresh(t);
 	await registerThisProcess(p.root);
 	return p;
@@ -45,7 +48,7 @@ const REQUEST = [
 	"Do you give the token?",
 ] as const;
 
-/** The words of a coordinator's decision with every part, its rule the plant's ticket's Outcome (T-15 (2), (3)). */
+/** The words of a coordinator's decision with every part, its rule the project's ticket's Outcome (T-15 (2), (3)). */
 const DECISION = [
 	"ask",
 	"--kind",
@@ -72,11 +75,11 @@ const JOB_PARTS = ["--committed", "the export of the report", "--blocked", "the 
 const JOB_DECISION = [...DECISION.filter((_, index) => index !== 5 && index !== 6), ...JOB_PARTS];
 
 /**
- * A job of the plant planted in `state` with `fields`, a worker of no group by default, on a worktree of its own, and the
- * environment its engine gives a command it runs (src/config.ts): the job's id and its project's root as hints, and its
- * scope's cgroup, which the tests' systemd gives it (test/plant.ts).
+ * A job of the project made in `state` with `fields`, a worker of no group by default, on a worktree of its own, and
+ * the environment its engine gives a command it runs (src/config.ts): the job's id and its project's root as hints, and
+ * its scope's cgroup, which the tests' systemd gives it (test/test-project.ts).
  */
-async function plantedJob(p: Plant, id: string, fields: Partial<JobRecord> = {}) {
+async function madeJob(p: TestProject, id: string, fields: Partial<JobRecord> = {}) {
 	const worktree = join(p.parent, `worktree-${id}`);
 	git(p.root, "worktree", "add", "-q", "-b", `limen/${id}`, worktree);
 	await writeRecord(jobDir(p, id), {
@@ -133,8 +136,8 @@ test("T-15: the coordinator's decision with a rule of the published copy is a fi
 	);
 });
 
-/** Writes a ticket F012 in the lane folder `lane` of the plant's checkout, with no commit, as `ticket new` does. */
-async function ticketIn(p: Plant, lane: string): Promise<void> {
+/** Writes a ticket F012 in the lane folder `lane` of the project's checkout, with no commit, as `ticket new` does. */
+async function ticketIn(p: TestProject, lane: string): Promise<void> {
 	const folder = join(p.root, "spec", "features", lane, "F012-export");
 	await mkdir(folder, { recursive: true });
 	await writeFile(join(folder, "ticket.md"), "---\nopened: 2026-12-07\n---\n\n# F012 · The export names its zone\n");
@@ -179,7 +182,7 @@ test("TICKET_CLOSED: the coordinator's ask --ticket of a ticket in done/ exits 1
 test("ASK_TICKET: a worker's ask with --ticket exits 2 and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	await ticketIn(p, "planned");
-	const { worktree, env } = await plantedJob(p, JOB);
+	const { worktree, env } = await madeJob(p, JOB);
 	const before = snapshot(p.root);
 	const run = limen(p, [...JOB_DECISION, "--ticket", "F012"], { cwd: worktree, env });
 	assert.deepEqual(
@@ -233,7 +236,7 @@ test("T-05: a worker's decision goes into its running record, and the job's done
  * What a test of the wrapper's end after a worker's `limen ask` asserts about job `id` of `p`: its end, the ask's exit
  * code and line, the record's question, the wrapper's log line for its TERM, and whether the engine got that TERM.
  */
-function endAfterAsk(p: Plant, id: string): unknown[] {
+function endAfterAsk(p: TestProject, id: string): unknown[] {
 	const end = waitJob(p, id);
 	const asked = JSON.parse(jobFile(p, id, "fake-limen.json"));
 	const events = engineEvents(jobDir(p, id)).map(({ event }) => event);
@@ -368,7 +371,7 @@ test("RULE_NOT_FOUND: a rule whose file only the checkout holds exits 1, since t
 // T-05 (1): only a worker asks from a job; a reviewer's job is refused.
 test("ASK_NOT_WORKER: ask from the scope of a running review job exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const { worktree, env } = await plantedJob(p, JOB, { role: "reviewer" });
+	const { worktree, env } = await madeJob(p, JOB, { role: "reviewer" });
 	const before = snapshot(p.root);
 	const run = limen(p, JOB_DECISION, { cwd: worktree, env });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "ASK_NOT_WORKER", before], run.stderr);
@@ -377,7 +380,7 @@ test("ASK_NOT_WORKER: ask from the scope of a running review job exits 1 and lea
 // T-03: the job's id in the environment is a hint of where its record is, which the process's own scope checks.
 test("ASK_NOT_WORKER: ask whose environment names another job than the scope it runs in exits 1", async (t) => {
 	const p = await fresh(t);
-	const { worktree, env } = await plantedJob(p, JOB);
+	const { worktree, env } = await madeJob(p, JOB);
 	const other = "2026-12-04-f001-other-5e6f7a8b";
 	await writeRecord(jobDir(p, other), { state: "running", role: "worker", worktree });
 	const before = snapshot(p.root);
@@ -388,7 +391,7 @@ test("ASK_NOT_WORKER: ask whose environment names another job than the scope it 
 // R-068 Change 3: a worker asks a decision only; a request is the coordinator's.
 test("ASK_KIND: a worker's request exits 1 and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const { worktree, env } = await plantedJob(p, JOB);
+	const { worktree, env } = await madeJob(p, JOB);
 	const before = snapshot(p.root);
 	const run = limen(p, REQUEST, { cwd: worktree, env });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "ASK_KIND", before], run.stderr);
@@ -398,7 +401,7 @@ test("ASK_KIND: a worker's request exits 1 and leaves the snapshot identical", a
 test("QUESTION_ASKED: a second question of a worker exits 1, names the first, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	const first = { id: "Q-001", kind: "decision", asked: "2026-12-04T09:00:00.000Z", question: "Which?" } as const;
-	const { worktree, env } = await plantedJob(p, JOB, { question: first });
+	const { worktree, env } = await madeJob(p, JOB, { question: first });
 	const before = snapshot(p.root);
 	const run = limen(p, JOB_DECISION, { cwd: worktree, env });
 	assert.deepEqual(
@@ -411,7 +414,7 @@ test("QUESTION_ASKED: a second question of a worker exits 1, names the first, an
 // T-05 (1): a worker's decision has every part of the coordinator's but the rule, and what it committed and what blocks.
 test("QUESTION_PARTS: a worker's decision with no --committed and a --rule exits 1 naming both, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const { worktree, env } = await plantedJob(p, JOB);
+	const { worktree, env } = await madeJob(p, JOB);
 	const before = snapshot(p.root);
 	const words = [...JOB_DECISION.slice(0, -JOB_PARTS.length), "--blocked", "the format", "--rule", "a reason"];
 	const run = limen(p, words, { cwd: worktree, env });

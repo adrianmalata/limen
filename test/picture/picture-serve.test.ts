@@ -10,7 +10,7 @@ import { after, before, test } from "node:test";
 import { arrayOf, at, type BadData, object, parseJson } from "../../src/boundary.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { servePicture } from "../../src/picture/picture-serve.ts";
-import { writeRecord } from "../plant.ts";
+import { writeRecord } from "../test-project.ts";
 
 /** Every request gives up after this long, so a server that never answers fails the test instead of hanging it. */
 const BOUND_MS = 5_000;

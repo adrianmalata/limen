@@ -1,7 +1,8 @@
 /* PL: Moduł pomiaru kontekstu ról Limena, używany przez context-size.mjs. Rozpakowuje drzewo danego refa do katalogu
    tymczasowego, tworzy fiksturę projektu prawdziwym `limen init` (z atrapą `pi` na PATH, bo od R-020 init jej wymaga;
-   od R-127, gdy init wymaga instalacji silnika roota, fiksturę robi `plant` z `test/plant.ts` refa: instalacja na jej
-   miejscu, init z atrapami testów i od R-133 kopia opublikowana, z której czytają prompty;
+   od R-127, gdy init wymaga instalacji silnika roota, fiksturę robi projekt testowy refa, od R-259 `testProject`
+   z `test/test-project.ts`, a w refach sprzed R-259 `plant` z `test/plant.ts`: instalacja na jej miejscu, init
+   z atrapami testów i od R-133 kopia opublikowana, z której czytają prompty;
    opcjonalnie z plikami prawdziwego projektu, kopiowanymi tylko do odczytu) i bierze listę ról z szablonów refa (bez
    podręcznika, także `templates/manual.md` od R-040, bez reguły syntezy `templates/synthesis.md` od R-078, którą kod
    dokleja do zadania sędziego, i bez rejestrów z `templates/registers/`). Dla refa
@@ -14,7 +15,8 @@
    prompt systemowy, cue i dodatki raz na sesję z hooków z atrapą API silnika; teksty notatki zadania (sprawdzenie
    przed `finish`, dopisek do steera) tylko dla refa z `src/job/task-note.ts`, czyli sprzed R-042. Atrapa API silnika
    ma od R-073 także `registerEntryRenderer`, który woła hook koordynatora, więc mierzy ref z rendererami wpisów czatu
-   i bez nich. Fikstura działa w trybie testowym (`LIMEN_TEST_MODE=1`). Stan: działa; test
+   i bez nich. Fikstura działa w trybie testowym (`LIMEN_TEST_MODE=1`). Listę ról z nazw plików szablonów
+   (`rolesOf`) eksportuje dla testu, który tak liczy role tagu a0.8.0 z listy gita. Stan: działa; test
    w tools/test-context-size.mjs. */
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,12 +50,20 @@ const ENGINE_MODULE = "src/runtime/engine.ts";
 // built with.
 const JOB_ROUTE = { provider: "pi-claude", model: "claude-opus-5-5" };
 // The module of root's install of the engine, from R-127 on, whose `limen init` refuses without that install; the
-// fixture of such a ref is the ref's own test plant (`plantFixture`).
+// fixture of such a ref is the ref's own test project (`testProjectFixture`).
 const ENGINE_INSTALL_MODULE = "src/platform/engine-install.ts";
-const PLANT_MODULE = "test/plant.ts";
+/**
+ * The module of a ref's own test project and the name of its function that makes one, the newest first: from R-259 on
+ * `test/test-project.ts` with `testProject()`; the refs from R-127 to before R-259 hold `test/plant.ts` with `plant()`,
+ * the older name (R-259 Decision 2).
+ */
+const TEST_PROJECT_MODULES = [
+	{ path: "test/test-project.ts", make: "testProject" },
+	{ path: "test/plant.ts", make: "plant" },
+];
 // The published copy's module; from R-133 on its `promptRoot` is where every prompt reader finds the project's text.
 const COPY_MODULE = "src/project/published-copy.ts";
-// The plant's variables that only its child processes use: their PATH of fakes and the import of the fetch sink.
+// The test project's variables that only its child processes use: their PATH of fakes and the import of the fetch sink.
 const CHILD_ONLY = new Set(["PATH", "NODE_OPTIONS"]);
 // The task note's module, up to R-042, which cut it; a later ref has none.
 const NOTE_MODULE = "src/job/task-note.ts";
@@ -72,8 +82,8 @@ function run(command, args, options) {
 }
 
 /**
- * The code paths a role's context depends on, extracted from `ref` into `dir/pkg`; `test` for the ref's own plant,
- * which makes the fixture of a ref from R-127 on (`plantFixture`).
+ * The code paths a role's context depends on, extracted from `ref` into `dir/pkg`; `test` for the ref's own test
+ * project, which makes the fixture of a ref from R-127 on (`testProjectFixture`).
  */
 function extract(ref, dir) {
 	const pkg = join(dir, "pkg");
@@ -84,9 +94,12 @@ function extract(ref, dir) {
 	return pkg;
 }
 
-/** The job roles the ref's templates hold, sorted, a group team's last: every `templates/<role>.md` but `NOT_ROLES`. */
-function rolesOf(pkg) {
-	const names = readdirSync(join(pkg, "templates"))
+/**
+ * The job roles among the names `files` of a ref's `templates/`, sorted, a group team's last: every `<role>.md` but
+ * `NOT_ROLES`. The measurement lists the extracted folder; test-context-size.mjs lists a tag's with git.
+ */
+export function rolesOf(files) {
+	const names = files
 		.filter((name) => name.endsWith(".md"))
 		.map((name) => name.slice(0, -".md".length))
 		.filter((name) => !NOT_ROLES.has(name));
@@ -142,27 +155,41 @@ function fixture(pkg, dir, project) {
 
 /**
  * The fixture of a ref from R-127 on, whose `limen init` refuses without root's install of the engine: the ref's own
- * test plant (`plant` of `test/plant.ts`), which lays out an install in its place, runs `limen init` with the tests'
- * fakes, commits it and, from R-133 on, writes the published copy that the prompts read. A real project's guidance
- * files are copied over the plant and published again (`republish`), so the copy holds them. `env` is the plant's
+ * test project (`testProjectModule`), which lays out an install in its place, runs `limen init` with the tests' fakes,
+ * commits it and, from R-133 on, writes the published copy that the prompts read. A real project's guidance files are
+ * copied over the test project and published again (`republish`), so the copy holds them. `env` is the test project's
  * environment, which the in-process reads of the ref's modules need (the install, root's account, the folder of the
- * copies), without its PATH and NODE_OPTIONS, which only the plant's child processes use.
+ * copies), without its PATH and NODE_OPTIONS, which only the test project's child processes use.
  */
-async function plantFixture(pkg, project) {
-	const plants = await import(pathToFileURL(join(pkg, PLANT_MODULE)).href);
-	const made = await plants.plant();
+async function testProjectFixture(pkg, project) {
+	const { path, make } = testProjectModule(pkg);
+	const fixtures = await import(pathToFileURL(join(pkg, path)).href);
+	const made = await fixtures[make]();
 	const { root } = made;
 	const env = Object.fromEntries(Object.entries(made.env).filter(([name]) => !CHILD_ONLY.has(name)));
 	try {
 		copyProject(project, root);
 		if (project && (await promptsReadCopy(pkg))) {
-			await publishAgain(plants, root, env.LIMEN_COPY_ROOT);
+			await publishAgain(fixtures, path, root, env.LIMEN_COPY_ROOT);
 		}
 		return { root, jobDir: probeJob(root), env, cleanup: made.cleanup };
 	} catch (error) {
 		await made.cleanup();
 		throw error;
 	}
+}
+
+/**
+ * The first module of `TEST_PROJECT_MODULES` that the ref holds, with the name of its function that makes a test
+ * project; a ref with none ends the measurement, which would otherwise have no fixture to measure.
+ */
+function testProjectModule(pkg) {
+	const held = TEST_PROJECT_MODULES.find(({ path }) => existsSync(join(pkg, path)));
+	if (held === undefined) {
+		const paths = TEST_PROJECT_MODULES.map(({ path }) => path).join(", ");
+		throw new Error(`the ref holds no module of its test project: none of ${paths}`);
+	}
+	return held;
 }
 
 /** Whether the ref's prompts read the published copy, by its `promptRoot` (from R-133 on). */
@@ -175,16 +202,14 @@ async function promptsReadCopy(pkg) {
 }
 
 /**
- * Publishes the plant's copy again with the ref's `republish`, so it holds the project's files; a plant without it
- * ends the measurement, which would otherwise report every message without them (z. 1).
+ * Publishes the test project's copy again with the ref's `republish` of the module `path`, so it holds the project's
+ * files; a module without it ends the measurement, which would otherwise report every message without them (z. 1).
  */
-async function publishAgain(plants, root, folder) {
-	if (typeof plants.republish !== "function") {
-		throw new Error(
-			`${PLANT_MODULE} exports no republish, so the copy the prompts read would lack the project's files`,
-		);
+async function publishAgain(fixtures, path, root, folder) {
+	if (typeof fixtures.republish !== "function") {
+		throw new Error(`${path} exports no republish, so the copy the prompts read would lack the project's files`);
 	}
-	await plants.republish(root, folder);
+	await fixtures.republish(root, folder);
 }
 
 function setEnv(values) {
@@ -330,9 +355,9 @@ export async function measureRoles(ref, project) {
 	let made;
 	try {
 		const pkg = extract(ref, dir);
-		const roles = rolesOf(pkg);
-		const planted = existsSync(join(pkg, ENGINE_INSTALL_MODULE));
-		made = planted ? await plantFixture(pkg, project) : fixture(pkg, dir, project);
+		const roles = rolesOf(readdirSync(join(pkg, "templates")));
+		const installed = existsSync(join(pkg, ENGINE_INSTALL_MODULE));
+		made = installed ? await testProjectFixture(pkg, project) : fixture(pkg, dir, project);
 		const { root, jobDir } = made;
 		setEnv({ ...made.env, LIMEN_PACKAGE: pkg, ...Object.fromEntries(JOB_ENV.map((name) => [name, undefined])) });
 		const form = existsSync(join(pkg, CONTEXT_MODULE)) ? "message" : "system";

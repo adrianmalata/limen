@@ -25,7 +25,15 @@ import {
 } from "../../src/runtime/foreign-work.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
-import { BORN, fakeCgroup, fakeSystemd, SESSION, STARTED_AT, treeProcess, writeScheduleFakes } from "../plant.ts";
+import {
+	BORN,
+	fakeCgroup,
+	fakeSystemd,
+	SESSION,
+	STARTED_AT,
+	treeProcess,
+	writeScheduleFakes,
+} from "../test-project.ts";
 
 /** A report with nothing in it, of the time `at`. */
 const EMPTY = {
