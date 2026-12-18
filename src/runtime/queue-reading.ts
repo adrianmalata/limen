@@ -4,7 +4,7 @@
 // 2 s sample of the machine's CPU, a bounded reading that T-04 names (D-107 (3)). The waiting wrappers write the queue
 // (src/runtime/start-queue.ts). The gate's three defaults and the wait's two thresholds are the registry's limits
 // (src/limit-registry.ts), the values Limen started with as T-10's starting point; only the seat's gate file changes
-// them (T-03).
+// them (T-03). The settle is read at a time of the caller's clock, the clock that wrote the last start (R-265).
 import { readFileSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
@@ -18,6 +18,7 @@ import {
 	oneOf,
 	parseJson,
 	refusedValue,
+	type Validator,
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
 import { recordOrDamage, textFile } from "../job/record.ts";
@@ -63,11 +64,23 @@ const SAMPLE_MS = 2_000;
 /** The seat's queue folder: its entries, the last reading and the time of the last start. */
 export const queueDir = () => join(seatDir(), "start-queue");
 
+/** The texts a gate file's settle takes: "0s" or a duration. */
+const SETTLE = either(oneOf(["0s"]), duration);
+/**
+ * The settle of a gate file: a duration, or "0s", which turns the settle off. The settle runs on the clock of the
+ * queue, which in a test project stands until a test moves it, so its gate file turns it off; every other duration of
+ * the file stays longer than zero (R-265 Decision 2).
+ */
+const settleDuration: Validator<number> = (value, field) => {
+	const read = SETTLE(value, field);
+	return read === "0s" ? 0 : read;
+};
+
 /** The values `start-gate.json` may change, each with its validator: percentages, the settle time, the thresholds. */
 const GATE_FIELDS = {
 	cpuIdle: numberIn({ min: 0, max: 100 }),
 	memoryFree: numberIn({ min: 0, max: 100 }),
-	settle: duration,
+	settle: settleDuration,
 	diagnoseAfter: duration,
 	failAfter: duration,
 };
@@ -245,10 +258,13 @@ export function gateOpen(reading: Reading, gate: StartGate): boolean {
 	return (reading.cpuIdle ?? 100) >= gate.cpuIdle && (reading.memoryFree ?? 100) >= gate.memoryFree;
 }
 
-/** How long the settle after the seat's last start still runs, in milliseconds; 0 once it passed. */
-export async function settleLeft(gate: StartGate): Promise<number> {
+/**
+ * How long the settle after the seat's last start still runs at `now`, in milliseconds; 0 once it passed. `now` is a
+ * time of the clock that wrote the last start, the waiting wrappers' (src/runtime/start-queue.ts, R-265).
+ */
+export async function settleLeft(gate: StartGate, now: number): Promise<number> {
 	const last = Date.parse(await textFile(join(queueDir(), "last-start")));
-	return Number.isFinite(last) ? Math.max(0, last + gate.settleMs - Date.now()) : 0;
+	return Number.isFinite(last) ? Math.max(0, last + gate.settleMs - now) : 0;
 }
 /**
  * The reading the first waiting job wrote last, which the jobs behind it show: undefined while there is none, and the

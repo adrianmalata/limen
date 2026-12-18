@@ -1186,6 +1186,9 @@ test("a held gate starts its queued jobs by priority, then by queue time, and a 
 		spawnJob(p, `${label}\nsay no`, ["--detached", "--priority", "1"]),
 	);
 	const early = spawnJob(p, "q early\nsay early", ["--detached"]);
+	// The wrappers write their queue times on the project's clock, which stands, and early and late share one label, so
+	// with no move the two times tie and their ids' random tokens order them; a second puts late behind early (R-265).
+	await advanceClock(p, 1_000);
 	const run = limen(p, ["spawn", ...spawnWords(p, "late\nsay late", ["--detached"])], {
 		env: { PI_SESSION_ID: "coord" },
 	});

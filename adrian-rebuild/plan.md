@@ -4893,7 +4893,7 @@ Columns:
 | R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | done |
 | R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | done |
 | R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | done |
-| R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | ready |
+| R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | done |
 | R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | ready (D-281) |
 | R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | planned |
 | R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | planned |
@@ -7237,35 +7237,22 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-128` (2026-12-18, from about 10:20 CET): `close-previous` closed `limen-rebuild-127`; `log-previous` ran.
-R-081's variants sheet went to version 5 (`.night/sheets/Q-186.md`) after two D-250 (4) (b) checks in this session: the
-first (of version 3) found the README draft overstating land (no round limit in land; a `spec/`-only change needs no
-review), a false pro and a missing option in Q-189, and Q-188 (`SECURITY.md`) settled by A-050 (2) and the per-entry
-accepted risks of gate 2; the second (of version 4) found the README count (14 false lines of 91), Q-189's premise read
-into the prompt, and Q-190 (`package.json`'s `author`) settled by T-21. Asked: Q-186 (README), Q-187 (docs form),
-Q-189 (`main` after the rebuild), with a push; Q-188 and Q-190 are in the sheet's settled list. D-281: R-258 split
-into R-258, R-264, R-265, R-266 (each M, `delegated`, `night`), their `ticket.md` written from the inventory;
-R-258 `ready`, the others `ready (D-281)`. Adrian answered Q-186, Q-187 and Q-189 at about 10:55 (D-282, drafted, recorded
-after R-258). R-258 by the protocol: a fresh implementer `DONE` (five deviations), `compare --git` within its limits,
-gate 4589/4589 and tools 873/873, `fails-before.mjs` 6 of 259 fail at `ce2fbe9a`; review PASS in round 1, four notes
-(1, 2 and 4 to R-264 → Decision 3; 3 kept as an open point); the first reply was rejected for a heading the session's
-prompt misnamed, the resent one saved with Adrian's leave after the auto-mode check refused the write; R-258 `done`
-(`8419759f`). D-282 recorded with R-081's split (R-261–R-263) and R-267, rows `planned`. A slip of this session's first
-State write left a second, older `Next` after its own in `ce2fbe9a` and `8419759f`, and `log-previous` had moved
-`Next` items 4–8 to `state-log.md` as a paragraph of their own: this commit drops the older `Next` and puts items 4–8
-back without a blank line. R-264 by the protocol: the implementer's `BLOCKED` on AC-2, which contradicted Change 3
-(Decision 4, the same correction in R-265 and R-266), then `DONE`; gate 4595/4595; review FAIL in round 1 (three grace
-tests passed at HEAD; Decision 5); round 2 by a fresh implementer, gate 4600/4600, `fails-before.mjs` 24 of 374 at
-`a4433467` (each run's `test/clock.test.ts` process, which does not end at HEAD, ended by its PID); review PASS in round
-2; R-264 `done`. The weekly limit stood at 89 % at about 16:05. Handover to `limen-rebuild-129` at about 43 % of
-context (D-167).
+`limen-rebuild-129` (2026-12-18, from about 17:20 CET): `close-previous` closed `limen-rebuild-128`; `log-previous` ran.
+R-265 by the protocol: the implementer's `BLOCKED` before any change (a test project's still clock and the queue's
+settle) settled under D-183 as Decision 2 ((a): `start-gate.json`'s `settle` takes `"0s"`, off; R-266 Decision 1: the
+scan does not count it), resumed → `DONE`; gate 4601/4602 (a queue test of `test/cli/spawn.test.ts`: equal queue stamps on a
+still clock; Decision 3); `fails-before.mjs` 11 failed and 6 cancelled of 256 at `fadc3153`; a fresh implementer moved that
+test's clock 1 s between two spawns; gate 4602/4602, tools 873/873; review PASS in round 1, four notes (1–3 to R-266
+Decision 2, 4 to Open points); R-265 `done`. The `ticket.md` drafts of R-261, R-262, R-263 and R-267 (from D-282 and
+`evidence/inventories/R-081.md`) wait in the session's scratchpad. Q-191 (the night) asked with a push after a D-250
+check of its sheet (version 2); Adrian: "zgoda na rekomendację" at about 19:15 (D-283, drafted).
 
 Next (for `limen-rebuild-129`, the handover of `limen-rebuild-128`, 2026-12-18, about 16:25; stage 9 goes on, the
 prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-265, R-266, R-261, R-262,
 R-263, R-267 and R-081):
 0. The night's settlements (R-259 Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3)
    were listed to Adrian at about 11:00; he answered nothing yet on them.
-1. By day: R-265, then R-266, by the protocol; `fails-before.mjs` copies `test/clock.test.ts`, whose process does not
+1. R-265 is `done`; R-266 next, by the protocol; `fails-before.mjs` copies `test/clock.test.ts`, whose process does not
    end at `a4433467`'s code, so end that one test process by its PID once it is the last file running (R-264 did, twice); a reviewer's prompt names the sections `## Criteria`,
    `## Findings`, `## Taste questions` (R-258's first reply was rejected for `## Rule questions`).
 2. D-282 holds Adrian's answers to Q-186, Q-187 and Q-189 and the sheet's settled list; next, the `ticket.md` of R-261,

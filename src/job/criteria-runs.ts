@@ -18,8 +18,8 @@
 import { closeSync, existsSync } from "node:fs";
 import { chmod, mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { processClock } from "../clock.ts";
-import { criteriaEnvironment, endedJobEnvironment, testKnob } from "../config.ts";
+import { type Clock, processClock, systemClock } from "../clock.ts";
+import { criteriaEnvironment, endedJobEnvironment } from "../config.ts";
 import { runOperation, stepFailure } from "../operation.ts";
 import { type CommandText, environmentError, LimenError } from "../outcome.ts";
 import { jobAgentFolder } from "../platform/job-agent-folder.ts";
@@ -50,7 +50,7 @@ import {
 import { type JobReference, resolveJob } from "./reference.ts";
 import { ONLY_SPEC, touchesOnlySpec } from "./spec-only.ts";
 
-/** One minute of a time limit, which the test knob LIMEN_CRITERIA_MINUTE_MS shortens in test mode. */
+/** One minute of a time limit, which runs on the runner's clock, so a test moves its clock past it (R-265). */
 const MINUTE_MS = 60_000;
 /** The longest delay one timer of Node takes; a longer time limit waits in several (Decision 7: no upper bound). */
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
@@ -212,6 +212,8 @@ function owned(current: CriteriaRun, run: CriteriaRun): boolean {
 /** The run of `plan`, from its claim to its outcome, with a line per ID and one for the outcome. */
 async function executeRun(plan: RunPlan, out: CommandText): Promise<void> {
 	const { jobDir, run } = plan;
+	// Each command's time limit and the grace after it run on this one clock: the machine's, or a test project's file.
+	const clock = processClock();
 	const startedAt = new Date().toISOString();
 	const claimed = await writeCriteriaRun(jobDir, run.tip, (current) =>
 		owned(current, run) ? { ...current, startedAt, endedAt: null, reason: null, results: [] } : undefined,
@@ -222,7 +224,7 @@ async function executeRun(plan: RunPlan, out: CommandText): Promise<void> {
 	}
 	await freshOutputFolder(jobDir, run.tip);
 	const reasons: string[] = [];
-	const results = await atTip(plan, reasons);
+	const results = await atTip(plan, reasons, clock);
 	const { outcome, reason } = outcomeOf(results, reasons);
 	const endedAt = new Date().toISOString();
 	await writeCriteriaRun(jobDir, run.tip, (current) =>
@@ -235,10 +237,11 @@ async function executeRun(plan: RunPlan, out: CommandText): Promise<void> {
 }
 
 /**
- * Each result of the run of `plan`, in a worktree at its tip made for it and removed after it; each ID with no result
- * adds its reason to `reasons`, and a worktree that cannot be made runs nothing.
+ * Each result of the run of `plan`, in a worktree at its tip made for it and removed after it, each command's time
+ * limit on `clock`; each ID with no result adds its reason to `reasons`, and a worktree that cannot be made runs
+ * nothing.
  */
-async function atTip(plan: RunPlan, reasons: string[]): Promise<CriterionResult[]> {
+async function atTip(plan: RunPlan, reasons: string[], clock: Clock): Promise<CriterionResult[]> {
 	const repository = repositoryOf(plan.root, plan.record);
 	const place = placeOf(repository, plan.id);
 	const made = await reasonOf(() => makePlace(plan, repository, place));
@@ -247,7 +250,7 @@ async function atTip(plan: RunPlan, reasons: string[]): Promise<CriterionResult[
 		return [];
 	}
 	try {
-		return await eachResult(plan, place, reasons);
+		return await eachResult(plan, place, reasons, clock);
 	} finally {
 		// The worktree's removal is a side channel of the run, whose results stand (T-01): its failure is a line of the
 		// job's log, and the daily prune removes the worktree, which no record names.
@@ -281,15 +284,15 @@ async function reasonOf<T>(work: () => Promise<T>): Promise<{ readonly done: T }
  * The ticket's Checks of `plan` in the order of their IDs' numbers, then the gate (Decision 5), each run to its end and
  * its result written before the next starts, so `limen show` sees each as it comes; an ID with no result, the gate
  * when the setting gives none (Decision 1) or the change touches only `spec/` (R-157), or any command that sets PATH or
- * names the account's home (R-188), adds its reason instead.
+ * names the account's home (R-188), adds its reason instead. Each time limit runs on `clock`.
  */
-async function eachResult(plan: RunPlan, place: Place, reasons: string[]): Promise<CriterionResult[]> {
+async function eachResult(plan: RunPlan, place: Place, reasons: string[], clock: Clock): Promise<CriterionResult[]> {
 	const route = engineRoute(plan.record.route.provider ?? undefined, plan.record.route.model ?? undefined);
 	const engine = { agentFolder: jobAgentFolder(), bridgeIsolated: runsBridgeIsolated(route) };
 	const env = criteriaEnvironment(plan.jobDir, engine, place.temporary);
 	const results: CriterionResult[] = [];
 	const record = async (planned: Planned) => {
-		const result = await runOne(plan, place, env, planned);
+		const result = await runOne(plan, place, env, planned, clock);
 		if ("notRun" in result) {
 			reasons.push(result.notRun);
 			return;
@@ -410,21 +413,25 @@ function namesFolder(command: string, folder: string): boolean {
 }
 
 /**
- * Runs one command of the run of `plan` in `place` with `env`, its output in its file, to its end or its time limit;
- * its result, or why it has none: the command is refused before its scope starts (`commandRefusal`), or its scope did
- * not start.
+ * Runs one command of the run of `plan` in `place` with `env`, its output in its file, to its end or its time limit on
+ * `clock`; its result, or why it has none: the command is refused before its scope starts (`commandRefusal`), its scope
+ * did not start, or the clock could not time its limit, which ended its scope at once (R-265). The limit is armed before
+ * the scope starts, so whatever the command writes is a test's sign that a move of the clock reaches it; the scope's
+ * start counts toward it, as toward the result's time.
  */
 async function runOne(
 	plan: RunPlan,
 	place: Place,
 	env: NodeJS.ProcessEnv,
 	planned: Planned,
+	clock: Clock,
 ): Promise<CriterionResult | { readonly notRun: string }> {
 	const refusal = commandRefusal(planned.command, env.HOME);
 	if (refusal !== undefined) {
 		return { notRun: `${planned.id} not run: ${refusal}` };
 	}
 	const output = openOutput(plan.jobDir, plan.run.tip, planned.id);
+	const limit = timeLimit(clock, planned.minutes * MINUTE_MS);
 	try {
 		const began = Date.now();
 		const mark = ranMark(plan.jobDir, plan.run.tip, planned.id);
@@ -432,37 +439,68 @@ async function runOne(
 		if ("failed" in started) {
 			return { notRun: `${planned.id} did not start: ${started.failed}` };
 		}
-		const { end, timedOut } = await endOf(plan, started.done, planned.minutes * minuteMs());
+		const ended = await endOf(plan, started.done, limit, clock);
+		if ("unbounded" in ended) {
+			const why = `the clock of its time limit failed: ${ended.unbounded.message}`;
+			return { notRun: `${planned.id} ended at once with no result: ${why}` };
+		}
 		const ms = Date.now() - began;
 		const { tail, cut } = outputTail(output);
 		const { id, command } = planned;
-		return { id, command, exit: end.code, signal: end.signal, timedOut, ms, tail, cut };
+		return { id, command, exit: ended.end.code, signal: ended.end.signal, timedOut: ended.timedOut, ms, tail, cut };
 	} finally {
+		limit.cancel();
 		closeSync(output);
 	}
 }
 
-/** One minute of a time limit: 60 s, or the test knob's milliseconds in test mode. */
-function minuteMs(): number {
-	const raw = Number(testKnob("LIMEN_CRITERIA_MINUTE_MS"));
-	return Number.isFinite(raw) && raw > 0 ? raw : MINUTE_MS;
-}
+/** A time limit on a clock: `passed` gives undefined once the clock passes it, or the clock's failure first; `cancel`. */
+type TimeLimit = { readonly passed: Promise<LimenError | undefined>; readonly cancel: () => void };
 
 /**
- * How the command `started` of `plan` ended: by itself within `limitMs`, after which its scope is ended, so nothing it
- * left behind outlives it; or by its time limit, a TERM to its whole scope, the stop's grace on the process's clock
- * (R-264), then the scope's end by KILL (Decision 7). A scope that could not be signalled or ended is written to the
- * job's log, and so is a grace that its clock could not time: that grace is a side channel of the end the limit
- * decided, so it ends at once, and the scope's end and the result come as after any grace (R-264 Decision 5 (b)).
+ * The time limit of `ms` from now on `clock`, armed in timers of at most `LONGEST_TIMER_MS` each, since the machine's
+ * clock arms one timer of Node for each and a limit has no upper bound (Decision 7); each counts from the end of the one
+ * before. A clock that fails ends it with its failure (R-264 Decision 3 (a)).
+ */
+function timeLimit(clock: Clock, ms: number): TimeLimit {
+	const { promise, resolve } = Promise.withResolvers<LimenError | undefined>();
+	let cancel = () => {};
+	const arm = (left: number) => {
+		cancel = clock.after(
+			Math.min(left, LONGEST_TIMER_MS),
+			() => (left > LONGEST_TIMER_MS ? arm(left - LONGEST_TIMER_MS) : resolve(undefined)),
+			resolve,
+		);
+	};
+	arm(ms);
+	return { passed: promise, cancel: () => cancel() };
+}
+
+/** How a command's wait for its end came out: it ended, its time limit passed, or the limit's clock failed. */
+type Bound = { readonly kind: "ended" | "passed" } | { readonly kind: "failed"; readonly failure: LimenError };
+
+/**
+ * How the command `started` of `plan` ended: by itself within `limit`, after which its scope is ended, so nothing it
+ * left behind outlives it; or by its time limit, a TERM to its whole scope, the stop's grace on `clock` (R-264), then
+ * the scope's end by KILL (Decision 7). A scope that could not be signalled or ended is written to the job's log, and so
+ * is a grace that its clock could not time: that grace is a side channel of the end the limit decided, so it ends at
+ * once, and the scope's end and the result come as after any grace (R-264 Decision 5 (b)). A limit whose clock failed
+ * bounds nothing, so the scope ends at once with no TERM, whose grace the same clock would time, and the command gets
+ * no result but the failure (`unbounded`, R-265).
  */
 async function endOf(
 	plan: RunPlan,
 	started: { readonly unit: string; readonly process: ScopedProcess },
-	limitMs: number,
-): Promise<{ readonly end: ProcessEnd; readonly timedOut: boolean }> {
+	limit: TimeLimit,
+	clock: Clock,
+): Promise<{ readonly end: ProcessEnd; readonly timedOut: boolean } | { readonly unbounded: LimenError }> {
 	const { unit, process: child } = started;
-	const timedOut = !(await settlesWithin(child.ended, limitMs));
-	const graceFailure = timedOut ? await termAndGrace(plan, unit, child.ended) : undefined;
+	const bound = await Promise.race([
+		child.ended.then((): Bound => ({ kind: "ended" })),
+		limit.passed.then((failure): Bound => (failure === undefined ? { kind: "passed" } : { kind: "failed", failure })),
+	]);
+	const timedOut = bound.kind === "passed";
+	const graceFailure = timedOut ? await termAndGrace(plan, unit, child.ended, clock) : undefined;
 	const ended = platform.endScope(unit, undefined);
 	if (ended.kind === "failed") {
 		await appendLimenLog(plan.jobDir, `the scope ${unit} of a criteria run was not ended: ${ended.detail}`);
@@ -471,22 +509,30 @@ async function endOf(
 		const line = `the grace of the scope ${unit} of a criteria run ended at once: ${graceFailure.message}`;
 		await appendLimenLog(plan.jobDir, line);
 	}
-	const settled = await settlesWithin(child.ended, KILL_WAIT_MS);
+	const settled = await endedAfterKill(child.ended);
+	if (bound.kind === "failed") {
+		return { unbounded: bound.failure };
+	}
 	return { end: settled ? await child.ended : { code: null, signal: null }, timedOut };
 }
 
 /**
- * The TERM to the scope `unit` of a command of the run of `plan` past its time limit, then the stop's grace on the
- * process's clock (R-264), which ends once `ended` settles; gives the clock's failure when the clock could not time the
- * grace, which then ended at once (R-264 Decision 3 (a)).
+ * The TERM to the scope `unit` of a command of the run of `plan` past its time limit, then the stop's grace on `clock`
+ * (R-264), which ends once `ended` settles; gives the clock's failure when the clock could not time the grace, which
+ * then ended at once (R-264 Decision 3 (a)).
  */
-async function termAndGrace(plan: RunPlan, unit: string, ended: Promise<unknown>): Promise<LimenError | undefined> {
+async function termAndGrace(
+	plan: RunPlan,
+	unit: string,
+	ended: Promise<unknown>,
+	clock: Clock,
+): Promise<LimenError | undefined> {
 	const termed = platform.signalScope(unit, "SIGTERM");
 	if (termed.kind === "failed") {
 		await appendLimenLog(plan.jobDir, `the scope ${unit} of a criteria run got no TERM: ${termed.detail}`);
 	}
 	const grace = Promise.withResolvers<LimenError | undefined>();
-	const cancel = processClock().after(
+	const cancel = clock.after(
 		stopGraceMs(),
 		() => grace.resolve(undefined),
 		(error) => grace.resolve(error),
@@ -499,23 +545,17 @@ async function termAndGrace(plan: RunPlan, unit: string, ended: Promise<unknown>
 }
 
 /**
- * Whether `promise` settles within `ms`, waited for in timers of at most `LONGEST_TIMER_MS` each, every one cleared
- * after; the timer keeps this process alive while it waits, since the command it waits for is detached.
+ * Whether `ended` settles within the KILL's wait after a scope's end, on the machine's clock, as the reaper's own wait
+ * (R-264): the end of a killed scope takes milliseconds of real time, which a test's clock that stands would never pass.
+ * Its timer keeps this process alive while it waits, since the command it waits for is detached.
  */
-async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
-	const settled = promise.then(() => true);
-	for (let left = ms; left > 0; left -= LONGEST_TIMER_MS) {
-		let timer: NodeJS.Timeout | undefined;
-		const bound = new Promise<boolean>((done) => {
-			timer = setTimeout(done, Math.min(left, LONGEST_TIMER_MS), false);
-		});
-		const won = await Promise.race([settled, bound]);
-		clearTimeout(timer);
-		if (won) {
-			return true;
-		}
+async function endedAfterKill(ended: Promise<unknown>): Promise<boolean> {
+	const wait = timeLimit(systemClock, KILL_WAIT_MS);
+	try {
+		return await Promise.race([ended.then(() => true), wait.passed.then(() => false)]);
+	} finally {
+		wait.cancel();
 	}
-	return false;
 }
 
 /** The outcome of a run with `results` and the reasons of the IDs with none (Decision 8). */

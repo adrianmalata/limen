@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
+import type { Clock } from "../../src/clock.ts";
 import { type JobRecord, readRecordSync, recordPath } from "../../src/job/record.ts";
 import { withLock } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
@@ -12,6 +13,7 @@ import { queueDiagnosis } from "../../src/runtime/queue-diagnosis.ts";
 import { enterStartQueue, type QueueEnd, removeDeadEntries, waitForStart } from "../../src/runtime/start-queue.ts";
 import { hasCode } from "../../src/system-error.ts";
 import { withEnvironment } from "../environment.ts";
+import { manualClock } from "../manual-clock.ts";
 import {
 	foreignQueueEntry,
 	HELD,
@@ -44,15 +46,28 @@ function ended<T>(waiting: Promise<T>, signal: AbortSignal): Promise<T | "still 
 }
 /** The text of the start reading `reading` in its file. */
 const readingText = (reading: object): string => `${JSON.stringify(reading)}\n`;
+/**
+ * Where the queue's clock stands in these tests: a time far from the machine's, so a wait that read the machine's time
+ * in place of the clock's would pass both thresholds at its first poll (R-265).
+ */
+const CLOCK_START = Date.parse("2026-01-05T09:00:00.000Z");
+/** A time of the queue's clock `clock` as the record and the queue write it. */
+const stamp = (clock: Clock, ms = clock.now()): string => new Date(ms).toISOString();
 
 /**
  * The paths of a job queued in the seat of one test: its folder, its queue entry, the seat's queue folder, and the
- * test's folder that holds the seat.
+ * test's folder that holds the seat; and the clock its wait runs on, a manual one that only a test moves.
  */
-type JobPaths = { readonly dir: string; readonly entry: string; readonly queue: string; readonly home: string };
+type JobPaths = {
+	readonly dir: string;
+	readonly entry: string;
+	readonly queue: string;
+	readonly home: string;
+	readonly clock: Clock;
+};
 /**
  * A job in the seat of one test whose record says it waits in the queue, with `reading` as the load it reads; its wait
- * started `waitedMs` ago, so a test writes a long wait without waiting for it (T-31 (4)).
+ * started `waitedMs` before the clock's now, so a test writes a long wait without waiting for it (T-31 (4), R-265).
  */
 async function queuedJob(t: TestContext, reading: typeof HELD, waitedMs = 0): Promise<JobPaths> {
 	const home = await queueSeat(t);
@@ -60,10 +75,11 @@ async function queuedJob(t: TestContext, reading: typeof HELD, waitedMs = 0): Pr
 	await writeFile(file, readingText(reading));
 	withEnvironment(t, { LIMEN_START_POLL_MS: String(POLL_MS), LIMEN_START_READING: file });
 	const dir = join(home, "repo", ".limen", "jobs", JOB);
-	const since = new Date(Date.now() - waitedMs).toISOString();
+	const { clock } = manualClock(CLOCK_START);
+	const since = stamp(clock, clock.now() - waitedMs);
 	await writeRecord(dir, { state: "running", queued: { since, detail: null, ahead: null } });
 	const queue = join(home, ".limen", "start-queue");
-	return { dir, entry: join(queue, "entries", `${JOB}.json`), queue, home };
+	return { dir, entry: join(queue, "entries", `${JOB}.json`), queue, home, clock };
 }
 
 /** The gate's reading of `HELD`, as the diagnosis of a held job starts with it. */
@@ -82,16 +98,17 @@ function recordOf(dir: string): JobRecord {
 }
 
 // A-036: a wait had no threshold, so a job the gate held waited with no word to anyone. The wait is written 31 minutes
-// long; the test then makes the next decision `settle`, whose record change follows that poll's threshold check, so
-// it reads the record after a second poll by the order of events, not by time (T-31 (4)). The diagnosis is the one
-// `queueDiagnosis` gives for the gate's reading, whose text test/runtime/queue-diagnosis.test.ts checks.
+// long on the queue's clock; the test then makes the next decision `settle`, by a start at the clock's now, whose
+// record change follows that poll's threshold check, so it reads the record after a second poll by the order of events,
+// not by time (T-31 (4), R-265). The diagnosis is the one `queueDiagnosis` gives for the gate's reading, whose text
+// test/runtime/queue-diagnosis.test.ts checks.
 test("a job queued past diagnoseAfter gets its diagnosis in queueWait and in one advisory, and keeps waiting", async (t) => {
 	const paths = await queuedJob(t, HELD, 31 * 60_000);
 	outsideUserManager(t, paths.home);
 	const { since } = recordOf(paths.dir).queued ?? assert.fail("the job is queued");
 	const stop = new AbortController();
 	let waitEnded = false;
-	const waiting = waitForStart(paths.dir, stop.signal).finally(() => {
+	const waiting = waitForStart(paths.dir, stop.signal, paths.clock).finally(() => {
 		waitEnded = true;
 	});
 	try {
@@ -110,7 +127,7 @@ test("a job queued past diagnoseAfter gets its diagnosis in queueWait and in one
 		);
 		// A start just now settles, then the gate opens: the next decision is `settle`, which the record shows. The start
 		// comes first, so no poll finds the gate open with nothing settling.
-		await writeFile(join(paths.queue, "last-start"), `${new Date().toISOString()}\n`);
+		await writeFile(join(paths.queue, "last-start"), `${stamp(paths.clock)}\n`);
 		await writeFile(join(paths.home, "reading.json"), readingText(OPEN));
 		const settling = await within(paths.dir, () => /settling/.test(recordOf(paths.dir).queued?.detail ?? ""), BOUND_MS);
 		const later = recordOf(paths.dir);
@@ -130,7 +147,7 @@ test("a job queued past failAfter leaves the queue and ends its wait failed, nam
 	const paths = await queuedJob(t, HELD, 2 * 3_600_000 + 60_000);
 	const before = recordOf(paths.dir).queued;
 	const stop = new AbortController();
-	const waiting = waitForStart(paths.dir, stop.signal);
+	const waiting = waitForStart(paths.dir, stop.signal, paths.clock);
 	try {
 		const outcome = await ended(waiting, t.signal);
 		const record = recordOf(paths.dir);
@@ -149,12 +166,14 @@ test("a job queued past failAfter leaves the queue and ends its wait failed, nam
 	}
 });
 
-// A-036, D-072: `queued` is cleared at the start, so the wait itself lives on in `queueWait` for later readers.
+// A-036, D-072: `queued` is cleared at the start, so the wait itself lives on in `queueWait` for later readers. The
+// time it left is on the queue's clock, as its `since` is, so a reader's wait from one to the other is the clock's
+// (src/job/wake-text.ts, R-265).
 test("a job that leaves the queue to start keeps its wait in queueWait, with the time it left", async (t) => {
 	const paths = await queuedJob(t, OPEN);
 	const { since } = recordOf(paths.dir).queued ?? assert.fail("the job is queued");
 	const stop = new AbortController();
-	const waiting = waitForStart(paths.dir, stop.signal);
+	const waiting = waitForStart(paths.dir, stop.signal, paths.clock);
 	try {
 		const outcome = await ended(waiting, t.signal);
 		const record = recordOf(paths.dir);
@@ -163,11 +182,10 @@ test("a job that leaves the queue to start keeps its wait in queueWait, with the
 			{
 				outcome: "started",
 				queued: null,
-				wait: { since, diagnosedAt: null, diagnosis: null, leftAt: record.queueWait?.leftAt ?? "a time" },
+				wait: { since, diagnosedAt: null, diagnosis: null, leftAt: stamp(paths.clock) },
 				advisory: null,
 			},
 		);
-		assert.ok(Date.parse(record.queueWait?.leftAt ?? "") >= Date.parse(since), "it left after it entered");
 	} finally {
 		stop.abort();
 		await Promise.allSettled([waiting]);
@@ -184,7 +202,7 @@ type QueuedJob = JobPaths & { readonly waiting: Promise<QueueEnd> };
 async function whileQueued(t: TestContext, check: (job: QueuedJob) => Promise<void>): Promise<void> {
 	const paths = await queuedJob(t, HELD);
 	const stop = new AbortController();
-	const waiting = waitForStart(paths.dir, stop.signal);
+	const waiting = waitForStart(paths.dir, stop.signal, paths.clock);
 	try {
 		await until(paths.dir, () => logOf(paths.dir).includes("] queued: CPU 10% idle"), t.signal);
 		await check({ ...paths, waiting });
@@ -201,7 +219,7 @@ async function whileQueued(t: TestContext, check: (job: QueuedJob) => Promise<vo
  * both, a wait the test whose `signal` it is given bounds; the wait is stopped before the seat goes.
  */
 async function withLocksHeld(
-	{ dir, queue }: JobPaths,
+	{ dir, queue, clock }: JobPaths,
 	signal: AbortSignal,
 	whileBothHeld: () => Promise<void>,
 	whileJobLockHeld: (waiting: Promise<QueueEnd>) => Promise<void>,
@@ -212,7 +230,7 @@ async function withLocksHeld(
 	try {
 		await withLock({ folder: dir }, async () => {
 			await withLock({ folder: queue }, () => {
-				waiting = waitForStart(dir, stop.signal);
+				waiting = waitForStart(dir, stop.signal, clock);
 				return whileBothHeld();
 			});
 			await whileJobLockHeld(started());
@@ -408,7 +426,7 @@ test("a queued job of a registered project starts while an entry whose folder is
 	const paths = await queuedJob(t, OPEN);
 	await foreignQueueEntry(paths.home);
 	const stop = new AbortController();
-	const waiting = waitForStart(paths.dir, stop.signal);
+	const waiting = waitForStart(paths.dir, stop.signal, paths.clock);
 	try {
 		assert.equal(await ended(waiting, t.signal), "started");
 	} finally {
@@ -424,7 +442,7 @@ test("a queued job of a project the seat does not register starts in its turn", 
 	const paths = await queuedJob(t, OPEN);
 	await writeFile(join(paths.home, ".limen", "projects"), "");
 	const stop = new AbortController();
-	const waiting = waitForStart(paths.dir, stop.signal);
+	const waiting = waitForStart(paths.dir, stop.signal, paths.clock);
 	try {
 		assert.equal(await ended(waiting, t.signal), "started");
 	} finally {
@@ -465,7 +483,7 @@ test("a queued job starts once the gate is open and no job is ahead, whatever th
 	const paths = await queuedJob(t, OPEN);
 	await oldRule(paths.home);
 	const stop = new AbortController();
-	const waiting = waitForStart(paths.dir, stop.signal);
+	const waiting = waitForStart(paths.dir, stop.signal, paths.clock);
 	try {
 		assert.equal(await ended(waiting, t.signal), "started");
 	} finally {

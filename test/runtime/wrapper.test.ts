@@ -92,6 +92,8 @@ const TIMEOUT_MS = limitMilliseconds("job-minutes");
 const STEER_MS = deadlineSteer(TIMEOUT_MS, limitValue("deadline-steer-percent")).at;
 /** The stall's window at its default, the registry's tool-stall-minutes, which no limits file here changes. */
 const WINDOW_MS = limitMilliseconds("tool-stall-minutes");
+/** The start queue's failAfter at its seat default, the registry's queue-fail-hours, which no gate file changes. */
+const FAIL_AFTER_MS = limitMilliseconds("queue-fail-hours");
 
 /**
  * Waits until the log of the job `id` holds `text`; the wait ends with the test of `signal`. A line that the wrapper
@@ -172,37 +174,47 @@ test("a queued wrapper whose job folder is removed exits without running its set
 	);
 });
 
-// A-036: a wait in the start queue had no limit, so a job the gate held never ended. The gate file's failAfter is 2 ms
-// here, so the wait passes it at its first decision or its next one, by the order of events, not by time (T-31 (4)).
+// A-036: a wait in the start queue had no limit, so a job the gate held never ended. Its wait counts on the
+// project's clock from the queue time that clock wrote, so only the test's move past failAfter at its seat value ends
+// it, after the job's first decision, whose line the wrapper writes once its queue time is in the record (T-31 (4),
+// R-265).
 test("a queued job whose wait passes the gate file's failAfter ends failed, kind queue, keeps its wait in queueWait and starts no engine", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
-	writeFileSync(
-		join(p.parent, ".limen", "start-gate.json"),
-		'{"settle":"1ms","diagnoseAfter":"1ms","failAfter":"2ms"}\n',
-	);
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
 	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
 	const id = spawnJob(p, "say queued");
+	await logged(p, id, "] queued: ", t.signal);
+	await advanceClock(p, FAIL_AFTER_MS);
 	assert.equal(await endsWithin(p, id), true, "the job ends once its wait passes failAfter");
 	const record = jobRecord(p, id);
 	assert.deepEqual(
 		{
 			state: record?.state,
 			kind: record?.failure?.kind,
-			detail: /^queued for \d+s without a start: CPU 10% idle \(gate 25%\)/.test(record?.failure?.detail ?? ""),
+			detail: record?.failure?.detail,
 			queued: record?.queued,
 			since: typeof record?.queueWait?.since,
 			left: typeof record?.queueWait?.leftAt,
 			engine: jobFile(p, id, "fake-argv.json"),
 		},
-		{ state: "failed", kind: "queue", detail: true, queued: null, since: "string", left: "string", engine: "" },
+		{
+			state: "failed",
+			kind: "queue",
+			detail: "queued for 2h without a start: CPU 10% idle (gate 25%), memory 80% free (gate 20%)",
+			queued: null,
+			since: "string",
+			left: "string",
+			engine: "",
+		},
 	);
 });
 
 // The wait in the start queue is no part of the job's run, so the wrapper counts the timeout from its engine's start.
 // The clock passes the whole limit while the job waits, then its steer at 80 % after the start finds it running, and
-// only the rest of the limit ends it, each by a move of the project's clock (T-31 (4), R-264).
+// only the rest of the limit ends it, each by a move of the project's clock (T-31 (4), R-264). The queue's wait runs
+// on the same clock: the first move passes its diagnoseAfter, a diagnosis with no end, and stays below its failAfter
+// (R-265).
 test("a queued job's timeout counts from its engine's start, so a job that waited longer than it in the queue runs for the whole timeout", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());

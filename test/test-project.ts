@@ -1,7 +1,8 @@
 // The shared throwaway test project every scenario runs on: a temp Git repo after a real `limen init` with its
 // published copy, which its prompts and settings read (`republish`, R-133, R-137), an environment built from an
 // allow-list in test mode, a clock that stands at the project's creation until a test moves it (`advanceClock`,
-// R-258) or breaks it (`breakClock`, R-264), an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs
+// R-258) or breaks it (`breakClock`, R-264) and whose time a test reads (`clockNow`, R-265), an install root of the
+// engine in place of root's /opt/limen-engine, whose Pi CLI file runs
 // the scripted fake engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the
 // engine's install declares and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on
 // PATH, the tests' systemd-run, systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh
@@ -1156,8 +1157,9 @@ export async function testProject(options: { readonly modules?: readonly Module[
 		mkdir(join(cgroups, fakeManager()), { recursive: true }),
 	]);
 	const clock = await projectClock(parent);
-	// The seat's start gate settles for 1 ms instead of a minute, so the jobs of one test start one after another at once.
-	await writeFile(join(parent, ".limen", "start-gate.json"), '{"settle":"1ms"}\n');
+	// The seat's start gate has no settle, so the jobs of one test start one after another at once: the settle runs on
+	// the project's clock, which stands until a test moves it (R-265 Decision 2).
+	await writeFile(join(parent, ".limen", "start-gate.json"), '{"settle":"0s"}\n');
 	await writeSystemd(bin);
 	await writeScheduleFakes(bin, parent);
 	await writeFile(join(bin, "gh"), `${GH.join("\n")}\n`, { mode: 0o755 });
@@ -1260,15 +1262,19 @@ function clockFileOf(project: TestProject): string {
 	return file;
 }
 
+/** The time of the clock of `project`, the number of the file its LIMEN_CLOCK names (src/clock.ts). */
+export async function clockNow(project: TestProject): Promise<number> {
+	return Number(await readFile(clockFileOf(project), "utf8"));
+}
+
 /**
  * Moves the clock of `project`, the file its LIMEN_CLOCK names (src/clock.ts), on by `ms`: the file is rewritten whole
  * (src/atomic-write.ts), so no Limen process reads it empty, and each limit on the clock that the new time passes fires
  * in the process that armed it.
  */
 export async function advanceClock(project: TestProject, ms: number): Promise<void> {
-	const file = clockFileOf(project);
-	const now = Number(await readFile(file, "utf8"));
-	await atomicWrite(file, `${now + ms}\n`);
+	const now = await clockNow(project);
+	await atomicWrite(clockFileOf(project), `${now + ms}\n`);
 }
 
 /**

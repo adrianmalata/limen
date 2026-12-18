@@ -3,6 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { atomicWrite } from "../atomic-write.ts";
+import { type Clock, processClock } from "../clock.ts";
 import { testKnob } from "../config.ts";
 import { groupLock } from "../job/group-registry.ts";
 import { formatDuration } from "../job/job.ts";
@@ -44,7 +45,9 @@ import {
 // `limen seat queue` reads them without this module's writes (T-04, R-105). Only the gate and the jobs ahead hold a
 // job: the start priority of a seat rule, which any process could set, went with the rules (A-010, R-102). A wait has
 // two thresholds (A-036): past the first the job's coordinator gets one diagnosis and the job waits on; past the second
-// the job ends failed, so no wait outlasts it.
+// the job ends failed, so no wait outlasts it. The thresholds and the settle after a start count on the wrapper's clock,
+// from the queue time and the last start that clock wrote, so a test's clock that stands passes them only by its move;
+// the poll stays real time, since it waits for no time but for what other processes write (R-265).
 type Decision =
 	| { readonly start: true; readonly detail: string }
 	| { readonly start: false; readonly kind: string; readonly detail: string; readonly ahead: number };
@@ -57,17 +60,19 @@ const pollMs = (): number => {
 	const knob = Number(testKnob("LIMEN_START_POLL_MS"));
 	return knob > 0 ? knob : 5_000;
 };
+/** The time of `clock` as the queue writes it into a record and into `last-start`: an ISO time, as `Date` writes one. */
+const stampOn = (clock: Clock): string => new Date(clock.now()).toISOString();
 
 /**
- * Whether the job queues: while the gate is on. The wrapper writes the result into the record with its handshake, so
- * no reader sees a queued job running as started; logs gate values it ignored.
+ * Whether the job queues: while the gate is on, since the time of `clock`. The wrapper writes the result into the record
+ * with its handshake, so no reader sees a queued job running as started; logs gate values it ignored.
  */
-export async function enterStartQueue(jobDir: string): Promise<Queued | undefined> {
+export async function enterStartQueue(jobDir: string, clock: Clock = processClock()): Promise<Queued | undefined> {
 	const { gate, ignored } = startGate();
 	if (ignored.length > 0) {
 		await appendLimenLog(jobDir, `start gate: ignored ${ignoredText(ignored)}`);
 	}
-	return gate === undefined ? undefined : { since: new Date().toISOString(), detail: null, ahead: null };
+	return gate === undefined ? undefined : { since: stampOn(clock), detail: null, ahead: null };
 }
 
 /**
@@ -84,22 +89,27 @@ export type QueueEnd = "started" | "stopped" | "gone" | { readonly failed: strin
  * finisher ends the job (A-036). A job whose folder or record is gone stops at its next poll and writes nothing more
  * into the folder, since no record is left to end and no engine can start (D-063 (3)). A record check that fails for
  * another reason ends the wait with that failure. Its cause is kept in the job's log, or, when the log cannot take the
- * line, in the failure's message, which then names that error too (T-01).
+ * line, in the failure's message, which then names that error too (T-01). The wait's thresholds and the settle count on
+ * `clock`, which writes the time the job leaves the queue too.
  */
-export async function waitForStart(jobDir: string, stop: AbortSignal): Promise<QueueEnd> {
+export async function waitForStart(
+	jobDir: string,
+	stop: AbortSignal,
+	clock: Clock = processClock(),
+): Promise<QueueEnd> {
 	const id = basename(jobDir);
 	const record = await readRecord(jobDir);
-	const since = record?.queued?.since ?? new Date().toISOString();
+	const since = record?.queued?.since ?? stampOn(clock);
 	const entry: Entry = {
 		id,
 		jobDir,
 		label: record?.label || id,
 		priority: jobPriority(record),
-		queuedAt: Date.parse(since) || Date.now(),
+		queuedAt: Date.parse(since) || clock.now(),
 		pid: process.pid,
 	};
 	const checked: Checked = { gone: false, failure: undefined };
-	const wait: Wait = { since, diagnosed: (record?.queueWait?.diagnosedAt ?? null) !== null };
+	const wait: Wait = { since, diagnosed: (record?.queueWait?.diagnosedAt ?? null) !== null, clock };
 	let end: QueueEnd | undefined;
 	try {
 		end = await pollQueue(entry, wait, stop, checked);
@@ -108,12 +118,12 @@ export async function waitForStart(jobDir: string, stop: AbortSignal): Promise<Q
 		const { failure } = checked;
 		throw failure !== undefined && error === failure ? await failureAfterCleanup(jobDir, failure) : error;
 	} finally {
-		await leaveQueue(jobDir, checked, typeof end === "object");
+		await leaveQueue(jobDir, checked, typeof end === "object", clock);
 	}
 }
 
-/** A job's wait as its polls know it: since when it waits, and whether its record got the diagnosis. */
-type Wait = { readonly since: string; diagnosed: boolean };
+/** A job's wait as its polls know it: since when it waits, whether its record got the diagnosis, and its clock. */
+type Wait = { readonly since: string; diagnosed: boolean; readonly clock: Clock };
 
 /** The polls of `waitForStart` for the job of `entry` and its `wait`; `checked` notes what its record checks found. */
 async function pollQueue(entry: Entry, wait: Wait, stop: AbortSignal, checked: Checked): Promise<QueueEnd> {
@@ -126,7 +136,7 @@ async function pollQueue(entry: Entry, wait: Wait, stop: AbortSignal, checked: C
 	while (!(stop.aborted || recordGone())) {
 		await enqueue(entry);
 		const file = startGate();
-		const decision = await decide(entry, file.gate, stop);
+		const decision = await decide(entry, file.gate, stop, wait.clock);
 		if (!decision) {
 			return "stopped";
 		}
@@ -134,7 +144,7 @@ async function pollQueue(entry: Entry, wait: Wait, stop: AbortSignal, checked: C
 			return "gone";
 		}
 		if (decision.start) {
-			await started(jobDir, entry, decision.detail, shown !== undefined);
+			await started(jobDir, entry, decision.detail, shown !== undefined, wait.clock);
 			return "started";
 		}
 		const end = await atThresholds({ entry, wait, detail: decision.detail, file, stop, recordGone });
@@ -182,7 +192,7 @@ type HeldPoll = {
  */
 async function atThresholds(poll: HeldPoll): Promise<QueueEnd | undefined> {
 	const { entry, wait, file } = poll;
-	const waited = Date.now() - entry.queuedAt;
+	const waited = wait.clock.now() - entry.queuedAt;
 	if (waited >= file.limits.failAfterMs) {
 		return { failed: `queued for ${formatDuration(waited)} without a start: ${poll.detail}` };
 	}
@@ -202,11 +212,11 @@ async function atThresholds(poll: HeldPoll): Promise<QueueEnd | undefined> {
 /**
  * Ends a wait that no failed record check ended: its entry goes, and the queue is cleared from the record the checks
  * found, its wait kept in `queueWait` with the time it left and the queue's advisory gone, since the job no longer
- * waits (A-036). A wait that passed failAfter leaves the record to the job's finisher, which clears it the same way,
- * so no reader sees that job out of the queue before it ends. A failed check is thrown the moment it is noted, so the
- * wait ends on it, and `failureAfterCleanup` ends it.
+ * waits (A-036), at the time of `clock`, the clock of its `since`. A wait that passed failAfter leaves the record to the
+ * job's finisher, which clears it the same way, so no reader sees that job out of the queue before it ends. A failed
+ * check is thrown the moment it is noted, so the wait ends on it, and `failureAfterCleanup` ends it.
  */
-async function leaveQueue(jobDir: string, checked: Checked, failed: boolean): Promise<void> {
+async function leaveQueue(jobDir: string, checked: Checked, failed: boolean, clock: Clock): Promise<void> {
 	if (checked.failure) {
 		return;
 	}
@@ -214,10 +224,11 @@ async function leaveQueue(jobDir: string, checked: Checked, failed: boolean): Pr
 	// A job that ended while it waited has no queue left to clear: its terminal record holds none. A job whose record is
 	// gone has none either, and the lock of a transition that raced a removal would create the folder again.
 	if (!(checked.gone || failed)) {
+		const left = stampOn(clock);
 		await transition(jobDir, {
 			from: ["running"],
 			set: (current) => ({
-				...queueLeft(current, new Date().toISOString()),
+				...queueLeft(current, left),
 				...((current.queueWait?.diagnosedAt ?? null) === null ? {} : { advisory: null }),
 			}),
 		});
@@ -317,10 +328,15 @@ async function enqueue(entry: Entry): Promise<void> {
 	}
 }
 /**
- * Whether the job of `entry` starts now, or why it waits, under `gate`; undefined once `stop` ended the sample of the
- * reading, a stop the wait's caller asked for (R-236).
+ * Whether the job of `entry` starts now, or why it waits, under `gate`, its settle on `clock`, which writes the start's
+ * time; undefined once `stop` ended the sample of the reading, a stop the wait's caller asked for (R-236).
  */
-async function decide(entry: Entry, gate: StartGate | undefined, stop: AbortSignal): Promise<Decision | undefined> {
+async function decide(
+	entry: Entry,
+	gate: StartGate | undefined,
+	stop: AbortSignal,
+	clock: Clock,
+): Promise<Decision | undefined> {
 	const ahead = (await liveEntries(entry.id)).filter(
 		(other) => other.id !== entry.id && startOrder(other, entry) < 0,
 	).length;
@@ -340,7 +356,7 @@ async function decide(entry: Entry, gate: StartGate | undefined, stop: AbortSign
 	if (!gateOpen(reading, gate)) {
 		return { start: false, kind: "gate", detail, ahead: 0 };
 	}
-	const settling = await settleLeft(gate);
+	const settling = await settleLeft(gate, clock.now());
 	if (settling > 0) {
 		return {
 			start: false,
@@ -354,22 +370,23 @@ async function decide(entry: Entry, gate: StartGate | undefined, stop: AbortSign
 	return groupLock(
 		queueDir(),
 		async (): Promise<Decision> => {
-			if ((await liveEntries(entry.id))[0]?.id !== entry.id || (await settleLeft(gate)) > 0) {
+			if ((await liveEntries(entry.id))[0]?.id !== entry.id || (await settleLeft(gate, clock.now())) > 0) {
 				return { start: false, kind: "raced", detail, ahead: 0 };
 			}
-			await atomicWrite(join(queueDir(), "last-start"), `${new Date().toISOString()}\n`);
+			await atomicWrite(join(queueDir(), "last-start"), `${stampOn(clock)}\n`);
 			await rm(entryPath(entry.id), { force: true });
 			return { start: true, detail };
 		},
 		"wait",
 	);
 }
-async function started(jobDir: string, entry: Entry, detail: string, waited: boolean): Promise<void> {
+/** The start's line in the job's log, and its notice when it waited, how long by `clock`, the clock of its queue time. */
+async function started(jobDir: string, entry: Entry, detail: string, waited: boolean, clock: Clock): Promise<void> {
 	if (!waited) {
 		await appendLimenLog(jobDir, `start gate: open; ${detail}`);
 		return;
 	}
-	const wait = formatDuration(Date.now() - entry.queuedAt);
+	const wait = formatDuration(clock.now() - entry.queuedAt);
 	const job = `Limen job ${JSON.stringify(entry.label)} (${entry.id})`;
 	await atomicWrite(
 		`${jobDir}/start-notice`,

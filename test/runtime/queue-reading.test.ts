@@ -67,6 +67,30 @@ test("start-gate.json sets when a wait gets its diagnosis and when it fails, as 
 	});
 });
 
+// R-265 Decision 2: the settle runs on the clock the queue runs on, which in a test project stands until a test moves
+// it, so a gate file turns the settle off with "0s"; the wait's thresholds keep their durations, longer than zero.
+test('a start-gate.json whose settle is "0s" turns the settle off, and a threshold of "0s" is ignored', async (t) => {
+	await queueSeat(t, '{ "settle": "0s", "diagnoseAfter": "0s" }\n');
+	const { gate, limits, ignored } = startGate();
+	const now = Date.parse("2026-01-05T09:00:00.000Z");
+	await mkdir(queueDir(), { recursive: true });
+	await writeFile(join(queueDir(), "last-start"), `${new Date(now).toISOString()}\n`);
+	assert.deepEqual(
+		{
+			gate,
+			settling: gate === undefined ? "no gate" : await settleLeft(gate, now),
+			limits,
+			ignored: ignored.map(({ message }) => message),
+		},
+		{
+			gate: { ...DEFAULTS, settleMs: 0 },
+			settling: 0,
+			limits: LIMITS,
+			ignored: ['start-gate.json: diagnoseAfter: expected a duration such as 90s, 20m or 2h, got "0s"'],
+		},
+	);
+});
+
 // A-036: a failure before the diagnosis would end a job no one was told of, so the pair is one value of the file.
 test("BAD_DATA: a failAfter not above diagnoseAfter leaves both at their defaults and names the field, as the gate's other bad values do", async (t) => {
 	const home = await queueSeat(t);
@@ -123,18 +147,14 @@ test("the default gate holds a start while less than 20 % of the memory is free,
 	);
 });
 
-// The settle left after a start 30 s ago is 30 s less the time the test took to read it, so the settle is 60 s.
+// The settle counts on the clock the queue runs on, from the last start that clock wrote, so the test reads it at two
+// times of that clock, far from the machine's: 30 s and 60 s after the start (R-265).
 test("the default gate holds a start for 60 seconds after the seat's last start", async (t) => {
 	const gate = await defaultGate(t);
-	const lastStart = join(queueDir(), "last-start");
 	await mkdir(queueDir(), { recursive: true });
-	const now = Date.now();
-	await writeFile(lastStart, `${new Date(now - 30_000).toISOString()}\n`);
-	const left = await settleLeft(gate);
-	const took = Date.now() - now;
-	assert.ok(left <= 30_000 && left >= 30_000 - took, `${left} ms of the settle left after ${took} ms`);
-	await writeFile(lastStart, `${new Date(now - 60_000).toISOString()}\n`);
-	assert.equal(await settleLeft(gate), 0);
+	const started = Date.parse("2026-01-05T09:00:00.000Z");
+	await writeFile(join(queueDir(), "last-start"), `${new Date(started).toISOString()}\n`);
+	assert.deepEqual([await settleLeft(gate, started + 30_000), await settleLeft(gate, started + 60_000)], [30_000, 0]);
 });
 
 // A-112: a test that rewrote the reading in place left the file empty for a moment, and a queue poll that read it then

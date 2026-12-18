@@ -2112,3 +2112,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10)
 - Commit: R-264
 - Rollback: git revert $(git log --format=%H --grep='^R-264:' adrian-rebuild --)
+
+## 2026-12-18 R-265 The start queue's thresholds and settle and a Check's limit run on the clock
+- What: `src/job/criteria-runs.ts` (a Check's limit and its grace on the run's clock, armed before the scope; a failing clock ends the scope and records the Check not run); `src/runtime/start-queue.ts` (the thresholds, `queued.since`, `last-start`, `leftAt` and the start notice's wait on the wrapper's clock; the poll stays real); `src/runtime/queue-reading.ts` (`settleLeft(gate, now)`; `settle` takes `"0s"`, off); `src/runtime/queue-report.ts` (`limen seat queue` on one clock reading); `src/runtime/wrapper.ts` (its clock to the queue); `src/config.ts` (`LIMEN_CRITERIA_MINUTE_MS` `removed`); `docs/jobs.md` (the settle's "0s"); `test/test-project.ts` (`{"settle":"0s"}`, `clockNow`); the tests of the wrapper, criteria runs, the start queue, queue reading, seat queue, spawn, config and structure
+- Why: T-31, T-03, D-278, D-281
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-265.gate` → exit 0 (4602/4602, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-265.fails` → exit 0 (17 of 256 fail or are cancelled at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10)
+- Commit: R-265
+- Rollback: git revert $(git log --format=%H --grep='^R-265:' adrian-rebuild --)

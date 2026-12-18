@@ -195,13 +195,8 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job",
 	},
-	LIMEN_CRITERIA_MINUTE_MS: {
-		kind: "test",
-		carries: "the length of one minute of a criteria run's time limits, in place of 60 s",
-	},
-	// T-03 calls what affects limits a setting; this knob stays a test knob, as LIMEN_CRITERIA_MINUTE_MS, which shortens
-	// a limit, does, because test mode alone reads it: on the seat a process whose environment holds it runs on the
-	// machine's clock (src/clock.ts, R-258).
+	// T-03 calls what affects limits a setting; this knob stays a test knob because test mode alone reads it: on the seat
+	// a process whose environment holds it runs on the machine's clock (src/clock.ts, R-258).
 	LIMEN_CLOCK: {
 		kind: "test",
 		carries:
@@ -295,6 +290,12 @@ export const ENVIRONMENT = {
 		kind: "removed",
 		carries: "the grace between the TERM and the KILL of a stop, an exhaustion, a reap and a TERM the wrapper forwards",
 		replacement: "the tests' clock, LIMEN_CLOCK, which a test moves past the 10 s grace",
+	},
+	// R-265: a Check's time limit runs on the criteria runner's clock, so a test moves the tests' clock past its minutes.
+	LIMEN_CRITERIA_MINUTE_MS: {
+		kind: "removed",
+		carries: "the length of one minute of a criteria run's time limits, in place of 60 s",
+		replacement: "the tests' clock, LIMEN_CLOCK, which a test moves past a Check's time limit, whose minute is 60 s",
 	},
 	LIMEN_PACKAGE: {
 		kind: "removed",

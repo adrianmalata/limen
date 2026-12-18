@@ -339,7 +339,8 @@ async function startedRunning(
 	{ unit, cgroup }: JobScope,
 ): Promise<boolean> {
 	// A group member runs on its group's deadline, so it starts at once.
-	const queued = membership ? undefined : await enterStartQueue(run.jobDir);
+	// The queue's thresholds and settle count on the wrapper's clock, from the times it writes on it (R-265).
+	const queued = membership ? undefined : await enterStartQueue(run.jobDir, run.clock);
 	// The handshake is the one transition to running, with this process's identity (A-056), its scope (A-029) and, for a
 	// queued job, its place in the queue. Spawn waits for it, not for the queue or setup, so it returns before prune and
 	// --prepare run.
@@ -354,7 +355,7 @@ async function startedRunning(
 	if (!running) {
 		return false;
 	}
-	const queueEnd = queued ? await waitForStart(run.jobDir, run.stop.signal) : "started";
+	const queueEnd = queued ? await waitForStart(run.jobDir, run.stop.signal, run.clock) : "started";
 	// A job whose folder went while it was queued has no record to end and no engine to start (D-063 (3)).
 	if (queueEnd === "gone") {
 		return false;

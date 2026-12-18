@@ -10,6 +10,7 @@ import { platform } from "../../src/platform/platform.ts";
 import { worktreeRootOf } from "../../src/runtime/pruning.ts";
 import { outputText } from "../final-line.ts";
 import {
+	advanceClock,
 	breakClock,
 	fresh,
 	git,
@@ -33,6 +34,8 @@ import {
 
 /** The line of a wrapper that waits at the end gate LIMEN_END_GATE (D-029) once its engine ended. */
 const END_GATE_LINE = "engine ended; waiting for the test gate";
+/** One minute of a Check's time limit, which a test passes by a move of the project's clock (R-265). */
+const MINUTE_MS = 60_000;
 
 /** The fixture ticket of the runner's tests, whose `## Acceptance` holds Check criteria (R-159 Decision 13). */
 const CHECKED = "spec/features/active/F002-checked/ticket.md";
@@ -185,16 +188,38 @@ test("the record holds the last 20 lines or 4 KiB of an ID's output, whichever i
 	);
 });
 
+/**
+ * The job of `p` once a worker of the fixture ticket that commits and ends done was spawned and the Check of its run
+ * wrote `pidFile` in `marks`, a folder of its own: the runner arms a Check's time limit on the project's clock before
+ * the Check starts, so a move of the clock after that file passes the limit (R-265). The job's wrapper has ended its
+ * engine, whose limits are no longer armed.
+ */
+async function checkRunning(p: TestProject, marks: string, pidFile: string, signal: AbortSignal): Promise<string> {
+	const id = spawnJob(p, `commit\nsay done\nTicket: ${CHECKED}`);
+	await until(marks, () => existsSync(pidFile), signal);
+	return id;
+}
+
+/** The unit of the scope of the run's one Check, which the tests' systemd-run logged at its start. */
+function checkUnit(p: TestProject): string | undefined {
+	const check = scopeCalls(p, "systemd-run").find((line) => / -- \/bin\/sh -c /.test(line)) ?? "";
+	return /--unit=(\S+)/.exec(check)?.[1];
+}
+
 // A-059, R-159 Decisions 5 and 7: a Check's time limit is its own; the end of its scope reaches what it detached.
 test("a Check that outlives its time limit is timed out with its whole scope, a child it detached with setsid included, and counts as failed", async (t) => {
 	const p = await fresh(t);
-	const pidFile = join(p.parent, "detached.pid");
+	const marks = join(p.parent, "marks");
+	await mkdir(marks);
+	const pidFile = join(marks, "detached.pid");
 	await checkedTicket(p, [
 		`- AC-1 Check [timeout: 1m]: \`setsid sh -c 'echo $$ > ${pidFile}; exec sleep 600' & sleep 600\``,
 	]);
-	// One minute of a time limit lasts a second here; the Check and the child it detached end on the TERM, so the
-	// grace before the KILL, which runs on the project's clock (R-264), is not waited for.
-	const id = doneWorker(p, { env: { LIMEN_CRITERIA_MINUTE_MS: "1000" } });
+	// One minute's move passes the Check's own limit, which the default of 30 minutes would outlast; the Check and the
+	// child it detached end on the TERM, so the grace before the KILL (R-264) is not waited for.
+	const id = await checkRunning(p, marks, pidFile, t.signal);
+	await advanceClock(p, MINUTE_MS);
+	assert.equal(waitJob(p, id), "done");
 	const [result] = onlyRun(p, id).results;
 	const detached = Number(readFileSync(pidFile, "utf8").trim());
 	assert.deepEqual(
@@ -210,22 +235,23 @@ test("a Check that outlives its time limit is timed out with its whole scope, a 
 // R-264 Decision 5 (b): a clock that failed in the grace after a Check's time limit rejected the run before the end of
 // the Check's scope, so a Check that ignores TERM outlived its run. The grace is a side channel of the end its limit
 // decided: a clock that cannot time it ends it at once, the scope ends, the result stands, and the job's log names the
-// clock's failure. One minute of the limit lasts a second here (R-265 moves it to the clock); the clock breaks once the
-// Check ignores TERM, after the job's end, so no other timer waits on it.
+// clock's failure. One minute's move passes the limit (R-265 Decision 1); the clock breaks once the tests' systemctl
+// logged the TERM to the Check's scope, which comes after the limit, after the job's end, so no other timer waits on it.
 test("a Check past its time limit whose grace's clock fails is ended with its scope at once, counts as timed out, and the job's log names the clock's failure", async (t) => {
 	const p = await fresh(t);
 	const marks = join(p.parent, "marks");
 	await mkdir(marks);
 	const pidFile = join(marks, "deaf.pid");
 	await checkedTicket(p, [`- AC-1 Check [timeout: 1m]: \`trap '' TERM; echo $$ > ${pidFile}; exec sleep 600\``]);
-	const id = spawnJob(p, `commit\nsay done\nTicket: ${CHECKED}`, [], { env: { LIMEN_CRITERIA_MINUTE_MS: "1000" } });
-	await until(marks, () => existsSync(pidFile), t.signal);
+	const id = await checkRunning(p, marks, pidFile, t.signal);
+	const unit = checkUnit(p);
+	await advanceClock(p, MINUTE_MS);
+	const term = `--user kill --signal=SIGTERM ${unit}`;
+	await until(p.env.LIMEN_CGROUP_ROOT ?? "", () => scopeCalls(p, "systemctl").includes(term), t.signal);
 	const failure = await breakClock(p);
 	assert.equal(waitJob(p, id), "done");
 	const [result] = onlyRun(p, id).results;
 	const deaf = Number(readFileSync(pidFile, "utf8").trim());
-	const check = scopeCalls(p, "systemd-run").find((line) => / -- \/bin\/sh -c /.test(line)) ?? "";
-	const unit = /--unit=(\S+)/.exec(check)?.[1];
 	const line = `the grace of the scope ${unit} of a criteria run ended at once: ${failure}`;
 	assert.deepEqual(
 		{
@@ -235,6 +261,34 @@ test("a Check past its time limit whose grace's clock fails is ended with its sc
 		},
 		{ result: ["AC-1", null, "SIGKILL", true], deaf: "absent", line: true },
 		jobFile(p, id, "log"),
+	);
+});
+
+// R-264 Decision 3 (a): a limit whose clock fails ends what it bounds through its owner's way out, and a failing clock
+// never lengthens a bound. A Check's limit is its run's: the Check's scope ends at once, with no grace, which the same
+// clock would time, and the ID records why it has no result in the run's reason, which the job's wake names (R-159).
+// The clock breaks once the Check runs, after the job's end, so no other timer waits on it (R-265).
+test("a Check whose time limit's clock fails is ended with its scope at once, and the run records it not run, naming the clock's failure", async (t) => {
+	const p = await fresh(t);
+	const marks = join(p.parent, "marks");
+	await mkdir(marks);
+	const pidFile = join(marks, "check.pid");
+	await checkedTicket(p, [`- AC-1 Check: \`echo $$ > ${pidFile}; exec sleep 600\``]);
+	const id = await checkRunning(p, marks, pidFile, t.signal);
+	const failure = await breakClock(p);
+	assert.equal(waitJob(p, id), "done");
+	const run = onlyRun(p, id);
+	const check = Number(readFileSync(pidFile, "utf8").trim());
+	const ended = `AC-1 ended at once with no result: the clock of its time limit failed: ${failure}`;
+	assert.deepEqual(
+		{
+			outcome: run.outcome,
+			result: run.results.some((result) => result.id === "AC-1"),
+			reason: run.reason?.startsWith(ended),
+			check: (await platform.processInfo(check)).kind,
+		},
+		{ outcome: "not run", result: false, reason: true, check: "absent" },
+		run.reason ?? "no reason",
 	);
 });
 

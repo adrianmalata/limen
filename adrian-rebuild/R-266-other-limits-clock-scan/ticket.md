@@ -1,7 +1,8 @@
 <!-- PL: Ticket R-266 (etap 9, czwarta część podziału R-258 przez D-281): sześć pozostałych limitów Limena, na które testy
 czekają (oczekiwanie locka, zamykanie starych kart, ponowienie zamknięcia karty, oczekiwanie steera na gotowość, czekanie
 `group stop` na członka, wywołanie Herdr w hooku), przechodzi na zegar z R-258, a skan w `test/structure.test.ts` trzyma
-klasę „test czeka na skrócony limit” na zerze. Stan: napisany 18.12 przy `f1285a3d`, `ready (D-281)`, po R-264 i R-265. -->
+klasę „test czeka na skrócony limit” na zerze. Stan: napisany 18.12 przy `f1285a3d`, `ready (D-281)`, po R-264 i R-265;
+decyzje 1 i 2 z R-265 (settle "0s" poza skanem, trzy uwagi recenzji R-265). -->
 
 # R-266 The other limits tests wait out run on the clock, and a scan holds the class at zero
 Vision: V-9
@@ -82,3 +83,15 @@ None: no on-disk format, command or hook interface changes; two test knobs becom
 `git revert $(git log --format=%H --grep='^R-266:' adrian-rebuild --)`.
 
 ## Decisions
+1. (2026-12-18, from R-265 Decision 2, settled by `limen-rebuild-129` under D-183; Adrian's to overturn) The scan of
+   Change 4 counts a gate file's `settle` above 0 and below its default; `"0s"`, which a test project writes since R-265,
+   turns the settle off, so no test waits it out, and the scan does not count it.
+2. (2026-12-18, R-265's review round 1 notes 1–3, carried by `limen-rebuild-129` as R-258's notes went to R-264; Adrian's
+   to overturn) (a) The two `[timeout: 1m]` tests of `test/job/criteria-runs.test.ts` ("a Check that outlives its time
+   limit …" and R-265 Decision 1's grace test) pass at R-265's start commit under the gate's 180 s timeout: each also
+   asserts that the run took less than the minute it moves the clock past (`result.ms < MINUTE_MS`), so a limit back on
+   real time fails it. (b) `test/structure.test.ts`'s `READ_WAITS` lists all of `src/clock.ts` for `limen seat
+   queue`'s read of `now`: the exception names only what a read command may reach (the clock's `now`), so a read
+   command that reaches `sleep`, `after` or `heldWithin` is still a finding. (c) `queueReport`
+   (`src/runtime/queue-report.ts`) reads `clock.now()` after its `readLoad()` sample, as the code before R-265 read
+   `Date.now()`, so `limen seat queue`'s settle and waits are as before.

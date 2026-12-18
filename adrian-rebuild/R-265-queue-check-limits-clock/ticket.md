@@ -1,8 +1,8 @@
 <!-- PL: Ticket R-265 (etap 9, trzecia część podziału R-258 przez D-281): progi i settle kolejki startowej oraz limit
 Checka w runnerze kryteriów przechodzą na zegar z R-258. Znaczniki czasu, z którymi kolejka porównuje teraz (`queued.since`,
 `last-start`), pochodzą z tego samego zegara; knob `LIMEN_CRITERIA_MINUTE_MS` odchodzi; poll kolejki zostaje realny.
-Decyzja 1 przenosi na zegar test łaski Checka dodany w R-264. Stan: napisany 18.12 przy `f1285a3d`, `ready`, po R-258 i
-R-264. -->
+Decyzja 1 przenosi na zegar test łaski Checka dodany w R-264. Stan: `done` 18.12 (Decyzje 2 i 3 z
+rundy implementacji i bramki), po R-258 i R-264. -->
 
 # R-265 The start queue's thresholds and settle and a Check's limit run on the clock
 Vision: V-9
@@ -79,3 +79,26 @@ becomes a `removed` name.
 1. (2026-12-18, R-264's review round 2 note 4, settled by `limen-rebuild-128` under D-092; Adrian's to overturn) R-264's new
    test of a Check's grace on a failing clock (`test/job/criteria-runs.test.ts`, "LIMEN_CRITERIA_MINUTE_MS: \"1000\"")
    still waits the Check's real 1 s limit; this ticket moves it onto the clock with the test at its old line 183.
+2. (2026-12-18, the implementer's `BLOCKED` before any change, settled by `limen-rebuild-129` under D-183; Adrian's to
+   overturn) A test project's clock stands still and its `start-gate.json` sets a 1 ms settle (`test/test-project.ts:1160`),
+   so under Change 2 every later start in one project would wait for an advance; `settle` is read by `parseDuration`,
+   which refuses 0 (`src/job/job.ts:173`). (a): `start-gate.json`'s `settle` also takes `"0s"`, which turns the settle
+   off, through a validator of its own in `src/runtime/queue-reading.ts`; the test project writes `{"settle":"0s"}`; the
+   seat's default (60 s) and every other duration stay as they are; a doc sentence that names the settle's values says
+   so (D-278 (2)). Rejected: (b) the settle on the machine's clock, which drops Change 2 for L10 and AC-7's settle; (c) a
+   clock advance before each later start in about 20 test files, or hidden in the helpers, which shifts every exact
+   advance. Why: Change 2 and AC-7 stay whole, an older file reads as it did (no migration), and a settle that is off is
+   no shortened limit a test waits out (R-266 Decision 1). The implementer's open points 1–6 stand as it proposed them.
+3. (2026-12-18, the main session's gate after the implementer's `DONE`; protocol step 4, a fresh implementer by D-220 (4))
+   `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-265.gate` exit 1, 4601 of 4602 (tools 873 of
+   873): `test/cli/spawn.test.ts:1181` "a held gate starts its queued jobs by priority, then by queue time, and a dead
+   wrapper or a stopped job ahead holds none" expected "…, 3 ahead" and got "…, 2 ahead" (`:1193`). The test queues
+   `early` and then `late` with no clock move, so on the test project's still clock both `queued.since` are equal now
+   that the stamps come from the clock (Change 2), and the count of the jobs ahead (`src/runtime/start-queue.ts:340-345`)
+   and the start order by queue time meet a tie; the implementer's run of the file passed, so a tie's order is not
+   fixed. This ticket's change causes it (R-253 Decision 1), so a fresh implementer fixes it: every test whose result
+   depends on the queue-time order of jobs queued in one project moves the project's clock between those spawns, this
+   one among them, and `outcome.md` lists each; whether equal stamps need an order of their own in code is the
+   implementer's to state in `outcome.md` with its reason (D-183; before this ticket `since` came from `new Date()`,
+   whose milliseconds tie as well). `fails-before.mjs` exit 0 (11 of 256 fail at HEAD and 6 are cancelled, in seven
+   files; `node_modules/.rebuild-review/R-265.fails`).

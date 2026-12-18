@@ -2748,6 +2748,10 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 		"src/runtime/coordinator-registration.ts",
 		"the registration's lock of `registerCoordinator` and `addCoordinatorSession`: the start tool and the wake hook",
 	],
+	[
+		"src/clock.ts",
+		"the timers a limit's owner arms on a clock and `heldWithin`'s poll; `limen seat queue` reads only the clock's `now`, the time its waits and its settle count to (R-265)",
+	],
 ]);
 
 /** A finding of the walk as `<command>: <module> <what>`. */

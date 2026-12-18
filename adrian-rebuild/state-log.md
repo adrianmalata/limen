@@ -12213,3 +12213,79 @@ and R-081, which the inventories split):
    script; an implementer's run of new tests at the old code may be refused by the auto-mode check (R-251), and then
    the main session's `fails-before.mjs` decides; a gate failure of a test the ticket does not change is measured by
    D-133's method as R-252 Decision 1 did, and one the ticket causes goes to a fresh implementer (R-253 Decision 1).
+
+`limen-rebuild-128` (2026-12-18, from about 10:20 CET): `close-previous` closed `limen-rebuild-127`; `log-previous` ran.
+R-081's variants sheet went to version 5 (`.night/sheets/Q-186.md`) after two D-250 (4) (b) checks in this session: the
+first (of version 3) found the README draft overstating land (no round limit in land; a `spec/`-only change needs no
+review), a false pro and a missing option in Q-189, and Q-188 (`SECURITY.md`) settled by A-050 (2) and the per-entry
+accepted risks of gate 2; the second (of version 4) found the README count (14 false lines of 91), Q-189's premise read
+into the prompt, and Q-190 (`package.json`'s `author`) settled by T-21. Asked: Q-186 (README), Q-187 (docs form),
+Q-189 (`main` after the rebuild), with a push; Q-188 and Q-190 are in the sheet's settled list. D-281: R-258 split
+into R-258, R-264, R-265, R-266 (each M, `delegated`, `night`), their `ticket.md` written from the inventory;
+R-258 `ready`, the others `ready (D-281)`. Adrian answered Q-186, Q-187 and Q-189 at about 10:55 (D-282, drafted, recorded
+after R-258). R-258 by the protocol: a fresh implementer `DONE` (five deviations), `compare --git` within its limits,
+gate 4589/4589 and tools 873/873, `fails-before.mjs` 6 of 259 fail at `ce2fbe9a`; review PASS in round 1, four notes
+(1, 2 and 4 to R-264 → Decision 3; 3 kept as an open point); the first reply was rejected for a heading the session's
+prompt misnamed, the resent one saved with Adrian's leave after the auto-mode check refused the write; R-258 `done`
+(`8419759f`). D-282 recorded with R-081's split (R-261–R-263) and R-267, rows `planned`. A slip of this session's first
+State write left a second, older `Next` after its own in `ce2fbe9a` and `8419759f`, and `log-previous` had moved
+`Next` items 4–8 to `state-log.md` as a paragraph of their own: this commit drops the older `Next` and puts items 4–8
+back without a blank line. R-264 by the protocol: the implementer's `BLOCKED` on AC-2, which contradicted Change 3
+(Decision 4, the same correction in R-265 and R-266), then `DONE`; gate 4595/4595; review FAIL in round 1 (three grace
+tests passed at HEAD; Decision 5); round 2 by a fresh implementer, gate 4600/4600, `fails-before.mjs` 24 of 374 at
+`a4433467` (each run's `test/clock.test.ts` process, which does not end at HEAD, ended by its PID); review PASS in round
+2; R-264 `done`. The weekly limit stood at 89 % at about 16:05. Handover to `limen-rebuild-129` at about 43 % of
+context (D-167).
+
+Next (for `limen-rebuild-129`, the handover of `limen-rebuild-128`, 2026-12-18, about 16:25; stage 9 goes on, the
+prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-265, R-266, R-261, R-262,
+R-263, R-267 and R-081):
+0. The night's settlements (R-259 Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3)
+   were listed to Adrian at about 11:00; he answered nothing yet on them.
+1. By day: R-265, then R-266, by the protocol; `fails-before.mjs` copies `test/clock.test.ts`, whose process does not
+   end at `a4433467`'s code, so end that one test process by its PID once it is the last file running (R-264 did, twice); a reviewer's prompt names the sections `## Criteria`,
+   `## Findings`, `## Taste questions` (R-258's first reply was rejected for `## Rule questions`).
+2. D-282 holds Adrian's answers to Q-186, Q-187 and Q-189 and the sheet's settled list; next, the `ticket.md` of R-261,
+   R-262, R-263 (from `evidence/inventories/R-081.md` §2, §4 and §7, with D-282) and R-267, each then `ready (D-282)`;
+   R-081's own `ticket.md` with D-282 in `## Decisions` (then `Run` `night`, D-054 (3)); item 3's GitHub step (private
+   vulnerability reporting, off today) into `## Deployment` with R-081.
+3. A night tonight only on Adrian's word (D-024): ask it in the evening with Q-191 (Q-190 was used by version 4 of the
+   sheet), with what is `ready` then (R-265, R-266; the docs parts once their `ticket.md` exist).
+4. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
+   the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
+   the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
+   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit; R-228's doctor on an
+   `EACCES` read and on the release's `.git` and `node_modules`. The coordinators were asked to `/quit` (D-247 (2));
+   the group proof repository `limen-group-proof` and the research account stay installed.
+5. Stray files for Adrian (`rm` and `mv` are denied to the sessions): R-264's implementer's copy of `a4433467`,
+   `~/.cache/limen-rebuild-gate/r264-before-01GQPp` (55 MB; `! rm -r /home/adrianmalata/.cache/limen-rebuild-gate/r264-before-01GQPp`); `/tmp/r214-round2-fails-before.txt` and
+   `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); today's
+   `node_modules/.rebuild-review/R-252.status-head-0` to `-9`, the night's `r254-explore.mjs` and the implementers'
+   files there are ignored and harmless.
+6. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
+   confirmation of R-227's night defaults (Decisions 3 and 4) and of today's choices settled under D-183 (R-234
+   Decisions 3–6, R-228 Decision 1, R-229 Decision 1, R-230 Decisions 1 and 2, R-236 Decisions 3 and 4), of the night's (R-239 Decisions 2–5) and of
+   D-275 with the tickets' own (R-246 Decisions 1–3, R-247 Decisions 1 and 2, R-248 Decisions 1 and 2).
+7. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); build its path
+   list from `git status --porcelain` without trimming the first line, which once cut a path's first letter (the
+   chain stopped at `git add`, nothing committed); after every review round `review-guard.mjs compare` and
+   `review-verdict.mjs` before any edit (protocol step 5); the main session's own `fails-before.mjs` run goes into
+   `outcome.md` → `## Fails before` before the review; a handover at 40–50 % of context at a safe point (D-167, kept by
+   D-220 (1)), never while the night's lock is held (D-102 (5)); a new `snapshot --git` after every change of a reserved
+   path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-128` is `limen-rebuild-129`. A new file goes into the index only after a round's `compare --git` and
+   out of it again before the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and
+   its prompt names the finding form (four parts, ` · ` between them) and says that `## Criteria` holds one line per
+   criterion and nothing else (R-254's first reply was rejected for a details list there). A tool input decodes ` `-style escapes into the
+   character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   so for a change of tests only no test fails in its copy: the implementer's in-tree runs are the proof (D-276 (4),
+   R-248 Decision 3), and an implementer's prompt says that `fails-before.mjs` is the main session's.
+8. Learned on 2026-12-17: in the REPL a chain of commands left running after its script returns stops after its first
+   call (twice the `fails-before.mjs` after a gate did not run), so a gate and `fails-before.mjs` are awaited in one
+   script; an implementer's run of new tests at the old code may be refused by the auto-mode check (R-251), and then
+   the main session's `fails-before.mjs` decides; a gate failure of a test the ticket does not change is measured by
+   D-133's method as R-252 Decision 1 did, and one the ticket causes goes to a fresh implementer (R-253 Decision 1).
