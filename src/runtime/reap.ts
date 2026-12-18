@@ -5,7 +5,9 @@
 // gone, the job stays running, with a line in its log and its `stuck` one attempt longer (R-032). The seat sweep
 // (src/runtime/sweeping.ts) is the reaper's one caller, and it also ends the scope a finished job left behind
 // (`endLeftoverScopes`). Whether a job holds any process at all, its wrapper or its scope, is `holdsProcesses`, which
-// the callers outside the reaper ask.
+// the callers outside the reaper ask. The grace waits on the process's clock (src/clock.ts, R-264), so a test passes
+// it by moving its clock; the KILL's own short wait and the polls of an end, which raises no event, stay in real time.
+import { type Clock, heldWithin, processClock, systemClock } from "../clock.ts";
 import { testKnob } from "../config.ts";
 import { finalizeJob, readScope } from "../job/finalize.ts";
 import { isTerminal } from "../job/job.ts";
@@ -25,7 +27,7 @@ import { otherBoot, ownerCheck, ownerState, startingJob } from "./liveness.ts";
 import { claimRecovery } from "./recovery.ts";
 
 export const STARTUP_GRACE_MS = 10 * 60_000;
-/** The grace between a TERM and a KILL (A-005, A-020: 10 s); the knob LIMEN_STOP_GRACE_MS shortens it. */
+/** The grace between a TERM and a KILL (A-005, A-020: 10 s), on the clock of the process that gives it (R-264). */
 const STOP_GRACE_MS = 10_000;
 /** How long a reap, a stop (src/job/stopping.ts) and a spawn's failed handshake wait for what they KILLed to be gone. */
 export const KILL_WAIT_MS = 1_000;
@@ -138,6 +140,7 @@ export async function reapDeadJobs(
 	jobsRoot: string,
 	seen: Map<string, number>,
 	now = Date.now(),
+	clock: Clock = processClock(),
 ): Promise<readonly JobFailure[]> {
 	const failed: JobFailure[] = [];
 	await eachRecord(jobsRoot, failed, async (id, jobDir, record) => {
@@ -162,7 +165,7 @@ export async function reapDeadJobs(
 			if (current?.state !== "running" || (await liveJob(current, now))) {
 				return;
 			}
-			await endDeadJob(jobDir, current);
+			await endDeadJob(jobDir, current, clock);
 			seen.delete(id);
 		} finally {
 			await release();
@@ -179,16 +182,16 @@ type Ending =
 /**
  * Ends the running job of `jobDir`, whose wrapper is dead or unknown, only once nothing of it is left (A-005): the
  * readings of its scope first, which the terminal record holds since the KILL may take the scope's folder; then its
- * scope, or, for a record without one (written before R-026), its wrapper's process group, by TERM, a grace and KILL;
- * then `failed`, with what was checked. A scope or group that is not gone, or whose state cannot be read, leaves the
- * job running with its identity, and one line in its log (T-01).
+ * scope, or, for a record without one (written before R-026), its wrapper's process group, by TERM, a grace on `clock`
+ * and KILL; then `failed`, with what was checked. A scope or group that is not gone, or whose state cannot be read,
+ * leaves the job running with its identity, and one line in its log (T-01).
  */
-async function endDeadJob(jobDir: string, record: JobRecord): Promise<void> {
+async function endDeadJob(jobDir: string, record: JobRecord, clock: Clock): Promise<void> {
 	const owner = await ownerCheck(record.identity);
 	const readings = await readScope(record);
 	const ending = record.scope
-		? await terminateScope(record.scope.unit, record.scope.cgroup)
-		: await terminateGroup(record.identity);
+		? await terminateScope(record.scope.unit, record.scope.cgroup, clock)
+		: await terminateGroup(record.identity, clock);
 	if (ending.kind === "not ended") {
 		await notEnded(jobDir, ending);
 		return;
@@ -222,9 +225,13 @@ async function notEnded(jobDir: string, ending: Extract<Ending, { kind: "not end
  * fails does. A job whose wrapper still runs is left alone: the wrapper finishes the job from inside its scope and ends
  * that scope last. A finished job keeps its `stuck` until the run sees its scope gone, also one the listing lacks: a
  * missing scope in a listing is no end (R-032 review round 1, note 6). A job that fails to read or to end is returned
- * with its failure, and the other jobs go on.
+ * with its failure, and the other jobs go on. The grace runs on `clock`.
  */
-export async function endLeftoverScopes(jobsRoot: string, live: ReadonlySet<string>): Promise<readonly JobFailure[]> {
+export async function endLeftoverScopes(
+	jobsRoot: string,
+	live: ReadonlySet<string>,
+	clock: Clock = processClock(),
+): Promise<readonly JobFailure[]> {
 	const failed: JobFailure[] = [];
 	await eachRecord(jobsRoot, failed, async (id, jobDir, record) => {
 		if (!(record && isTerminal(record.state))) {
@@ -249,7 +256,7 @@ export async function endLeftoverScopes(jobsRoot: string, live: ReadonlySet<stri
 			return;
 		}
 		try {
-			const ending = await terminateScope(unit, record.scope?.cgroup);
+			const ending = await terminateScope(unit, record.scope?.cgroup, clock);
 			if (ending.kind === "not ended") {
 				await notEnded(jobDir, ending);
 			} else {
@@ -264,12 +271,12 @@ export async function endLeftoverScopes(jobsRoot: string, live: ReadonlySet<stri
 }
 
 /**
- * TERM to every process of the scope `unit`, at most the grace for it to be gone, then KILL and at most `KILL_WAIT_MS`.
- * The scope holds every process of the job, `setsid` ones included (A-029), so its end is the job's. A signal whose
- * call fails is followed by one state read, and its failure goes into the line of whatever then decides the ending
- * (T-01).
+ * TERM to every process of the scope `unit`, at most the grace on `clock` for it to be gone, then KILL and at most
+ * `KILL_WAIT_MS`. The scope holds every process of the job, `setsid` ones included (A-029), so its end is the job's. A
+ * signal whose call fails is followed by one state read, and its failure goes into the line of whatever then decides
+ * the ending (T-01).
  */
-async function terminateScope(unit: string, cgroup: string | undefined): Promise<Ending> {
+async function terminateScope(unit: string, cgroup: string | undefined, clock: Clock): Promise<Ending> {
 	const failures: string[] = [];
 	const noted = (text: string) => [text, ...failures].join("; ");
 	const outcome = (state: ScopeState, how: string): Ending | undefined => {
@@ -278,10 +285,10 @@ async function terminateScope(unit: string, cgroup: string | undefined): Promise
 		}
 		return state.kind === "failed" ? { kind: "not ended", target: unit, reason: noted(state.detail) } : undefined;
 	};
-	const signalled = async (signal: ScopeSignal, wait: number): Promise<ScopeState> => {
+	const signalled = async (signal: ScopeSignal, wait: number, waitClock: Clock): Promise<ScopeState> => {
 		const sent = platform.signalScope(unit, signal);
 		if (sent.kind === "sent") {
-			return await scopeAfter(unit, cgroup, wait);
+			return await scopeAfter(unit, cgroup, wait, waitClock);
 		}
 		failures.push(`${signal} failed: ${sent.detail}`);
 		return platform.scopeState(unit, cgroup);
@@ -290,12 +297,12 @@ async function terminateScope(unit: string, cgroup: string | undefined): Promise
 	if (found) {
 		return found;
 	}
-	const termed = outcome(await signalled("SIGTERM", stopGraceMs()), "ended after TERM");
+	const termed = outcome(await signalled("SIGTERM", stopGraceMs(), clock), "ended after TERM");
 	if (termed) {
 		return termed;
 	}
 	const failedBeforeKill = failures.length;
-	const killed = outcome(await signalled("SIGKILL", KILL_WAIT_MS), "ended after KILL");
+	const killed = outcome(await signalled("SIGKILL", KILL_WAIT_MS, systemClock), "ended after KILL");
 	if (killed) {
 		return killed;
 	}
@@ -305,25 +312,32 @@ async function terminateScope(unit: string, cgroup: string | undefined): Promise
 	return { kind: "not ended", target: unit, reason: noted(reason) };
 }
 
-/** The state of the scope `unit` once it is no longer active or `milliseconds` passed, read every `GONE_POLL_MS`. */
-async function scopeAfter(unit: string, cgroup: string | undefined, milliseconds: number): Promise<ScopeState> {
-	const deadline = Date.now() + milliseconds;
-	for (;;) {
-		const state = platform.scopeState(unit, cgroup);
-		if (state.kind !== "active" || Date.now() >= deadline) {
-			return state;
-		}
-		await delay(GONE_POLL_MS);
-	}
+/**
+ * The state of the scope `unit` once it is no longer active or `clock` passed `milliseconds`, read every
+ * `GONE_POLL_MS`.
+ */
+async function scopeAfter(
+	unit: string,
+	cgroup: string | undefined,
+	milliseconds: number,
+	clock: Clock,
+): Promise<ScopeState> {
+	let state = platform.scopeState(unit, cgroup);
+	await heldWithin(clock, milliseconds, GONE_POLL_MS, () => {
+		state = platform.scopeState(unit, cgroup);
+		return state.kind !== "active";
+	});
+	return state;
 }
 
 /**
  * The same steps on the wrapper's process group, whose id is the wrapper's pid, for a record without a scope. A pid
  * that a live group holds is never given to a new process, so a process at that pid with another start time shows that
  * the job's group ended before it came. A process there whose start time the record lacks may be the wrapper or a
- * stranger that leads a group of its own, so the reaper signals no group it cannot tell apart (z. 14).
+ * stranger that leads a group of its own, so the reaper signals no group it cannot tell apart (z. 14). The grace runs on
+ * `clock`.
  */
-async function terminateGroup(identity: Identity | null): Promise<Ending> {
+async function terminateGroup(identity: Identity | null, clock: Clock): Promise<Ending> {
 	if (identity?.pid == null) {
 		return { kind: "gone", how: "no process group to end" };
 	}
@@ -346,14 +360,14 @@ async function terminateGroup(identity: Identity | null): Promise<Ending> {
 	if (!platform.processGroupAlive(pid)) {
 		return { kind: "gone", how: `${group} was gone` };
 	}
-	for (const [signal, wait, how] of [
-		["SIGTERM", stopGraceMs(), "ended after TERM"],
-		["SIGKILL", KILL_WAIT_MS, "ended after KILL"],
+	for (const [signal, wait, waitClock, how] of [
+		["SIGTERM", stopGraceMs(), clock, "ended after TERM"],
+		["SIGKILL", KILL_WAIT_MS, systemClock, "ended after KILL"],
 	] as const) {
 		if (platform.signalProcessGroup(pid, signal) === "denied") {
 			return notEnded(`${signal} to the group was not permitted`);
 		}
-		if (await waitForProcessGroup(pid, wait)) {
+		if (await waitForProcessGroup(pid, wait, waitClock)) {
 			return { kind: "gone", how: `${group} ${how}` };
 		}
 	}
@@ -361,15 +375,12 @@ async function terminateGroup(identity: Identity | null): Promise<Ending> {
 }
 
 /**
- * Whether the process group `pgid`, a wrapper's, is gone within `milliseconds`, read again every `GONE_POLL_MS`: the
- * grace of a group after a TERM, before a KILL and before the end of the job's scope.
+ * Whether the process group `pgid`, a wrapper's, is gone before `clock` passes `milliseconds`, read again every
+ * `GONE_POLL_MS`: the grace of a group after a TERM on the caller's clock, and the short wait after a KILL on the
+ * machine's. The clock's failure is thrown (R-264 Decision 3 (a)).
  */
-export async function waitForProcessGroup(pgid: number, milliseconds: number): Promise<boolean> {
-	const deadline = Date.now() + milliseconds;
-	while (platform.processGroupAlive(pgid) && Date.now() < deadline) {
-		await delay(GONE_POLL_MS);
-	}
-	return !platform.processGroupAlive(pgid);
+export async function waitForProcessGroup(pgid: number, milliseconds: number, clock: Clock): Promise<boolean> {
+	return await heldWithin(clock, milliseconds, GONE_POLL_MS, () => !platform.processGroupAlive(pgid));
 }
 /**
  * One reap of `jobsRoot` as the seat sweep runs it (R-032): a first sighting of each dead running job, the confirmation
@@ -389,11 +400,12 @@ function reapConfirmMs(): number {
 	return Number.isFinite(raw) && raw > 0 ? raw : 10_000;
 }
 /**
- * The grace a stop (src/job/stopping.ts), an exhaustion, a TERM the wrapper forwards (src/runtime/wrapper.ts) and a
- * reap give a TERM.
+ * The grace a stop (src/job/stopping.ts), an exhaustion, a TERM the wrapper forwards (src/runtime/wrapper.ts), a reap,
+ * a criteria run's timeout (src/job/criteria-runs.ts) and a research run's end (src/research/engine-run.ts) give a TERM:
+ * 10 s, a constant, on the clock of the process that gives it (R-264), so a test passes it by moving its clock and no
+ * knob shortens it.
  */
 export function stopGraceMs(): number {
-	const raw = Number(testKnob("LIMEN_STOP_GRACE_MS"));
-	return Number.isFinite(raw) && raw > 0 ? raw : STOP_GRACE_MS;
+	return STOP_GRACE_MS;
 }
 const delay = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));

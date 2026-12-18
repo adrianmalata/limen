@@ -7,8 +7,9 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
+import type { Clock } from "../../src/clock.ts";
 import { folderLive } from "../../src/job/migration.ts";
 import { type Identity, type JobRecord, readRecord, type Scope } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
@@ -16,14 +17,17 @@ import { jobScope } from "../../src/runtime/launcher.ts";
 import { ownerState } from "../../src/runtime/liveness.ts";
 import { endLeftoverScopes, holdsProcesses, liveJob, reapDeadJobs } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
+import { manualClock } from "../manual-clock.ts";
 import {
 	failingSystemctl,
 	fakeCgroup,
 	fakeSystemd,
 	OTHER_BOOT,
 	own,
+	processExited,
 	SCOPE_READINGS,
 	scopeProcess,
+	until,
 	writeRecord,
 } from "../test-project.ts";
 
@@ -84,10 +88,18 @@ function scopeOf(cgroups: string, id: string): Scope {
 	return { unit, cgroup: fakeCgroup(unit), memoryPeakBytes: null, cpuMicroseconds: null, oomKills: null };
 }
 
-/** Two passes of the reaper over `jobs`: a first sighting at `now`, and its confirmation 11 s later. */
-async function reapConfirmed(jobs: string, seen = new Map<string, number>(), now = Date.now()): Promise<void> {
-	await reapDeadJobs(jobs, seen, now);
-	await reapDeadJobs(jobs, seen, now + 11_000);
+/**
+ * Two passes of the reaper over `jobs`: a first sighting at `now`, and its confirmation 11 s later, whose grace runs on
+ * `clock` when it is given, else on the process's.
+ */
+async function reapConfirmed(
+	jobs: string,
+	seen = new Map<string, number>(),
+	now = Date.now(),
+	clock?: Clock,
+): Promise<void> {
+	await reapDeadJobs(jobs, seen, now, clock);
+	await reapDeadJobs(jobs, seen, now + 11_000, clock);
 }
 
 /** The messages of the Limen lines of the job's log that start with `start`, without their time. */
@@ -218,12 +230,11 @@ test("A-005: a job whose wrapper was killed alone stays running until its scope 
 });
 
 /**
- * A running job whose wrapper was killed alone and whose scope holds an engine that ignores TERM, under a grace of
- * 200 ms, so that only the reaper's KILL ends the scope; `ignored` is the file the engine marks at each TERM.
+ * A running job whose wrapper was killed alone and whose scope holds an engine that ignores TERM, so that only the
+ * reaper's KILL ends the scope; `ignored` is the file the engine marks at each TERM.
  */
 async function deafJob(t: TestContext) {
 	const { jobs, folder, cgroups } = await jobsFolder(t);
-	withEnvironment(t, { LIMEN_STOP_GRACE_MS: "200" });
 	const wrapper = await killedWrapper(t);
 	const id = "2026-11-22-deaf-1a2b3c4d";
 	const scope = scopeOf(cgroups, id);
@@ -233,12 +244,33 @@ async function deafJob(t: TestContext) {
 	return { jobs, cgroups, wrapper, scope, job, ignored, engine };
 }
 
+/** The grace between the reaper's TERM and its KILL (A-005, A-020). */
+const GRACE_MS = 10_000;
+
+/**
+ * The reap of the deaf job of `deafJob` under the manual clock it runs on: once the reaper armed its grace and the
+ * engine ignored the TERM, the clock moves to the grace's last millisecond, whose pending deadline is returned, and then
+ * past it, so the KILL comes by the order of events and no test waits the grace (T-31 (4), R-264).
+ */
+async function reapedDeaf(t: TestContext, jobs: string, ignored: string): Promise<number[]> {
+	const { clock, armed, pending, advance } = manualClock();
+	const reaped = reapConfirmed(jobs, new Map(), Date.now(), clock);
+	await armed();
+	await until(dirname(ignored), () => existsSync(ignored), t.signal);
+	advance(GRACE_MS - 1);
+	const before = pending();
+	advance(1);
+	await reaped;
+	return before;
+}
+
 test("A-005: the reaper ends a scope whose engine ignores TERM by KILL once the grace passed", async (t) => {
 	const { jobs, wrapper, scope, job, ignored, engine } = await deafJob(t);
-	await reapConfirmed(jobs);
+	const grace = await reapedDeaf(t, jobs, ignored);
 	assert.deepEqual(
-		{ ignored: existsSync(ignored), engine: await engine.end(), failed: logged(job, "failed: ") },
+		{ grace, ignored: existsSync(ignored), engine: await engine.end(), failed: logged(job, "failed: ") },
 		{
+			grace: [GRACE_MS],
 			ignored: true,
 			engine: "SIGKILL",
 			failed: [
@@ -248,10 +280,33 @@ test("A-005: the reaper ends a scope whose engine ignores TERM by KILL once the 
 	);
 });
 
+// R-264 Decision 3 (a): a grace the reaper's clock cannot time ends at once, with no KILL, and the reap of that job fails
+// with the clock's named failure, which the seat sweep reports; the job stays running for the next confirmed reap.
+test("a reap whose clock fails in its grace fails that job with the clock's failure, sends no KILL and leaves the job running", async (t) => {
+	const { jobs, cgroups, scope, job, ignored, engine } = await deafJob(t);
+	const { clock, armed, fail } = manualClock();
+	const [seen, now] = [new Map<string, number>(), Date.now()];
+	await reapDeadJobs(jobs, seen, now, clock);
+	const reaped = reapDeadJobs(jobs, seen, now + 11_000, clock);
+	await armed();
+	await until(dirname(ignored), () => existsSync(ignored), t.signal);
+	const failure = fail();
+	const failed = await reaped;
+	assert.deepEqual(
+		{
+			failed: failed.map(({ jobDir, error }) => [jobDir, error === failure]),
+			state: (await readRecord(job))?.state,
+			scope: existsSync(join(cgroups, scope.cgroup)),
+			engine: processExited(engine.pid),
+		},
+		{ failed: [[job, true]], state: "running", scope: true, engine: false },
+	);
+});
+
 // The KILL removes the scope's folder with its readings, so the record holds what the reaper read before the TERM.
 test("the record of a reaped job holds the scope's readings taken before the TERM, though the KILL removed the scope's folder", async (t) => {
-	const { jobs, cgroups, scope, job } = await deafJob(t);
-	await reapConfirmed(jobs);
+	const { jobs, cgroups, scope, job, ignored } = await deafJob(t);
+	await reapedDeaf(t, jobs, ignored);
 	assert.deepEqual(
 		{ scope: (await readRecord(job))?.scope, folder: existsSync(join(cgroups, scope.cgroup)) },
 		{ scope: { ...scope, ...SCOPE_READINGS }, folder: false },

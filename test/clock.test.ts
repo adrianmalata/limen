@@ -25,6 +25,11 @@ function moveTo(file: string, ms: number): Promise<void> {
 	return atomicWrite(file, `${ms}\n`);
 }
 
+/** The `failed` of a timer whose clock must not fail in the test: a failure ends the test with its message. */
+function unfailing(error: LimenError): void {
+	assert.fail(`the clock failed: ${error.message}`);
+}
+
 test("a file clock's time is the number its file holds, not the machine's", async (t) => {
 	const file = await clockFile(t, 1_000);
 	const clock = fileClock(file);
@@ -45,10 +50,10 @@ test("a file clock fires a timer once its file's number reaches the timer's dead
 		fired.push(`${name} at ${clock.now()}`);
 		then?.();
 	};
-	clock.after(300, firing("300", last.resolve));
-	clock.after(200, firing("200"));
-	clock.after(100, firing("100", first.resolve));
-	const cancel = clock.after(500, firing("500"));
+	clock.after(300, firing("300", last.resolve), unfailing);
+	clock.after(200, firing("200"), unfailing);
+	clock.after(100, firing("100", first.resolve), unfailing);
+	const cancel = clock.after(500, firing("500"), unfailing);
 	await moveTo(file, 1_150);
 	await first.promise;
 	await moveTo(file, 1_300);
@@ -63,11 +68,15 @@ test("a cancelled timer of a file clock does not fire when its file passes the d
 	const clock = fileClock(file);
 	const fired: string[] = [];
 	const kept = Promise.withResolvers<void>();
-	const cancel = clock.after(100, () => fired.push("cancelled"));
-	clock.after(200, () => {
-		fired.push("kept");
-		kept.resolve();
-	});
+	const cancel = clock.after(100, () => fired.push("cancelled"), unfailing);
+	clock.after(
+		200,
+		() => {
+			fired.push("kept");
+			kept.resolve();
+		},
+		unfailing,
+	);
 	cancel();
 	await moveTo(file, 1_200);
 	await kept.promise;
@@ -82,7 +91,7 @@ test("a file clock's sleep ends once its file passes the time slept, and not at 
 		woke = true;
 	});
 	const earlier = Promise.withResolvers<boolean>();
-	clock.after(100, () => earlier.resolve(woke));
+	clock.after(100, () => earlier.resolve(woke), unfailing);
 	await moveTo(file, 1_100);
 	const wokeEarlier = await earlier.promise;
 	await moveTo(file, 1_200);
@@ -102,14 +111,15 @@ test("an abort ends a file clock's sleep at once with the signal's reason, and a
 
 /**
  * A Node process that arms a timer of 100 ms on the file clock of `file`, cancels it when `step` is "cancel", writes
- * "armed" and "fired" on stdout as they happen, and has nothing else to keep it alive; its output, once it holds
- * "armed", and its end, which the test `t` bounds.
+ * "armed", "fired" and, when the clock fails the timer, "failed" with the failure's code on stdout as they happen, and
+ * has nothing else to keep it alive; its output, once it holds "armed", and its end, which the test `t` bounds.
  */
 async function clockProcess(t: TestContext, file: string, step: "cancel" | "fire") {
 	const code = [
 		"const [module, file, step] = process.argv.slice(1);",
 		"const { fileClock } = await import(module);",
-		"const cancel = fileClock(file).after(100, () => process.stdout.write('fired\\n'));",
+		"const failed = (error) => process.stdout.write('failed ' + error.code + '\\n');",
+		"const cancel = fileClock(file).after(100, () => process.stdout.write('fired\\n'), failed);",
 		"if (step === 'cancel') { cancel(); }",
 		"process.stdout.write('armed\\n');",
 	].join("\n");
@@ -149,6 +159,16 @@ test("a process whose file clock's one timer fired exits by itself", async (t) =
 	assert.deepEqual([code, run.output()], [0, "armed\nfired\n"]);
 });
 
+// R-264 Decision 3 (a), R-258 review round 1 note 2: a file that stopped reading threw in the watch's callback, an
+// uncaught exception with no final line, which ended the process with exit code 1.
+test("a process whose file clock's file stops holding a number while a timer is pending ends that timer through its failed and exits by itself", async (t) => {
+	const file = await clockFile(t, 1_000);
+	const run = await clockProcess(t, file, "fire");
+	await atomicWrite(file, "soon\n");
+	const [code] = await run.exit;
+	assert.deepEqual([code, run.output()], [0, "armed\nfailed BAD_DATA\n"]);
+});
+
 // T-01: a test's clock that does not read is a named failure, never the machine's clock in its place.
 test("BAD_DATA: a file clock whose file holds no whole number, or is missing, fails naming the file", async (t) => {
 	const file = await clockFile(t, 1_000);
@@ -160,13 +180,68 @@ test("BAD_DATA: a file clock whose file holds no whole number, or is missing, fa
 		message: `${file}: expected a whole number of epoch milliseconds, got "soon\\n"`,
 	});
 	assert.throws(
-		() => fileClock(missing).after(100, () => {}),
+		() => fileClock(missing).now(),
 		(error: unknown) =>
 			error instanceof LimenError &&
 			error.class === "environment" &&
 			error.code === "BAD_DATA" &&
 			error.message.startsWith(`${missing}: `),
 	);
+});
+
+/** Whether `error` is the BAD_DATA of the clock file `file`, of the environment's class, its message naming the file. */
+function clockFileFailure(error: unknown, file: string): boolean {
+	return (
+		error instanceof LimenError &&
+		error.class === "environment" &&
+		error.code === "BAD_DATA" &&
+		error.message.startsWith(`${file}: `)
+	);
+}
+
+// R-264 Decision 3 (a): the time a timer is armed at could not be read, so `after` threw into whatever armed it, a
+// signal handler or a timer's callback among them; the owner's `failed` gets it now, once `after` has returned.
+test("a timer armed on a file clock whose file is missing never runs, and ends through its failed with BAD_DATA naming the file once the arming returned", async (t) => {
+	const file = await clockFile(t, 1_000);
+	const missing = join(dirname(file), "missing");
+	let returned = false;
+	let ran = false;
+	const failure = Promise.withResolvers<readonly [boolean, unknown]>();
+	fileClock(missing).after(
+		100,
+		() => {
+			ran = true;
+		},
+		(error) => failure.resolve([returned, error]),
+	);
+	returned = true;
+	const [afterReturn, error] = await failure.promise;
+	assert.deepEqual([afterReturn, clockFileFailure(error, missing), ran], [true, true, false]);
+});
+
+// R-264 Decision 3 (a), R-258 review round 1 note 2: the reading at the file's next event threw in the watch's
+// callback, as an uncaught exception, where the timer's owner never heard of it.
+test("a pending timer of a file clock whose file stops holding a number ends through its failed with BAD_DATA naming the file, and never runs", async (t) => {
+	const file = await clockFile(t, 1_000);
+	let ran = false;
+	const failure = Promise.withResolvers<unknown>();
+	fileClock(file).after(
+		100,
+		() => {
+			ran = true;
+		},
+		failure.resolve,
+	);
+	await atomicWrite(file, "soon\n");
+	const error = await failure.promise;
+	assert.deepEqual([clockFileFailure(error, file), ran], [true, false]);
+});
+
+test("a file clock's sleep rejects with BAD_DATA naming the file once its file stops holding a number", async (t) => {
+	const file = await clockFile(t, 1_000);
+	const rejected = assert.rejects(fileClock(file).sleep(100), (error: unknown) => clockFileFailure(error, file));
+	await atomicWrite(file, "soon\n");
+	await rejected;
 });
 
 // T-03: the knob is read in test mode alone (src/config.ts), so on the seat, where no process is in test mode, a

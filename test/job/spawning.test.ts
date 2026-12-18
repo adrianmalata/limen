@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { fileClock } from "../../src/clock.ts";
 import { readRecord } from "../../src/job/record.ts";
 import {
 	capturedVersions,
@@ -16,7 +17,7 @@ import {
 	waitForHandshake,
 } from "../../src/job/spawning.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
-import type { ProcessEnd, ScopedProcess } from "../../src/platform/platform.ts";
+import { type ProcessEnd, platform, type ScopedProcess } from "../../src/platform/platform.ts";
 import { mainGuardState } from "../../src/project/main-guard.ts";
 import { withEnvironment } from "../environment.ts";
 import { manualClock } from "../manual-clock.ts";
@@ -695,6 +696,29 @@ test("WRAPPER_NOT_READY: a wrapper still starting when the clock passes 10 s fai
 		message: `detached wrapper did not start (${cause}); inspect the job record`,
 	});
 	assert.deepEqual(await failure(job), ["failed", "launch", `detached wrapper did not become ready (${cause})`]);
+});
+
+// R-264 Decision 3 (b), R-258 review round 1 note 1: the wait read its clock before its `try`, so a clock that cannot
+// be read failed the spawn and left the launched wrapper running, with its job starting.
+test("a clock that cannot be read fails the wait with its BAD_DATA once Limen's TERM ended the launched wrapper, and fails the job", async (t) => {
+	const job = await startingJob(t);
+	const missing = join(dirname(job), "no-clock");
+	const wrapper = standIn(t);
+	await assert.rejects(waitForHandshake(job, wrapper, fileClock(missing)), {
+		class: "environment",
+		code: "BAD_DATA",
+		message: new RegExp(`^${missing}: `),
+	});
+	const [state, kind, detail] = await failure(job);
+	assert.deepEqual(
+		[
+			platform.processGroupAlive(wrapper.pid),
+			state,
+			kind,
+			String(detail).startsWith("detached wrapper did not become ready ("),
+		],
+		[false, "failed", "launch", true],
+	);
 });
 
 // A-099: a TERM from outside, a stop's or a sweep's, ends the wrapper's group before the bound; the end is caught at once,

@@ -57,7 +57,8 @@ Vision: V-9
 
 - AC-1: `node --test test/lock.test.ts test/integrations/herdr.test.ts test/cli/seat-sweep.test.ts test/cli/steer.test.ts
   test/cli/group.test.ts test/hook/wake.test.ts test/cli/github.test.ts test/config.test.ts` → exit 0.
-- AC-2: `git grep -n -E 'LIMEN_(LOCK_WAIT|LEFTOVER_TABS)_MS' -- test` → exit 1 (no match).
+- AC-2: `git grep -n -E 'LIMEN_(LOCK_WAIT|LEFTOVER_TABS)_MS' -- test ':!test/config.test.ts'` → exit 1 (no match; the
+  registry's inventory test names every `removed` name, R-264 Decision 4).
 - AC-3: `git grep -n -F 'timeout: 2_000' -- hook` → exit 1 (no match).
 - AC-4: `node --test test/structure.test.ts` → exit 0.
 - AC-5: `npx tsc --noEmit` → exit 0.

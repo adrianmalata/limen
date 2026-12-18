@@ -14,6 +14,7 @@ import { type Filing, writeCriteriaRun } from "../../src/job/record.ts";
 import { ticketNumberOf } from "../../src/job/rounds.ts";
 import { LEAD_HEADING } from "../../src/job/spawning.ts";
 import type { Answer } from "../../src/job/verdict.ts";
+import { limitMilliseconds } from "../../src/limit-registry.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
 import { ownerRequest } from "../../src/owner/request.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
@@ -25,6 +26,7 @@ import type { Criterion } from "../../src/spec/acceptance.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { snapshot } from "../snapshot.ts";
 import {
+	advanceClock,
 	agentFolder,
 	BRIDGED,
 	CLAUDE_CODE_VERSION,
@@ -125,21 +127,34 @@ before(async () => {
 });
 after(() => p.cleanup().finally(() => socket.close()));
 
-/** How long the job runs past its engine's start before the test looks: well past the 1 s the variable would give. */
-const PAST_LEAK_MS = 2_500;
+/**
+ * Where the test moves the job's clock: 80 % of the route's 90 minutes, its deadline steer's time, far past the 1 s
+ * that the variable would give, whose own steer would say 1 min is left and whose timeout would follow at once.
+ */
+const PAST_LEAK_MS = (limitMilliseconds("job-minutes") * 4) / 5;
 
 test("a spawn from an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job on its route's time limit, which outlives 1 s", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block", [], { env: { LIMEN_TIMEOUT_MS: "1000" } });
 	const dir = jobDir(p, id);
-	// The wrapper logs "worker started" just before it sets its timeout; a job that times out ends the wait as well.
-	const started = () => Date.parse(/\[limen (\S+)\] worker started/.exec(jobFile(p, id, "log"))?.[1] ?? "");
-	await until(dir, () => isTerminal(jobState(p, id)) || Date.now() - started() > PAST_LEAK_MS, t.signal);
+	// The wrapper logs "worker started" once it armed its limits on the project's clock (R-264), which the test then
+	// moves; the steer that comes, or the job's end, ends the wait.
+	await until(dir, () => jobFile(p, id, "log").includes("] worker started"), t.signal);
+	await advanceClock(p, PAST_LEAK_MS);
+	const inbox = join(dir, "steer", "inbox");
+	const steers = () =>
+		existsSync(inbox) ? readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")) : [];
+	await until(dir, () => isTerminal(jobState(p, id)) || steers().length > 0, t.signal);
 	const log = jobFile(p, id, "log");
 	assert.deepEqual(
-		[jobState(p, id), log.match(/timeout after \d+ms/)?.[0], log.match(/worker started, time limit (\S+)/)?.[1]],
-		["running", undefined, "1h30m"],
+		[
+			jobState(p, id),
+			log.match(/timeout after \d+ms/)?.[0],
+			log.match(/worker started, time limit (\S+)/)?.[1],
+			steers().map((steer) => steer.includes('"text":"18 min left before the timeout: ')),
+		],
+		["running", undefined, "1h30m", [true]],
 	);
 	assert.equal(limen(p, ["stop", id, "test stop"]).status, 0);
 	assert.equal(waitJob(p, id), "stopped");

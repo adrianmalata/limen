@@ -169,7 +169,12 @@ function readHead(client: Socket, clock: Clock): Promise<Head> {
 			}
 		};
 		const onEnd = () => done({ kind: "refused", why: "the client closed before its request head ended" });
-		cancel = clock.after(HEAD_MS, () => done({ kind: "refused", why: `no request head within ${HEAD_MS / 1000} s` }));
+		// A clock that fails refuses the connection with its failure, as a bound that passed does (R-264 Decision 3 (a)).
+		cancel = clock.after(
+			HEAD_MS,
+			() => done({ kind: "refused", why: `no request head within ${HEAD_MS / 1000} s` }),
+			(error) => done({ kind: "refused", why: error.message }),
+		);
 		client.on("data", onData);
 		client.once("end", onEnd);
 		client.once("close", onEnd);
@@ -239,7 +244,11 @@ function refuseConnection(client: Socket, clock: Clock, once: (line: string) => 
 	const allow = refusal.status === 405 ? "Allow: CONNECT\r\n" : "";
 	const status = `HTTP/1.1 ${refusal.status} ${STATUS_TEXT[refusal.status]}`;
 	client.end(`${status}\r\n${allow}Connection: close\r\nContent-Length: 0\r\n\r\n`);
-	const cancel = clock.after(HEAD_MS, () => client.destroy());
+	const cancel = clock.after(
+		HEAD_MS,
+		() => client.destroy(),
+		() => client.destroy(),
+	);
 	client.once("close", cancel);
 	client.resume();
 }
@@ -256,7 +265,11 @@ function upstreamOpened(upstream: Socket, address: string, clock: Clock): Promis
 				resolve(unopened);
 			}
 		};
-		cancel = clock.after(CONNECT_MS, () => done(`no connection to ${address} within ${CONNECT_MS / 1000} s`));
+		cancel = clock.after(
+			CONNECT_MS,
+			() => done(`no connection to ${address} within ${CONNECT_MS / 1000} s`),
+			(error) => done(`no connection to ${address}: ${error.message}`),
+		);
 		upstream.once("connect", () => done(undefined));
 		upstream.once("error", (error) => done(`no connection to ${address}: ${error.message}`));
 	});
@@ -275,14 +288,18 @@ function tunnel(client: Socket, upstream: Socket, rest: Buffer, clock: Clock): v
 		upstream.destroy();
 	};
 	const watch = (wait: number) => {
-		cancel = clock.after(wait, () => {
-			const idle = clock.now() - last;
-			if (idle >= IDLE_MS) {
-				close();
-			} else {
-				watch(IDLE_MS - idle);
-			}
-		});
+		cancel = clock.after(
+			wait,
+			() => {
+				const idle = clock.now() - last;
+				if (idle >= IDLE_MS) {
+					close();
+				} else {
+					watch(IDLE_MS - idle);
+				}
+			},
+			close,
+		);
 	};
 	watch(IDLE_MS);
 	client.once("close", close);

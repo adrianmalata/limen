@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before, describe, type TestContext } from "node:test";
+import { isTerminal } from "../../src/job/job.ts";
 import { readRecord } from "../../src/job/record.ts";
 import { stopJob } from "../../src/job/stopping.ts";
 import { completionWake } from "../../src/job/wake-text.ts";
@@ -16,6 +17,8 @@ import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { snapshot } from "../snapshot.ts";
 import {
+	advanceClock,
+	breakClock,
 	fakeCgroup,
 	fakeSystemd,
 	git,
@@ -30,6 +33,7 @@ import {
 	registerThisProcess,
 	repository,
 	spawnJob,
+	start,
 	type TestProject,
 	testProject,
 	until,
@@ -200,11 +204,19 @@ test("a plain stop that replaces a declared done before the end removes doneBy, 
 	);
 });
 
+/** The grace between a stop's TERM and its KILL (A-020), which the tests pass by moving the project's clock. */
+const STOP_GRACE_MS = 10_000;
+/** The line of a wrapper that waits at the end gate LIMEN_END_GATE (D-029) once its engine ended. */
+const END_GATE_LINE = "engine ended; waiting for the test gate";
+
 // R-045 Decision 17 F1, T-16: the stop's line is what its caller reads of the end, and the stop marks the caller as
 // told, so it names the end the record holds: a read-only role's declared done after a write ends `failed` (A-081).
 // Each wrapper waits at the end gate LIMEN_END_GATE (D-029), whose file never appears, once its engine ended, so the
 // stop's own transition ends the job, by the order of events. Each stop descends from this process, the registered
-// coordinator (R-186 Decision (4)).
+// coordinator (R-186 Decision (4)). The held wrapper outlives the stop's TERM, so the stop waits its grace on the
+// project's clock (R-264), armed before its transition. Once the record is terminal and the wrapper waits at the gate,
+// with no timer of its own on the clock, the test moves the clock past the worker's grace, and breaks the clock in the
+// review's, whose failure the stop keeps as the job's side failure, a line of its log (R-264 Decision 3 (a)).
 test("a stop --done of a review job whose script committed prints the failed end its record holds, while a worker's prints done", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
@@ -219,17 +231,29 @@ test("a stop --done of a review job whose script committed prints the failed end
 	for (const id of [worker, review]) {
 		await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
 	}
-	const stop = (id: string) => limen(p, ["stop", id, "--done", "accepted"], { env: { LIMEN_STOP_GRACE_MS: "200" } });
-	const [workerStop, reviewStop] = [stop(worker), stop(review)];
+	const stopping = async (id: string) => {
+		const run = start(p, ["stop", id, "--done", "accepted"]);
+		const gated = () => isTerminal(jobState(p, id)) && jobFile(p, id, "log").includes(END_GATE_LINE);
+		await until(jobDir(p, id), gated, t.signal);
+		return run;
+	};
+	const workerRun = await stopping(worker);
+	await advanceClock(p, STOP_GRACE_MS);
+	const workerStop = await workerRun.done;
+	const reviewRun = await stopping(review);
+	const failure = await breakClock(p);
+	const reviewStop = await reviewRun.done;
 	const head = git(jobRecord(p, review)?.worktree ?? "", "rev-parse", "HEAD").slice(0, 12);
 	assert.deepEqual(
 		{
 			worker: [workerStop.status, outputText(workerStop), jobState(p, worker)],
 			review: [reviewStop.status, outputText(reviewStop), jobRecord(p, review)?.failure?.kind],
+			grace: jobFile(p, review, "log").includes(`the stop's TERM grace: ${failure}`),
 		},
 		{
 			worker: [0, `done ${worker}: accepted\n`, "done"],
 			review: [0, `failed ${review}: read-only-violation: HEAD moved ${tip}..${head}\n`, "read-only-violation"],
+			grace: true,
 		},
 	);
 });

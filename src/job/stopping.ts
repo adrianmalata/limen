@@ -8,6 +8,7 @@
 // reason's text (A-032, D-243 (11)). Only the registered coordinator declares a done (R-186 Decision (4)), and a later
 // stop's request replaces both, so a plain stop removes the declaration (R-186 Decision (5)).
 import { mkdir } from "node:fs/promises";
+import { processClock, systemClock } from "../clock.ts";
 import { runOperation, stepFailure } from "../operation.ts";
 import { isRefusal, LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
@@ -150,14 +151,16 @@ async function endJob(
 	// The wrapper's group gets TERM, then KILL when it still runs after its grace. A process outside the group, such as
 	// one the engine detached, is left to the end of the job's scope, which the winner of the transition sends after
 	// this grace (A-029), so the grace is a side channel of the stop: its failure is the job's side failure (T-01, R-234
-	// Decision 1), and the grace rejects only when that write fails too; each way out awaits it.
+	// Decision 1), a failure of its clock's included, and the grace rejects only when that write fails too; each way out
+	// awaits it. The grace runs on the process's clock (R-264), armed here before the stop's transition.
 	const result = platform.signalProcessGroup(pid, "SIGTERM");
 	const kept: SideFailureSink = { add: (failure) => recordSideFailure(jobDir, sideFailure(failure)) };
+	const clock = processClock();
 	const grace = bestEffort(kept, "the stop's TERM grace", async () => {
-		if (result !== "missing" && !(await waitForProcessGroup(pid, stopGraceMs()))) {
+		if (result !== "missing" && !(await waitForProcessGroup(pid, stopGraceMs(), clock))) {
 			await appendLimenLog(jobDir, "TERM grace elapsed; sending KILL");
 			platform.signalProcessGroup(pid, "SIGKILL");
-			await waitForProcessGroup(pid, KILL_WAIT_MS);
+			await waitForProcessGroup(pid, KILL_WAIT_MS, systemClock);
 		}
 	});
 	await steps.signalled?.();

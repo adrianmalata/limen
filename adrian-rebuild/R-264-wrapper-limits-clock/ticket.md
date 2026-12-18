@@ -61,7 +61,7 @@ Vision: V-9
 - AC-1: `node --test test/runtime/wrapper.test.ts test/runtime/job-setup.test.ts test/runtime/reap.test.ts
   test/cli/stop.test.ts test/job/criteria-runs.test.ts test/research/engine-run.test.ts test/cli/spawn.test.ts
   test/hook/wake.test.ts test/config.test.ts` → exit 0.
-- AC-2: `git grep -n -F 'LIMEN_STOP_GRACE_MS' -- test` → exit 1 (no match).
+- AC-2: `git grep -n -F 'LIMEN_STOP_GRACE_MS' -- test ':!test/config.test.ts'` → exit 1 (no match; Decision 4).
 - AC-3: `git grep -n -E '(toolStall|prepare): "[0-9]+s"|workerTimeout\(p, "[0-9]+s"\)' -- test` → exit 1 (no match).
 - AC-4: `git grep -n -F 'timeout:' -- src/runtime/job-setup.ts` → exit 1 (no match).
 - AC-5: `node --test test/structure.test.ts` → exit 0.
@@ -100,3 +100,27 @@ None: no on-disk format, command or hook changes; one test knob becomes a `remov
    `waitForHandshake` (`src/job/spawning.ts`) arms its timer inside its `try`, so a clock that cannot be read still
    ends the launched wrapper with TERM, 1 s, KILL; (c) `test/manual-clock.ts` builds its sleep from `src/clock.ts`
    instead of a copy, since `fails-before.mjs` now copies tests over a HEAD that has the module.
+4. (2026-12-18, the implementer's `BLOCKED`, settled by `limen-rebuild-128` under D-183, a criterion that contradicted its
+   own Change; Adrian's to overturn) AC-2 read "no file of `test/` names `LIMEN_STOP_GRACE_MS`", which Change 3's
+   `removed` entry forbids: `test/config.test.ts`'s inventory test lists every registry name literally, and its
+   replacement map names each `removed` name's replacement, as it does `LIMEN_HANDSHAKE_MS`. AC-2 means that no test
+   sets the knob, so it excludes `test/config.test.ts`; the name stays there in the `removed` list and the replacement
+   map. Rejected: no registry entry (`limen status` would no longer name a stale setting); a split spelling that only
+   passes the grep. The same correction goes to R-265's and R-266's AC-2.
+5. (2026-12-18, review round 1, FAIL; the findings to fix, for a fresh implementer; settled by `limen-rebuild-128` under
+   D-183, Adrian's to overturn)
+   (a) Finding 1, blocking: the grace tests at `test/runtime/wrapper.test.ts:769`, `test/cli/stop.test.ts:216` and
+   `test/job/criteria-runs.test.ts:298` each fail at `a4433467` and prove that their grace runs on the clock: after the
+   TERM's sign (the wrapper's "SIGTERM received" line, the stop's terminal record, the run's end gate) the test breaks
+   the test project's clock file and asserts that grace's clock-failure side failure, and the path that advances past
+   10 s stays where it proves the KILL; no real wait (T-31). The implementer's in-tree run at `a4433467` shows each
+   failing.
+   (b) Note 2: a clock that fails during a criteria run's grace still ends the Check's scope (`platform.endScope` runs
+   whatever the grace's sleep does), with a test.
+   (c) Note 3: a test of the clock-failure path (`manualClock().fail` or a broken clock file) at each of this ticket's
+   other sites: the reaper's grace, the `--prepare` limit and the research runner's limit and grace; the egress proxy's
+   four timers go to `outcome.md` → Open points.
+6. (2026-12-18, round 2's deviation 8, settled by `limen-rebuild-128` under D-183 as R-264's deviation 6 of round 1 was;
+   Adrian's to overturn) A clock that fails during a criteria run's grace ends the Check's scope, keeps the Check's
+   timed-out result and writes one line naming the clock's failure in the job's log; it does not reject the run, since
+   nothing reads the runner's output and a rejected run would stay pending until the sweep with its result lost.

@@ -2104,3 +2104,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10)
 - Commit: R-258
 - Rollback: git revert $(git log --format=%H --grep='^R-258:' adrian-rebuild --)
+
+## 2026-12-18 R-264 The wrapper's limits and the TERM's grace run on the clock
+- What: `src/clock.ts` (`after`'s required `failed`, `heldWithin`, no throw from a callback); `src/runtime/wrapper.ts` (the time limit, the 80 % steer, the group deadline, the stall window and both graces on the clock; the signs armed before their lines); `src/runtime/reap.ts`, `src/job/stopping.ts`, `src/job/criteria-runs.ts` (`termAndGrace`), `src/research/engine-run.ts` (graces and the research limit on the clock); `src/runtime/job-setup.ts` (the `--prepare` limit a clock timer); `src/job/spawning.ts` (the handshake's timer inside its `try`); `src/config.ts` (`LIMEN_STOP_GRACE_MS` `removed`); `seat/egress-proxy.ts` (`failed` callbacks); `test/manual-clock.ts` (`clockOf`, `fail`), `test/test-project.ts` (`servedScope`, `breakClock`); the tests of the wrapper, stop, criteria runs, spawn, wake, job setup, reap, research runs, the clock, config and spawning
+- Why: T-31, T-03, D-278, D-281
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-264.gate` → exit 0 (4600/4600, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-264.fails` → exit 0 (24 of 374 fail or are cancelled at HEAD); review PASS in round 2
+- Measurement: unmeasured (plan.md → Measurement: M-10)
+- Commit: R-264
+- Rollback: git revert $(git log --format=%H --grep='^R-264:' adrian-rebuild --)

@@ -4892,8 +4892,8 @@ Columns:
 | R-258 | One clock that a test drives: the module, its test knob, the test project's clock file and the spawn's handshake on it | 9 | T-31, T-03, D-270, D-276, D-278, D-281 | R-257 | M | delegated | night | — | — | — | done |
 | R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | done |
 | R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | done |
-| R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | ready |
-| R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | ready (D-281) |
+| R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | done |
+| R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | ready |
 | R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | ready (D-281) |
 | R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | planned |
 | R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | planned |
@@ -7253,28 +7253,35 @@ prompt misnamed, the resent one saved with Adrian's leave after the auto-mode ch
 (`8419759f`). D-282 recorded with R-081's split (R-261–R-263) and R-267, rows `planned`. A slip of this session's first
 State write left a second, older `Next` after its own in `ce2fbe9a` and `8419759f`, and `log-previous` had moved
 `Next` items 4–8 to `state-log.md` as a paragraph of their own: this commit drops the older `Next` and puts items 4–8
-back without a blank line.
+back without a blank line. R-264 by the protocol: the implementer's `BLOCKED` on AC-2, which contradicted Change 3
+(Decision 4, the same correction in R-265 and R-266), then `DONE`; gate 4595/4595; review FAIL in round 1 (three grace
+tests passed at HEAD; Decision 5); round 2 by a fresh implementer, gate 4600/4600, `fails-before.mjs` 24 of 374 at
+`a4433467` (each run's `test/clock.test.ts` process, which does not end at HEAD, ended by its PID); review PASS in round
+2; R-264 `done`. The weekly limit stood at 89 % at about 16:05. Handover to `limen-rebuild-129` at about 43 % of
+context (D-167).
 
-Next (for `limen-rebuild-128` itself or its handover `limen-rebuild-129`, 2026-12-18, about 11:00; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-264, R-265, R-266, R-261,
-R-262, R-263, R-267 and R-081):
+Next (for `limen-rebuild-129`, the handover of `limen-rebuild-128`, 2026-12-18, about 16:25; stage 9 goes on, the
+prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-265, R-266, R-261, R-262,
+R-263, R-267 and R-081):
 0. The night's settlements (R-259 Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3)
    were listed to Adrian at about 11:00; he answered nothing yet on them.
-1. By day: R-264, R-265, R-266 in that order by the protocol; a reviewer's prompt names the sections `## Criteria`,
+1. By day: R-265, then R-266, by the protocol; `fails-before.mjs` copies `test/clock.test.ts`, whose process does not
+   end at `a4433467`'s code, so end that one test process by its PID once it is the last file running (R-264 did, twice); a reviewer's prompt names the sections `## Criteria`,
    `## Findings`, `## Taste questions` (R-258's first reply was rejected for `## Rule questions`).
 2. D-282 holds Adrian's answers to Q-186, Q-187 and Q-189 and the sheet's settled list; next, the `ticket.md` of R-261,
    R-262, R-263 (from `evidence/inventories/R-081.md` §2, §4 and §7, with D-282) and R-267, each then `ready (D-282)`;
    R-081's own `ticket.md` with D-282 in `## Decisions` (then `Run` `night`, D-054 (3)); item 3's GitHub step (private
    vulnerability reporting, off today) into `## Deployment` with R-081.
-3. A night tonight only on Adrian's word (D-024): ask it in the evening with Q-190's successor number, Q-191 (Q-190 was
-   used by version 4 of the sheet), with what is `ready` then.
+3. A night tonight only on Adrian's word (D-024): ask it in the evening with Q-191 (Q-190 was used by version 4 of the
+   sheet), with what is `ready` then (R-265, R-266; the docs parts once their `ticket.md` exist).
 4. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
    the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
    the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
    `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit; R-228's doctor on an
    `EACCES` read and on the release's `.git` and `node_modules`. The coordinators were asked to `/quit` (D-247 (2));
    the group proof repository `limen-group-proof` and the research account stay installed.
-5. Stray files for Adrian (`rm` and `mv` are denied to the sessions): `/tmp/r214-round2-fails-before.txt` and
+5. Stray files for Adrian (`rm` and `mv` are denied to the sessions): R-264's implementer's copy of `a4433467`,
+   `~/.cache/limen-rebuild-gate/r264-before-01GQPp` (55 MB; `! rm -r /home/adrianmalata/.cache/limen-rebuild-gate/r264-before-01GQPp`); `/tmp/r214-round2-fails-before.txt` and
    `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); today's
    `node_modules/.rebuild-review/R-252.status-head-0` to `-9`, the night's `r254-explore.mjs` and the implementers'
    files there are ignored and harmless.

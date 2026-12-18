@@ -26,7 +26,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
-import { type Clock, processClock } from "../clock.ts";
+import { type Clock, heldWithin, processClock, systemClock } from "../clock.ts";
 import type { WrapperValues } from "../config.ts";
 import { herdrBinary, openWatchTab } from "../integrations/herdr.ts";
 import { hunkBinary } from "../integrations/hunk.ts";
@@ -1797,7 +1797,9 @@ function lastLimenDetail(jobDir: string): string {
  * `clock` passes `HANDSHAKE_MS` from the call, or as soon as the wrapper's process ends with the job still starting, which
  * no later handshake follows. The error and the job's failure name which of the two applied (A-099). The clock is the
  * process's, whose time in a test project stands until its test moves it (R-258), so no load of the machine passes the
- * bound there; the record's re-read every `HANDSHAKE_POLL_MS` and the watch of the wrapper's end stay in real time.
+ * bound there; the record's re-read every `HANDSHAKE_POLL_MS` and the watch of the wrapper's end stay in real time. The
+ * bound is armed inside the wait's `try`, so a wait that fails, by a clock that cannot be read or a record that does
+ * not read, still ends the launched wrapper and the job, and throws its own failure (R-264 Decision 3 (b)).
  */
 export async function waitForHandshake(
 	jobDir: string,
@@ -1808,19 +1810,20 @@ export async function waitForHandshake(
 	void wrapper.ended.then((value) => {
 		end = value;
 	});
-	let late = false;
-	const cancel = clock.after(HANDSHAKE_MS, () => {
-		late = true;
-	});
 	try {
-		while (!late && end === undefined) {
-			if ((await readRecord(jobDir))?.state !== "starting") {
-				return;
-			}
-			await new Promise((resolve) => setTimeout(resolve, HANDSHAKE_POLL_MS));
-		}
-	} finally {
-		cancel();
+		await heldWithin(
+			clock,
+			HANDSHAKE_MS,
+			HANDSHAKE_POLL_MS,
+			async () => end !== undefined || (await readRecord(jobDir))?.state !== "starting",
+		);
+	} catch (error) {
+		await endWrapper(wrapper.pid);
+		const why = error instanceof Error ? error.message : String(error);
+		throw await cleanedUp(error, async () => {
+			const detail = `detached wrapper did not become ready (its wait failed: ${why})`;
+			await finalizeJob(jobDir, { state: "failed", failure: { kind: "launch", detail } });
+		});
 	}
 	// A wrapper that moved the job and then ended at once ran, so the record is read once more after its end.
 	if ((await readRecord(jobDir))?.state !== "starting") {
@@ -1831,11 +1834,7 @@ export async function waitForHandshake(
 		end === undefined
 			? `it did not leave starting within ${HANDSHAKE_MS / 1000} s`
 			: `it ended with ${end.signal ?? `exit code ${end.code ?? "unknown"}`} before its handshake`;
-	platform.signalProcessGroup(wrapper.pid, "SIGTERM");
-	if (!(await waitForProcessGroup(wrapper.pid, 1_000))) {
-		platform.signalProcessGroup(wrapper.pid, "SIGKILL");
-		await waitForProcessGroup(wrapper.pid, KILL_WAIT_MS);
-	}
+	await endWrapper(wrapper.pid);
 	throw await cleanedUp(
 		environmentError("WRAPPER_NOT_READY", `detached wrapper did not start (${cause}); inspect the job record`),
 		async () => {
@@ -1843,4 +1842,13 @@ export async function waitForHandshake(
 			await finalizeJob(jobDir, { state: "failed", failure: { kind: "launch", detail } });
 		},
 	);
+}
+
+/** Limen's own end of a wrapper that did not hand shake: TERM to its group, 1 s, then KILL, on the machine's clock. */
+async function endWrapper(pid: number): Promise<void> {
+	platform.signalProcessGroup(pid, "SIGTERM");
+	if (!(await waitForProcessGroup(pid, 1_000, systemClock))) {
+		platform.signalProcessGroup(pid, "SIGKILL");
+		await waitForProcessGroup(pid, KILL_WAIT_MS, systemClock);
+	}
 }

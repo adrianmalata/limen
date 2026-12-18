@@ -3,29 +3,39 @@
  * there, never on `Date.now()` and Node's timers directly. A process runs on the machine's clock, or, in test mode with
  * the test knob LIMEN_CLOCK, on the clock of the file it names, whose time only a test moves, so no load of the machine
  * passes a limit in a test and no test waits one out (T-31 (3), (4)); an in-process test hands a limit a manual clock
- * (test/manual-clock.ts). Calendar times, such as a record's stamps and a job's id, stay on `Date`.
+ * (test/manual-clock.ts). Calendar times, such as a record's stamps and a job's id, stay on `Date`. A clock that fails,
+ * a file clock whose file no longer reads, ends each pending timer through its owner's `failed`, so the failure reaches
+ * the owner's own failure path, named, and never Node's uncaught exceptions (T-01, R-264 Decision 3 (a)).
  */
 import { type FSWatcher, readFileSync, watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { checkValue, matching } from "./boundary.ts";
 import { testKnob } from "./config.ts";
 import { LimenError, SYSTEM_FAILED } from "./outcome.ts";
+import { bestEffortSync, type SyncSideFailureSink } from "./side.ts";
 
 /** A process's time and its timers. */
 export type Clock = {
 	/** The time, in epoch milliseconds. */
 	readonly now: () => number;
-	/** Runs `run` once the time passes `ms` from now; the function it returns cancels that. */
-	readonly after: (ms: number, run: () => void) => () => void;
+	/**
+	 * Runs `run` once the time passes `ms` from now, or `failed` with the clock's named failure once the clock fails
+	 * before that, on a later turn and never inside this call; the function it returns cancels both. Each owner gives the
+	 * failure its own way out, which ends what the timer bounds (R-264 Decision 3 (a)).
+	 */
+	readonly after: (ms: number, run: () => void, failed: (error: LimenError) => void) => () => void;
 	/**
 	 * Resolves once the time passes `ms` from now; rejects with the signal's reason once `signal` aborts, at once when
-	 * it already has.
+	 * it already has, and with the clock's failure once the clock fails.
 	 */
 	readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
 };
 
-/** A clock of the time `now` and the timer `after`, whose sleep waits on that timer, as every clock's does. */
-function clockOf(now: Clock["now"], after: Clock["after"]): Clock {
+/**
+ * A clock of the time `now` and the timer `after`, whose sleep waits on that timer, as every clock's does, the manual
+ * clock of the tests included (test/manual-clock.ts).
+ */
+export function clockOf(now: Clock["now"], after: Clock["after"]): Clock {
 	const sleep = (ms: number, signal?: AbortSignal): Promise<void> => {
 		const { promise, resolve, reject } = Promise.withResolvers<void>();
 		if (signal?.aborted) {
@@ -36,17 +46,24 @@ function clockOf(now: Clock["now"], after: Clock["after"]): Clock {
 			cancel();
 			reject(signal?.reason);
 		};
-		const cancel = after(ms, () => {
-			signal?.removeEventListener("abort", abort);
-			resolve();
-		});
+		const cancel = after(
+			ms,
+			() => {
+				signal?.removeEventListener("abort", abort);
+				resolve();
+			},
+			(error) => {
+				signal?.removeEventListener("abort", abort);
+				reject(error);
+			},
+		);
 		signal?.addEventListener("abort", abort, { once: true });
 		return promise;
 	};
 	return { now, after, sleep };
 }
 
-/** The machine's clock: the system's time and Node's timers. */
+/** The machine's clock: the system's time and Node's timers, which never fail. */
 export const systemClock: Clock = clockOf(
 	() => Date.now(),
 	(ms, run) => {
@@ -77,13 +94,30 @@ function fileTime(file: string): number {
 	return Number(time);
 }
 
-/** A timer of a file clock: its deadline on the file's time and what it runs. */
-type FileTimer = { readonly due: number; readonly run: () => void; live: boolean };
+/** The failure of the clock of `file` that `error` is: a reading's BAD_DATA as it is, else its folder's watch that failed. */
+function clockFailure(file: string, error: unknown): LimenError {
+	if (error instanceof LimenError) {
+		return error;
+	}
+	const why = error instanceof Error ? error.message : String(error);
+	const message = `${file}: the watch of its folder failed: ${why}`;
+	return new LimenError({ class: "environment", code: SYSTEM_FAILED, message, next: null, cause: error });
+}
+
+/** A timer of a file clock: its deadline on the file's time, what it runs, what it runs on a failure, and if it is armed. */
+type FileTimer = {
+	due: number;
+	readonly run: () => void;
+	readonly failed: (error: LimenError) => void;
+	live: boolean;
+};
 
 /**
  * The clock of the file `file`, which a test rewrites whole (src/atomic-write.ts): its time is the number the file holds,
  * and a timer fires once that number reaches the timer's deadline, the due timers earliest first. It watches the file's
- * folder only while a timer is pending, so a process with none can exit.
+ * folder only while a timer is pending, so a process with none can exit. A reading that fails, at an arming or at the
+ * folder's event, and a watch that fails end the pending timers they concern through their `failed`: the step that can
+ * throw runs in T-01's one function for that (src/side.ts), whose sink here hands the failure to the timers' owners.
  */
 export function fileClock(file: string): Clock {
 	const name = basename(file);
@@ -97,10 +131,23 @@ export function fileClock(file: string): Clock {
 			watcher = undefined;
 		}
 	};
+	/** Ends each of `ending` that is still pending through its `failed` with `error`, once. */
+	const fail = (ending: readonly FileTimer[], error: LimenError) => {
+		const live = ending.filter((timer) => timer.live);
+		for (const timer of live) {
+			timer.live = false;
+		}
+		settle();
+		for (const timer of live) {
+			timer.failed(error);
+		}
+	};
+	/** Where a reading at the folder's event puts its failure: every pending timer, whose time it was to read. */
+	const pendingFail: SyncSideFailureSink = { add: ({ error }) => fail(timers, clockFailure(file, error)) };
 	/** Fires each pending timer that the file's time reached, the earliest deadline first, once. */
 	const fire = () => {
-		if (timers.length > 0) {
-			const time = fileTime(file);
+		const time = timers.length > 0 ? bestEffortSync(pendingFail, "clock", () => fileTime(file)) : undefined;
+		if (time !== undefined) {
 			const due = timers.filter((timer) => timer.due <= time).sort((a, b) => a.due - b.due);
 			for (const timer of due) {
 				if (timer.live) {
@@ -111,21 +158,29 @@ export function fileClock(file: string): Clock {
 		}
 		settle();
 	};
-	const after = (ms: number, run: () => void) => {
-		const timer = { due: fileTime(file) + ms, run, live: true };
-		timers.push(timer);
+	/** Watches the file's folder unless it already does; a watch that fails later fails every pending timer. */
+	const watching = () => {
 		if (watcher === undefined) {
-			watcher = watch(dirname(file), (_event, changed) => {
+			const started = watch(dirname(file), (_event, changed) => {
 				if (changed === null || changed === name) {
 					fire();
 				}
 			});
-			// A failed watch would leave the timers unfired with no word, so it ends the process, naming the clock's file.
-			watcher.on("error", (cause) => {
-				const message = `${file}: the watch of its folder failed: ${cause.message}`;
-				throw new LimenError({ class: "environment", code: SYSTEM_FAILED, message, next: null, cause });
-			});
+			started.on("error", (cause) => fail(timers, clockFailure(file, cause)));
+			watcher = started;
 		}
+	};
+	const after = (ms: number, run: () => void, failed: (error: LimenError) => void) => {
+		const timer: FileTimer = { due: Number.POSITIVE_INFINITY, run, failed, live: true };
+		timers.push(timer);
+		// A reading or a watch that fails here ends this timer on the next turn, so its owner holds the cancel first.
+		const armingFail: SyncSideFailureSink = {
+			add: ({ error }) => queueMicrotask(() => fail([timer], clockFailure(file, error))),
+		};
+		bestEffortSync(armingFail, "clock", () => {
+			timer.due = fileTime(file) + ms;
+			watching();
+		});
 		// A rewrite between the reading above and the start of the watch raises no event, so the file is read once more.
 		queueMicrotask(fire);
 		return () => {
@@ -144,4 +199,45 @@ export function fileClock(file: string): Clock {
 export function processClock(): Clock {
 	const file = testKnob("LIMEN_CLOCK");
 	return file ? fileClock(file) : systemClock;
+}
+
+/**
+ * Whether `holds` gives true before `clock` passes `ms` from the call: it is read at once and again every `pollMs` of
+ * real time, since what it reads, a process's end or a file another process writes, raises no event here (A-005,
+ * A-099). The bound is a timer on `clock`, armed inside the `try`, so every way out cancels it; the clock's failure is
+ * thrown, for the caller's own way out (R-264 Decision 3).
+ */
+export async function heldWithin(
+	clock: Clock,
+	ms: number,
+	pollMs: number,
+	holds: () => boolean | Promise<boolean>,
+): Promise<boolean> {
+	const bound: { passed: boolean; failure?: LimenError } = { passed: false };
+	let cancel = () => {};
+	try {
+		cancel = clock.after(
+			ms,
+			() => {
+				bound.passed = true;
+			},
+			(error) => {
+				bound.failure = error;
+			},
+		);
+		for (;;) {
+			if (await holds()) {
+				return true;
+			}
+			if (bound.failure !== undefined) {
+				throw bound.failure;
+			}
+			if (bound.passed) {
+				return false;
+			}
+			await new Promise((resolve) => setTimeout(resolve, pollMs));
+		}
+	} finally {
+		cancel();
+	}
 }

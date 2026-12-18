@@ -93,11 +93,6 @@ export const ENVIRONMENT = {
 	LIMEN_HERDR: { kind: "test", carries: "the Herdr binary, or 0 for none, in place of herdr on PATH" },
 	LIMEN_HUNK: { kind: "test", carries: "the hunk binary, or 0 for none, in place of hunk on PATH" },
 	LIMEN_REAP_CONFIRM_MS: { kind: "test", carries: "the wait before a dead job is reaped, in place of 10 s" },
-	LIMEN_STOP_GRACE_MS: {
-		kind: "test",
-		carries:
-			"the grace between the TERM and the KILL of a stop, an exhaustion, a reap and a TERM the wrapper forwards, in place of 10 s",
-	},
 	LIMEN_END_GATE: {
 		kind: "test",
 		carries:
@@ -204,9 +199,9 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "the length of one minute of a criteria run's time limits, in place of 60 s",
 	},
-	// T-03 calls what affects limits a setting; this knob stays a test knob, as LIMEN_STOP_GRACE_MS and
-	// LIMEN_CRITERIA_MINUTE_MS, which shorten a limit, do, because test mode alone reads it: on the seat a process whose
-	// environment holds it runs on the machine's clock (src/clock.ts, R-258).
+	// T-03 calls what affects limits a setting; this knob stays a test knob, as LIMEN_CRITERIA_MINUTE_MS, which shortens
+	// a limit, does, because test mode alone reads it: on the seat a process whose environment holds it runs on the
+	// machine's clock (src/clock.ts, R-258).
 	LIMEN_CLOCK: {
 		kind: "test",
 		carries:
@@ -294,6 +289,12 @@ export const ENVIRONMENT = {
 		kind: "removed",
 		carries: "the tests' job agent folder",
 		replacement: "LIMEN_ENGINE_DIR, whose pi-agent folder is the job agent folder",
+	},
+	// R-264: the grace waits on the process's clock, so a test moves the tests' clock past it in place of shortening it.
+	LIMEN_STOP_GRACE_MS: {
+		kind: "removed",
+		carries: "the grace between the TERM and the KILL of a stop, an exhaustion, a reap and a TERM the wrapper forwards",
+		replacement: "the tests' clock, LIMEN_CLOCK, which a test moves past the 10 s grace",
 	},
 	LIMEN_PACKAGE: {
 		kind: "removed",

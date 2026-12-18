@@ -24,12 +24,14 @@ import { readFileSync } from "node:fs";
 import { appendFile, lstat, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
+import { type Clock, processClock } from "../clock.ts";
 import { researchEnvironment } from "../config.ts";
 import { isFailedStopReason } from "../job/finalize.ts";
 import { appendLimenLog, createRecord, engineStopKind, limitReset, readRecord, transition } from "../job/record.ts";
 import { withNewJobId } from "../job/reference.ts";
 import { enqueueSteer } from "../job/steer-inbox.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
+import type { LimenError } from "../outcome.ts";
 import { ENGINE_SETUP, engineInstall } from "../platform/engine-install.ts";
 import { platform } from "../platform/platform.ts";
 import { FIXED_FILE } from "../runtime/compaction.ts";
@@ -103,9 +105,10 @@ type TaskParts = { readonly rule: string; readonly inputs: string };
 
 /**
  * One run of the runner: the work folders settled, then at most one engine, of the first hand-off in name order with
- * no work folder and no collected run. A hand-off that does not read is named among the problems and skipped.
+ * no work folder and no collected run. A hand-off that does not read is named among the problems and skipped. The
+ * engine's time limit, its steer and the stop's grace run on `clock` (R-264), which a test hands in.
  */
-export async function runResearchRun(): Promise<RunnerReport> {
+export async function runResearchRun(clock: Clock = processClock()): Promise<RunnerReport> {
 	const report: RunnerReport = { lines: [], problems: [] };
 	const names = await handOffNames();
 	await settleWorkFolders(names, report);
@@ -121,7 +124,7 @@ export async function runResearchRun(): Promise<RunnerReport> {
 			report.problems.push(`the hand-off of ${words(name)} is no hand-off: ${handOff.why}`);
 			continue;
 		}
-		await runHandOff(name, handOff, report);
+		await runHandOff(name, handOff, report, clock);
 		break;
 	}
 	return report;
@@ -210,7 +213,7 @@ async function endRun(
  * any other runs its engine in a job-shaped folder and ends as the engine's end says, its end file first and then its
  * record, unless the runner's cgroup holds another process then, which leaves no end file.
  */
-async function runHandOff(name: string, handOff: HandOff, report: RunnerReport): Promise<void> {
+async function runHandOff(name: string, handOff: HandOff, report: RunnerReport, clock: Clock): Promise<void> {
 	const work = workFolder(name);
 	await makeDurableFolder(workRoot(), 0o700);
 	await mkdir(work, { mode: 0o700 });
@@ -222,7 +225,7 @@ async function runHandOff(name: string, handOff: HandOff, report: RunnerReport):
 		return;
 	}
 	const { id, jobDir } = await jobFolder(run, launch);
-	const ended = await runEngine(run, launch.role, id, jobDir, report);
+	const ended = await runEngine(run, { role: launch.role, id, jobDir }, report, clock);
 	if (ended.kind === "not alone") {
 		report.problems.push(`${runWords(handOff)} ${ended.why}, so it wrote no end file; the next run records it reaped`);
 		return;
@@ -438,10 +441,9 @@ type Exit = { readonly code: number | null; readonly signal: NodeJS.Signals | nu
  */
 async function runEngine(
 	run: Run,
-	role: JobRole,
-	id: string,
-	jobDir: string,
+	{ role, id, jobDir }: { readonly role: JobRole; readonly id: string; readonly jobDir: string },
 	report: RunnerReport,
+	clock: Clock,
 ): Promise<EngineEnd> {
 	const { handOff, work } = run;
 	const { provider, model, thinking, timeout } = handOff.route;
@@ -468,7 +470,7 @@ async function runEngine(
 		detached: true,
 		stdio: ["ignore", "pipe", "pipe"],
 	});
-	const watched = watchEngine(child, jobDir, timeout, handOff.role);
+	const watched = watchEngine(child, jobDir, { timeout, role: handOff.role, clock });
 	const exit = await watched.exit;
 	watched.stop();
 	const crowd = othersInCgroup();
@@ -513,18 +515,23 @@ async function recordedReset(
  * Watches the engine `child` of the job folder `jobDir`: its stream, its stderr into the job's log and its first line
  * kept beside it (`stderrLine`, A-116), the deadline steer and the ends the runner makes of it, at the route's
  * `timeout` and at the tool cap. `exit` resolves at the engine's exit, `closed` once its pipes closed, `stop` clears
- * the timers, and `problems` names what the side channels could not write (T-01).
+ * the timers, and `problems` names what the side channels could not write (T-01). The limit, the steer and the grace
+ * run on `clock` (R-264): a clock that fails ends the run, kind `internal`, with its named failure, and a grace it cannot
+ * time ends at once, a problem of the run (R-264 Decision 3 (a)).
  */
-function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role: string) {
+function watchEngine(
+	child: ChildProcess,
+	jobDir: string,
+	{ timeout, role, clock }: { readonly timeout: number; readonly role: string; readonly clock: Clock },
+) {
 	const parser = createStreamParser();
 	const seen: Seen = { report: null, stop: "", stopAt: 0, tools: 0 };
 	const stderrLine = stderrFirstLine();
 	const failed: string[] = [];
 	let own: RunFailure | undefined;
 	let exited = false;
-	let kill: NodeJS.Timeout | undefined;
+	let cancelKill = () => {};
 	let logging = Promise.resolve();
-	let steering = Promise.resolve();
 	const signal = (sent: "SIGTERM" | "SIGKILL") => {
 		if (child.pid !== undefined && !exited) {
 			platform.signalProcessGroup(child.pid, sent);
@@ -536,7 +543,14 @@ function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role:
 		}
 		own = failure;
 		signal("SIGTERM");
-		kill = setTimeout(() => signal("SIGKILL"), stopGraceMs());
+		cancelKill = clock.after(
+			stopGraceMs(),
+			() => signal("SIGKILL"),
+			(error) => {
+				failed.push(`the stop's grace: ${error.message}`);
+				signal("SIGKILL");
+			},
+		);
 	};
 	const take = (events: readonly StreamEvent[]) => {
 		for (const event of events) {
@@ -569,14 +583,7 @@ function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role:
 			);
 		});
 	});
-	const steer = deadlineSteer(timeout, STEER_PERCENT);
-	const steerTimer = setTimeout(() => {
-		const text = deadlineSteerText({ role }, steer.minutes);
-		steering = bestEffort(sideFailed, "its deadline steer could not be queued", () =>
-			enqueueSteer(jobDir, "limen-deadline", text),
-		).then(() => undefined);
-	}, steer.at);
-	const timeoutTimer = setTimeout(() => end({ kind: "timeout", detail: `timeout after ${timeout}ms` }), timeout);
+	const limits = runLimits(clock, { jobDir, timeout, role }, sideFailed, end);
 	const exit = new Promise<Exit>((resolve) => {
 		child.once("error", (error) => resolve({ code: null, signal: null, error }));
 		child.once("exit", (code, signal) => resolve({ code, signal }));
@@ -597,14 +604,52 @@ function watchEngine(child: ChildProcess, jobDir: string, timeout: number, role:
 		stderrLine: () => stderrLine.line(),
 		stop: () => {
 			exited = true;
-			clearTimeout(steerTimer);
-			clearTimeout(timeoutTimer);
-			clearTimeout(kill);
+			limits.cancel();
+			cancelKill();
 		},
 		problems: async () => {
-			await Promise.all([logging, steering]);
+			await Promise.all([logging, limits.steered()]);
 			return failed;
 		},
+	};
+}
+
+/**
+ * The run's limits on `clock` (R-264): the deadline steer at the registry's share of the route's `timeout`, queued
+ * through `sink` as a side channel, and the end at `timeout` by `end`; a clock that fails ends the run by `end`, kind
+ * `internal`, with its named failure, which names the clock's file (R-264 Decision 3 (a)). Gives what cancels both, and
+ * the steer's queuing, which the run's problems wait for.
+ */
+function runLimits(
+	clock: Clock,
+	run: { readonly jobDir: string; readonly timeout: number; readonly role: string },
+	sink: SideFailureSink,
+	end: (failure: RunFailure) => void,
+): { readonly cancel: () => void; readonly steered: () => Promise<void> } {
+	const clockFailed = (error: LimenError) => end({ kind: "internal", detail: error.message });
+	let steering = Promise.resolve();
+	const steer = deadlineSteer(run.timeout, STEER_PERCENT);
+	const cancelSteer = clock.after(
+		steer.at,
+		() => {
+			const text = deadlineSteerText({ role: run.role }, steer.minutes);
+			steering = bestEffort(sink, "its deadline steer could not be queued", () =>
+				enqueueSteer(run.jobDir, "limen-deadline", text),
+			).then(() => undefined);
+		},
+		clockFailed,
+	);
+	const cancelTimeout = clock.after(
+		run.timeout,
+		() => end({ kind: "timeout", detail: `timeout after ${run.timeout}ms` }),
+		clockFailed,
+	);
+	return {
+		cancel: () => {
+			cancelSteer();
+			cancelTimeout();
+		},
+		steered: () => steering,
 	};
 }
 

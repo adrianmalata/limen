@@ -1,7 +1,16 @@
 // src/runtime/wrapper.ts: a job's wrapper from its queue and setup to its engine's end, its limits and its scope.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +20,7 @@ import { isDeepStrictEqual } from "node:util";
 import { object, optionalFields, string } from "../../src/boundary.ts";
 import { isTerminal } from "../../src/job/job.ts";
 import { type Identity, readProgressSync, readRecordSync, transition } from "../../src/job/record.ts";
-import { limitValue } from "../../src/limit-registry.ts";
+import { limitMilliseconds, limitValue } from "../../src/limit-registry.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
@@ -28,6 +37,8 @@ import {
 import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
 import {
+	advanceClock,
+	breakClock,
 	engineArgs,
 	engineEvents,
 	exitedWithin,
@@ -39,12 +50,11 @@ import {
 	jobRecord,
 	jobState,
 	limen,
-	loggedAt,
 	pathWithFailingScopeEnd,
 	pathWithUnscopedRun,
 	release,
 	republish,
-	SCOPE_READINGS,
+	servedScope,
 	spawnJob,
 	spawnWords,
 	startedJob,
@@ -59,12 +69,6 @@ import {
 	writeStartReading,
 } from "../test-project.ts";
 
-/** Gives the worker's route of the project's routes file the time limit `timeout` and publishes it (R-152). */
-async function workerTimeout(p: TestProject, timeout: string): Promise<void> {
-	await writeRoutes(p.root, { worker: { timeout } });
-	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-}
-
 /**
  * How long the test waits for the wrapper and its process group to end. A passing wrapper exits at its next poll
  * (50 ms in a test project); the bound only ends the wait for one that never exits, so it is far above any poll on a
@@ -73,15 +77,40 @@ async function workerTimeout(p: TestProject, timeout: string): Promise<void> {
 const EXIT_BOUND_MS = 10_000;
 /** The package's hook folder, whose entries a job's engine loads with --extension. */
 const HOOKS = fileURLToPath(new URL("../../hook", import.meta.url));
-/** The group's grace here: the test knob LIMEN_STOP_GRACE_MS shortens the 10 s, so no test waits it (T-31 (4)). */
-const GRACE_MS = "200";
-/** How long an exhausted job's wrapper and group may take to end: the group's grace, and far above it for load. */
+/** The group's grace between its TERM and its KILL (A-020), which a test passes by moving the project's clock (R-264). */
+const GRACE_MS = 10_000;
+/** How long an exhausted job's wrapper and group may take to end once the grace passed: far above an exit, for load. */
 const GRACE_BOUND_MS = 20_000;
 /**
- * How long a test waits for a job to end after a signal: the engine's exit takes milliseconds and the grace here 200 ms,
+ * How long a test waits for a job to end after a signal or a move of the clock: the engine's exit takes milliseconds,
  * so the bound only ends the wait for a job that never ends, before the suite's timeout does.
  */
 const END_BOUND_MS = 20_000;
+/** A worker's time limit at its default, the registry's job-minutes, which no route of the test project changes. */
+const TIMEOUT_MS = limitMilliseconds("job-minutes");
+/** When the deadline steer of that limit comes, after the engine's start. */
+const STEER_MS = deadlineSteer(TIMEOUT_MS, limitValue("deadline-steer-percent")).at;
+/** The stall's window at its default, the registry's tool-stall-minutes, which no limits file here changes. */
+const WINDOW_MS = limitMilliseconds("tool-stall-minutes");
+
+/**
+ * Waits until the log of the job `id` holds `text`; the wait ends with the test of `signal`. A line that the wrapper
+ * writes after it arms a limit on the project's clock is the sign that a move of the clock reaches that limit.
+ */
+async function logged(p: TestProject, id: string, text: string, signal: AbortSignal): Promise<void> {
+	await until(jobDir(p, id), () => jobFile(p, id, "log").includes(text), signal);
+}
+
+/** Waits until the job `id` has armed its time limit and its steer: the wrapper logs "worker started" after them. */
+function limitsArmed(p: TestProject, id: string, signal: AbortSignal): Promise<void> {
+	return logged(p, id, "] worker started, time limit ", signal);
+}
+
+/** The texts of the steers in the inbox of the job `id`, which a job with no tool result keeps there (R-149). */
+function inboxSteers(p: TestProject, id: string): string[] {
+	const inbox = join(jobDir(p, id), "steer", "inbox");
+	return existsSync(inbox) ? readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")) : [];
+}
 
 /** Whether the job `id` of `p` ends within `END_BOUND_MS`. */
 function endsWithin(p: TestProject, id: string): Promise<boolean> {
@@ -171,31 +200,24 @@ test("a queued job whose wait passes the gate file's failAfter ends failed, kind
 	);
 });
 
-/**
- * The timeout of the queued job of the test below. It waits in the queue for longer than this, and then its engine
- * blocks until the timeout ends it, so a timeout counted from the queue would end it as soon as it starts. A loaded
- * machine can only lengthen both intervals, so nothing here rests on how fast an engine runs (D-063 (3)).
- */
-const QUEUED_TIMEOUT_MS = 2_000;
-
 // The wait in the start queue is no part of the job's run, so the wrapper counts the timeout from its engine's start.
+// The clock passes the whole limit while the job waits, then its steer at 80 % after the start finds it running, and
+// only the rest of the limit ends it, each by a move of the project's clock (T-31 (4), R-264).
 test("a queued job's timeout counts from its engine's start, so a job that waited longer than it in the queue runs for the whole timeout", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine yet.
 	writeStartReading(p, { cpuIdle: 10, memoryFree: 80 });
-	await workerTimeout(p, `${QUEUED_TIMEOUT_MS / 1_000}s`);
 	const id = spawnJob(p, "block");
-	await until(jobDir(p, id), () => Date.now() - loggedAt(p, id, "queued: ") > QUEUED_TIMEOUT_MS, t.signal);
+	await logged(p, id, "] queued: ", t.signal);
+	await advanceClock(p, TIMEOUT_MS + 1);
 	writeStartReading(p, { cpuIdle: 90, memoryFree: 80 });
-	assert.equal(waitJob(p, id), "failed");
-	const queuedMs = loggedAt(p, id, "start queue: started") - loggedAt(p, id, "queued: ");
-	const ranMs = Date.parse(jobRecord(p, id)?.finishedAt ?? "") - loggedAt(p, id, "worker started");
-	assert.deepEqual(
-		{ failure: jobRecord(p, id)?.failure?.kind, queued: queuedMs > QUEUED_TIMEOUT_MS, ran: ranMs >= QUEUED_TIMEOUT_MS },
-		{ failure: "timeout", queued: true, ran: true },
-		`queued ${queuedMs} ms, ran ${ranMs} ms`,
-	);
+	await limitsArmed(p, id, t.signal);
+	await advanceClock(p, STEER_MS);
+	await until(jobDir(p, id), () => inboxSteers(p, id).length > 0, t.signal);
+	const steered = jobState(p, id);
+	await advanceClock(p, TIMEOUT_MS - STEER_MS);
+	assert.deepEqual([steered, waitJob(p, id), jobRecord(p, id)?.failure?.kind], ["running", "failed", "timeout"]);
 });
 
 // A-029: outside its scope the job's end could not reach what the engine detaches, so the wrapper runs nothing.
@@ -598,7 +620,6 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 	execFileSync("mkfifo", [gate]);
 	// The --prepare reads one line, not up to an end of file, which the test's open of the FIFO below would hold back.
 	const prepare = `touch ${JSON.stringify(marker)}; read -r go < ${JSON.stringify(gate)}`;
-	await workerTimeout(p, "1s");
 	const id = spawnJob(p, "block", ["--prepare", prepare]);
 	await until(p.parent, () => existsSync(marker), t.signal);
 	const refusal = {
@@ -615,6 +636,8 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 	let state = "";
 	try {
 		await opened.write("go\n");
+		await limitsArmed(p, id, t.signal);
+		await advanceClock(p, TIMEOUT_MS);
 		state = waitJob(p, id);
 	} finally {
 		await opened.close();
@@ -628,12 +651,13 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 test("a timeout's TERM to the job's process group leaves its result in the log after the call", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
-	await workerTimeout(p, "1s");
 	const id = spawnJob(p, "block");
+	await limitsArmed(p, id, t.signal);
+	await advanceClock(p, TIMEOUT_MS);
 	assert.equal(waitJob(p, id), "failed");
 	const wrapper = jobRecord(p, id)?.identity?.pid;
 	assert.equal(
-		jobFile(p, id, "log").includes(`] timeout after 1000ms; TERM sent to process group ${wrapper}\n`),
+		jobFile(p, id, "log").includes(`] timeout after ${TIMEOUT_MS}ms; TERM sent to process group ${wrapper}\n`),
 		true,
 		jobFile(p, id, "log"),
 	);
@@ -656,18 +680,23 @@ test("a TERM to the job's wrapper after its engine exited, while a child still h
 
 // A-029, R-026 Deviation 1: an exhaustion ends the job's scope after the group's grace instead of killing its own group,
 // which the wrapper leads; when that end fails, the group's KILL still ends an engine that ignores TERM, and the wrapper.
+// The exhaustion arms its grace before it logs its TERM, so the test passes the grace once that line is there.
 test("an exhausted job whose scope cannot be ended kills its process group after the grace, an engine that ignores TERM included", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
-	await workerTimeout(p, "1s");
 	const run = limen(p, ["spawn", ...spawnWords(p, "deaf\nblock", [])], {
-		env: { PATH: await pathWithFailingScopeEnd(p), LIMEN_STOP_GRACE_MS: GRACE_MS },
+		env: { PATH: await pathWithFailingScopeEnd(p) },
 	});
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
+	await blocked(p, id, t.signal);
+	await limitsArmed(p, id, t.signal);
+	await advanceClock(p, TIMEOUT_MS);
+	await logged(p, id, `] timeout after ${TIMEOUT_MS}ms; TERM sent to process group`, t.signal);
 	await until(jobDir(p, id), () => jobRecord(p, id)?.state === "failed", t.signal);
 	const identity = jobRecord(p, id)?.identity;
 	assert.ok(identity?.pid && identity.born, "the record names the job's wrapper");
+	await advanceClock(p, GRACE_MS);
 	const gone = await wrapperEnded(identity, GRACE_BOUND_MS);
 	assert.deepEqual([gone, / was not ended: Failed to connect to bus/.test(jobFile(p, id, "log"))], [true, true]);
 });
@@ -736,35 +765,50 @@ test("the end gate of LIMEN_END_GATE holds a wrapper's end only in test mode", a
 });
 
 // A-020, R-026 Deviation 1: the KILL after the grace goes to the engine's pid, not to the group the wrapper leads, so the
-// wrapper lives on to record the end; the KILL leaves its result in the log (T-01).
-test("an engine that ignores the TERM its wrapper forwards is killed after the grace, and its job ends failed, killed by SIGTERM", async (t) => {
+// wrapper lives on to record the end; the KILL leaves its result in the log (T-01). The grace is a timer on the job's
+// clock (R-264), armed before the wrapper logs the TERM it forwarded: a move of the clock past it brings the KILL, and a
+// clock that stops reading ends it at once, the clock's failure kept as the job's side failure (R-264 Decision 3 (a)).
+// Both engines ignore the TERM; the clock breaks once the first job ended, so only the second job's timers wait on it.
+test("an engine that ignores the TERM its wrapper forwards is killed once the job's clock passes the grace, and a clock that fails in the grace is the job's side failure", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "deaf\nblock", [], { env: { LIMEN_STOP_GRACE_MS: GRACE_MS } });
-	await blocked(p, id, t.signal);
-	const engine = engineEvents(jobDir(p, id)).find(({ event }) => event === "pid")?.pid;
-	signalWrapper(p, id, "SIGTERM");
-	assert.equal(await endsWithin(p, id), true, "the job ends after the grace");
+	const [passed, broken] = [spawnJob(p, "deaf\nblock"), spawnJob(p, "deaf\nblock")];
+	for (const id of [passed, broken]) {
+		await blocked(p, id, t.signal);
+	}
+	const engine = engineEvents(jobDir(p, passed)).find(({ event }) => event === "pid")?.pid;
+	const forwarded = async (id: string) => {
+		signalWrapper(p, id, "SIGTERM");
+		await logged(p, id, "] SIGTERM received; TERM sent to process group", t.signal);
+	};
+	await forwarded(passed);
+	await advanceClock(p, GRACE_MS);
+	assert.equal(await endsWithin(p, passed), true, "the job ends after the grace");
+	await forwarded(broken);
+	const failure = await breakClock(p);
+	assert.equal(await endsWithin(p, broken), true, "the job ends once its clock failed");
+	const grace = jobRecord(p, broken)?.sideFailures.find(({ channel }) => channel === "the forwarded TERM's grace");
 	assert.deepEqual(
 		[
-			jobRecord(p, id)?.failure?.detail,
-			sigtermEvents(p, id),
-			jobFile(p, id, "log").includes(`TERM grace elapsed; KILL sent to engine ${engine}`),
+			jobRecord(p, passed)?.failure?.detail,
+			sigtermEvents(p, passed),
+			jobFile(p, passed, "log").includes(`TERM grace elapsed; KILL sent to engine ${engine}`),
+			grace?.message.startsWith(failure),
 		],
-		["killed by SIGTERM", ["sigterm ignored"], true],
+		["killed by SIGTERM", ["sigterm ignored"], true, true],
 	);
 });
 
 // A-020: no TERM disarms a limit, so a limit reached during the TERM's grace ends the job with its own failure; the
 // first finisher wins (A-019). The engine starts the tools that reach the cap only on the TERM its wrapper forwards, so
-// the TERM comes first by the order of events, not by time (z. 17, T-31 (4)); the grace outlasts the test, and the
-// engine ends on the exhaustion's TERM.
+// the TERM comes first by the order of events, not by time (z. 17, T-31 (4)); the grace stands on the project's clock,
+// which the test does not move, and the engine ends on the exhaustion's TERM.
 test("a TERM to the job's wrapper disarms no limit: a tool cap reached during its grace ends the job failed, kind tool-cap", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { toolCalls: 2 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const id = spawnJob(p, "tools-on-term 2\nblock", [], { env: { LIMEN_STOP_GRACE_MS: "60000" } });
+	const id = spawnJob(p, "tools-on-term 2\nblock");
 	await blocked(p, id, t.signal);
 	signalWrapper(p, id, "SIGTERM");
 	assert.equal(await endsWithin(p, id), true, "the tool cap ends the job");
@@ -831,81 +875,74 @@ async function toolPending(p: TestProject, id: string, signal: AbortSignal): Pro
 }
 
 // A-059: the stall rule read the engine's process tree with ps, so what the tool waited on outside that tree did not
-// count; it reads the whole scope now.
+// count; it reads the whole scope now. The window passes by the project's clock (R-264): the test moves it once a tick
+// has read the pending tool, which the scope's reads show (`servedScope`).
 test("a job whose tool waits while its scope's CPU time stands still ends failed, kind stall, after the window", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
-	await writeLimits(p.root, { toolStall: "1s" });
-	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "idle");
+	await toolPending(p, id, t.signal);
+	const scope = servedScope(t, p, id, 0);
+	await scope.ticked();
+	await advanceClock(p, WINDOW_MS);
 	assert.equal(waitJob(p, id), "failed");
 	assert.deepEqual(jobRecord(p, id)?.failure, {
 		kind: "stall",
-		detail: "stalled tool bash sleep 600: scope CPU idle and no tool progress for 1s",
+		detail: `stalled tool bash sleep 600: scope CPU idle and no tool progress for ${WINDOW_MS / 1000}s`,
 		resetAt: null,
 	});
 });
 
 // E-19, R-108: Pi runs the tools of one message at once, so a write can end while a `sleep` of its message still runs;
 // the wrapper kept one activity, which that end set to `wait`, so the rule left the `sleep` alone and only the job's
-// time limit ended it.
+// time limit ended it. The wrapper logs `wait` at the write's end, so the ticks after it read the bash call alone.
 test("a job whose write ends while a bash tool of its message waits on an idle scope ends failed, kind stall, naming the bash tool", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
-	await writeLimits(p.root, { toolStall: "1s" });
-	await workerTimeout(p, "10s");
 	const id = spawnJob(p, "parallel");
+	const writeEnded = () => {
+		const lines = jobFile(p, id, "log").split("\n");
+		const bash = lines.indexOf("bash sleep 600");
+		return bash >= 0 && lines.indexOf("wait", bash) > bash;
+	};
+	await until(jobDir(p, id), writeEnded, t.signal);
+	const scope = servedScope(t, p, id, 0);
+	await scope.ticked();
+	await advanceClock(p, WINDOW_MS);
 	assert.equal(waitJob(p, id), "failed");
 	assert.deepEqual(jobRecord(p, id)?.failure, {
 		kind: "stall",
-		detail: "stalled tool bash sleep 600: scope CPU idle and no tool progress for 1s",
+		detail: `stalled tool bash sleep 600: scope CPU idle and no tool progress for ${WINDOW_MS / 1000}s`,
 		resetAt: null,
 	});
 });
 
 /**
- * The code of a build that works in a job's scope, run as a child: the scope's `cpu.stat` is a FIFO at its first
- * argument, and at each of the wrapper's reads it gives a CPU time 100 ms above the one before, from its second
- * argument on, since its open to write returns once the wrapper opens the FIFO to read. Before it ends that write it
- * puts a new FIFO at the path for the next read, so the read it serves reaches its end while the next one waits for the
- * next write. The scope works by the order of the wrapper's reads, with no clock (T-31 (4), R-246); a step that fails,
- * as when the scope's folder went with its job's end, ends the child with its error.
+ * The CPU time a working build adds to its job's scope at each of the wrapper's reads (`servedScope`): more than the
+ * 2 % of the default window that the stall rule calls idle (stall-idle-percent), so a window that holds a read is never
+ * idle, however the test moves the clock.
  */
-const BUILD = `import { execFileSync } from "node:child_process";
-import { closeSync, openSync, renameSync, writeSync } from "node:fs";
-const [stat, start] = [process.argv[1], Number(process.argv[2])];
-for (let usage = start + 100000, next = 1; ; usage += 100000, next += 1) {
-	const fd = openSync(stat, "w");
-	writeSync(fd, "usage_usec " + usage + "\\nuser_usec 0\\nsystem_usec 0\\n");
-	execFileSync("mkfifo", [stat + "." + next]);
-	renameSync(stat + "." + next, stat);
-	closeSync(fd);
-}
-`;
+const BUILD_STEP_US = (limitValue("stall-idle-percent") / 100) * WINDOW_MS * 1_000 * 3;
 
-// A-059: a tool that waits on a build that works in the job's scope, detached from the tool or not, keeps the job. The
-// idle job is the clock: its tool starts after the busy job's, so its stall shows that the window passed for both, by
-// the order of events, not by time (T-31 (4)). The busy scope's CPU time grows at each read of it (`BUILD`).
+// A-059: a tool that waits on a build that works in the job's scope, detached from the tool or not, keeps the job. Both
+// tools wait at the clock's time once a tick of each has read them, and the test moves the clock past the window: the
+// idle job stalls, and a tick of the busy job after that move finds its scope's CPU time grown (T-31 (4), R-264).
 test("a job whose scope's CPU time grows while its tool waits, as a background build's does, is not ended by the stall rule", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
-	await writeLimits(p.root, { toolStall: "1s" });
-	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const busy = spawnJob(p, "idle");
 	await toolPending(p, busy, t.signal);
-	const stat = cpuStat(p, busy);
-	execFileSync("mkfifo", [`${stat}.fifo`]);
-	renameSync(`${stat}.fifo`, stat);
-	const usage = String(SCOPE_READINGS.cpuMicroseconds);
-	const build = spawn(process.execPath, ["--input-type=module", "--eval", BUILD, stat, usage], { stdio: "ignore" });
-	t.after(() => build.kill("SIGKILL"));
+	const build = servedScope(t, p, busy, BUILD_STEP_US);
 	const idle = spawnJob(p, "idle");
+	await toolPending(p, idle, t.signal);
+	const still = servedScope(t, p, idle, 0);
+	await Promise.all([build.ticked(), still.ticked()]);
+	await advanceClock(p, WINDOW_MS);
 	await jobEnded(p, idle, t.signal);
-	const busyState = jobState(p, busy);
-	// A build that ended, by a write that failed as the scope's folder went with its job's end, has an exit code.
+	await build.ticked();
 	assert.deepEqual(
-		[jobRecord(p, idle)?.failure?.kind, busyState, jobFile(p, busy, "log").includes("stalled tool"), build.exitCode],
-		["stall", "running", false, null],
+		[jobRecord(p, idle)?.failure?.kind, jobState(p, busy), jobFile(p, busy, "log").includes("stalled tool")],
+		["stall", "running", false],
 	);
 });
 
@@ -1008,23 +1045,42 @@ test("a job whose engine exits 0 while the end's sample read and the log append 
 });
 
 // T-01, R-235: the deadline steer's failed write went only to a log line. Every entry number is taken before the steer
-// comes at 80 % of the 1 s limit, so its write refuses, and the timeout ends the job after it: the wrapper's steer
-// timer is due before its timeout's, and Node runs due timers in their order (T-31 (4)).
+// comes at 80 % of the limit, so its write refuses, and the timeout ends the job after it: the test moves the clock to
+// the steer, waits for its side failure's line, and then moves it past the timeout, so the order is the test's
+// (T-31 (4), R-264).
 test("a deadline steer whose write fails is a side failure that the job's record holds with its end", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
-	await workerTimeout(p, "1s");
 	const id = spawnJob(p, "block");
 	mkdirSync(join(jobDir(p, id), "steer", "delivered", "9999"), { recursive: true });
+	await limitsArmed(p, id, t.signal);
+	await advanceClock(p, STEER_MS);
+	await logged(p, id, "] side failure: deadline steer: ", t.signal);
+	const steered = jobState(p, id);
+	await advanceClock(p, TIMEOUT_MS - STEER_MS);
 	assert.equal(waitJob(p, id), "failed");
 	const record = jobRecord(p, id);
 	assert.deepEqual(
 		[
+			steered,
 			record?.failure?.kind,
 			record?.sideFailures.map(({ channel, message }) => [channel, message.includes("every entry number up to 9999")]),
 		],
-		["timeout", [["deadline steer", true]]],
+		["running", "timeout", [["deadline steer", true]]],
 	);
+});
+
+// R-264 Decision 3 (a), R-258 review round 1 note 2: a clock file that stopped reading threw in the wrapper's watch of
+// it, an uncaught exception that ended the wrapper with no end of its job; the time limit's owner ends the job now.
+test("a test project's clock that stops holding a number while a job runs ends the job failed, kind internal, naming the clock's file", async (t) => {
+	const p = await testProject();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "block");
+	await limitsArmed(p, id, t.signal);
+	const failure = await breakClock(p);
+	assert.equal(waitJob(p, id), "failed");
+	const end = jobRecord(p, id)?.failure;
+	assert.deepEqual([end?.kind, end?.detail.startsWith(failure)], ["internal", true]);
 });
 
 // A-052: only a stop request in the record makes a stop, also before the engine starts; a TERM without one fails the job.

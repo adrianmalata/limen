@@ -4,11 +4,13 @@ import { chmodSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { isTerminal } from "../../src/job/job.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { worktreeRootOf } from "../../src/runtime/pruning.ts";
 import { outputText } from "../final-line.ts";
 import {
+	breakClock,
 	fresh,
 	git,
 	jobDir,
@@ -21,12 +23,16 @@ import {
 	republish,
 	scopeCalls,
 	spawnJob,
+	start,
 	startedJob,
 	type TestProject,
 	until,
 	waitJob,
 	writeLimits,
 } from "../test-project.ts";
+
+/** The line of a wrapper that waits at the end gate LIMEN_END_GATE (D-029) once its engine ended. */
+const END_GATE_LINE = "engine ended; waiting for the test gate";
 
 /** The fixture ticket of the runner's tests, whose `## Acceptance` holds Check criteria (R-159 Decision 13). */
 const CHECKED = "spec/features/active/F002-checked/ticket.md";
@@ -186,8 +192,9 @@ test("a Check that outlives its time limit is timed out with its whole scope, a 
 	await checkedTicket(p, [
 		`- AC-1 Check [timeout: 1m]: \`setsid sh -c 'echo $$ > ${pidFile}; exec sleep 600' & sleep 600\``,
 	]);
-	// One minute of a time limit lasts a second here, and the grace between its TERM and its KILL 200 ms.
-	const id = doneWorker(p, { env: { LIMEN_CRITERIA_MINUTE_MS: "1000", LIMEN_STOP_GRACE_MS: "200" } });
+	// One minute of a time limit lasts a second here; the Check and the child it detached end on the TERM, so the
+	// grace before the KILL, which runs on the project's clock (R-264), is not waited for.
+	const id = doneWorker(p, { env: { LIMEN_CRITERIA_MINUTE_MS: "1000" } });
 	const [result] = onlyRun(p, id).results;
 	const detached = Number(readFileSync(pidFile, "utf8").trim());
 	assert.deepEqual(
@@ -197,6 +204,37 @@ test("a Check that outlives its time limit is timed out with its whole scope, a 
 			detached: (await platform.processInfo(detached)).kind,
 		},
 		{ outcome: "failed", result: ["AC-1", null, "SIGTERM", true], detached: "absent" },
+	);
+});
+
+// R-264 Decision 5 (b): a clock that failed in the grace after a Check's time limit rejected the run before the end of
+// the Check's scope, so a Check that ignores TERM outlived its run. The grace is a side channel of the end its limit
+// decided: a clock that cannot time it ends it at once, the scope ends, the result stands, and the job's log names the
+// clock's failure. One minute of the limit lasts a second here (R-265 moves it to the clock); the clock breaks once the
+// Check ignores TERM, after the job's end, so no other timer waits on it.
+test("a Check past its time limit whose grace's clock fails is ended with its scope at once, counts as timed out, and the job's log names the clock's failure", async (t) => {
+	const p = await fresh(t);
+	const marks = join(p.parent, "marks");
+	await mkdir(marks);
+	const pidFile = join(marks, "deaf.pid");
+	await checkedTicket(p, [`- AC-1 Check [timeout: 1m]: \`trap '' TERM; echo $$ > ${pidFile}; exec sleep 600\``]);
+	const id = spawnJob(p, `commit\nsay done\nTicket: ${CHECKED}`, [], { env: { LIMEN_CRITERIA_MINUTE_MS: "1000" } });
+	await until(marks, () => existsSync(pidFile), t.signal);
+	const failure = await breakClock(p);
+	assert.equal(waitJob(p, id), "done");
+	const [result] = onlyRun(p, id).results;
+	const deaf = Number(readFileSync(pidFile, "utf8").trim());
+	const check = scopeCalls(p, "systemd-run").find((line) => / -- \/bin\/sh -c /.test(line)) ?? "";
+	const unit = /--unit=(\S+)/.exec(check)?.[1];
+	const line = `the grace of the scope ${unit} of a criteria run ended at once: ${failure}`;
+	assert.deepEqual(
+		{
+			result: [result?.id, result?.exit, result?.signal, result?.timedOut],
+			deaf: (await platform.processInfo(deaf)).kind,
+			line: jobFile(p, id, "log").includes(line),
+		},
+		{ result: ["AC-1", null, "SIGKILL", true], deaf: "absent", line: true },
+		jobFile(p, id, "log"),
 	);
 });
 
@@ -291,8 +329,7 @@ function printedEnvironment(p: TestProject, job: string): { readonly names: stri
 test("a run's environment comes from the allow-list, with the same names after the wrapper's end and after limen stop's, and a TMPDIR of its own", async (t) => {
 	const p = await fresh(t);
 	await checkedTicket(p, ["- AC-1 Check: `env`"]);
-	// The stop's grace, a test knob, reaches both runs, so the names both print can be the same.
-	const spawner = { R159_SPAWNER_NAME: "kept out", SHELL: "/bin/zsh", LIMEN_STOP_GRACE_MS: "200" };
+	const spawner = { R159_SPAWNER_NAME: "kept out", SHELL: "/bin/zsh" };
 	// The job the stop ends runs first, since a worker spawn refuses while a finished job holds unlanded work (A-001).
 	const held = { env: { ...spawner, LIMEN_END_GATE: join(p.parent, "end-gate") } };
 	const stopped = spawnJob(p, `commit\nblock\nTicket: ${CHECKED}`, [], held);
@@ -300,9 +337,19 @@ test("a run's environment comes from the allow-list, with the same names after t
 	const ended = doneWorker(p, { env: spawner });
 	// Only the registered coordinator declares a done (R-186 Decision (4)); the stop descends from this process.
 	await registerThisProcess(p.root);
-	const stop = limen(p, ["stop", stopped, "--done", "accepted"], { env: spawner });
+	// The held wrapper outlives the stop's TERM, so the stop waits its grace on the project's clock (R-264), which it arms
+	// before its transition. Once the record is terminal and the wrapper waits at the end gate, with no timer of its own
+	// on the clock, the test breaks the clock, and the stop keeps its grace's failure as the job's side failure, a line
+	// of its log, and ends the job's scope at once (R-264 Decision 3 (a)).
+	const stopping = start(p, ["stop", stopped, "--done", "accepted"], { env: spawner });
+	const gated = () =>
+		isTerminal(jobRecord(p, stopped)?.state ?? "") && jobFile(p, stopped, "log").includes(END_GATE_LINE);
+	await until(jobDir(p, stopped), gated, t.signal);
+	const failure = await breakClock(p);
+	const stop = await stopping.done;
 	assert.equal(stop.status, 0, `${outputText(stop)}${stop.stderr}`);
 	assert.equal(waitJob(p, stopped), "done");
+	assert.ok(jobFile(p, stopped, "log").includes(`the stop's TERM grace: ${failure}`), "the grace ended on the clock");
 	const [wrapper, stopper] = [printedEnvironment(p, ended), printedEnvironment(p, stopped)];
 	const kept = ["R159_SPAWNER_NAME", "SHELL", "LIMEN_JOB", "LIMEN_JOB_ID", "LIMEN_JOB_DIR", "LIMEN_CONTEXT_ROOT"];
 	assert.deepEqual(

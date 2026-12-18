@@ -1,21 +1,32 @@
 // A clock whose time moves only when the test moves it, for the in-process tests of a limit that takes a Clock
-// (src/clock.ts), so no test waits a real limit (T-31 (4)). It imports only the type, so a test that uses it loads at a
-// commit before src/clock.ts and fails there on its own mechanism.
-import type { Clock } from "../src/clock.ts";
+// (src/clock.ts), so no test waits a real limit (T-31 (4)), and whose `fail` fails its pending timers as a clock that
+// stops reading does, so a test reaches the failure path of a timer's owner (R-264 Decision 3 (a)). Its sleep is the
+// one every clock of src/clock.ts builds on its timer (`clockOf`, R-264 Decision 3 (c)).
+import { type Clock, clockOf } from "../src/clock.ts";
+import { LimenError } from "../src/outcome.ts";
 
-/** A timer of the manual clock: when it is due, what it runs, and whether it is still armed. */
-type ManualTimer = { readonly due: number; readonly run: () => void; live: boolean };
+/** The message of the failure that `fail` hands the pending timers unless the test gives its own. */
+const STOPPED = "the tests' manual clock stopped";
+
+/** A timer of the manual clock: when it is due, what it runs and what it runs on a failure, and whether it is armed. */
+type ManualTimer = {
+	readonly due: number;
+	readonly run: () => void;
+	readonly failed: (error: LimenError) => void;
+	live: boolean;
+};
 
 /**
  * A manual clock that starts at `start` epoch milliseconds: `clock` to hand to the code under test, `armed` to wait
- * until that code armed a timer, `pending` for the deadlines of the timers still armed, and `advance` to move the time.
+ * until that code armed a timer, `pending` for the deadlines of the timers still armed, `advance` to move the time,
+ * and `fail` to fail the timers still armed, which gives the failure it handed them.
  */
 export function manualClock(start = 0) {
 	let time = start;
 	const timers: ManualTimer[] = [];
 	const waiting: (() => void)[] = [];
-	const after = (ms: number, run: () => void) => {
-		const timer = { due: time + ms, run, live: true };
+	const after = (ms: number, run: () => void, failed: (error: LimenError) => void) => {
+		const timer = { due: time + ms, run, failed, live: true };
 		timers.push(timer);
 		for (const waiter of waiting.splice(0)) {
 			waiter();
@@ -24,7 +35,7 @@ export function manualClock(start = 0) {
 			timer.live = false;
 		};
 	};
-	const clock: Clock = { now: () => time, after, sleep: (ms, signal) => sleptOn(after, ms, signal) };
+	const clock: Clock = clockOf(() => time, after);
 	/** Resolves once a timer is armed and not cancelled: at once when there is one. */
 	const armed = (): Promise<void> =>
 		timers.some((timer) => timer.live) ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve));
@@ -45,24 +56,19 @@ export function manualClock(start = 0) {
 			}
 		}
 	};
-	return { clock, armed, pending, advance };
-}
-
-/** A sleep on the timer `after`, as src/clock.ts gives every clock one: done once it fires, rejected by an abort. */
-function sleptOn(after: Clock["after"], ms: number, signal: AbortSignal | undefined): Promise<void> {
-	const { promise, resolve, reject } = Promise.withResolvers<void>();
-	if (signal?.aborted) {
-		reject(signal.reason);
-		return promise;
-	}
-	const abort = () => {
-		cancel();
-		reject(signal?.reason);
+	/**
+	 * Ends each live timer through its owner's `failed` with `error`, once, as a file clock that stops reading does, and
+	 * gives `error`: by default the BAD_DATA of a clock file that no longer holds a number (src/clock.ts).
+	 */
+	const fail = (error = new LimenError({ class: "environment", code: "BAD_DATA", message: STOPPED, next: null })) => {
+		const live = timers.filter((timer) => timer.live);
+		for (const timer of live) {
+			timer.live = false;
+		}
+		for (const timer of live) {
+			timer.failed(error);
+		}
+		return error;
 	};
-	const cancel = after(ms, () => {
-		signal?.removeEventListener("abort", abort);
-		resolve();
-	});
-	signal?.addEventListener("abort", abort, { once: true });
-	return promise;
+	return { clock, armed, pending, advance, fail };
 }

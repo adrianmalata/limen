@@ -1,7 +1,7 @@
 // The shared throwaway test project every scenario runs on: a temp Git repo after a real `limen init` with its
 // published copy, which its prompts and settings read (`republish`, R-133, R-137), an environment built from an
 // allow-list in test mode, a clock that stands at the project's creation until a test moves it (`advanceClock`,
-// R-258), an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs
+// R-258) or breaks it (`breakClock`, R-264), an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs
 // the scripted fake engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the
 // engine's install declares and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on
 // PATH, the tests' systemd-run, systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh
@@ -23,7 +23,16 @@
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	watch,
+	writeFileSync,
+} from "node:fs";
 import {
 	chmod,
 	cp,
@@ -1242,18 +1251,35 @@ async function projectClock(parent: string): Promise<string> {
 	return clock;
 }
 
+/** The clock file of `project`, which its LIMEN_CLOCK names (src/clock.ts). */
+function clockFileOf(project: TestProject): string {
+	const file = project.env.LIMEN_CLOCK;
+	if (file === undefined) {
+		throw new Error("the test project names no clock file in LIMEN_CLOCK");
+	}
+	return file;
+}
+
 /**
  * Moves the clock of `project`, the file its LIMEN_CLOCK names (src/clock.ts), on by `ms`: the file is rewritten whole
  * (src/atomic-write.ts), so no Limen process reads it empty, and each limit on the clock that the new time passes fires
  * in the process that armed it.
  */
 export async function advanceClock(project: TestProject, ms: number): Promise<void> {
-	const file = project.env.LIMEN_CLOCK;
-	if (file === undefined) {
-		throw new Error("the test project names no clock file in LIMEN_CLOCK");
-	}
+	const file = clockFileOf(project);
 	const now = Number(await readFile(file, "utf8"));
 	await atomicWrite(file, `${now + ms}\n`);
+}
+
+/**
+ * Breaks the clock of `project`: its file, rewritten whole, holds a word where its number was, as a clock file that
+ * stops reading does, so each limit and grace pending on it, and each one armed on it after, ends through its owner's
+ * way out (R-264 Decision 3 (a)). Gives the start of the failure that each such owner records, which names the file.
+ */
+export async function breakClock(project: TestProject): Promise<string> {
+	const file = clockFileOf(project);
+	await atomicWrite(file, "stopped\n");
+	return `${file}: expected a whole number of epoch milliseconds`;
 }
 
 /** A fresh test project with every module off, which cleanup removes after the test `t`. */
@@ -2120,6 +2146,65 @@ export async function release(dir: string, signal: AbortSignal, n = 1): Promise<
 	} finally {
 		await gate.close();
 	}
+}
+
+/**
+ * The code of a child that serves the reads of a job scope's `cpu.stat`, its first argument, through FIFOs: each read
+ * gives a CPU time `step` microseconds, its third argument, above the one before, from its second argument on, and once
+ * a read is served the child writes how many it served into the file of its fourth argument, whole, so a test sees each
+ * tick of the job's wrapper by a file event. Its open to write returns once the wrapper opens the FIFO to read, and
+ * before it ends that write it puts a new FIFO at the path for the next read, so the read it serves reaches its end
+ * while the next one waits for the next write. A step that fails, as when the scope's folder went with its job's end,
+ * ends the child with its error. The scope reads by the order of the wrapper's reads, with no clock (T-31 (4), R-246).
+ */
+const SCOPE_SERVER = `import { execFileSync } from "node:child_process";
+import { closeSync, openSync, renameSync, writeFileSync, writeSync } from "node:fs";
+const [stat, start, step, count] = [process.argv[1], Number(process.argv[2]), Number(process.argv[3]), process.argv[4]];
+for (let usage = start + step, read = 1; ; usage += step, read += 1) {
+	const fd = openSync(stat, "w");
+	writeSync(fd, "usage_usec " + usage + "\\nuser_usec 0\\nsystem_usec 0\\n");
+	execFileSync("mkfifo", [stat + "." + read]);
+	renameSync(stat + "." + read, stat);
+	closeSync(fd);
+	writeFileSync(count + ".next", String(read));
+	renameSync(count + ".next", count);
+}
+`;
+
+/**
+ * Serves the reads of the `cpu.stat` of the job `id`'s scope in `project` from a child (`SCOPE_SERVER`), a CPU time
+ * `step` microseconds above the one before at each read, from the tests' reading; the child ends with the test `t`.
+ * `ticked` resolves once a tick of the job's wrapper that read the scope after its call has ended: the read after the
+ * one that may run at the call begins after it, since its write follows the count the call read, and its tick has ended
+ * once the read after it begins, as a wrapper's ticks never overlap (src/runtime/wrapper.ts). So that tick read the
+ * pending tools and the clock after the call, and its stall step is done.
+ */
+export function servedScope(t: TestContext, project: TestProject, id: string, step: number) {
+	const cgroup = jobRecord(project, id)?.scope?.cgroup;
+	if (!cgroup) {
+		throw new Error(`the record of job ${id} names no scope`);
+	}
+	const stat = join(project.env.LIMEN_CGROUP_ROOT ?? "", cgroup, "cpu.stat");
+	const folder = mkdtempSync(join(project.parent, "served-"));
+	const count = join(folder, "reads");
+	execFileSync("mkfifo", [`${stat}.fifo`]);
+	renameSync(`${stat}.fifo`, stat);
+	const start = String(SCOPE_READINGS.cpuMicroseconds);
+	const child = spawn(
+		process.execPath,
+		["--input-type=module", "--eval", SCOPE_SERVER, stat, start, String(step), count],
+		{
+			stdio: "ignore",
+		},
+	);
+	t.after(() => child.kill("SIGKILL"));
+	const reads = () => (existsSync(count) ? Number(readFileSync(count, "utf8")) : 0);
+	return {
+		ticked: async () => {
+			const seen = reads();
+			await until(folder, () => reads() >= seen + 3, t.signal);
+		},
+	};
 }
 
 /** One event of the fake engine: its name, and the text, the exit code or the pid its kind carries. */

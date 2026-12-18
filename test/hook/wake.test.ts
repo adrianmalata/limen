@@ -21,6 +21,7 @@ import {
 	writeCriteriaRun,
 } from "../../src/job/record.ts";
 import { CLAIM_STALE_MS } from "../../src/job/wake-delivery.ts";
+import { limitMilliseconds, limitValue } from "../../src/limit-registry.ts";
 import { lockPath } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
@@ -28,9 +29,11 @@ import { projectWakeGone } from "../../src/project/project-wake.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
+import { deadlineSteer } from "../../src/runtime/wrapper.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import {
 	addHostedFiles,
+	advanceClock,
 	editRecord,
 	engineEvents,
 	engineLines,
@@ -51,6 +54,7 @@ import {
 	release,
 	repository,
 	republish,
+	servedScope,
 	spawnJob,
 	type TestProject,
 	testProject,
@@ -60,7 +64,6 @@ import {
 	within,
 	writeLimits,
 	writeRecord,
-	writeRoutes,
 	writeStartReading,
 } from "../test-project.ts";
 
@@ -1952,21 +1955,50 @@ test("a job that ends done, failed or on a provider error wakes its session once
 	);
 });
 
+/** The default limits the test below passes by moving its project's clock, from the registry (R-264). */
+const PREPARE_MS = limitMilliseconds("prepare-minutes");
+const WINDOW_MS = limitMilliseconds("tool-stall-minutes");
+const TIMEOUT_MS = limitMilliseconds("job-minutes");
+const STEER_MS = deadlineSteer(TIMEOUT_MS, limitValue("deadline-steer-percent")).at;
+
+// Each limit stands on the project's clock until the test moves it past (R-264), each after its sign: the --prepare's
+// mark, the reviewer's "worker started", and a tick of the stalled job's scope that read its tool (`servedScope`).
 test("stop, timeout and a stalled tool each end a job once and wake its session once; 80% of a timeout steers once", async (t) => {
 	const { p, coord } = await coordinatedProject(t);
-	await writeLimits(p.root, { prepare: "1s", toolStall: "2s", timeout: "2h" });
-	// A reviewer's time limit is the reviewer's route's in the routes file, which no flag changes (A-059, R-152).
-	await writeRoutes(p.root, { reviewer: { timeout: "3s" } });
+	// A field the limits file does not have, which the setup's log names.
+	await writeLimits(p.root, { timeout: "2h" });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	// A reviewer reviews its ticket's newest finished worker with unlanded work (R-181): the candidate, which ends while
 	// the other two workers run, so neither takes its work over.
-	const [stopped, stall] = [job(p, "block", "b stopped"), job(p, "idle", "b stall", ["--prepare", "sleep 30"])];
+	const prepared = join(p.parent, "prepare-started");
+	const prepare = `touch ${JSON.stringify(prepared)}; exec sleep 600`;
+	const [stopped, stall] = [job(p, "block", "b stopped"), job(p, "idle", "b stall", ["--prepare", prepare])];
 	const candidate = job(p, "commit", "b candidate");
 	assert.equal(waitJob(p, candidate), "done");
+	// A reviewer's time limit is the reviewer's route's in the routes file, here the registry's (A-059, R-152).
 	const ids = { stopped, timeout: job(p, "block", "b timeout", ["--role", "reviewer"]), stall };
 	await until(jobDir(p, ids.stopped), () => existsSync(join(jobDir(p, ids.stopped), "fake-blocked-1")), t.signal);
 	assert.equal(limen(p, ["stop", ids.stopped, "test stop"]).status, 0);
+	const logs = (id: string, text: string) => jobFile(p, id, "log").includes(text);
+	await until(jobDir(p, ids.timeout), () => logs(ids.timeout, "] worker started, time limit "), t.signal);
+	await until(p.parent, () => existsSync(prepared), t.signal);
+	await advanceClock(p, PREPARE_MS);
+	await until(
+		jobDir(p, ids.stall),
+		() => jobFile(p, ids.stall, "log").split("\n").includes("bash sleep 600"),
+		t.signal,
+	);
+	await servedScope(t, p, ids.stall, 0).ticked();
+	await advanceClock(p, WINDOW_MS);
+	await jobEnded(p, ids.stall, t.signal);
+	// The reviewer's limits were armed before the first move, so its steer is due once the clock passed STEER_MS.
+	const inbox = join(jobDir(p, ids.timeout), "steer", "inbox");
+	await advanceClock(p, STEER_MS - PREPARE_MS - WINDOW_MS);
+	await until(jobDir(p, ids.timeout), () => existsSync(inbox) && readdirSync(inbox).length > 0, t.signal);
+	const steered = jobState(p, ids.timeout);
+	await advanceClock(p, TIMEOUT_MS - STEER_MS);
 	const states = Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, waitJob(p, id)]));
+	assert.equal(steered, "running");
 	assert.deepEqual(states, { stopped: "stopped", timeout: "failed", stall: "failed" });
 	// T-31 (3): each end has the kind its detector set (A-016 (1)).
 	assert.deepEqual(
@@ -1977,15 +2009,14 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 	// task lists the judgments since R-181, differs from the commit text of a record with no role, so a wrapper that
 	// dropped the role fails here. The fake's job makes no tool call before its timeout, and the hook delivers an entry
 	// only at a tool result or a turn's end (R-149), so the notice stays in the job's inbox, once.
-	const inbox = join(jobDir(p, ids.timeout), "steer", "inbox");
-	const text = "1 min left before the timeout: write your verdict and the judgments now.";
+	const text = `${Math.round((TIMEOUT_MS - STEER_MS) / 60_000)} min left before the timeout: write your verdict and the judgments now.`;
 	assert.deepEqual(
 		readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")),
 		[`${JSON.stringify({ from: "limen-deadline", text })}\n`],
 	);
 	assert.match(
 		jobFile(p, ids.stall, "log"),
-		/limits: ignored \.agents\/limen\/limits\.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions, maxReviewRounds, gateCommand, qualityLandings or modules, got "2h"\n.*timed out after 1 s.*stalled tool bash sleep 600: scope CPU idle and no tool progress for 2s/s,
+		/limits: ignored \.agents\/limen\/limits\.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions, maxReviewRounds, gateCommand, qualityLandings or modules, got "2h"\n.*timed out after 300 s.*stalled tool bash sleep 600: scope CPU idle and no tool progress for 180s/s,
 	);
 	// One terminal line each; a stop logs two until F928 lands (stop.ts's 25 ms grace races the finalize).
 	for (const id of [ids.timeout, ids.stall]) {

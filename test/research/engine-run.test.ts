@@ -24,10 +24,12 @@ import {
 import { synthesisRule, withoutComments } from "../../src/runtime/context-message.ts";
 import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
+import { deadlineSteer } from "../../src/runtime/wrapper.ts";
 import { checkedJson } from "../checked-json.ts";
 import { withEnvironment } from "../environment.ts";
+import { manualClock } from "../manual-clock.ts";
 import { overBudget } from "../references.ts";
-import { engineInstallRoot, release, until, viewedAlone } from "../test-project.ts";
+import { engineEvents, engineInstallRoot, release, until, viewedAlone } from "../test-project.ts";
 
 const PROJECT = "0123456789ab";
 const FOLDER = "2026-12-11-why-does-url-parse";
@@ -68,7 +70,6 @@ async function fixture(t: TestContext, options: { readonly store?: false } = {})
 		LIMEN_ENGINE_DIR: engine,
 		LIMEN_CGROUP_ROOT: cgroups,
 		LIMEN_CGROUP: CGROUP,
-		LIMEN_STOP_GRACE_MS: "300",
 		LANG: "C.UTF-8",
 		TZ: "UTC",
 		DEMO_API_TOKEN: "dummy-not-a-secret",
@@ -104,6 +105,12 @@ async function recorded(path: string): Promise<string[]> {
 	return checkedJson(path, await readFile(path, "utf8"), arrayOf(string));
 }
 
+/** Whether the engine of run 1 waits at its first `block`. */
+function blockedRun(): boolean {
+	const jobs = join(workFolder(handOffName(RUN)), ".limen", "jobs");
+	return existsSync(jobs) && readdirSync(jobs).some((id) => existsSync(join(jobs, id, "fake-blocked-1")));
+}
+
 /**
  * The runner's report of run 1 of `script`, whose engine first waits at a `block` while the test writes text that does
  * not read into the run's record, as the engine's bash could, since the work folder is its own (B8).
@@ -111,10 +118,7 @@ async function recorded(path: string): Promise<string[]> {
 async function withBrokenRecord(f: Fixture, t: TestContext, script: string): Promise<RunnerReport> {
 	await handOff(`block\n${script}`);
 	const running = runResearchRun();
-	const jobs = join(workFolder(handOffName(RUN)), ".limen", "jobs");
-	const blocked = () =>
-		existsSync(jobs) && readdirSync(jobs).some((id) => existsSync(join(jobs, id, "fake-blocked-1")));
-	await until(f.run, blocked, t.signal);
+	await until(f.run, blockedRun, t.signal);
 	const { jobDir } = await folders();
 	await writeFile(join(jobDir, "record.json"), "a record the engine rewrote\n");
 	await release(jobDir, t.signal);
@@ -257,19 +261,36 @@ test("a run whose engine exits 0 with no assistant text fails, kind exit, the en
 	assert.deepEqual([end.failure, end.report], [{ kind: "exit", detail: "the engine ended with no report" }, null]);
 });
 
-// A-059, D-251 (13): the engine's end at the route's timeout.
+// A-059, D-251 (13): the engine's end at the route's timeout, on the clock the runner is handed (R-264), which the test
+// moves to the timeout's last millisecond and then past it, so no test waits it.
 test("a run whose engine runs past its route's timeout fails, kind timeout", async (t) => {
 	await fixture(t);
-	await handOff("idle", { ...ROUTE, timeout: 3_000 });
-	await runResearchRun();
-	assert.deepEqual((await endOf()).failure, { kind: "timeout", detail: "timeout after 3000ms" });
+	await handOff("idle");
+	const { clock, armed, pending, advance } = manualClock();
+	const running = runResearchRun(clock);
+	await armed();
+	advance(ROUTE.timeout - 1);
+	const before = pending();
+	advance(1);
+	await running;
+	assert.deepEqual(
+		[before, (await endOf()).failure],
+		[[ROUTE.timeout], { kind: "timeout", detail: `timeout after ${ROUTE.timeout}ms` }],
+	);
 });
 
-// A-059, D-251 (13): one Limen notice at 80 % of the route's timeout, before the engine's end at the timeout.
+// A-059, D-251 (13): one Limen notice at 80 % of the route's timeout, before the engine's end at the timeout; the test
+// moves the runner's clock to the steer and then past the timeout, so the order is the test's (R-264).
 test("a run whose engine runs past 80 % of its route's timeout gets one steer with the researcher's text", async (t) => {
 	await fixture(t);
-	await handOff("idle", { ...ROUTE, timeout: 3_000 });
-	await runResearchRun();
+	await handOff("idle");
+	const { clock, armed, advance } = manualClock();
+	const running = runResearchRun(clock);
+	await armed();
+	const steer = deadlineSteer(ROUTE.timeout, limitValue("deadline-steer-percent")).at;
+	advance(steer);
+	advance(ROUTE.timeout - steer);
+	await running;
 	const { jobDir } = await folders();
 	const steers = [];
 	for (const part of ["inbox", "delivered"]) {
@@ -281,6 +302,43 @@ test("a run whose engine runs past 80 % of its route's timeout gets one steer wi
 	}
 	assert.equal(steers.length, 1, JSON.stringify(steers));
 	assert.match(steers[0] ?? "", /1 min left before the timeout: give your report in your final message now\./);
+});
+
+// R-264 Decision 3 (a): a clock that fails while the engine runs ends the run as its limit's owner ends it, kind
+// internal, with the clock's named failure, and never as a Node uncaught exception.
+test("a run whose clock fails while its engine runs fails, kind internal, with the clock's failure", async (t) => {
+	await fixture(t);
+	await handOff("idle");
+	const { clock, armed, fail } = manualClock();
+	const running = runResearchRun(clock);
+	await armed();
+	const failure = fail();
+	await running;
+	assert.deepEqual((await endOf()).failure, { kind: "internal", detail: failure.message });
+});
+
+// R-264 Decision 3 (a): the grace after the timeout's TERM is a timer on the runner's clock, so a clock that fails in it
+// ends it at once: the KILL comes now, the run names the clock's failure among its problems, and its end stays the
+// timeout's. The engine holds at a `block` once it ignores TERM, so the timeout comes after that by the order of events.
+test("a run whose engine ignores its timeout's TERM is killed at once when its clock fails in the grace, names the failure among its problems, and fails, kind timeout", async (t) => {
+	const f = await fixture(t);
+	await handOff("deaf\nblock");
+	const { clock, armed, advance, fail } = manualClock();
+	const running = runResearchRun(clock);
+	await armed();
+	await until(f.run, blockedRun, t.signal);
+	const { jobDir } = await folders();
+	advance(ROUTE.timeout);
+	await until(jobDir, () => engineEvents(jobDir).some(({ event }) => event === "sigterm ignored"), t.signal);
+	const failure = fail();
+	const report = await running;
+	assert.deepEqual(
+		[(await endOf()).failure, report.problems],
+		[
+			{ kind: "timeout", detail: `timeout after ${ROUTE.timeout}ms` },
+			[`run 1 of a question of project ${PROJECT}: the stop's grace: ${failure.message}`],
+		],
+	);
 });
 
 // Decision 6: the unit hides the published copy, so the cap is the registry's.

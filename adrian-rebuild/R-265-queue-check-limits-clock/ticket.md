@@ -1,7 +1,8 @@
 <!-- PL: Ticket R-265 (etap 9, trzecia część podziału R-258 przez D-281): progi i settle kolejki startowej oraz limit
 Checka w runnerze kryteriów przechodzą na zegar z R-258. Znaczniki czasu, z którymi kolejka porównuje teraz (`queued.since`,
 `last-start`), pochodzą z tego samego zegara; knob `LIMEN_CRITERIA_MINUTE_MS` odchodzi; poll kolejki zostaje realny.
-Stan: napisany 18.12 przy `f1285a3d`, `ready (D-281)`, po R-258 i R-264. -->
+Decyzja 1 przenosi na zegar test łaski Checka dodany w R-264. Stan: napisany 18.12 przy `f1285a3d`, `ready`, po R-258 i
+R-264. -->
 
 # R-265 The start queue's thresholds and settle and a Check's limit run on the clock
 Vision: V-9
@@ -50,7 +51,8 @@ Vision: V-9
 
 - AC-1: `node --test test/runtime/wrapper.test.ts test/runtime/start-queue.test.ts test/job/criteria-runs.test.ts
   test/hook/wake.test.ts test/config.test.ts` → exit 0.
-- AC-2: `git grep -n -F 'LIMEN_CRITERIA_MINUTE_MS' -- test` → exit 1 (no match).
+- AC-2: `git grep -n -F 'LIMEN_CRITERIA_MINUTE_MS' -- test ':!test/config.test.ts'` → exit 1 (no match; the registry's
+  inventory test names every `removed` name, R-264 Decision 4).
 - AC-3: `git grep -n -F 'QUEUED_TIMEOUT_MS' -- test` → exit 1 (no match).
 - AC-4: `node --test test/structure.test.ts` → exit 0.
 - AC-5: `npx tsc --noEmit` → exit 0.
@@ -74,3 +76,6 @@ becomes a `removed` name.
 `git revert $(git log --format=%H --grep='^R-265:' adrian-rebuild --)`.
 
 ## Decisions
+1. (2026-12-18, R-264's review round 2 note 4, settled by `limen-rebuild-128` under D-092; Adrian's to overturn) R-264's new
+   test of a Check's grace on a failing clock (`test/job/criteria-runs.test.ts`, "LIMEN_CRITERIA_MINUTE_MS: \"1000\"")
+   still waits the Check's real 1 s limit; this ticket moves it onto the clock with the test at its old line 183.

@@ -18,6 +18,7 @@
 import { closeSync, existsSync } from "node:fs";
 import { chmod, mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { processClock } from "../clock.ts";
 import { criteriaEnvironment, endedJobEnvironment, testKnob } from "../config.ts";
 import { runOperation, stepFailure } from "../operation.ts";
 import { type CommandText, environmentError, LimenError } from "../outcome.ts";
@@ -449,8 +450,10 @@ function minuteMs(): number {
 
 /**
  * How the command `started` of `plan` ended: by itself within `limitMs`, after which its scope is ended, so nothing it
- * left behind outlives it; or by its time limit, a TERM to its whole scope, the stop's grace, then the scope's end by
- * KILL (Decision 7). A scope that could not be signalled or ended is written to the job's log.
+ * left behind outlives it; or by its time limit, a TERM to its whole scope, the stop's grace on the process's clock
+ * (R-264), then the scope's end by KILL (Decision 7). A scope that could not be signalled or ended is written to the
+ * job's log, and so is a grace that its clock could not time: that grace is a side channel of the end the limit
+ * decided, so it ends at once, and the scope's end and the result come as after any grace (R-264 Decision 5 (b)).
  */
 async function endOf(
 	plan: RunPlan,
@@ -459,19 +462,40 @@ async function endOf(
 ): Promise<{ readonly end: ProcessEnd; readonly timedOut: boolean }> {
 	const { unit, process: child } = started;
 	const timedOut = !(await settlesWithin(child.ended, limitMs));
-	if (timedOut) {
-		const termed = platform.signalScope(unit, "SIGTERM");
-		if (termed.kind === "failed") {
-			await appendLimenLog(plan.jobDir, `the scope ${unit} of a criteria run got no TERM: ${termed.detail}`);
-		}
-		await settlesWithin(child.ended, stopGraceMs());
-	}
+	const graceFailure = timedOut ? await termAndGrace(plan, unit, child.ended) : undefined;
 	const ended = platform.endScope(unit, undefined);
 	if (ended.kind === "failed") {
 		await appendLimenLog(plan.jobDir, `the scope ${unit} of a criteria run was not ended: ${ended.detail}`);
 	}
+	if (graceFailure !== undefined) {
+		const line = `the grace of the scope ${unit} of a criteria run ended at once: ${graceFailure.message}`;
+		await appendLimenLog(plan.jobDir, line);
+	}
 	const settled = await settlesWithin(child.ended, KILL_WAIT_MS);
 	return { end: settled ? await child.ended : { code: null, signal: null }, timedOut };
+}
+
+/**
+ * The TERM to the scope `unit` of a command of the run of `plan` past its time limit, then the stop's grace on the
+ * process's clock (R-264), which ends once `ended` settles; gives the clock's failure when the clock could not time the
+ * grace, which then ended at once (R-264 Decision 3 (a)).
+ */
+async function termAndGrace(plan: RunPlan, unit: string, ended: Promise<unknown>): Promise<LimenError | undefined> {
+	const termed = platform.signalScope(unit, "SIGTERM");
+	if (termed.kind === "failed") {
+		await appendLimenLog(plan.jobDir, `the scope ${unit} of a criteria run got no TERM: ${termed.detail}`);
+	}
+	const grace = Promise.withResolvers<LimenError | undefined>();
+	const cancel = processClock().after(
+		stopGraceMs(),
+		() => grace.resolve(undefined),
+		(error) => grace.resolve(error),
+	);
+	try {
+		return await Promise.race([ended.then(() => undefined), grace.promise]);
+	} finally {
+		cancel();
+	}
 }
 
 /**

@@ -4,6 +4,7 @@ import { appendFile, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { atomicWrite } from "../atomic-write.ts";
+import { type Clock, processClock } from "../clock.ts";
 import { engineEnvironment, type TransportName, testKnob, transport } from "../config.ts";
 import { finalizeJob, isFailedStopReason, type JobEnd, requestedEnd } from "../job/finalize.ts";
 import { type GroupIdentity, jobMembership } from "../job/group-registry.ts";
@@ -133,11 +134,13 @@ export async function runInternalJob(): Promise<void> {
 	const jobId = requiredEnvironment("LIMEN_JOB_ID");
 	const label = transport("LIMEN_LABEL") || jobId;
 	const membership = await jobMembership(jobDir);
-	const scope = await scopeChecked(jobDir, jobId, membership);
+	// The wrapper's limits and graces run on this one clock: the machine's, or a test project's file (R-264).
+	const clock = processClock();
+	const scope = await scopeChecked(jobDir, jobId, membership, clock);
 	if (scope === undefined) {
 		return;
 	}
-	const run = wrapperRun(jobDir);
+	const run = wrapperRun(jobDir, clock);
 	forwardTerm(run);
 	const record = await readRecord(jobDir);
 	const profile = jobProfile(record);
@@ -148,7 +151,7 @@ export async function runInternalJob(): Promise<void> {
 	const environment = engineEnvironment(process.env, { LIMEN_JOB: "1", LIMEN_JOB_ID: jobId });
 	// The forwarded TERM reaches --prepare, which runs in this process group; the check before the spawn ends the job.
 	if (transport("LIMEN_SETUP") === "1") {
-		await setUpJob(jobDir, worktree, environment);
+		await setUpJob(jobDir, worktree, environment, run.clock);
 	}
 	const launch = await launchable(jobDir, worktree, record);
 	if (typeof launch === "string") {
@@ -164,17 +167,19 @@ export async function runInternalJob(): Promise<void> {
 type JobScope = { readonly unit: string; readonly cgroup: string };
 
 /**
- * The checks before the wrapper runs anything: a group member whose group stopped or passed its deadline ends `failed`,
- * kind `timeout`, and a wrapper outside its job's scope ends the job `failed`, kind `launch`; else the scope it runs in.
+ * The checks before the wrapper runs anything: a group member whose group stopped or passed its deadline on `clock` ends
+ * `failed`, kind `timeout`, and a wrapper outside its job's scope ends the job `failed`, kind `launch`; else the scope it
+ * runs in.
  */
 async function scopeChecked(
 	jobDir: string,
 	jobId: string,
 	membership: GroupIdentity | undefined,
+	clock: Clock,
 ): Promise<JobScope | undefined> {
 	if (
 		membership &&
-		(membership.run.stopped || Date.now() >= (membership.member?.deadline ?? membership.run.deadline))
+		(membership.run.stopped || clock.now() >= (membership.member?.deadline ?? membership.run.deadline))
 	) {
 		// A group's deadline is the job's time limit, so its end before the engine starts is a timeout (D-095).
 		const detail = "group deadline or stop before engine launch";
@@ -199,6 +204,8 @@ async function scopeChecked(
  */
 type WrapperRun = {
 	readonly jobDir: string;
+	/** The clock of the wrapper's limits and graces (R-264): the machine's, or a test project's file. */
+	readonly clock: Clock;
 	/** Where each side write of the wrapper puts its failure (T-01): kept for the job's end, and logged at once. */
 	readonly sink: SideFailureSink;
 	/** The failures `sink` kept, which the job's end writes into the record's `sideFailures` with its terminal state. */
@@ -232,11 +239,12 @@ type WrapperRun = {
  * one line of it in the job's log, so a tick's failure shows while the job runs (T-01); the failure of that line is
  * kept with no line of its own, so a log that takes no line ends the chain there.
  */
-function wrapperRun(jobDir: string): WrapperRun {
+function wrapperRun(jobDir: string, clock: Clock): WrapperRun {
 	const sideFailures: SideFailure[] = [];
 	const kept = listSink(sideFailures);
 	const run: WrapperRun = {
 		jobDir,
+		clock,
 		sink: {
 			add: (failure) => {
 				const entry = sideFailure(failure);
@@ -272,7 +280,10 @@ function queueLine(run: WrapperRun, line: string): void {
  * The wrapper's TERM handler (A-020): the first TERM from outside goes on to the whole group once, the engine and its
  * children that did not leave it, and the engine gets the grace before its KILL. The KILL goes to the engine's pid, not
  * to the group, so the wrapper lives on to record the end (R-026, Deviation 1). No TERM disarms a limit: one that runs
- * out in the grace ends the job with its own failure, as the first finisher (A-019).
+ * out in the grace ends the job with its own failure, as the first finisher (A-019). The grace runs on the wrapper's
+ * clock (R-264), armed before the TERM's line, so a test that reads the line moves the clock past it, and it ends with
+ * the engine's exit; a clock that cannot time it ends it at once, and the job keeps the clock's failure as a side failure
+ * (T-01, R-264 Decision 3 (a)).
  */
 function forwardTerm(run: WrapperRun): void {
 	process.on("SIGTERM", () => {
@@ -282,21 +293,28 @@ function forwardTerm(run: WrapperRun): void {
 		run.groupTermed = true;
 		run.termed = true;
 		run.stop.abort();
-		const group = `process group ${process.pid}`;
-		queueLine(run, signalLine("SIGTERM received", "TERM", group, platform.signalProcessGroup(process.pid, "SIGTERM")));
-		// An engine that has not started never starts after the TERM (`endBeforeEngine`). The engine's handle keeps this
-		// process alive while it runs, so the timer needs no hold of its own.
+		// An engine that has not started never starts after the TERM (`endBeforeEngine`).
 		const current = run.engine;
-		if (current?.pid) {
+		if (current?.pid && current.exitCode === null && current.signalCode === null) {
 			const pid = current.pid;
-			setTimeout(() => {
+			const kill = (why: string) => {
 				// Until Node has reaped the engine, its pid is not free for another process.
 				if (current.exitCode === null && current.signalCode === null) {
-					const killed = platform.signalProcess(pid, "SIGKILL");
-					queueLine(run, signalLine("TERM grace elapsed", "KILL", `engine ${pid}`, killed));
+					queueLine(run, signalLine(why, "KILL", `engine ${pid}`, platform.signalProcess(pid, "SIGKILL")));
 				}
-			}, stopGraceMs()).unref();
+			};
+			const cancel = run.clock.after(
+				stopGraceMs(),
+				() => kill("TERM grace elapsed"),
+				(error) => {
+					void run.sink.add({ channel: "the forwarded TERM's grace", error });
+					kill("TERM grace ended: its clock failed");
+				},
+			);
+			current.once("exit", cancel);
 		}
+		const group = `process group ${process.pid}`;
+		queueLine(run, signalLine("SIGTERM received", "TERM", group, platform.signalProcessGroup(process.pid, "SIGTERM")));
 	});
 }
 
@@ -388,11 +406,11 @@ type EngineRun = {
  * wrapper's limits while it runs (`armLimits`), and its end (`endOfEngine`).
  */
 async function runEngine(run: WrapperRun, start: EngineStart): Promise<void> {
-	const timeoutMs = engineTimeout(start.membership);
+	const timeoutMs = engineTimeout(start.membership, run.clock);
 	const engine: EngineRun = {
 		run,
 		seen: nothingSeen(),
-		samples: scopeSamples(run.jobDir, start.cgroup, run.sink),
+		samples: scopeSamples(run.jobDir, start.cgroup, run.sink, run.clock),
 		settled: Promise.withResolvers<void>(),
 		ended: false,
 	};
@@ -407,8 +425,9 @@ async function runEngine(run: WrapperRun, start: EngineStart): Promise<void> {
 		return;
 	}
 	const started = startEngine(engine, decoder, { program, args, cwd: start.worktree, env: start.environment });
-	await appendLine(run.sink, run.jobDir, `worker started, time limit ${formatDuration(timeoutMs)}`);
+	// The limits are armed before the line that names the time limit, so a test that reads it moves the clock past them.
 	const disarm = armLimits(engine, start.record, timeoutMs);
+	await appendLine(run.sink, run.jobDir, `worker started, time limit ${formatDuration(timeoutMs)}`);
 	const result = await started.outcome;
 	engine.ended = true;
 	disarm();
@@ -421,14 +440,14 @@ async function runEngine(run: WrapperRun, start: EngineStart): Promise<void> {
 
 /**
  * The engine's time limit in milliseconds, counted from its start, so time in the start queue never counts against it,
- * nor against a group's deadline. Only spawn and continue set it, for the route's time limit or a group deadline: a
- * spawner's own variable never reaches here.
+ * nor against a group's deadline, which is read on `clock`. Only spawn and continue set it, for the route's time limit
+ * or a group deadline: a spawner's own variable never reaches here.
  */
-function engineTimeout(membership: GroupIdentity | undefined): number {
+function engineTimeout(membership: GroupIdentity | undefined, clock: Clock): number {
 	const configured = transport("LIMEN_TIMEOUT_MS");
 	const configuredTimeout = configured ? Number(configured) : DEFAULT_TIMEOUT_MS;
 	return membership
-		? Math.max(1, Math.min(configuredTimeout, (membership.member?.deadline ?? membership.run.deadline) - Date.now()))
+		? Math.max(1, Math.min(configuredTimeout, (membership.member?.deadline ?? membership.run.deadline) - clock.now()))
 		: configuredTimeout;
 }
 
@@ -573,10 +592,13 @@ function countedTool(engine: EngineRun): number {
 
 /**
  * The wrapper's limits while its engine runs (A-016 (1), A-059): a sample of the scope at each tick, with the stall
- * rule, the time limit, and one steer before it. Gives what clears them at the engine's end.
+ * rule, the time limit, and one steer before it. The limit and the steer are timers on the wrapper's clock (R-264); a
+ * clock that fails ends the job, failed, kind `internal`, with the clock's named failure (R-264 Decision 3 (a)), as a
+ * limits file that does not read does (`runningLimit`). Gives what clears them at the engine's end.
  */
 function armLimits(engine: EngineRun, record: JobRecord | undefined, timeoutMs: number): () => void {
 	const { run, seen } = engine;
+	const clockFailed = (error: LimenError) => exhaust(engine, { kind: "internal", detail: error.message });
 	// The stall's tool and its progress key, from the pending calls: the tool count, the pending calls, and the count of
 	// stderr chunks and non-JSON stdout lines, so any of them moving is progress (R-036 fact 3, R-108).
 	const tickContext: TickContext = {
@@ -589,24 +611,29 @@ function armLimits(engine: EngineRun, record: JobRecord | undefined, timeoutMs: 
 	const stallTimer = setInterval(() => {
 		void engine.samples.tick(tickContext);
 	}, stallTickMs());
-	const timeout = setTimeout(
-		() => exhaust(engine, { kind: "timeout", detail: `timeout after ${timeoutMs}ms` }),
+	const cancelTimeout = run.clock.after(
 		timeoutMs,
+		() => exhaust(engine, { kind: "timeout", detail: `timeout after ${timeoutMs}ms` }),
+		clockFailed,
 	);
 	// A model cannot see the clock; one steer before the timeout lets it leave a commit, a verdict or a report. It is
 	// Limen's notice (`limen-deadline`), the one steer a review job's hook delivers (A-028). It takes no lock of the job,
 	// so a coordinator's steer whose number it takes ends in STATE_CHANGED (src/job/steer-delivery.ts, R-235 Decision 1).
 	const steer = deadlineSteer(timeoutMs, limitValue("deadline-steer-percent"));
-	const steerTimer = setTimeout(() => {
-		if (run.ownEnd) {
-			return;
-		}
-		const text = deadlineSteerText(record, steer.minutes);
-		void bestEffort(run.sink, "deadline steer", () => enqueueSteer(run.jobDir, "limen-deadline", text));
-	}, steer.at);
+	const cancelSteer = run.clock.after(
+		steer.at,
+		() => {
+			if (run.ownEnd) {
+				return;
+			}
+			const text = deadlineSteerText(record, steer.minutes);
+			void bestEffort(run.sink, "deadline steer", () => enqueueSteer(run.jobDir, "limen-deadline", text));
+		},
+		clockFailed,
+	);
 	return () => {
-		clearTimeout(timeout);
-		clearTimeout(steerTimer);
+		cancelTimeout();
+		cancelSteer();
 		clearInterval(stallTimer);
 	};
 }
@@ -622,7 +649,24 @@ function endEngine(engine: EngineRun, end: JobEnd, why: string): void {
 		return;
 	}
 	run.ownEnd = why;
-	run.ownTermination = terminated(engine, end, why, Date.now() + stopGraceMs());
+	// The grace is armed here, before the TERM's line, so a test that reads that line moves the clock past it.
+	run.ownTermination = terminated(engine, end, why, graceFrom(run));
+}
+
+/** A grace of the wrapper's group from now: `passed` once it passes, and `cancel`, which ends its timer. */
+type Grace = { readonly passed: Promise<void>; readonly cancel: () => void };
+
+/**
+ * The group's grace from now, `stopGraceMs` on the wrapper's clock (R-264). A clock that cannot time it ends it at once,
+ * and the job keeps the clock's failure as a side failure, so the scope's end comes now (T-01, R-264 Decision 3 (a)).
+ */
+function graceFrom(run: WrapperRun): Grace {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const cancel = run.clock.after(stopGraceMs(), resolve, (error) => {
+		void run.sink.add({ channel: "the exhaustion's grace", error });
+		resolve();
+	});
+	return { passed: promise, cancel };
 }
 
 /** Ends the engine and the job for the limit that ran out with `failure` (`endEngine`). */
@@ -632,9 +676,9 @@ function exhaust(engine: EngineRun, failure: DetectedFailure): void {
 
 /**
  * The wrapper's own end of its engine and its job (`endEngine`): a TERM to its process group, then the job's end, whose
- * end of the scope waits for the engine's until `graceEnd`.
+ * end of the scope waits for the engine's until `grace` passes; every way out ends the grace's timer.
  */
-async function terminated(engine: EngineRun, end: JobEnd, why: string, graceEnd: number): Promise<void> {
+async function terminated(engine: EngineRun, end: JobEnd, why: string, grace: Grace): Promise<void> {
 	const { run } = engine;
 	// This TERM comes back to the wrapper too, and its handler leaves it alone: this end has its own grace.
 	run.groupTermed = true;
@@ -645,12 +689,16 @@ async function terminated(engine: EngineRun, end: JobEnd, why: string, graceEnd:
 	// included when it ignored the TERM, and this wrapper with it (A-029). A KILL of this group would end the
 	// wrapper before it ends its scope, so it is only the fallback for an end of the scope that failed: then the
 	// engine still ends, and this wrapper's wait for it with it.
-	await finalizeJob(run.jobDir, end, {
-		beforeScopeEnd: () => settledBy(engine.settled.promise, graceEnd),
-		onScopeNotEnded: () => platform.signalProcessGroup(process.pid, "SIGKILL"),
-		cpuPeakPercent: engine.samples.peak(),
-		sideFailures: run.sideFailures,
-	});
+	try {
+		await finalizeJob(run.jobDir, end, {
+			beforeScopeEnd: () => Promise.race([engine.settled.promise, grace.passed]),
+			onScopeNotEnded: () => platform.signalProcessGroup(process.pid, "SIGKILL"),
+			cpuPeakPercent: engine.samples.peak(),
+			sideFailures: run.sideFailures,
+		});
+	} finally {
+		grace.cancel();
+	}
 }
 
 /**
@@ -981,9 +1029,10 @@ type TickContext = {
  * every failed read, the last sample's included, once per run (T-01); the note clears once a tick reads the scope with
  * a tool pending, or no tool is pending. A tick that comes while the one before it still runs is skipped; a failure of
  * a tick or of the sample at the engine's end goes to `sink` through T-01's best-effort function, channel `scope
- * samples`, so neither ends the job (R-235, N4).
+ * samples`, so neither ends the job (R-235, N4). The stall's window passes by `clock`, the wrapper's, while the peak's
+ * rate keeps the real interval between two samples (R-264 Decision 1).
  */
-function scopeSamples(jobDir: string, cgroup: string, sink: SideFailureSink) {
+function scopeSamples(jobDir: string, cgroup: string, sink: SideFailureSink, clock: Clock) {
 	const cores = platform.coreTimes().length;
 	// A rate counts toward the peak over half a tick or more, so the end's sample just after a tick gives none (G1).
 	const minimumMs = stallTickMs() / 2;
@@ -1032,7 +1081,9 @@ function scopeSamples(jobDir: string, cgroup: string, sink: SideFailureSink) {
 		}
 		const pending = wrapper.pendingTool();
 		const windowMs = pending ? wrapper.windowMs() : 0;
-		const step = stallStep(watch, pending?.key, read.sample, windowMs);
+		// The sample's time for the window is the clock's, read after its CPU time (R-264 Decision 1).
+		const timed = pending && read.sample ? { at: clock.now(), usage: read.sample.usage } : undefined;
+		const step = stallStep(watch, pending?.key, timed, windowMs);
 		watch = step.watch;
 		const unread = unreadLine(read.unread);
 		if (unread !== undefined && pending) {
@@ -1076,15 +1127,6 @@ function scopeSamples(jobDir: string, cgroup: string, sink: SideFailureSink) {
 /** The wrapper's samples of its scope (`scopeSamples`). */
 type ScopeSamples = ReturnType<typeof scopeSamples>;
 
-/** Resolves once `done` does, or once `deadline` (epoch milliseconds) passes when that comes first. */
-async function settledBy(done: Promise<void>, deadline: number): Promise<void> {
-	let timer: NodeJS.Timeout | undefined;
-	const passed = new Promise<void>((resolve) => {
-		timer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
-	});
-	await Promise.race([done, passed]);
-	clearTimeout(timer);
-}
 /**
  * The value of the transport name `name`, which the launcher sets for every job's wrapper (src/runtime/launcher.ts);
  * TRANSPORT_MISSING, internal (T-02), when the wrapper runs without it, since only Limen's own code starts a wrapper,
