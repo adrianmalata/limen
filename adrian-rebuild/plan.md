@@ -4203,6 +4203,36 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   session's choices of the inventory's §4 in its `## Decisions`. (4) Stage 9 counts 52 tickets, 8 / 42 / 2. Rejected:
   R-258 whole (about 25 files in one review); M1–M6 left out (the row's words and T-31 (4) take them). Check:
   `## Tickets` rows R-258, R-264–R-266 and R-081; `## Stages` → Stage 9 and the cost table; the four `ticket.md`.
+- 2026-12-18 D-282 (Adrian, about 10:55, to Q-186, Q-187 and Q-189, asked by `limen-rebuild-128` with a push; the sheet
+  `.night/sheets/Q-186.md` version 5, after two D-250 (4) (b) checks): (1) **Q-186**, his words: "niech README mówi że to
+  jest limen overmenta, ale to wersja zmodyfikowana i rozbudowywana przeze mnie": `README.md` opens by saying that this is
+  the upstream's Limen, written as T-39's pointer link (`[`overment/limen`](https://github.com/overment/limen)`, the exact
+  form of the attribution exception), modified and extended in this repository; the banner goes. Settled by the session
+  under D-183, Adrian's to overturn: (b)'s one labelled line to the author's material stays, as his framing credits the
+  upstream first; the fork's owner is named by the repository, not by a person's name in the text (T-21: `PEOPLE` holds
+  his name too; an attribution token for it only if he asks). (2) **Q-187**, his words: "ja dokumentacji nie czytam, ale
+  agent powinien wiedzieć na co pozwala ten setup": the docs' reader is an agent, so (a): a reference with every fact
+  checked against the code, the generated sections (the sheet's item 7) and `SECURITY.md`'s boundaries and accepted
+  risks (item 1); no guides (AU-230's form for people is not taken). Settled by the session under D-183 (z. 24, a route to
+  the note): every pointer of `templates/` to Limen's own docs names a file of the Limen package, as
+  `templates/picture/CONTRACT.md` does, since `templates/manual.md`'s `limen/docs/remote.md` and the group manual's
+  `docs/groups.md` read as a project's own `docs/`; the part that holds the file pointed at takes it. (3) **Q-189**, his
+  words: "adrian-rebuild zostało zrobione tylko na potrzeby przebudowy do wersji a1.0.0. Wszystko co później będzie robione
+  na nowych branchach": work goes on after the rebuild, on new branches, so (b), the sheet's recommendation for further
+  work: at the closing gate, after `a1.0.0`, `main` fast-forwards to it, done by the session after Adrian's explicit yes
+  at that gate, with a one-time exception of the `pre-push` hook in a `Tools:` commit with its test; and
+  `seat/deploy.ts` deploys commits of `main` (today `BRANCH = "adrian-rebuild"` refuses any other commit with
+  `NOT_ON_BRANCH`, so no other branch's work could be deployed): a new ticket R-267 (stage 9, S, `delegated`, `night`;
+  `a1.0.0` itself is deployed by `a0.8.0`'s script from `adrian-rebuild`, the next release by `a1.0.0`'s from `main`,
+  its seat step written with its `ticket.md`); the docs name `main` as the branch to clone. (4) The sheet's settled list
+  holds with these answers: items 1–12, the former Q-188 (`SECURITY.md`) and Q-190 (`package.json`'s `author`) among
+  them; item 3's GitHub step (private vulnerability reporting, off today) goes into `## Deployment` with R-081. (5)
+  R-081's split by item 11 with (a): R-261 (generated sections, M), R-262 (the job and command docs, M), R-263 (the setup
+  and seat docs with the name scans, M), each `delegated` and `night`, `ready (D-282)` once its `ticket.md` exists, all
+  three after R-258 and R-264–R-266, R-263 also after R-267; R-081 (`pair`, M) keeps `README.md`, `CONTRIBUTING.md`,
+  `SECURITY.md`, the ticket template and `package.json`, its `Run` `night` once its `ticket.md` → `## Decisions` holds
+  this entry (D-054 (3)). (6) Stage 9 counts 56 tickets, 9 / 46 / 1. Check: `## Tickets` rows R-081 and R-261–R-263,
+  R-267; `## Stages` → Stage 9 and the cost table; R-081 `ticket.md` → `## Decisions`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4457,7 +4487,7 @@ questions; their number cannot be known in advance.
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 52: 8 / 42 / 2 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
+| 9 | a1.0.0 | 56: 9 / 46 / 1 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4581,7 +4611,8 @@ R-082's remainder in R-254 (the lint configuration and the front-matter parser),
 R-256 (the tests' JSON reads), R-257 (two waits' seams) and R-258 (a clock a test can drive), R-082 still last. From
 D-279, R-259 (the word plant leaves `test/`) before R-085; from D-280, R-260 (T-18's words leave the code) between
 them. From D-281, R-258's split: R-264 (the wrapper's limits), R-265 (the start queue and a Check's limit) and R-266
-(the other limits and the scan of the class).
+(the other limits and the scan of the class). From D-282, R-081's split: R-261 (generated sections), R-262 (the job
+and command docs) and R-263 (the setup and seat docs), R-081 last; and R-267 (`seat/deploy.ts` deploys `main`).
 
 ## Tickets
 
@@ -4861,14 +4892,18 @@ Columns:
 | R-258 | One clock that a test drives: the module, its test knob, the test project's clock file and the spawn's handshake on it | 9 | T-31, T-03, D-270, D-276, D-278, D-281 | R-257 | M | delegated | night | — | — | — | done |
 | R-259 | The word plant leaves `test/`: the test fixture module and its names say project | 9 | T-18, D-146, D-279 | R-248 | M | delegated | night | — | — | — | done |
 | R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | done |
-| R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | ready (D-281) |
+| R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | ready |
 | R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | ready (D-281) |
 | R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | ready (D-281) |
+| R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | planned |
+| R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | planned |
+| R-263 | The setup and seat docs say what the final code and the seat do, and name no one | 9 | A-084, T-18, T-21, D-282 | R-261, R-262, R-267 | M | delegated | night | — | — | — | planned |
+| R-267 | `seat/deploy.ts` deploys commits of `main` after the rebuild | 9 | D-282 | R-012 | S | delegated | night | — | — | — | planned |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
-| R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258, R-260, R-264, R-265, R-266 | L | pair | day-after | — | — | — | planned |
+| R-081 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, the ticket template and `package.json` from the code; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39, D-282 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258, R-260, R-261, R-262, R-263, R-264, R-265, R-266, R-267 | M | pair | day-after | — | — | — | planned |
 | R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | done |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
@@ -7214,49 +7249,59 @@ R-258 `ready`, the others `ready (D-281)`. Adrian answered Q-186, Q-187 and Q-18
 after R-258). R-258 by the protocol: a fresh implementer `DONE` (five deviations), `compare --git` within its limits,
 gate 4589/4589 and tools 873/873, `fails-before.mjs` 6 of 259 fail at `ce2fbe9a`; review PASS in round 1, four notes
 (1, 2 and 4 to R-264 → Decision 3; 3 kept as an open point); the first reply was rejected for a heading the session's
-prompt misnamed, the resent one saved with Adrian's leave after the auto-mode check refused the write; R-258 `done`.
+prompt misnamed, the resent one saved with Adrian's leave after the auto-mode check refused the write; R-258 `done`
+(`8419759f`). D-282 recorded with R-081's split (R-261–R-263) and R-267, rows `planned`. A slip of this session's first
+State write left a second, older `Next` after its own in `ce2fbe9a` and `8419759f`, and `log-previous` had moved
+`Next` items 4–8 to `state-log.md` as a paragraph of their own: this commit drops the older `Next` and puts items 4–8
+back without a blank line.
 
 Next (for `limen-rebuild-128` itself or its handover `limen-rebuild-129`, 2026-12-18, about 11:00; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-258, R-264, R-265, R-266
-and R-081, which the sheet's answers split further):
+prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-264, R-265, R-266, R-261,
+R-262, R-263, R-267 and R-081):
 0. The night's settlements (R-259 Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3)
    were listed to Adrian at about 11:00; he answered nothing yet on them.
 1. By day: R-264, R-265, R-266 in that order by the protocol; a reviewer's prompt names the sections `## Criteria`,
    `## Findings`, `## Taste questions` (R-258's first reply was rejected for `## Rule questions`).
-2. Adrian's answers to Q-186, Q-187 and Q-189 go into D-282 (drafted in the scratchpad, `D-282.md`) with the sheet's settled list (Q-188 `SECURITY.md`, Q-190
-   `author`, items 1–12); then R-081's split (R-261–R-263 `delegated`, R-081 `pair`; another split at Q-187 (c)–(e)),
-   each `ticket.md`, and the GitHub step of item 3 (private vulnerability reporting, today off) into `## Deployment`.
+2. D-282 holds Adrian's answers to Q-186, Q-187 and Q-189 and the sheet's settled list; next, the `ticket.md` of R-261,
+   R-262, R-263 (from `evidence/inventories/R-081.md` §2, §4 and §7, with D-282) and R-267, each then `ready (D-282)`;
+   R-081's own `ticket.md` with D-282 in `## Decisions` (then `Run` `night`, D-054 (3)); item 3's GitHub step (private
+   vulnerability reporting, off today) into `## Deployment` with R-081.
 3. A night tonight only on Adrian's word (D-024): ask it in the evening with Q-190's successor number, Q-191 (Q-190 was
    used by version 4 of the sheet), with what is `ready` then.
-Next (for `limen-rebuild-128`, the handover of `limen-rebuild-127`, 2026-12-18, about 10:25; stage 9 goes on, the
-prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; 2 tickets of the plan left, R-258
-and R-081, which the inventories split):
-0. First read `## Vision`, D-274–D-280 and the entry above. Tell Adrian in one line each what the night settled (R-259
-   Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decision 2; `limen-rebuild-127` listed them at about
-   08:45) and R-085 Decision 3; he answered nothing yet on them.
-1. R-081's variants sheet, version 3 of `.night/sheets/Q-186.md` (Q-186 README, Q-187 docs depth, Q-188 `SECURITY.md`'s
-   accepted risks, Q-189 `main` after the rebuild), then the session's own D-250 (4) (b) check (the hook reads this
-   session's transcript), then one message with a push. The second check of version 2 found: Q-186 (a)'s pro "nothing
-   points to another system" is false (every option credits the upstream, T-39's line); the README draft overstates
-   (a repair worker reuses its worker's worktree, `src/job/spawning.ts`; land needs the reviewer's PASS and every
-   Judgment met, not only checks); Q-187: z. 22 settles the removal of prose that repeats `--help`, so that part is no
-   question, and the open choice is AU-230's guides (open at gate 2) and the paragraph form; 4 M tickets fit one night
-   (the cost line was wrong); the generated sections replace their hand copies in every option; the overlap of
-   `docs/commands.md` with `--help` is unmeasured (`entryHelp` gives usage, summary, kind, caller, flags, example);
-   missing forms: `docs/commands.md` generated whole from the registry, guides only for README and setup; Q-188: A-050
-   (2)'s "each" either settles it (then no question) or not (then (b)'s con falls); missing: z. 36's form, one line per
-   risk linking its A-NNN in the public `audit.md`; Q-189: missing option, `adrian-rebuild` as GitHub's default branch
-   (a GitHub setting, his consent), and whether `main` follows every release (`seat/deploy.ts` deploys
-   `adrian-rebuild`, so `main` goes stale); the settled list: R-261–R-263 depend also on R-264–R-266; `package.json`
-   is unsettled (the `@overment` scope, the author's e-mail, `homepage` depends on Q-189, `files` keeps
-   `docs/assets`); keeping the file set holds only without guides; the R-258 split's reason is size (D-253), not T-31
-   (4); missing settlements: an `ATTRIBUTION` token for `overment/limen` (R-084 Decision 4's final list), the ticket
-   template's hand-copy sentence (N11), the set of generated sections and a link check.
-2. R-258's split, a decision of the session (D-183): R-258 (M: `src/clock.ts`, one test knob naming a clock file, the
-   test project's clock file, the spawn's handshake on it), R-264 (M: the wrapper's limits and the TERM's grace), R-265
-   (M: the start queue's thresholds and settle, the criteria runner's limits), R-266 (M: the six other limits tests wait
-   out, and a scan that holds the class at zero), each `delegated`, `night`, from `evidence/inventories/R-258.md` §4 and
-   §7; the `ticket.md` of each, so a night can take them; R-081 depends on all four.
-3. A night tonight only on Adrian's word (D-024): ask it in the evening with its own Q (the next Q after the sheet's),
-   R-258's parts first; R-081's three delegated parts (R-261–R-263, `evidence/inventories/R-081.md` §7, each depending on
-   no pair ticket, D-011) become `ready (D-NNN)` once his sheet answers are a D-NNN.
+4. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
+   the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
+   the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
+   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit; R-228's doctor on an
+   `EACCES` read and on the release's `.git` and `node_modules`. The coordinators were asked to `/quit` (D-247 (2));
+   the group proof repository `limen-group-proof` and the research account stay installed.
+5. Stray files for Adrian (`rm` and `mv` are denied to the sessions): `/tmp/r214-round2-fails-before.txt` and
+   `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); today's
+   `node_modules/.rebuild-review/R-252.status-head-0` to `-9`, the night's `r254-explore.mjs` and the implementers'
+   files there are ignored and harmless.
+6. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
+   confirmation of R-227's night defaults (Decisions 3 and 4) and of today's choices settled under D-183 (R-234
+   Decisions 3–6, R-228 Decision 1, R-229 Decision 1, R-230 Decisions 1 and 2, R-236 Decisions 3 and 4), of the night's (R-239 Decisions 2–5) and of
+   D-275 with the tickets' own (R-246 Decisions 1–3, R-247 Decisions 1 and 2, R-248 Decisions 1 and 2).
+7. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); build its path
+   list from `git status --porcelain` without trimming the first line, which once cut a path's first letter (the
+   chain stopped at `git add`, nothing committed); after every review round `review-guard.mjs compare` and
+   `review-verdict.mjs` before any edit (protocol step 5); the main session's own `fails-before.mjs` run goes into
+   `outcome.md` → `## Fails before` before the review; a handover at 40–50 % of context at a safe point (D-167, kept by
+   D-220 (1)), never while the night's lock is held (D-102 (5)); a new `snapshot --git` after every change of a reserved
+   path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-128` is `limen-rebuild-129`. A new file goes into the index only after a round's `compare --git` and
+   out of it again before the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and
+   its prompt names the finding form (four parts, ` · ` between them) and says that `## Criteria` holds one line per
+   criterion and nothing else (R-254's first reply was rejected for a details list there). A tool input decodes ` `-style escapes into the
+   character: write such an escape with a script (`perl -pe 's/\xc2\xa0/chr(92)."u00a0"/ge'`) and check with
+   `grep -c -P "\xa0"`. The sessions cannot remove or move files (`rm`, `mv` denied): a stray file is Adrian's to
+   remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad. A `changes.md` entry's
+   Measurement names an M-NN (`check.mjs`). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   so for a change of tests only no test fails in its copy: the implementer's in-tree runs are the proof (D-276 (4),
+   R-248 Decision 3), and an implementer's prompt says that `fails-before.mjs` is the main session's.
+8. Learned on 2026-12-17: in the REPL a chain of commands left running after its script returns stops after its first
+   call (twice the `fails-before.mjs` after a gate did not run), so a gate and `fails-before.mjs` are awaited in one
+   script; an implementer's run of new tests at the old code may be refused by the auto-mode check (R-251), and then
+   the main session's `fails-before.mjs` decides; a gate failure of a test the ticket does not change is measured by
+   D-133's method as R-252 Decision 1 did, and one the ticket causes goes to a fresh implementer (R-253 Decision 1).
