@@ -3,7 +3,7 @@
    claude albo blokada żywego night.mjs w .night/lock (porzuconą przejmuje jak w A-017). Każdy przebieg to `claude -p`
    z pierwszą wiadomością i „Tryb nocny do HH:MM.”, z `--permission-mode dontAsk`, wyjściem stream-json, stdin
    z /dev/null, logiem w .night/ i CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 (subagenci tylko na pierwszym planie, D-026)
-   oraz BASH_MAX_TIMEOUT_MS=1800000 (bramka na pierwszym planie może trwać dłużej niż 600 s, D-212); po przebiegu
+   oraz BASH_MAX_TIMEOUT_MS=3600000 (bramka na pierwszym planie może trwać dłużej niż 30 min, D-212, D-284); po przebiegu
    dopisuje do logu liczbę wywołań narzędzi sesji głównej na commit (kanał poboczny: błąd liczenia to linia w logu,
    nie koniec nocy). O końcu decyduje wyłącznie pole
    `reason` w .night/status.json zapisanym po starcie przebiegu (kod 0), a bez niego następuje ponowienie po 30, 60
@@ -44,9 +44,10 @@ export const FIRST_MESSAGE =
 // The reasons of the end that a session writes into `.night/status.json` (night mode of the prompt; D-019, D-026).
 const REASONS = ["done", "no-ticket", "failed-twice", "end-time", "dirty-tree", "cannot-wait"];
 // D-026 (1): Claude Code waits for every subagent; set only for the night's `claude -p`, never in the settings.
-// D-212: with no background commands, the gate and `fails-before.mjs` run in the foreground, whose Bash limit is
-// 600 s unless this variable raises it; 30 minutes is about three times the gate's 583 s of 2026-12-04.
-const FOREGROUND = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", BASH_MAX_TIMEOUT_MS: "1800000" };
+// D-212, D-284: with no background commands, the gate and `fails-before.mjs` run in the foreground, whose Bash limit
+// is 600 s unless this variable raises it; 60 minutes, as the gate with the tools' tests took about 36 minutes in the
+// night of 2026-12-18/19 and was cut at D-212's 30.
+const FOREGROUND = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", BASH_MAX_TIMEOUT_MS: "3600000" };
 const RETRY_MINUTES = [30, 60, 120];
 const HORIZON_HOURS = 18;
 const MINUTE = 60_000;

@@ -4,7 +4,7 @@
    ponowieniach, brak ponowienia o godzinie końca i po niej oraz po przespanym końcu, status sprzed przebiegu
    i nieznany powód, odmowy kodem 1, przejęcie porzuconej blokady (pid, czas startu, boot id) i kod 4 przy awarii
    narzędzia, a od D-026: stream-json, zmienną CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 tylko w środowisku claude
-   (nie w ustawieniach repo), od D-212 zmienną BASH_MAX_TIMEOUT_MS=1800000 ustawianą przez narzędzie, powód
+   (nie w ustawieniach repo), od D-212 i D-284 zmienną BASH_MAX_TIMEOUT_MS=3600000 ustawianą przez narzędzie, powód
    cannot-wait i liczbę wywołań narzędzi na commit w logu, a od D-131: przebieg
    zakończony limitem subskrypcji czeka do minuty po resecie bez zużycia ponowienia, reset na godzinie końca lub
    po niej kończy noc, czas resetu bierze się z komunikatu sesji głównej, nie subagenta, a typ limitu w logu tylko
@@ -179,10 +179,10 @@ test("D-026: claude runs with CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1, so every s
 	assert.equal(setup.calls()[0].background, "1");
 });
 
-test("D-212: claude runs with BASH_MAX_TIMEOUT_MS=1800000, so a foreground gate may outlast 600 s", async () => {
+test("D-212, D-284: claude runs with BASH_MAX_TIMEOUT_MS=3600000, so a foreground gate may outlast 30 minutes", async () => {
 	const setup = fixture(["done"]);
 	await runWithVariable(setup, "BASH_MAX_TIMEOUT_MS", "600000");
-	assert.equal(setup.calls()[0].bashMax, "1800000");
+	assert.equal(setup.calls()[0].bashMax, "3600000");
 });
 
 test("D-026: the repository's Claude Code settings do not set the variable, so by day background work stays", () => {

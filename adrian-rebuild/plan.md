@@ -4240,6 +4240,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `limen-rebuild-129` from D-282 and `evidence/inventories/R-081.md`); R-081 waits for its `ticket.md` by day, as it
   depends on R-261–R-263. Rejected: (b) a night until 03:00, which keeps the morning's 5-hour window but loses about 5 h
   of work; (c) no night. Check: `.night/launcher.log`; `## State`.
+- 2026-12-19 D-284 (settled by `limen-rebuild-129` under D-183, as D-212 was; amends D-212's value; Adrian's to
+  overturn): `night.mjs` sets `BASH_MAX_TIMEOUT_MS=3600000` (60 minutes) in each `claude -p` run's environment, and at
+  night the main session passes the Bash tool's `timeout` of 3600000 ms to the gate and to `fails-before.mjs`
+  (`## Agents`, protocol step 4). Why: in the night of D-283 R-266's gate was killed at D-212's 1800000 ms (its tests
+  ran 15–65 % slower than by day; the gate with `tsc`, Biome and the tools' tests about 36 minutes) and the night ended
+  `cannot-wait` with nothing committed; by day the gates of R-264–R-266 took 26.6–32.8 minutes of tests. A cap below
+  3600000 in Claude Code would cut the gate loudly (exit 143, no verdict), as D-212's bound did. Rejected: a faster gate
+  in shards (D-212's reasons stand); nights without a gate (no night could commit). Check: `node --test
+  adrian-rebuild/tools/test-night.mjs` (the test "D-212, D-284: …"); `evidence/night-bash-limit-60/`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7131,7 +7140,7 @@ Protocol per ticket (rebuild stage 5):
    node_modules/.rebuild-review/R-NNN.fails`, which must exit 0 (the new and changed tests fail at HEAD), and puts the
    run from that file into the draft `outcome.md` under `## Fails before`, so every failing test is named, not only
    the last of the console's 40 lines (D-146 (7)). Both run as background tasks by day (D-176) and in the foreground
-   at night with the Bash tool's `timeout` of 1800000 ms, the limit `night.mjs` raises (D-212). When either
+   at night with the Bash tool's `timeout` of 3600000 ms, the limit `night.mjs` raises (D-212, D-284). When either
    fails after `DONE`, the main session starts a fresh `rebuild-implementer` by its name with the paths of `ticket.md`
    (the failing output in its `## Decisions`), `outcome.md` and the diff, by day as at night (D-220 (4)); a second
    failure of the same step goes
@@ -7256,7 +7265,9 @@ committed). R-266 from protocol step 4: `compare --git` → within its limits; g
 `fails-before.mjs` 22 of 180 fail at `6a45e200` (18 of them whole files at load, so the implementer's in-tree runs are
 AC-7's proof, D-276 (4)); review PASS in round 1, five notes (note 4, a home path in `Next`'s copies, fixed in
 `plan.md`, the log's new copies and `evidence/inventories/R-078-texts.md`, the log at HEAD being append-only; notes 1–3 to Open points; note 5 already one);
-R-266 `done`.
+R-266 `done` (`0272807b`). D-284: `night.mjs` raises the night's Bash limit to 3600000 ms, a `Tools:` change by
+D-105's form (`evidence/night-bash-limit-60/`: its test failed first, review PASS, four notes). Handover to
+`limen-rebuild-130` at about 41 % of context (D-167).
 
 Next (for the day session after the night of D-283, written by `limen-rebuild-129`, 2026-12-18, about 19:20, and
 brought up to date by the night run at about 22:55;
@@ -7265,7 +7276,8 @@ stage 9 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0
 `cannot-wait` at about 22:55, see its entry):
 0. The night's settlements (R-259 Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3)
    were listed to Adrian at about 11:00 on 2026-12-18; he answered nothing yet on them.
-1. R-266 is `done` (2026-12-19). Its night notes, kept for the record: by day from protocol step 4, first `review-guard.mjs compare --git node_modules/.rebuild-review/R-266.git
+1. R-266 is `done` and D-284 raised the night's limit (2026-12-19); next by day R-261, R-262, R-267, R-263 by the
+   protocol, and R-081's `ticket.md` (item 2). The night's notes on R-266, kept for the record: by day from protocol step 4, first `review-guard.mjs compare --git node_modules/.rebuild-review/R-266.git
    adrian-rebuild/R-266-other-limits-clock-scan/ticket.md` (exit 0 expected); no fresh implementer, since its run ended
    `DONE` and was not cut (the resume rule of `## Agents` is for a cut run); the gate and `fails-before.mjs` as
    background tasks (D-176), the latter's run into `outcome.md` → `## Fails before`; then the review. The implementer's
@@ -7312,7 +7324,7 @@ stage 9 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0
    `review-verdict.mjs` before any edit (protocol step 5); the main session's own `fails-before.mjs` run goes into
    `outcome.md` → `## Fails before` before the review; a handover at 40–50 % of context at a safe point (D-167, kept by
    D-220 (1)), never while the night's lock is held (D-102 (5)); a new `snapshot --git` after every change of a reserved
-   path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-128` is `limen-rebuild-129`. A new file goes into the index only after a round's `compare --git` and
+   path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The handover after `limen-rebuild-129` is `limen-rebuild-130`. A new file goes into the index only after a round's `compare --git` and
    out of it again before the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS` or `FAIL` alone, and
    its prompt names the finding form (four parts, ` · ` between them) and says that `## Criteria` holds one line per
    criterion and nothing else (R-254's first reply was rejected for a details list there). A tool input decodes ` `-style escapes into the
