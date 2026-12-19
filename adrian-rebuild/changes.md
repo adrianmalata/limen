@@ -2160,3 +2160,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-263
 - Rollback: git revert $(git log --format=%H --grep='^R-263:' adrian-rebuild --)
+
+## 2026-12-19 R-081 `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, the ticket template and `package.json` from the code; `SECURITY.md` names the boundaries and accepted risks
+- What: `README.md` (D-282 (1)'s opening with T-39's pointer link, the banner and the promotion gone, the seat's install from `main`); `SECURITY.md` (the boundaries by mechanism and place, the mistake guards, gate 2's accepted risks with their reasons and audit links, contact only by a private GitHub report); `CONTRIBUTING.md` (C1–C8, T-09's order of repair, the T-34 test); `templates/spec/features/_template/ticket.md` and `src/spec/acceptance.ts` (the hand-copy sentence gone, the Acceptance meanings on one line) and `docs/jobs.md` (regenerated); `package.json`, `package-lock.json` (`limen`, private, no author, this repository); `docs/assets/mega-logo-badge.svg`, `docs/assets/mega-logo.svg` removed; `test/structure.test.ts` (the names, old-word and contact scans read the root files; T-39's `ATTRIBUTION` token), `test/doc-links.ts`, `test/doc-links.test.ts` (the root files, a linked image's both targets), `test/doc-sections.test.ts`
+- Why: A-050, A-084, T-02, T-10, T-21, T-39, D-282
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-081.gate` → exit 0 (4641/4641, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-081.fails` → exit 0 (4 of 156 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-081
+- Rollback: git revert $(git log --format=%H --grep='^R-081:' adrian-rebuild --)

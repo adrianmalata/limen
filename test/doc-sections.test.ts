@@ -148,6 +148,16 @@ test("A-084: an Acceptance form changed in a fixture makes the grammar section o
 	assert.deepEqual(staleWith("acceptance", acceptanceText(forms, ACCEPTANCE_RULES)), STALE);
 });
 
+// Decision 2 of R-081 (R-261's review note 4): a meaning cut across two lines of a view reads as two.
+test("A-084: each Acceptance form's meaning stands whole on one line of the grammar section and the template's comment", () => {
+	const views = { "docs/jobs.md": acceptanceText(), "the ticket template": templateCommentText() };
+	const split = Object.entries(views).flatMap(([view, text]) => {
+		const lines = text.split("\n").map((line) => line.trim());
+		return ACCEPTANCE_FORMS.filter(({ means }) => !lines.includes(means)).map(({ means }) => `${view}: ${means}`);
+	});
+	assert.deepEqual(split, []);
+});
+
 test("A-084: an Acceptance rule changed in a fixture makes the ticket template's comment stale", () => {
 	assert.deepEqual(staleWith("ticket-template-acceptance", templateCommentText(ACCEPTANCE_FORMS, [])), STALE);
 });

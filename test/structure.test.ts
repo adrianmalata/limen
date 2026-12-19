@@ -3963,6 +3963,9 @@ test("the publish scan finds the word in an identifier of any case, and skips th
 	assert.deepEqual(publishNames("src/project/published-copy.ts", fixture), []);
 });
 
+/** The Markdown files at the repository's root that the scans of its text read beside its folders (R-081 Change 7). */
+const ROOT_DOCS = ["README.md", "SECURITY.md", "CONTRIBUTING.md"] as const;
+
 /**
  * T-18's old words, each also with an `s`, which its plain words replaced (D-280, R-085 Change 6). The scan reads the
  * strings of this file too, so this is the one place of the scan that spells them, and its fixture puts its text
@@ -4176,9 +4179,9 @@ test("the old-word scan finds an old word in code and text with its holder, and 
 	]);
 });
 
-/** The files T-18's scan reads in the repository at `repo`: every file git knows below `OLD_WORD_FOLDERS`. */
-function oldWordSources(repo = root): Promise<ReadonlyArray<{ path: string; text: string }>> {
-	return knownSources(OLD_WORD_FOLDERS, repo);
+/** The files T-18's scan reads in the repository at `repo`: every file git knows below `OLD_WORD_FOLDERS`, and `ROOT_DOCS`. */
+async function oldWordSources(repo = root): Promise<ReadonlyArray<{ path: string; text: string }>> {
+	return [...(await knownSources(OLD_WORD_FOLDERS, repo)), ...(await rootSources(ROOT_DOCS, repo))];
 }
 
 /**
@@ -4212,27 +4215,28 @@ function oldWordFindings(
 	};
 }
 
-// The fixture holds an old word in a file of docs/, one inside a listed phrase there, and one in a folder the scan
-// does not read, and lists a phrase that its file does not hold.
-test("the old-word scan reads docs/, blanks a listed phrase there and names a listed phrase its file lacks", async (t) => {
+// The fixture holds an old word in a file of docs/, one inside a listed phrase there, one in a root doc, and one in a
+// folder the scan does not read, and lists a phrase that its file does not hold.
+test("the old-word scan reads docs/ and the root docs, blanks a listed phrase and names a listed phrase its file lacks", async (t) => {
 	const [one, , , , , six] = OLD_WORDS;
-	const repo = await fixtureRepo(t, ["docs/setup.md", "notes/b.md"]);
+	const repo = await fixtureRepo(t, ["docs/setup.md", "notes/b.md", ...ROOT_DOCS]);
 	await writeFile(join(repo, "docs/setup.md"), `A ${one} stays here.\nThe \`${six}\` entry is named.\n`);
+	await writeFile(join(repo, "CONTRIBUTING.md"), `# Contributing\n\nThe ${six} goes.\n`);
 	await writeFile(join(repo, "notes/b.md"), `A ${one} outside the folders.\n`);
 	const phrases: readonly OldWordPhrase[] = [
 		{ path: "docs/setup.md", phrase: `\`${six}\` entry`, reason: "the fixture's phrase" },
 		{ path: "docs/setup.md", phrase: `an older ${six} job`, reason: "a phrase the file does not hold" },
 	];
 	assert.deepEqual(oldWordFindings(await oldWordSources(repo), [], phrases), {
-		words: [`docs/setup.md:1: ${one}`],
+		words: [`docs/setup.md:1: ${one}`, `CONTRIBUTING.md:3: ${six}`],
 		unused: [`docs/setup.md: an older ${six} job`],
 	});
 });
 
-// T-18 (D-280, R-085 Change 6, R-263 Change 5): plain words replaced the old words in identifiers and text, and R-260
-// renamed them in the code, so an old word stands only where Limen reads data an older Limen wrote, in a fixture of such
-// data, in the removed names limen migrate finds, in a scan's own list of what it rejects, or in a sentence of the docs
-// that names such an old name.
+// T-18 (D-280, R-085 Change 6, R-263 Change 5, R-081 Change 7): plain words replaced the old words in identifiers and
+// text, and R-260 renamed them in the code, so an old word stands only where Limen reads data an older Limen wrote, in a
+// fixture of such data, in the removed names limen migrate finds, in a scan's own list of what it rejects, or in a
+// sentence of the docs that names such an old name.
 test("T-18: no code, package text, doc or line of limen --help holds an old word, but the listed holders and phrases", async () => {
 	const { words, unused } = oldWordFindings(
 		await oldWordSources(),
@@ -4431,7 +4435,9 @@ const PERSON = new RegExp(String.raw`\b(?:${PEOPLE.join("|")})\b`, "gi");
 type Attribution = { readonly token: string; readonly reason: string };
 /**
  * T-21's attribution exceptions, the one list that the names scan and the comment scan read (R-084 Decision 4). The list
- * is final, and a token no file holds fails the names scan.
+ * is final, and a token no file holds fails the names scan. T-39's pointer to the upstream joined it when the names scan
+ * took the root docs (R-081 Change 7), since T-39 requires that pointer: the exact link, so that every other address of
+ * the upstream still counts.
  */
 const ATTRIBUTION: readonly Attribution[] = [
 	{
@@ -4443,6 +4449,10 @@ const ATTRIBUTION: readonly Attribution[] = [
 		reason: "the old key of a ticket's question to the owner, which T-21 (2)'s migration reads and its tests write",
 	},
 	{ token: "needs-adam-on", reason: "the old key of the day that question was asked, read and written with it" },
+	{
+		token: "[`overment/limen`](https://github.com/overment/limen)",
+		reason: "T-39's pointer to the upstream, whose README.md names it as the origin of this repository's Limen",
+	},
 ];
 
 /** Each name of `PEOPLE` in `line`, in its order, but a name that stands inside a token of `ATTRIBUTION`. */
@@ -4653,9 +4663,9 @@ test("T-27: no biome-ignore in src/, hook/, bin/, seat/ and test/ gives a reason
 const NAMED = ["src", "hook", "seat", "bin", "templates", "docs"] as const;
 /**
  * The files outside those folders that the names scan reads whole: the lint configuration, whose comments give the
- * reason of each rule (R-254).
+ * reason of each rule (R-254), and the root docs (R-081 Change 7).
  */
-const NAMED_FILES = ["biome.jsonc"] as const;
+const NAMED_FILES = ["biome.jsonc", ...ROOT_DOCS] as const;
 
 /** The text of each file of `paths`, by its path from the root of the repository at `repo`. */
 function rootSources(paths: readonly string[], repo = root): Promise<Array<{ path: string; text: string }>> {
@@ -4683,33 +4693,65 @@ test("the names scan finds a name as a word in any case in a comment, a string a
 		'const words = "adamant malatas";',
 		'const plan = "adrian-rebuild/plan.md, as Adam set";',
 		'const branch = "adrian-main";',
+		"See [`overment/limen`](https://github.com/overment/limen), cloned from https://github.com/overment/limen.git.",
 	].join("\n");
 	assert.deepEqual(personNames("src/a.ts", text), [
 		"src/a.ts:1: Adrian",
 		"src/a.ts:3: OVERMENT",
 		"src/a.ts:5: Adam",
 		"src/a.ts:6: adrian",
+		"src/a.ts:7: overment",
 	]);
 });
 
-// The fixture holds a name in a file of docs/ and one in a folder the scan does not read.
-test("the names scan reads the files of docs/", async (t) => {
+// The fixture holds a name in a file of docs/, one in a root doc, and one in a folder the scan does not read.
+test("the names scan reads the files of docs/ and the root docs", async (t) => {
 	const repo = await fixtureRepo(t, ["docs/setup.md", "notes/b.md", ...NAMED_FILES]);
 	await writeFile(join(repo, "docs/setup.md"), "# Setup\nClone overment/limen.\n");
+	await writeFile(join(repo, "SECURITY.md"), "# Security\n\nWrite to Adam.\n");
 	await writeFile(join(repo, "notes/b.md"), "Ask Adam.\n");
 	const found = (await namedSources(repo)).flatMap(({ path, text }) => personNames(path, text));
-	assert.deepEqual(found, ["docs/setup.md:2: overment"]);
+	assert.deepEqual(found, ["docs/setup.md:2: overment", "SECURITY.md:3: Adam"]);
 });
 
 // T-21: the product names a role, never a person, since a model reads a person's name in its text as an instruction to
 // ask that person.
-test("T-21: no person's name in src/, hook/, seat/, bin/, templates/, docs/ and biome.jsonc, except the listed ones", async () => {
+test("T-21: no person's name in src/, hook/, seat/, bin/, templates/, docs/, biome.jsonc and the root docs, except the listed ones", async () => {
 	const files = await namedSources();
 	const found = files.flatMap(({ path, text }) => personNames(path, text));
 	const unused = ATTRIBUTION.filter(({ token }) => !files.some(({ text }) => text.includes(token))).map(
 		({ token }) => token,
 	);
 	assert.deepEqual({ found, unused }, { found: [], unused: [] });
+});
+
+/** The files that offer no e-mail address: the root docs and the package's manifest (T-21 (4), R-081 Change 7). */
+const CONTACT_FREE = [...ROOT_DOCS, "package.json"] as const;
+/** A `mailto:` link, or an e-mail address: a name, `@` and a host with a dot. */
+const CONTACT = /mailto:|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
+
+/** Each `mailto:` link and e-mail address of `text`, the file at `path`, as `<path>:<line>: <match>`. */
+function contactsIn(path: string, text: string): string[] {
+	return text
+		.split("\n")
+		.flatMap((line, index) => [...line.matchAll(CONTACT)].map(([found]) => `${path}:${index + 1}: ${found}`));
+}
+
+test("the contact scan finds a mailto: link and an e-mail address, and skips a scoped package and a mention", () => {
+	const text = [
+		"Write [here](mailto:someone).",
+		"Or to someone@example.com.",
+		'"@types/node": "^24.0.0"',
+		"Mention `@limen` on a pull request.",
+	].join("\n");
+	assert.deepEqual(contactsIn("SECURITY.md", text), ["SECURITY.md:1: mailto:", "SECURITY.md:2: someone@example.com"]);
+});
+
+// T-21 (4): SECURITY.md offers contact only through a private GitHub report, and no other root doc and no field of the
+// manifest gives a person's address in its place.
+test("T-21: no root doc and no package.json holds an e-mail address or a mailto: link", async () => {
+	const found = (await rootSources(CONTACT_FREE)).flatMap(({ path, text }) => contactsIn(path, text));
+	assert.deepEqual(found, []);
 });
 
 // T-31 (4), N2 and N4 of R-083, R-246: real waiting in tests, as the inventory of R-083 defines it (§1.3, §4 item 4).

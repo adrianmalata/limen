@@ -1,6 +1,7 @@
 {
-	"name": "@overment/limen",
+	"name": "limen",
 	"version": "0.1.0",
+	"private": true,
 	"description": "A minimal one-human-many-agents harness built from files, git, and one CLI.",
 	"type": "module",
 	"bin": {
@@ -13,7 +14,6 @@
 		"templates",
 		"docs/seat",
 		"docs/*.md",
-		"docs/assets",
 		"README.md",
 		"SECURITY.md",
 		"CONTRIBUTING.md",
@@ -37,14 +37,13 @@
 		"git-worktree"
 	],
 	"license": "MIT",
-	"author": "Adam Gospodarczyk <adam@overment.com>",
-	"homepage": "https://github.com/overment/limen#readme",
+	"homepage": "https://github.com/adrianmalata/limen#readme",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/overment/limen.git"
+		"url": "git+https://github.com/adrianmalata/limen.git"
 	},
 	"bugs": {
-		"url": "https://github.com/overment/limen/issues"
+		"url": "https://github.com/adrianmalata/limen/issues"
 	},
 	"dependencies": {},
 	"devDependencies": {

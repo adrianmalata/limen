@@ -1,5 +1,6 @@
 // The relative links of Markdown files and the anchors they name, read as GitHub resolves them, for the link check of
-// docs/ (D-282 (4) item 9): the parts of R-081 move text between the files, so a link that names a moved section fails.
+// docs/ and the root docs (D-282 (4) item 9): the parts of R-081 move text between the files, so a link that names a
+// moved section fails.
 import { readFileSync } from "node:fs";
 import { join, posix, relative } from "node:path";
 import { headingAnchors } from "../src/spec/ticket-rules.ts";
@@ -10,8 +11,15 @@ export type Tree = { readonly exists: (path: string) => boolean; readonly text: 
 
 /** A target that names a resource by its scheme, such as `https:` or `mailto:`, which the check does not follow. */
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-/** An inline link or image: its target, the first word inside the parentheses, and an optional title after it. */
-const LINK = /!?\[[^\]]*\]\(\s*<?([^\s()<>]+)>?(?:\s+"[^"]*")?\s*\)/g;
+/** The parentheses of an inline link or image: its target, the first word inside them, and an optional title after it. */
+const TARGET = String.raw`\(\s*<?([^\s()<>]+)>?(?:\s+"[^"]*")?\s*\)`;
+/** An inline image: its text and its target. */
+const IMAGE = new RegExp(String.raw`!\[[^\]]*\]${TARGET}`, "g");
+/**
+ * An inline link that is no image, whose text may hold an image, as a linked badge's does: its target, the outer one,
+ * which `IMAGE` does not read (R-081 Decision 3).
+ */
+const LINK = new RegExp(String.raw`(?<!!)\[(?:[^[\]]|!\[[^\]]*\]\([^()]*\))*\]${TARGET}`, "g");
 /** A fence line of a code block, three backticks or tildes or more. */
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 /** An inline code span, whose text is code and no link. */
@@ -43,7 +51,9 @@ export function linkTargets(text: string): { readonly line: number; readonly tar
 			fence = mark;
 			return;
 		}
-		for (const [, target = ""] of line.replace(CODE_SPAN, "").matchAll(LINK)) {
+		const prose = line.replace(CODE_SPAN, "");
+		const matches = [...prose.matchAll(LINK), ...prose.matchAll(IMAGE)].sort((one, other) => one.index - other.index);
+		for (const [, target = ""] of matches) {
 			found.push({ line: index + 1, target });
 		}
 	});

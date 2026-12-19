@@ -32,7 +32,7 @@ export const ACCEPTANCE_FORMS: readonly AcceptanceForm[] = [
 	{ form: "- AC-<n> Judgment: <criterion>", means: "judged by the reviewer" },
 	{
 		form: "- AC-<n> Judgment [paths: <path>, …]: <criterion>",
-		means: "judged by the reviewer, and again only when a change touches those paths; a folder ends in /, no glob",
+		means: "judged by the reviewer, again only after a change to those paths; a folder ends in /, no glob",
 	},
 ];
 export const ACCEPTANCE_RULES: readonly string[] = [

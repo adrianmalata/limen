@@ -58,8 +58,7 @@ One criterion per line, each a list item with an ID and a type, in one of these 
 - AC-<n> Judgment: <criterion>
       judged by the reviewer
 - AC-<n> Judgment [paths: <path>, …]: <criterion>
-      judged by the reviewer, and again only when a change touches those paths; a folder ends in /,
-          no glob
+      judged by the reviewer, again only after a change to those paths; a folder ends in /, no glob
 ```
 
 - `<n>` is a positive integer with no leading zero, and each ID stands once.

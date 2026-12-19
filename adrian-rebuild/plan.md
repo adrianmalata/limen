@@ -4919,7 +4919,7 @@ Columns:
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
-| R-081 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, the ticket template and `package.json` from the code; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39, D-282 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258, R-260, R-261, R-262, R-263, R-264, R-265, R-266, R-267 | M | pair | night | — | — | — | ready |
+| R-081 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, the ticket template and `package.json` from the code; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39, D-282 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258, R-260, R-261, R-262, R-263, R-264, R-265, R-266, R-267 | M | pair | night | — | — | — | done |
 | R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | done |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
@@ -7276,7 +7276,9 @@ notes: 1 to R-081's Decisions as its Decision 3, 2 already an open point); R-262
 gate 4635/4635, tools 873/873; `fails-before.mjs` 26 of 51 fail at `e2525a22`; review PASS in round 1 (two notes, to
 Open points and none); R-267 `done` (`3070768a`). R-263: implementer `DONE`; gate
 4637/4637, tools 873/873; `fails-before.mjs` 2 of 132 fail at `3070768a` (both scans); review PASS in round 1 (three
-notes, one to Open points); R-263 `done`.
+notes, one to Open points); R-263 `done` (`787bdcf9`). R-081, the stage's last ticket, by D-054 (3)'s implementer:
+`DONE`; gate 4641/4641, tools 873/873; `fails-before.mjs` 4 of 156 fail at `787bdcf9`; review PASS in round 1 (four
+notes, two to Open points); R-081 `done`; stage 9 has every ticket `done`.
 
 Next (for the day session after the night of D-283, written by `limen-rebuild-129`, 2026-12-18, about 19:20, and
 brought up to date by the night run at about 22:55;
