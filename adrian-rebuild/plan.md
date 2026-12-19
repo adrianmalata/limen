@@ -1,9 +1,9 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-285, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 267 ticketów
+(D-001–D-286, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 269 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 19.12.2026: wszystkie
-267 ticketów zamknięte, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, pytania Q-192
-i Q-194 do Adriana, tag a1.0.0 jeszcze nie założony). -->
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 19.12.2026: 267 z 269
+ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
+Adriana na Q-192 i Q-194 w D-286; przed tagiem a1.0.0 zostały R-268, R-269 i commit `Tools:` z D-196 (3)). -->
 
 
 
@@ -3847,6 +3847,18 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   took `evidence/gate-5.4-placement.md`, which places each as "no change" with its reason; only gate 5.3's D-104 had
   also confirmed its §2 in words, so nothing is asked again. Check: `evidence/cold-read-5.9.md`;
   `audit.md` → A-119, A-120; `## Tickets` rows R-268 and R-269; `## Stages` → Stage 9 and the cost table; `## State`.
+- 2026-12-19 D-286 (Adrian, about 23:25: "zgodnie z rekomendacjami", to Q-192 and Q-194, asked by `limen-rebuild-131`
+  with a push; the sheet `.night/sheets/Q-192.md` version 3, after two D-250 (4) (b) checks): (1) **Q-192 (a)**, his
+  explicit yes of D-282 (3): after the tag `a1.0.0` and a green gate on its commit, the session makes the `Tools:`
+  commit with the `pre-push` hook's one-time exception for `a1.0.0`'s SHA and its test, installs the hook again and
+  pushes `main` by fast-forward to `a1.0.0`, before his step 9.0, so that a rollback by 0.7 works from the deployment
+  on. Rejected: (b) `main` to `a1.0.0` only after 9.0–9.3 (a second push at the moment of a failure, `main` on
+  `a0.8.0`'s old CI limit); (c) `main` to `a0.8.0` at the gate and to `a1.0.0` after 9.3 (two pushes, the old CI limit
+  meanwhile). (2) **Q-194 (a)**: stage 9's settlements stand, none overturned: the 106 points in 43 tickets and the 5
+  night defaults (R-227 Decisions 3 and 4, R-259 Decision 2, R-260 Decision 2, R-085 Decision 2) of
+  `evidence/gate-5.9-inventory.md` §1–§2, D-267 (7), D-268–D-271, D-275–D-278, D-280, D-281, D-284, the session parts
+  of D-279 and D-282 (1), (2), and D-285 (1)–(11). Check: `## State` → Next; after the close, `git log --grep='^Tools:'`
+  and `git ls-remote origin refs/heads/main` against `git rev-parse a1.0.0^{commit}`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -6930,14 +6942,16 @@ settles the rest: A-119 (test mode, high) and A-120 (CI's 20-minute limit, mediu
 tag, D-196 (3)'s `Tools:` change before the tag, D-160 (2), what ends the rebuild, the course check's dispositions, the
 open points as work after a1.0.0, and record corrections. Questions Q-192 (when and to which tag `main` moves) and
 Q-194 (the bulk confirmation of stage 9's settlements and of D-285), sheet
-`.night/sheets/Q-192.md` version 3 after two D-250 checks.
+`.night/sheets/Q-192.md` version 3 after two D-250 checks. Adrian answered both at about 23:25, "zgodnie z
+rekomendacjami" (D-286): `main` moves to `a1.0.0` at the closing gate, and stage 9's settlements and D-285 stand.
+Handover to `limen-rebuild-132` at about 40 % of context (D-167).
 
-Next (for the session that continues the close, by evening of 2026-12-19 or on 2026-12-20; every ticket of stages 1–9
+Next (for `limen-rebuild-132`, the handover of `limen-rebuild-131` at about 40 % of context, on 2026-12-20; every ticket of stages 1–9
 `done` but R-268 and R-269 (`planned`); tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no
 `a1.0.0` yet; `course:` shows A-119 and A-120 open until their tickets):
 0. First read `## Vision` (D-259 (1)), then D-285.
-1. Adrian's answers to Q-192 and Q-194, when they come: D-286 in his words; Q-194 (b)'s overturned points become
-   tickets or notes by D-092. A further night only on his word, asked in the evening with the next Q number (D-024).
+1. Adrian answered Q-192 and Q-194 (D-286): nothing waits for him before the tag. A further night only on his word,
+   asked in the evening with the next Q number, Q-195 (D-024).
 2. Before the tag, each by the protocol of `## Agents`: `ticket.md` of R-268 and R-269 (`ready (D-285)`, `Vision:`
    V-5 and V-9), then each ticket; D-196 (3)'s `Tools:` change of `adrian-rebuild/tools/same-task.mjs` (its
    coordinator started with `coordinatorHooks()`, no `LIMEN_PACKAGE`) in D-105's form, with its test and a
@@ -6948,8 +6962,8 @@ Next (for the session that continues the close, by evening of 2026-12-19 or on 2
    `.night/seat-a1.0.0-runbook.md` in the form of `.night/seat-a0.8.0-runbook.md`, with 9.0 (the research timer,
    `limen migrate` in three projects), 9.2's and 9.3's paste-ready commands from R-220's, R-221's and R-223's
    `ticket.md`, 9.5 and the reboot check of item 5; the gate summary of step 5 in the reply.
-4. After Q-192's answer: a `Tools:` commit with the `pre-push` hook's one-time exception for the SHA(s) it names and
-   its test, the hook installed again (`sh adrian-rebuild/tools/install-hooks.sh`), the push of `main` as `## Commands`
+4. By D-286 (1), after the tag and its green gate: a `Tools:` commit with the `pre-push` hook's one-time exception for
+   `a1.0.0`'s SHA and its test, the hook installed again (`sh adrian-rebuild/tools/install-hooks.sh`), the push of `main` as `## Commands`
    says, then the first CI run on `main` read with `gh` (R-269's proof).
 5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
    on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
