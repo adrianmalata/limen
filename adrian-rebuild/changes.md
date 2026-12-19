@@ -2136,3 +2136,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-261
 - Rollback: git revert $(git log --format=%H --grep='^R-261:' adrian-rebuild --)
+
+## 2026-12-19 R-262 The job and command docs say what the final code does
+- What: `docs/commands.md`, `docs/jobs.md`, `docs/groups.md`, `docs/picture.md`, `docs/herdr-status.md` (outside the generated sections: the inventory's fixes M1–M5, J1–J5, G1, H1–H3, P1 and the demands of N2, N4, N7, N8, N10, N11; T-18's words; the GIF a relative link; the removed commands and flags as unknown ones); `docs/setup.md` (one link); `templates/modules/group/manual.md` (the pointer names the Limen package); `test/doc-links.test.ts`, `test/doc-links.ts` (new: every relative link and anchor of `docs/` resolves)
+- Why: A-084, T-18, D-282
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-262.gate` → exit 0 (4635/4635, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-262.fails` → exit 0 (1 of 2 fails at HEAD); review PASS in round 2
+- Measurement: measured
+- Commit: R-262
+- Rollback: git revert $(git log --format=%H --grep='^R-262:' adrian-rebuild --)

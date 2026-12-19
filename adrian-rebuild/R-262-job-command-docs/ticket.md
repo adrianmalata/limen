@@ -2,7 +2,8 @@
 `jobs.md`, `groups.md`, `picture.md`, `herdr-status.md`) poza sekcjami generowanymi mówią to, co robi ostateczny kod: każda
 fałszywa linia z inwentarza R-081 §1.2 poprawiona, braki z notatek N2, N4, N7, N8, N10 i N11 uzupełnione, słowa T-18
 zastąpione, a nowy test linków sprawdza każdy względny link i kotwicę w `docs/`. Stan: napisany 18.12 przy `6a45e200`,
-`ready (D-282)`, po R-261; 19.12 decyzja 1 z uwagi 1 recenzji R-261 (proza „in detail” obok sekcji generowanych). -->
+`ready (D-282)`, po R-261; 19.12 decyzja 1 z uwagi 1 recenzji R-261 (proza „in detail” obok sekcji generowanych) i decyzja 2 z rundy 1
+własnej recenzji (FAIL: zdanie o kontynuacji recenzenta). -->
 
 # R-262 The job and command docs say what the final code does
 Vision: V-7
@@ -103,3 +104,11 @@ deployment.
    names refusal and usage codes that the `refusals` section generates; no staleness test covers them. This ticket
    keeps in that prose only what the sections do not say and drops each member a section lists (z. 22: one copy of a
    fact).
+2. 2026-12-19, review round 1 (`review.md`), the findings to fix, each in `docs/jobs.md` and from the code at HEAD:
+   (1) the blocking finding: the sentence of the Ticket acceptance paragraph on a continuation says that a reviewer's
+   continuation reads no criteria, keeps its parent's record criteria with Limen's fixed judgments and refuses with
+   neither `TICKET_NOT_PUBLISHED` nor `ACCEPTANCE_INVALID` (`src/job/continuation.ts` `continuedTicket`; the header of
+   `src/job/criteria.ts`), and that every other role's continuation reads them again as the sentence says; (2) note 2:
+   "a fault of its front matter refuses with `TICKET_CHECK_FAILED`" names every error the one-ticket check finds
+   outside the body rules, as `copiedCriteria` (`src/job/criteria.ts`) refuses; (3) note 3: "asks you a decision"
+   becomes "asks you for a decision" (line 17). Note 4 goes to `outcome.md` → Open points (D-092).

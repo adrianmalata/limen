@@ -4912,7 +4912,7 @@ Columns:
 | R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | done |
 | R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | done |
 | R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | done |
-| R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | ready (D-282) |
+| R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | done |
 | R-263 | The setup and seat docs say what the final code and the seat do, and name no one | 9 | A-084, T-18, T-21, D-282 | R-261, R-262, R-267 | M | delegated | night | — | — | — | ready (D-282) |
 | R-267 | `seat/deploy.ts` deploys commits of `main` after the rebuild | 9 | D-282 | R-012 | S | delegated | night | — | — | — | ready (D-282) |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
@@ -7268,7 +7268,11 @@ moved its entry. R-261 by the protocol: implementer `DONE`; `compare --git` → 
 873/873 (1605 s); `fails-before.mjs` 3 of 21 fail at `34e4f823` (two whole files at load, so the implementer's run
 before the docs is the staleness proof, D-276 (4)); review PASS in round 1, five notes (1 to R-262's Decisions, 4 to
 R-081's, 2, 3 and 5 to Open points); R-261 `done` (`ec974168`). R-081's `ticket.md` (D-282 in `## Decisions`, `Run`
-`night` by D-054 (3), `ready`) and `## Deployment` → 9.5 (private vulnerability reporting, Adrian's GitHub step).
+`night` by D-054 (3), `ready`) and `## Deployment` → 9.5 (private vulnerability reporting, Adrian's GitHub step),
+committed `dd078b91`. R-262: implementer `DONE`; `compare --git` → within its limits; gate 4635/4635, tools 873/873;
+`fails-before.mjs` 1 of 2 fails at `dd078b91`; review round 1 FAIL (a blocking sentence on a reviewer's continuation in
+`docs/jobs.md`), Decision 2; round 2 by a fresh implementer → `DONE`, gate 4635/4635, tools 873/873, review PASS (two
+notes: 1 to R-081's Decisions as its Decision 3, 2 already an open point); R-262 `done`.
 
 Next (for the day session after the night of D-283, written by `limen-rebuild-129`, 2026-12-18, about 19:20, and
 brought up to date by the night run at about 22:55;

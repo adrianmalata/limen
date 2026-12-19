@@ -4,13 +4,14 @@ A pane can be ready for your next message while its Limen jobs are still
 `RUNNING`. Herdr describes the conversation; `limen status` and `limen show <id>`,
 which read the job's record, describe the job. Neither tells you that a candidate landed.
 
-`limen status` is the plant inbox for the owner. `Running` lists every
+`limen status` is the project's inbox for the owner. `Running` lists every
 RUNNING job record (including workers in another Herdr workspace) with its tab,
 minutes since start, activity, and last tool. `Candidates to inspect` lists
 `done` jobs whose branch still has commits outside the checked-out branch; a
 clean exit is not approval, so `limen land` refuses each one until its
-conditions hold, and `limen show <id>` prints the unmet one. `Needs a
-decision` lists `failed` or `stopped` jobs in the same position. A commit counts
+conditions hold, and `limen show <id>` prints the unmet one. `Failed or
+stopped with unlanded commits` lists `failed` or `stopped` jobs in the same
+position. A commit counts
 as landed when it is an ancestor of the checked-out branch or a patch-equivalent
 copy of one there (cherry-pick, or through an integration branch).
 The daily retire of `limen seat sweep` moves each finished, failed, or stopped job that its record
@@ -20,7 +21,7 @@ under no heading. Both lists cover the last seven days; `Older: N records` count
 rest, and `limen status --all` lists them under the same headings.
 Open groups appear once with their member-branch count and `limen group status <id>`;
 the coordinator decides what lands. Closed groups leave the inbox.
-The status command also lists agent tabs whose working directory is the plant or one of its
+The status command also lists agent tabs whose working directory is the project or one of its
 repositories, from Herdr's agent list alone, since a job's record names no tab that
 spawned it. If that list fails, `status` says so on one line, and coordinator
 status is unknown; the project's registered coordinator is the one that root's
@@ -117,17 +118,21 @@ warning separate from waiting; inspect the job and its wrapper rather than
 treating it as successful completion. Likewise, preserve a real Herdr `blocked`
 prompt instead of replacing it with a generic idle label.
 
-## Candidate awaiting the owner is not landed work
+## A candidate is not landed work
 
 A job marked `DONE` ended; it may have produced a candidate, partial work, or
 nothing. Read its handoff, commits, diff, and exact check results. A candidate
-awaiting the owner's review is still awaiting review, even if its tests passed. If a
-human decision is needed, name the question; do not infer one from `wait`.
+waits for the conditions that `limen land` checks, among them Limen's run of
+its criteria at its tip and, for a change outside `spec/`, a review's PASS
+there, then for the coordinator's land, even if its tests passed; it waits for
+the owner only when its branch changes an owner file, which lands through the
+owner channel. When the owner must decide, the coordinator asks with
+`limen ask --kind decision`; do not infer a question from `wait`.
 
 “Merge-ready” is a judgment supported by review and evidence, not a pane state
 or an automatic consequence of `DONE`. “Landed” requires the accepted change in
 the target branch, with its landing commit named. Limen does not derive either
-judgment from activity or introduce a merge-readiness state machine.
+judgment from activity, and it has no merge-readiness state.
 
 ## A wake is separate evidence
 

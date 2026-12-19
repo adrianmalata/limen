@@ -2,7 +2,8 @@
 README.md otwiera się zdaniem, że to Limen z upstreamu `overment/limen`, zmieniony i rozbudowany w tym repozytorium,
 bez banera; SECURITY.md podaje granice (A-050 (1)) i ryzyka zaakceptowane na bramce 2, każde z powodem, z kontaktem
 tylko przez prywatne zgłoszenie GitHub; CONTRIBUTING.md, szablon ticketu i package.json mówią to, co kod. Stan: napisany
-19.12 przy ec974168, `ready`, po R-262, R-263 i R-267; decyzja 2 z uwagi 4 recenzji R-261. -->
+19.12 przy ec974168, `ready`, po R-262, R-263 i R-267; decyzja 2 z uwagi 4 recenzji R-261, decyzja 3 z uwagi 1 rundy 2
+recenzji R-262. -->
 
 # R-081 `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, the ticket template and `package.json` from the code; `SECURITY.md` names the boundaries and accepted risks
 Vision: V-1
@@ -151,3 +152,7 @@ None: no on-disk format, command or hook changes. A project gets the template's 
   (`… a folder ends in /, no` / `glob`), because R-261's layout wraps every line at 100 characters. This ticket
   shortens the meanings beside `ACCEPTANCE_FORMS` so that no line of either wraps, and rewrites both with
   `node --test test/rewrite-doc-sections.ts`; `test/doc-sections.test.ts` keeps them current.
+- 2026-12-19 Decision 3 (R-262's review round 2, note 1, D-092; `adrian-rebuild/R-262-job-command-docs/review.md`): the
+  link pattern of `test/doc-links.ts` skips the outer target of a linked image (`[![b](a.gif)](missing.md)` gives only
+  `a.gif`). Before this ticket adds the three root files to the link check, the pattern reads both targets of such a
+  link, with a case in `test/doc-links.test.ts` that fails before the change.
