@@ -7263,25 +7263,8 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-130` (2026-12-19, from about 08:08 CET): `close-previous` closed `limen-rebuild-129`; `log-previous`
-moved its entry. R-261 by the protocol: implementer `DONE`; `compare --git` → within its limits; gate 4633/4633, tools
-873/873 (1605 s); `fails-before.mjs` 3 of 21 fail at `34e4f823` (two whole files at load, so the implementer's run
-before the docs is the staleness proof, D-276 (4)); review PASS in round 1, five notes (1 to R-262's Decisions, 4 to
-R-081's, 2, 3 and 5 to Open points); R-261 `done` (`ec974168`). R-081's `ticket.md` (D-282 in `## Decisions`, `Run`
-`night` by D-054 (3), `ready`) and `## Deployment` → 9.5 (private vulnerability reporting, Adrian's GitHub step),
-committed `dd078b91`. R-262: implementer `DONE`; `compare --git` → within its limits; gate 4635/4635, tools 873/873;
-`fails-before.mjs` 1 of 2 fails at `dd078b91`; review round 1 FAIL (a blocking sentence on a reviewer's continuation in
-`docs/jobs.md`), Decision 2; round 2 by a fresh implementer → `DONE`, gate 4635/4635, tools 873/873, review PASS (two
-notes: 1 to R-081's Decisions as its Decision 3, 2 already an open point); R-262 `done` (`e2525a22`). R-267: implementer `DONE`;
-gate 4635/4635, tools 873/873; `fails-before.mjs` 26 of 51 fail at `e2525a22`; review PASS in round 1 (two notes, to
-Open points and none); R-267 `done` (`3070768a`). R-263: implementer `DONE`; gate
-4637/4637, tools 873/873; `fails-before.mjs` 2 of 132 fail at `3070768a` (both scans); review PASS in round 1 (three
-notes, one to Open points); R-263 `done` (`787bdcf9`). R-081, the stage's last ticket, by D-054 (3)'s implementer:
-`DONE`; gate 4641/4641, tools 873/873; `fails-before.mjs` 4 of 156 fail at `787bdcf9`; review PASS in round 1 (four
-notes, two to Open points); R-081 `done` (`2a5a675d`); stage 9 has every ticket `done`. The close began at `2a5a675d`:
-`gate-time.mjs` (exit 0, 4641/4641, tools 873/873, M-10 1705.7 s), `context-size.mjs` (M-01), the course check and the
-gate's inventory (both stopped by the weekly limit at about 14:20, resumed with `SendMessage` after Adrian's reset at
-about 22:20); their files in `evidence/`. Handover to `limen-rebuild-131` at about 40 % of context (D-167).
+`limen-rebuild-131` (2026-12-19, from about 22:38 CET): `close-previous` closed `limen-rebuild-130` (its tmux session
+and its `claude` process); `log-previous` moved its entry. The close goes on by `Next` 1: first the cold read (a).
 
 Next (for `limen-rebuild-131`, the handover of `limen-rebuild-130` at about 40 % of context, by day or evening of
 2026-12-19; stage 9 has every ticket `done` (267 of 267), the prompt's stage 5 ends and its stage 6, the close, is
