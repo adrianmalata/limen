@@ -4503,7 +4503,7 @@ questions; their number cannot be known in advance.
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 56: 9 / 46 / 1 | 2: R-081 and R-085 (day-after) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
+| 9 | a1.0.0 | 56: 9 / 46 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4919,7 +4919,7 @@ Columns:
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | done |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224, D-252 | R-080, R-165 | S | delegated | night | yes | — | — | done |
-| R-081 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, the ticket template and `package.json` from the code; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39, D-282 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258, R-260, R-261, R-262, R-263, R-264, R-265, R-266, R-267 | M | pair | day-after | — | — | — | planned |
+| R-081 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, the ticket template and `package.json` from the code; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39, D-282 | R-080, R-082, R-083, R-084, R-085, R-086, R-219, R-220, R-221, R-257, R-258, R-260, R-261, R-262, R-263, R-264, R-265, R-266, R-267 | M | pair | night | — | — | — | ready |
 | R-082 | Every ratchet reaches zero: the lint configuration, the front-matter parser splits and the end of `UNTYPED` | 9 | T-27, T-01, T-25, D-196, D-269, D-275, D-278 | R-080, R-225, R-226, R-227, R-228, R-229, R-230, R-231, R-232, R-233, R-234, R-235, R-236, R-237, R-238, R-239, R-240, R-249, R-250, R-251, R-254, R-255, R-256 | M | delegated | night | — | — | — | done |
 | R-083 | The test-file scans start as ratchets, and the unit test files move to their subjects | 9 | T-29, D-270 | R-080 | M | delegated | night | — | — | — | done |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
@@ -7012,6 +7012,10 @@ The window, in order; each block is one run as root and one output that Adrian p
   to `a1.0.0` (done by the session after Adrian's yes) before it is deployed: as root, `node /opt/limen/seat/deploy.ts
   <sha>` with the full SHA of a commit of `main`, by 0.1–0.3. A deployment of a commit of `main` that runs its fetch
   and checks it out is R-267's seat proof; until then R-267 is checked only by `test/seat/deploy.test.ts`.
+- **9.5** (D-282 (4), R-081) Adrian turns on private vulnerability reporting in the repository's GitHub settings
+  (Settings → Security → Private vulnerability reporting), since `SECURITY.md` offers contact only through a private
+  GitHub report (T-21 (4)); it was off on 2026-12-18 (the sheet of Q-186, item 3). Check: `gh api
+  repos/adrianmalata/limen/private-vulnerability-reporting` → `{"enabled":true}`.
 
 ## Measurement
 
@@ -7263,7 +7267,8 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 moved its entry. R-261 by the protocol: implementer `DONE`; `compare --git` → within its limits; gate 4633/4633, tools
 873/873 (1605 s); `fails-before.mjs` 3 of 21 fail at `34e4f823` (two whole files at load, so the implementer's run
 before the docs is the staleness proof, D-276 (4)); review PASS in round 1, five notes (1 to R-262's Decisions, 4 to
-R-081's, 2, 3 and 5 to Open points); R-261 `done`.
+R-081's, 2, 3 and 5 to Open points); R-261 `done` (`ec974168`). R-081's `ticket.md` (D-282 in `## Decisions`, `Run`
+`night` by D-054 (3), `ready`) and `## Deployment` → 9.5 (private vulnerability reporting, Adrian's GitHub step).
 
 Next (for the day session after the night of D-283, written by `limen-rebuild-129`, 2026-12-18, about 19:20, and
 brought up to date by the night run at about 22:55;
