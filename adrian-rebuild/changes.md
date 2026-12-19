@@ -1,18 +1,8 @@
-<!-- PL: Dziennik zmian przebudowy Limena: jeden wpis na zamknięty ticket R-NNN, tylko dopisywany, najnowszy na dole.
-Każdy wpis wskazuje pliki, źródła (A-NNN, T-NN), dowód, status pomiaru, commit (po temacie „R-NNN:”, D-009) i sposób
-wycofania; wpis wchodzi do commitu swojego ticketu. Stan: etap 8 w toku; wpisy: R-008, R-010, R-011, R-001, R-088,
-R-002, R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-015, R-016, R-018, R-017, R-020,
-R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
-R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038, R-111,
-R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110, R-113,
-R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126, R-127,
-R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
-R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
-R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
-R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
-R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204, R-205, R-206, R-207, R-208, R-210, R-211, R-213, R-214, R-202, R-215, R-216. -->
+<!-- PL: Dziennik zmian przebudowy Limena: jeden wpis na zamknięty ticket R-NNN, tylko dopisywany, najnowszy na dole,
+z plikami, źródłami (A-NNN, T-NN), dowodem, stanem pomiaru, commitem (po temacie „R-NNN:”, D-009) i wycofaniem. Wstęp
+mówi, jak czytać wpisy: wyjątki od jednego commitu, pełne wycofanie w `ticket.md` i snapshot 0.1 przy zmianie formatu,
+znaczenie `measured` i miejsce dowodów. Stan na 19.12.2026: 267 wpisów, od R-008 do R-081, wszystkie tickety etapów 1–9
+zamknięte; trwa zamknięcie przebudowy (tag a1.0.0). -->
 
 # Changes
 
@@ -31,6 +21,35 @@ Append-only log of the rebuild, newest entry last. One entry per closed ticket, 
 
 `Commit` names the ticket, whose commit is the only one on `adrian-rebuild` with the subject `R-NNN:`; the SHA is
 computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
+
+Reading the entries (written at the close, 2026-12-19, after the cold read of `evidence/cold-read-5.9.md`; the
+entries above the first stay as they were committed):
+- **Exceptions to one commit.** R-130 has two `R-130:` commits, and its Rollback reverts both (D-192). R-045's and
+  R-105's Rollbacks select their commit with `awk`, since a `State:` and a `D-NNN` commit also hold a line starting
+  `R-045:` and `R-105:` (D-138).
+- **The ticket's Rollback is the full one.** An entry's Rollback is the Git part; the ticket's `ticket.md` →
+  `## Rollback` holds the rest, and where the two differ the ticket's holds: for example R-201's scanner timer, R-163's
+  egress units (three since R-172), R-033's alert units (`limen-alerts.service` and `.timer`; the revert brings back
+  the old bell, which stays uninstalled) and R-196's records. A change of an on-disk format, a record field included,
+  rolls back by the snapshot of `plan.md` → `## Deployment` 0.1, not a reverse script (`## Stages` → Conventions): a
+  record written with a field the reverted code does not know is `BAD_DATA` (D-079). That holds for R-026 (`scope`),
+  R-029 (`rateLimit`, `refusal`), R-031 (`landed`), R-032 (`stuck`), R-035 (`queueWait`), R-066, R-178, R-180, and for
+  R-063, whose own line says the reverse, as R-064's entry notes.
+- **After a1.0.0** a revert is a commit on a new branch, released through `main` (D-282 (3)); each Rollback was written
+  for the state right after its ticket, so reverting an early ticket at a later tip meets the tickets built on it.
+- **`measured`** means the entry's Proof is its whole check. Until the close the label described the ticket's main
+  change only: an item its `outcome.md` lists as `unmeasured` is counted by that stage's gate inventory
+  (`evidence/gate-5.N-inventory.md` → Unmeasured, from stage 3; for stage 9, 41 items in 31 tickets, among them R-228's
+  doctor on an `EACCES` read), which is the list of what waits for the seat.
+- **Proof.** A Proof's `--out` file under `node_modules/.rebuild-review/` is not kept; the kept proof is the ticket's
+  `outcome.md` (→ `## Proof`, `## Fails before`) and `review.md`, and rerunning the command at the commit is the check.
+  Where `fails-before.mjs` proved nothing for a change of tests only (R-246, R-247, R-248, R-256, D-276 (4)), the
+  implementer's in-tree runs in `outcome.md` are the proof.
+- **Names.** "Decision n", "OP n", N1, M1, U1, B12 and the like read as `plan.md` → `## Terms` → "In ticket notes and
+  entries" says; R-082's entry names the lint configuration and the parser split, which landed in R-254 (D-278).
+  R-160's and R-203's commits also add A-100 and A-112 to `audit.md`, so their reverts remove those findings.
+- **Dates.** A heading's date is the day the session wrote the entry; around midnight it may differ by one from its
+  commit's (R-062, R-118, R-160, R-170, R-202, R-239).
 
 ## 2026-11-17 R-008 Cut the macOS branches
 - What: `src/runtime/contain.ts`, `src/runtime/proc-pidinfo.rb` (deleted), `src/runtime/start-queue.ts`, `src/integrations/herdr.ts`, `src/runtime/reap.ts`, `src/job/group-cabinet.ts`, `test/u9-process-identity.test.ts`, `package.json`, `.github/workflows/check.yml`, `README.md`, `docs/setup.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/jobs.md`, `docs/remote.md`, `docs/seat/README.md`

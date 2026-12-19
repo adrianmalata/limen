@@ -1,486 +1,9 @@
-<!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja, słownik, decyzje Adriana (kopia §2 bramki 2,
-D-008–D-032 z bramki 4 i po niej: wdrożenie po SHA, format changes.md, narzędzia seata w TypeScript, praca nocna,
-wznowienie projektów po a0.3.0 jako ryzyko z terminem 21.11.2026, limit tygodniowy, akceptacja planu i definicji,
-uprawnienia w settings.local.json, Claude Code instalowany przez roota, zapis narzędzi przez --out, nocny przebieg
-tools/night.mjs, odpowiedzi na nocne pytania Q-1–Q-7: kryteria tylko w zakresie ticketu, nocą subagenci tylko na
-pierwszym planie, ticket R-088, kod wyjścia tylko we wspólnym opakowaniu i R-013 po cięciach; A-087 w R-019 i zakaz
-ponownego uruchamiania testu, który raz padł), fakty o silniku,
-wymagania systemowe, 9 etapów z kosztem i efektem, 88 ticketów R-NNN, wdrożenie, pomiary, protokół subagentów
-i polecenia na allow-listę. Stan: etap 5 (przebudowa) w toku, etap planu 1; R-001–R-006, R-008, R-010,
-R-011 i R-088 zamknięte, 19.11 także R-007 i (nocą) R-009, R-012 i R-013; 18.11 w dzień doszły decyzje D-025–D-035
-(m.in. zasady komunikacji z Adrianem, wyjątek dla testu A-087, przekazywanie sesji, poprawka helpera testów A-088
-w R-007 i nowy snapshot po edycji w trakcie BLOCKED); w etapie 1 został R-014 (pair, w dzień), a `## State` ma gotowe
-podsumowanie bramki 5.1; Q-8 rozstrzygnięte (D-036: `seat/deploy.ts` poza allow-listą); 19.11 w dzień D-037–D-044
-(pytania R-014: tryb, `status --all`, `movedBy`, nagłówek modułów, teksty helpu, `group wait`, wymagane flagi trasy
-`spawn`, trzecia runda poprawek) i R-014 zamknięty, więc etap 1 jest kompletny; 19.11 po południu etap 1 zamknięty
-(bramka 244/244, M-10 77,1 s, lokalny tag a0.1.0); decyzje bramki 5.1 to D-045 i D-046 (zmiany linii końcowej,
-odmów, runnera, skryptu wdrożenia i `kind`; tickety R-089 w etapie 2 oraz poprawkowe R-090 i R-091 w etapie 1, po
-których tag a0.1.1 jest pierwszym wdrożeniem); R-090 zamknięty 19.11 (lista sprawdzonych rejestrów, odmowa bez
-projektu, test nazw liczy tylko pliki znane gitowi); R-091 zamknięty 19.11 (oznaczenia typów Pi, odmowa bez
-oznaczenia, koniec przebiegu na agent_settled, definicja touchpoints); D-047: narzędzie przekazania sesji
-tools/handover.mjs (start nowej sesji w tmux i zamykanie poprzednich sesji przebudowy); 19.11 wieczorem
-limen-rebuild-8 zamknęła etap 1 ponownie (bramka 253/253, M-10 82,2 s, lokalny tag a0.1.1, pierwsze wdrożenie);
-D-048: B.2 tego samego wieczoru zamiast nocy, etap 2 w dzień 20.11; D-049 i D-050: B.2 zamknięte z K = 2
-(seat check R-011 zaliczony, dwie ważne próby F013 bez kandydata, dwie unieważnione, raport w evidence/);
-D-051: koordynatory używają /opt/limen; a0.1.1 wdrożony 20.11 (1.0–1.3 i próbna trasa 0.6 na ledgerze:
-F009 i F010, land bez „land”); projekty stoją do a0.3.0 (D-012); przekazanie do limen-rebuild-9, które zaczyna
-etap 2 w dzień; 20.11 D-052 (wyjątki zmiennych LIMEN_* i miejsca ustawień) i R-015 zamknięty (jeden moduł
-konfiguracji src/config.ts, bramka 277/277); R-016 zamknięty (moduł granicy src/boundary.ts, zapadki JSON.parse
-i rzutowań, bramka 310/310); D-053 i D-054: praca pod nieobecność Adriana 21–23.11 (push przy 98 % limitu, tańsza
-recenzja, status ready dla nocy, domyślne decyzje techniczne nocą, arkusz wariantów dla ticketów pair); przekazanie
-do limen-rebuild-10, która zrobiła D-054 w check.mjs (moduł tools/ticket-rules.mjs: status ready, nocny ticket pair
-z zapisanymi wyborami, polecenia kryteriów sprawdzane z allow-listą); R-018 i R-020 gotowe do nocy (ready); R-017
-gotowy po D-055 (kontrakt typów Pi tylko jako test w repo, błędy kształtu zdarzeń jako BAD_DATA), R-089 gotowy;
-R-019 czekał na trzecią odpowiedź; przekazanie do limen-rebuild-11, która zapisała D-056 (R-019 zależy też
-od R-020, ograniczone 60 s oczekiwanie na blokadę), więc R-019 jest gotowy do nocy; D-057 (rekord i migracja
-R-021: `limen migrate`, foldery nieprzenoszalne do `.limen/unmigrated/`, zmigrowane rekordy tylko jako historia),
-więc R-021 też jest gotowy; R-018 zamknięty w dzień (moduł zapisu atomowego, bramka 340/340); przekazanie do
-limen-rebuild-12; D-059: sesja główna uruchamia bramkę po raporcie końcowym subagenta, bez czekania na powiadomienie
-o zakończeniu zadania; D-060: git 2.56.1 z Linuxbrew na laptopie zamiast 2.34 (bez sudo); D-058 (usunięcie martwego kodu, którego Pi 1.5.1 nie ma) i R-017 zamknięty w dzień (adapter API
-Pi `src/runtime/pi-api.ts` ze strażnikami, kontrakt typów na prawdziwych typach Pi 1.5.1, bramka 377/377); R-020
-zamknięty w dzień (adapter platformy src/platform/ i wymagania systemowe przy limen init, bramka 401/401); R-022 i
-R-023 gotowe do nocy po D-061 (odpowiedzi zgodne z rekomendacjami; nowy ticket R-092 dla T-38), ticket.md R-019 napisany
-w dzień; przekazanie do limen-rebuild-13, która uruchomiła noc na hasło Adriana; nocą 20/21.11 R-019 zamknięty
-(jeden moduł blokad src/lock.ts, bramka 429/429, trzy uwagi rundy 3 czekają na pytanie nocne Q-9); implementera
-R-021 przerwał limit 5 h, przebieg 3 dokończył go świeżym implementerem i R-021 zamknięty (jeden record.json na job,
-`limen migrate`, bramka 484/484, cztery uwagi rundy 3 czekają na pytanie nocne Q-10; limit tygodniowy 98 %); limit
-tygodniowy zatrzymał noc o 06:15 w R-022 po rundzie 1 recenzji; rano 21.11 Adrian zresetował limit i zapisał D-062
-(jeden ticket poprawek R-093 dla uwag Q-9 i Q-10, przed tagiem a0.2.0), a sesja dzienna wznawia R-022; D-063: punkt (8) R-093 (atomowy zapis rekordu w test/plant.ts), nowy R-094 (wrapper
-w kolejce kończy się, gdy znika folder joba) i autopilot do 13:00; D-064 usuwa push przy 98 %; R-022 zamknięty (jeden resolver odwołań do jobów
-src/job/reference.ts, bramka 504/504, dwie uwagi rundy 3 czekają na pytanie Q-11);
-ticket.md R-093 napisany i przekazanie do limen-rebuild-14, która prowadzi autopilota do 13:00; R-093 zamknięty
-(jeden helper kodu błędu src/system-error.ts, migracja zachowuje `born`, strzeżone odczyty hooka, atomowy zapis
-rekordu w test/plant.ts, bramka 511/511); R-094 zamknięty (wrapper w kolejce kończy się bez rekordu joba,
-sprzątanie testów zatrzymuje wszystkie procesy plant, test kolejki odporny na obciążenie, bramka 515/515; trzy uwagi
-rundy 3 czekają na pytanie Q-12, zatrzymany proces 1509615 na Q-13); D-065: odpowiedzi Q-11–Q-13 zgodnie
-z rekomendacjami (nowy ticket poprawek R-095, proces zakończony); R-089 zamknięty (w linii końcowej `code` i `next`
-są wartością albo null, `next` zawsze poleceniem, czytnik testów i skan importów przez drzewo składni, bramka
-572/572; dwie uwagi o skanie czekają na pytanie Q-14); ticket.md R-023 napisany i przekazanie do
-limen-rebuild-15, która zaczyna R-023 w dzień; D-066: Q-14 jako punkt (f) R-095; D-067: jednorazowa porażka testu
-s3-finish-wake w bramce R-023 mierzona jak w D-063 (2), nowy ticket R-096 (przyczyna nadmiarowego wake'a), stara
-sesja limen-rebuild-9 zatrzymana; R-023 zamknięty (komendy jako cienkie adaptery nad modułami domeny, tekst
-komendy drukowany na końcu, jeden moduł uruchamiający CLI Limena, słowa komend tylko w parserze; bramka 588/588,
-runda 3 recenzji bez uwag); R-095 zamknięty (raport migracji o tokenie wspólnym z .limen/unmigrated/, `keeper` czyta
-job raz, błąd sprawdzenia rekordu w kolejce z przyczyną w logu, `fileOf` jak Node; bramka 598/598; dwie uwagi
-o pliku testu czekają na pytanie Q-17); limen-rebuild-16: Q-17 → D-068 (dwa punkty R-096), Q-18 → D-069 (przyczyna
-nadmiarowego wake'a w fałszywym silniku testów, który emitował agent_settled po każdej turze; Pi robi to raz na
-przebieg) i R-096 zamknięty (jeden agent_settled na przebieg w test/fake-engine.mjs, nowy test deterministyczny,
-bramka 599/599); Q-19 → D-070 (R-092 przestawia dziewięć poleceń zapisujących przed odmową, reszta na zapadce do
-R-082), ticket.md R-092 napisany i przekazanie do limen-rebuild-17; limen-rebuild-17: R-092 zamknięty (wspólny kształt
-validate/apply w src/operation.ts, dziewięć poleceń przez runner, odmowy z własnymi kodami, UNTYPED 218 → 106,
-wspólna migawka stanu w testach; bramka 676/676 po trzech rundach recenzji; cztery uwagi rundy 3 czekają na Q-26);
-D-071–D-076 (R-097: limit subskrypcji jako `quota`; zakres i wygląd `limen stats`, R-098 po R-031; deklaracje odmów
-w rejestrze i testy sukcesu `limen <polecenie>:`; noc tylko w etapie 2 do 9:00), R-097, R-024 i R-025 gotowe na noc;
-noc 22.11: R-024 zamknięty (`limen stats` i jeden czytnik transkryptów przez walidatory; bramka 690/690, trzy rundy
-recenzji z PASS); limit 5 h przerwał przebieg 1 w R-025, przebieg 2 zamknął R-025 (deklaracje odmów `refuses`
-w rejestrze, skany kodów i testów przez drzewo składni, zapadki 70/35/29, test T-04 dla poleceń `read`; bramka
-710/710, trzy rundy recenzji: FAIL, PASS, PASS) i R-097 (awaria na limicie subskrypcji jako `quota`; bramka
-714/714), więc etap 2 ma wszystkie 18 ticketów zamknięte, a w `## State` czeka gotowe podsumowanie bramki 5.2;
-Q-26 → D-077: nowy ticket naprawczy R-099 (uwagi rundy 3 R-092) gotowy i drugi przebieg runnera do 9:00 za zgodą
-Adriana; R-099 zamknięty w nocy (przejęcie osieroconej bramki przekazania GitHub pod blokadą jobów, gałąź recenzji po
-rekordzie joba, `github resolve` pod tą blokadą, klasa `GROUP_STOP_INCOMPLETE` według przyczyny, `git()` migawki
-zgłasza błędy; bramka 733/733, recenzja FAIL, PASS, PASS), więc etap 2 ma 19 z 19 ticketów zamkniętych;
-przekazanie do limen-rebuild-18, która zamknęła etap 2 (bramka 733/733 dwukrotnie, M-10 150,8 s, lokalny tag
-a0.2.0 na commicie `Stage 2: close`; `check.mjs` na tym commicie zgłaszał dwa błędy tekstu planu, poprawione
-w następnym commicie); bramka 5.2 rozstrzygnięta (D-078–D-082: domyślne decyzje nocne etapu 2 potwierdzone, rekord
-dalej odrzuca nieznane pole, nowy ticket R-100 w etapie 3 przed R-029 i notatki dla siedmiu ticketów, tag a0.2.0
-zostaje na 56f8168); etap 3 zaczęła limen-rebuild-19: cztery inwentarze tylko do odczytu (R-026, R-030, R-033,
-R-100), cztery tickety gotowe na noc (R-026, R-030, R-033, R-100); Q-33 wycofane, bo gate 2 §0.5 trzyma nazwy kont
-poza repo; D-083 (przed pytaniem o decyzję sesja przeszukuje cztery źródła, wymusza to hook), D-084
-(jedna linia powiadomienia), D-085 (powiadomienia jako jednostka systemowa instalowana przez roota); przekazanie do
-limen-rebuild-20, która zbudowała hook D-083 (tools/decision-guard.mjs, 63 testy, trzy rundy recenzji PASS; uwagi
-rundy 3 poprawione bez czwartej rundy, D-086); blok hooks do .claude/settings.local.json dopisuje Adrian po powrocie
-z wyjazdu, a sesja dzienna bierze tymczasem tickety etapu 3: R-026 zamknięty za dnia (każdy job we własnym scope
-systemd, bramka 752/752, trzy rundy recenzji PASS); przekazanie do limen-rebuild-21, która zamknęła R-030 za dnia
-(limen abandon, prune bez utraty niewylądowanej pracy, odmowa spawnu UNLANDED_WORK; pięć rund recenzji, trzecia i
-czwarta runda poprawek z decyzji Adriana D-087 i D-088, bramka 787/787) i R-033 (powiadomienia z własnego konta
-zamiast dzwonka, trzy rundy recenzji PASS, bramka 834/834; dwie uwagi do R-035, D-090); noc do 9:00 z pięcioma
-ticketami (D-091) przygotowuje limen-rebuild-22; noc 22/23.11: R-027 zamknięty (żniwiarz zapisuje `failed` dopiero
-po zniknięciu scope albo grupy, jedna łaska i jedno czekanie po KILL; bramka 846/846, recenzja PASS i PASS z jedną
-rundą poprawek) i R-028 (TERM dociera do silnika, `stopped` tylko z zapisaną prośbą o stop, inny sygnał to `failed`
-rodzaju `signal` albo `oom`, łaska 10 s; bramka 858/858, trzy rundy recenzji PASS z dwiema rundami poprawek); limit
-5 h przerwał przebieg 1 w R-031, a przebieg 2 zamknął R-031 (znaczniki `landed` i `abandoned`, retire do archiwum
-jobów jednym `rename`; bramka 900/900, recenzja FAIL, PASS, PASS z dwiema rundami poprawek; dwie uwagi rundy 3 to
-pytanie Q-42); potem R-035 (progi kolejki: diagnoza po 30 min, porażka `queue` po 2 h; bramka 926/926; uwaga o
-`advisory` to pytanie Q-43) i R-100 (jedna definicja czasu ISO, reguły 429, sprawdzenia kodu i listy jobów; bramka
-946/946); noc skończyła się o 7:56 powodem `no-ticket`; rano 23.11 D-092: reguła D-087 dla uwag po wyczerpaniu rund
-poprawek staje się ogólna, więc Q-42 idzie do notatek R-032, a Q-43 do notatek R-036; przekazanie do limen-rebuild-23.
-Tam D-093: Adrian zatwierdził wszystkie domyślne decyzje tej nocy (Q-44), punkty otwarte wymagające kodu trafiły do
-notatek R-029, R-032, R-037 i R-087, a sześć inwentarzy (R-029, R-032, R-034, R-036, R-037, R-087) leży w
-`evidence/inventories/` jako podstawa ich `ticket.md`. D-094: R-032, R-034 i R-037 podzielone (nowe R-101, R-102,
-R-103); D-095: nowe rodzaje porażki `launch` i `internal`; R-029 i R-036 gotowe na noc. limen-rebuild-24: R-087
-(allow-lista środowiska joba, tryb testowy `LIMEN_TEST_MODE`) gotowy na noc, z krokiem 3.10 przepisanym; R-032
-(`limen seat sweep` na timerze użytkownika co minutę, `status` i `show` tylko do odczytu, eskalacja `stuck`) gotowy na
-noc, z krokiem 3.1 przepisanym. limen-rebuild-25: R-037 (commit zamknięcia land i `ticket done` budowany w
-tymczasowym indeksie z oczekiwanego commita, hooki `git commit -m`, compare-and-swap gałęzi, blokada ticket-lanes,
-odmowa brudnego ticketu przed merge'em) gotowy na noc; D-096: sprzątanie pozostałych kart Herdra i usunięcie `limen
-close` idą do R-101, `diff` i `open` stają się poleceniami zmiany (T-04 bez `diff`), R-103 gotowy na noc za R-037.
-limen-rebuild-26: D-097 (Q-51–Q-53): wznowienie po limicie to krok `seat sweep` bez własnego polecenia, wyścig
-wznowienia z wdrożeniem to przyjęte ryzyko, stary folder reguł seata usuwa ręcznie Adrian; z rozstrzygnięciami
-dokumentów R-034, R-101 i R-102 są gotowe na noc za swoimi zależnościami; D-098 (Q-54–Q-57): `limen stats` liczy
-lądowania i tury koordynatora (flaga `--sessions`, wariant A wyjścia), R-098 gotowy z ticket.md, więc każdy ticket
-etapu 3 jest `done` albo `ready`. limen-rebuild-29: R-034 zamknięty (wznowienie po limicie subskrypcji jako krok
-`seat sweep`); D-099: przebieg implementera przyjęty mimo formy ticketu, a reguła D-089 staje się kontrolą w
-`check.mjs`; D-100: alert `failed:quota` dzwoni też przy znanym resecie po 15 min spóźnienia wznowienia; R-102 ma
-ticket.md. limen-rebuild-30: D-101: reguła jednej linii na kryterium w definicji recenzenta; R-036 zamknięty
-(zawieszenie narzędzia mierzone na całym scope'ie joba, szczyt CPU w rekordzie, advisory ze źródłem); R-037 zamknięty
-(atomowy commit zamknięcia ticketów, wspólny dla land i ticket done); noc do 08:00 po D-102 i strażniku blokady nocy.
-limen-rebuild-31: R-103 gotowy (ticket.md z inwentarza, 18 pytań rozstrzygniętych dokumentami); D-102: przy żywej
-blokadzie nocy sesja dzienna tylko czyta, biegacz nocny startuje jako śledzone zadanie w tle, reguła wznowienia
-przerwanego przebiegu w `## Agents`. Noc 24/25.11: R-087 i R-098 zamknięte w przebiegu 1 (urwanym limitem 5 h o
-03:37); przebieg 2 wznowił R-101 po regule D-102 (4) i go zamknął (dzienne kroki `seat sweep`: prune, retire i
-zamykanie kart Herdr; nic, czego Git nie trzyma gdzie indziej, nie jest kasowane). R-102 zamknięty (reguły seata wycięte). limen-rebuild-32: R-103
-zamknięty (land jako zapisane kroki merged, closed, cleaned; wspólne zamykanie kart Herdr; diff i open jako polecenia
-zmiany), więc wszystkie 18 ticketów etapu 3 są zamknięte; etap 3 zamknięty przy lokalnym tagu a0.3.0
-(bramka 1237/1237, M-10 317,2 s); bramka 5.3 częściowo rozstrzygnięta
-(D-103–D-106: noc potwierdzona, pozycje (A) zostają, dwa commity Tools:, etap 4 czeka na zamknięcie etapu 3 na
-seacie); potem D-107: przydział punktów otwartych
-(notatki dla 10 ticketów, nowe R-104 i R-105 w etapie 4), „refusal” bez zmian, odczyt z limitem w T-04, archiwum
-każdego niezarejestrowanego folderu i żywy wpis kolejki tylko dla joba projektu; przekazanie do limen-rebuild-33,
-która z Adrianem wdrożyła a0.3.0 na seacie i przeszła kroki 0.1–0.3, 3.1–3.3, 3.5–3.8 i 3.10 (D-108: alerty przez
-IPv4); limen-rebuild-34: D-109 (artefakty prób dozwolone tylko w trakcie przebudowy), D-110 (ruleset nie działa na
-prywatnych repo projektów, więc zamiast kroku 3.11 obserwator `main` R-106 w etapie 4), D-111 (projekt zawodowy
-korzysta z Limena najwcześniej od a1.0.0), D-112 (cztery znaleziska zamknięcia etapu 3: R-107–R-109 w etapie 4 i
-notatka do R-051); próbna trasa F012 na ledgerze i krok 3.9 zaliczone; D-113: projekty na seacie dalej stoją, a limity
-subskrypcji idą na przebudowę; artefakty prób usunięte z seata, zamknięcie etapu 3 na seacie (D-106) skończone,
-przekazanie do limen-rebuild-35 (dwa commity Tools: z D-105); tam oba: bramka pada na nowym pliku ignorowanym
-w checkoucie (D-105 (1)), a check.mjs wymaga, żeby istniał każdy plik, który uruchamia test kryterium albo nazywa
-pathspec `git grep` (D-105 (2)); limen-rebuild-36 zaczęła etap 4: siedem inwentarzy, pytania Q-63–Q-79 i decyzje
-D-114–D-118 (komunikat kontekstowy bez dodatkowej tury i podział R-039 na R-039 i nowy R-110, pełny fake engine R-038
-w rozmiarze L, skan „never wait” w R-105, projekt obserwatora `main` R-106, poprawione kroki 4.11 i 4.13) oraz
-ticket.md dla R-104–R-109, wszystkie `ready` na noc; przekazanie do limen-rebuild-37: D-119 (kontrakt mostu na
-seacie czyta plik sesji Claude Code, bo formatu logu mostu nie ma w repo) oraz ticket.md R-038 i R-039 gotowe na noc
-(R-039 za R-038; granica wobec R-110: kontynuacja przenosi wiadomość rodzica, R-110 dodaje powiadomienia i skrót
-tablicy); przekazanie do limen-rebuild-38, która pisze pozostałe ticket.md etapu 4; tam sześć inwentarzy, decyzje
-D-120–D-123 (skrót tablicy i powiadomienia jadą z biegiem jak cue, steer 80 % według roli, nagłówek modułów prawdziwy
-w commicie, reguła lidera A-082 do R-077, wpis koordynatora z R-045 stosuje R-050) i ticket.md R-040, R-042, R-043 i
-R-047 gotowe na noc za R-039; przekazanie do limen-rebuild-39 na ticket.md R-044, R-045 i R-110; tam ticket.md R-044
-(przełączniki modułów, zestaw hooków według roli, tekst modułów w osobnych plikach) i krok 4.9 z nową sesją
-koordynatora; D-124: R-044 zależy też od R-040 i jest gotowy na noc; przekazanie do limen-rebuild-40 na ticket.md
-R-045 i R-110; tam oba ticket.md napisane (R-045: narzędzia i skille z tabeli ról, sprawdzenie efektu roli tylko do
-odczytu w finalizeJob; R-110: powiadomienia o zmianach i skrót tablicy z biegiem, golden kontynuacji), kroki 4.2 i 4.3
-oraz M-04 uzupełnione; D-125 i D-126: R-045 zależy też od R-042, a R-110 od R-042, R-043 i R-044, oba gotowe na noc, więc
-każdy nocny ticket etapu 4 ma ticket.md (15 gotowych); potem w dzień R-038 zamknięty (D-127: test s1-spawn usuwa
-transkrypt atrapy; trzy rundy recenzji PASS), a zawieszenie testu s3-finish-wake dało D-128, znalezisko A-089 (budzenie
-wysłane w trakcie settle liczone jako niepotwierdzone) i nowy ticket R-111; przekazanie do limen-rebuild-41 na
-ticket.md R-111 i R-039; tam inwentarz R-111 i D-129 (nowe znalezisko A-090: dwa budzenia z jednego sweepa przy
-bezczynnej sesji ścigają się w Pi, naprawiane w R-111, rozmiar L), fakty E-20 i E-21, krok 4.14 przepisany; R-111
-zamknięty w dzień (dwie rundy recenzji PASS), potem noc do 8:00; w niej R-039 zamknięty (wiadomość kontekstowa
-`limen-context` i `context.md` joba, trzy rundy recenzji PASS, uwagi rundy 3 do R-110 i R-083); po limicie okna 5 h
-przebieg 4 zamknął R-040 (teksty Limena tylko z pakietu, rejestr w trzech plikach według odbiorcy, dryf wycięty,
-`templates/manual.md`; trzy rundy recenzji PASS, uwagi rundy 3 do R-044, R-045 i otwartych punktów); R-042 (wycięcie
-notatki zadania) zaimplementowany i po dwóch rundach recenzji PASS, ale bramka po ostatniej poprawce padła na
-nieznanym teście z uciętym wyjściem, więc `blocked` na pytaniu Q-91, a noc skończyła się powodem `no-ticket`. Rano
-Q-91 → D-130 (`gate.mjs --out` zapisuje całe wyjście bramki), R-042 zamknięty, D-132; przekazanie do limen-rebuild-42;
-tam D-131: nocny runner po przebiegu zakończonym limitem subskrypcji czeka do minuty po resecie i nie zużywa
-ponowienia (`evidence/night-reset-wait/`, trzy rundy recenzji PASS); R-043 zamknięty (przypomnienia niosą tekst sekcji w wyniku
-narzędzia, wizja przy tickecie w `planned/`, nie po `limen spawn`; trzy rundy recenzji PASS); porażka testu wake
-w bramce dała D-133, znalezisko A-092 i nowy ticket R-112. Przekazanie do limen-rebuild-43: R-044 `active`
-(implementer, BLOCKED rozstrzygnięty według G1.10 w decyzji 17 ticketu); arkusz wariantów R-041 → D-134 (wszystkie
-rekomendacje: tag `limen-turn-cue`, krótka linia porażki, wizja joba do wiadomości kontekstowej, reguła języka
-w rejestrze właściciela, akapit ASD-STE100 do rejestru agenta, `templates/communication.md` wycięty). R-044
-zamknięty (trzy rundy recenzji: FAIL, PASS, PASS); R-041 zamknięty według D-134 (trzy rundy recenzji); jednorazowa
-porażka testu wake w bramce R-041 dała D-135: wyjątek od D-029 dla A-092 do czasu R-112, który idzie następny.
-Przekazanie do limen-rebuild-44: inwentarz R-112 pokazał, że hook wake nie czeka na zapis rejestru projektów, który
-przeżywa jego zatrzymanie → D-136 (zatrzymanie hooka czeka na ten zapis, testy zatrzymują hook przed usunięciem
-folderu) i fakt E-22 (Pi czeka na handlery `session_shutdown`); po przerwie Adriana R-112 zamknięty (bramka
-1440/1440, recenzja PASS w pierwszej rundzie), a wyjątek D-135 zniknął z protokołu w `## Agents`; R-045 zamknięty
-(narzędzia i skille według roli, rola tylko do odczytu, która coś zapisze, kończy się `failed`; recenzja FAIL, PASS,
-PASS); D-137 (noc dziś do 8:00, sobota w dzień, przebieg weekendowy w dwóch oknach od soboty 15:00) i D-138 (commit
-ticketu po temacie, dokładna linia Rollback przy kolizji; commit `Tools:`); przekazanie do limen-rebuild-45, która
-zrobiła preflight nocy (testy runnera 43/43, handover 24/24, check.mjs bez błędów, 8 ticketów ready) i uruchamia
-night.mjs do 8:00. Noc 27/28.11: zamknięte R-047, R-104–R-110 (osiem commitów, bramki do 1588/1588), domyślne nocne
-w R-047, R-104, R-105 i R-106 do potwierdzenia, pytanie Q-104 o folder z nieistniejącym gitdirem; koniec `no-ticket`,
-w etapie 4 został R-046 (pair), a `## State` ma szkic podsumowania bramki 5.4. Rano 28.11: Q-104 → D-139 (znalezisko
-A-093, nowy ticket R-113: prune archiwizuje niezarejestrowany folder, którego statusu Git nie odczyta), domyślne
-nocne zatwierdzone (D-140), definicja implementera uruchamia bramkę z `--out`; D-141 (przebieg weekendowy rusza, gdy
-R-046 jest ready, najpóźniej 16:30) i D-142 (arkusz wariantów R-046 według rekomendacji; podział na R-046 i nowy R-114:
-manual koordynatora i budżety tokenów); R-046 i R-114 ready do nocy. Przebieg weekendowy 28/29.11 (do 8:30) ruszył
-o 15:32 od `5ced72c`; R-046 zablokowany przed pierwszą zmianą pytaniem Q-105 (która rola zachowuje kontrakt ticketu
-i linie modułu picture, powtórzone w dwóch rolach), R-114 czeka na niego; R-113 zamknięty (prune przenosi folder,
-którego statusu Git nie odczyta; recenzja PASS w trzech rundach, bramka 1589/1589). Przebieg skończył się o 17:17
-z powodem `no-ticket`: w etapie 4 zostały R-046 (czeka na odpowiedź Adriana na Q-105) i R-114 (po R-046). D-143:
-odpowiedź Adriana na Q-105 (oba bloki zostają u workera) i zgoda na restart nocy; R-046 znowu ready. Drugi przebieg
-weekendowy (17:19–21:01) zamknął R-046 i R-114, więc etap 4 ma 21/21 ticketów `done`, a `## State` ma podsumowanie
-bramki 5.4; przekazanie do limen-rebuild-46: poprawka `tools/role-context.mjs`, zamknięcie etapu 4 bez tagu, bramka
-5.4 z Adrianem po jego powrocie. limen-rebuild-46: commit `Tools:` (narzędzie pomiaru kontekstu działa po R-110;
-recenzja PASS, PASS) i zamknięcie etapu 4 bez tagu: bramka 1613/1613 dwukrotnie, M-10 388,4 s, M-01 przy a0.3.0
-i przy zamknięciu, inwentarz i sprawdzone rozmieszczenie otwartych punktów (dwa nowe tickety naprawcze R-115 i R-116,
-dziewięć pytań). Bramka 5.4 rozstrzygnięta 29.11 zgodnie z rekomendacjami (D-144–D-146): domyślne nocne i nowe
-teksty zostają, notatki dla 22 ticketów, tickety naprawcze R-115–R-119 na początku etapu 5, R-085 zmienia nazwy
-z T-18 w kodzie; lokalny tag `a0.4.0` na `667ab92`; `rm -r .limen` odrzucony przez uprawnienia; dalej commit `Tools:`
-dla `fails-before.mjs --out` i etap 5 w nowej sesji. limen-rebuild-47: commit `Tools:` (D-146 (7): `fails-before.mjs
---out` zapisuje cały przebieg do pliku, w checkoucie tylko pod `node_modules/`; recenzja FAIL, PASS, PASS); D-147:
-wdrożenie a0.4.0 na seat teraz, krok po kroku z Adrianem: 0.1–0.4, 4.2 (a, b, e), 4.6, 4.7 i 4.11 zaliczone; kontrakt
-bridge'a w 4.1 dał exit 1 przez błędny widok R-038 (wpis `system` Pi dzieli pierwszą turę), więc D-148: ticket naprawczy
-R-120 i tag a0.4.1, D-149: pozostałe kroki idą dalej na a0.4.0, D-150: kroki z jobami próbnymi teraz (trasa na F011),
-D-151: `.limen/` w checkoucie zostaje; przekazanie do limen-rebuild-48, która prowadzi z Adrianem trasę próbną 0.6
-na F011: koordynator po recenzji PASS sam zmienił kod i w swojej turze czekał około 16 minut na przebieg Windows
-w GitHub, więc D-152: land dopiero po recenzji 2 końcowego commita; recenzja 2 PASS, land F011, kroki 4.2 (d), 4.3,
-4.4 i 4.5 zaliczone; potem 4.12, 4.14 i pierwsza połowa 4.13 zaliczone na jobach próbnych, a 4.2 (c) nieważny przez
-wybór pliku (job ma wizję tylko jako linię wskazującą, więc powtórka na styleguide); przekazanie do limen-rebuild-49.
-limen-rebuild-49: kroki 4.13 i 4.2 (c) (powtórka na styleguide) zaliczone; D-153: każde wywołanie Bash koordynatora
-kończy się po 120 s, poza samym poleceniem `limen` (R-121, krok 5.21); D-154: sprawdzenie Windows po publikacji
-`main`, a nieudany przebieg dzwoni na telefon i budzi koordynatora, bo krok 5.1 zabiera kontu agentów token
-z prawem zapisu (R-122, krok 5.22). Kroki 4.9 (nowa sesja w ledger) i 4.10 część A (obserwator `main` obu projektów)
-zaliczone; część B (alerty `main:deleted` i `main:forced` na repo próbnym) zaliczona. D-155: pomiar M-05 w 4.8
-z ewaluatorem E1 (tylko testy integracyjne) i izolacją I1 (InaccessiblePaths), po wdrożeniu a0.4.1. R-120
-(D-148) ma ticket.md i jest `active`: widok bridge'a zatrzyma końcowy ciąg na wpisie `system` Pi; E-23 i nowa metoda
-kroku 4.2 i M-02 (plik sesji Claude Code); przekazanie do limen-rebuild-50. limen-rebuild-50: R-120 zamknięty
-(widok idzie ścieżką REBUILD z wiadomością kontekstową jako historią i odpowiedzią `No response requested.`; fake
-dopisuje wpis `system` Pi; recenzja PASS w dwóch rundach, bramka 1618/1618) i zamknięcie PATCH a0.4.1: bramka
-1618/1618 dwukrotnie, M-10 364,6 s, M-01 bez zmian; tag a0.4.1 założony z Adrianem i wdrożony rano 30.11; krok 4.1
-zaliczony (kontrakt bridge'a exit 0 dla nowej sesji koordynatora i dla joba); D-156: sprawdzenie 4.2 (f) przechodzi
-do R-050 i kroku 5.11, bo przed R-050 nowa sesja nie dostaje wake'a joba zakończonego przed nią (A-033); przekazanie
-do limen-rebuild-51: 4.8 według D-155 (M-02, kontrole E1, próba izolacji I1, trzy próby), potem etap 5.
-limen-rebuild-51: polecenia kroku 4.8 gotowe i sprawdzone na fiksturach (evidence/m05-after-a041.md); I1 obejmuje też
-worktree'y produkcji, resztę ~/same-task, historię sesji konta i własny folder seata próby (odczyt D-021 (4) i D-051).
-limen-rebuild-52: druga próba dymna w I1 zalicza seat check R-011 na a0.4.1; próby F013 pokazały, że koordynator po
-landzie sam bierze kolejne tickety do limitu 180 min; D-157: f013-2 i f013-3 zatrzymane, runner kończy próbę przy
-pierwszym landzie (zmiana w evidence/same-task-first-land/), potem trzy nowe próby.
-limen-rebuild-53: trzy ważne próby (f013-4, f013-7, f013-8; dwie nieważne przez limit tygodniowy) kończą się landem
-F013 przez workera i recenzję, z 1 touchpointem; E1 nie zalicza żadnej na szczegółach spoza ticketu, więc D-159:
-pass^3 niezmierzone w 4.8, E2 z ticketu przed 9.1. Jedyne odstępstwo T-41 to prośba o ręczny test na Windows
-(zastąpi go R-122). Krok 4.8 zamknięty; przekazanie do limen-rebuild-54, która zaczyna etap 5.
-limen-rebuild-55: D-160 (od a0.5.0 pomiary osobno od wdrożenia jako usługi roota, narzędzia seata sprawdzane na fake
-engine przed oknem, kontrole seata jednym skryptem na blok) i D-161 (tydzień 23.11: ok. 54 USD i 5 % limitu
-tygodniowego na ticket; implementer bez pełnej bramki, inwentarz tylko dla L, pomiar effort high recenzenta na pięciu
-ticketach); R-119 zrobiony (recenzja PASS w jednej rundzie, pierwsza na effort high); R-121 gotowy na noc; pytanie o
-ticket naprawczy dla workspace z kilkoma repozytoriami; przekazanie do limen-rebuild-56.
-limen-rebuild-56: R-117 zrobiony (przełącznik przepisujący referencje, recenzja w trzech rundach na effort high,
-drugi ticket pomiaru D-161 (c); AC-6 poprawione w Decision 2); fakty do R-048 ze źródeł bridge'a: w trybie izolowanym
-ścieżkę Claude Code daje tylko `claude-bridge.json` w katalogu agenta Pi; D-162: ticket R-123 (prune workspace czyta
-niezarejestrowane foldery wszystkich repozytoriów) gotowy na noc; noc do 8:30 na życzenie Adriana.
-Noc 30.11/1.12: R-118 zrobiony (strażnik `main` trzyma odrzuconą wysyłkę `deleted` i `unwatched`, recenzja PASS w
-jednej rundzie, trzeci ticket pomiaru D-161 (c)); Q-122 o tickecie naprawczym dla okna jednego przebiegu; R-121 zrobiony
-(Bash koordynatora najwyżej 120 s poza jednym poleceniem `limen`, recenzja PASS w dwóch rundach z poprawką F1); R-123
-zrobiony (prune workspace czyta niezarejestrowane foldery wszystkich repozytoriów, recenzja PASS w jednej rundzie);
-pomiar D-161 (c) zakończony, decyzja o effort recenzenta w Q-123; noc skończona z powodem no-ticket.
-Po nocy: D-163 (każda decyzja z zaletami i wadami każdej opcji, sprawdzana hookiem), D-164–D-166 (decyzje do R-057,
-R-059 i R-048), D-167 (przekazanie sesji od 40 % kontekstu, przy 50 % w najbliższym bezpiecznym punkcie); inwentarze
-R-057 i R-059 mają 31 otwartych punktów, więc runner nie ruszył ponownie. D-168 (ticket R-124 gotowy: drugie
-usunięcie `main` dzwoni) i D-169 (recenzent na effort high jeszcze przez pięć ticketów, w tym M).
-1.12 w dzień (`limen-rebuild-57`): R-124 zrobiony (stan `ended`; recenzja: runda nieważna z powodu formy, FAIL na
-błędzie AC-5 ticketu, PASS; D-171 i D-172: wystąpienie, którego żaden przebieg po wysyłce poprzedniej linii nie widzi,
-łączy się z nią); D-170: tożsamość repo dzwonka przypina root w kroku konfiguracji; R-057 i R-048 gotowe na noc.
-D-173: przekazanie do `limen-rebuild-58`, która pisze `ticket.md` R-059 i R-056 i sama uruchamia noc do 8:30
-(R-059 po R-057); szkic hooka formy pytania D-163 w `evidence/decision-form/`.
-`limen-rebuild-58`: D-174 dzieli R-059 na R-059 (poller zużycia i wznowienie po limicie), R-125 (status line) i R-126
-(setup dzwonka w TypeScript i luka units/tag w deploy); D-175: ruch konta agentów przez własne proxy
-`seat/egress-proxy.ts` (R-056); R-059 i R-056 gotowe na noc (R-056 po R-059).
-Noc 1.12 (od 2:18): R-048 zrobiony (joby z bridge'em izolowanym, `--offline`, własnym `TMPDIR` i folderem agenta
-roota, sprawdzanym razem z `claude-bridge.json`; recenzja PASS w dwóch rundach z poprawkami F1–F3, drugi ticket
-pomiaru D-169); R-057 zrobiony (poller GitHuba trzyma claimy, kopię czytelną bez nonce'a i blokadę we własnym
-stanie, tożsamość repo z pinu roota, PR z forka tylko od autora z prawem zapisu; recenzja PASS w trzech rundach
-z poprawkami F1–F10, trzeci ticket pomiaru D-169; dwie domyślne decyzje nocy do potwierdzenia); R-059 zrobiony
-(timer użytkownika co 2 minuty zapisuje `usage.json`, wznowienie po limicie bierze z niego reset, gdy tekst błędu go
-nie podał; recenzja PASS w trzech rundach z poprawkami F1–F5, czwarty ticket pomiaru D-169; dwie domyślne decyzje
-nocy: nagłówek ≤ 100 znaków i odczyt sprzed zatrzymania nieużywany; T-04 wymienia dwie nowe sondy); R-056
-zaimplementowany w drzewie roboczym bez commitu, ale bramka dwa razy przerwana limitem 10 minut narzędzia przy
-spowolnionej maszynie (żaden test nie padł), więc `blocked` z pytaniem Q-131, a noc kończy się powodem failed-twice.
-Rano (`limen-rebuild-58`): D-176 (Q-131: bramka ponownie na spokojnej maszynie, 1804/1804; cztery domyślne decyzje
-nocy potwierdzone); R-056 zrobiony (recenzja PASS w dwóch rundach z poprawkami F1–F3: wspólny odczyt konta z passwd,
-NAT64, błąd serwera proxy bez zatrzymania); piąty ticket pomiaru D-169 zamknięty; D-177: recenzent i inwentarze
-zostają na effort high (połowa kosztu przebiegu przy tej samej liczbie rund); hook formy pytania D-163 w commicie
-Tools (wpis Stop dodaje Adrian); przekazanie do `limen-rebuild-59` przy 40 % kontekstu.
-`limen-rebuild-59`: inwentarz R-049 (17 otwartych punktów) i pytania Q-132–Q-137; D-178: R-049 dzielony na R-127
-(ścieżki instalacji roota), R-049 (instalacja przez `seat/engine.ts`, odmowa innej wersji Pi i bridge'a) i R-128
-(rozszerzenia i `PATH` sweepa tylko z folderów roota); stub projektu wycina R-050; Claude Code bez przypiętej wersji
-i bez odmowy (najnowszy przy każdym uruchomieniu narzędzia); status line bez kosztu, za to nowy R-129: Limen zna koszt
-każdego przebiegu z katalogu Pi; drugi wiersz footera ze statusami rozszerzeń. Gotowe na noc: R-126, R-127, R-128,
-R-049, R-129; inwentarz R-050 (19 otwartych punktów, 8 dla Adriana); przekazanie do `limen-rebuild-60` przy 38 %.
-`limen-rebuild-60`: pytania Q-138–Q-143 z inwentarza R-050; D-179: R-050 podzielony na R-050 (skrypt startowy
-i rejestracja), R-130 (wycięcie stuba), R-131 (polecenia tylko dla koordynatora pytają rejestrację) i R-132 (budzenia
-należą do koordynatora projektu); nowe znaleziska A-094 (koordynator czyta folder agenta Pi konta) i A-095 (Claude Code
-wczytuje pliki ustawień, które job może zapisać), oba fix; koordynator startuje silnik jak job, środowisko z
-allow-listy, bez rozszerzenia Herdra, karta z nazwą projektu; R-049 przed nocą dostaje `settingSources`; `ticket.md` R-050, R-130, R-131 i R-132 gotowe, kolejka nocy
-R-126, R-127, R-128, R-049, R-129, potem R-050 i R-130–R-132; dalej `ticket.md` R-125, R-053, R-060 i R-051
-(13 ticketów `ready`); przekazanie do `limen-rebuild-61` przy 39 %.
-`limen-rebuild-61`: pytanie Q-144 i D-180: hook przekazania koordynatora otwiera nową sesję własną komendą,
-uruchamianą przez jedną funkcję API Pi, która wysyła ją tylko wtedy, gdy Pi zna dokładnie tę nazwę; `ticket.md` R-052
-gotowy (notatka w archiwum, wskaźnik z SHA-256, przypomnienie przy każdym kolejnym progu); inwentarz R-054 i pytania
-Q-145–Q-150; D-181: R-054 dzielony na R-054 (pliki właściciela jako jedna polityka, odmowa land) i nowy R-133
-(prompty i ustawienia z kopii publikowanej, po R-055, który zapisuje kopię i dostaje `land --owner`); kopia to drzewo
-robocze opublikowanego `main` w `/var/lib/limen/published/<id>/`, bez kopii odmowa; nowe znalezisko A-096: Claude Code
-koordynatora nie wczytuje plików z checkoutu (`settingSources: []`, `CLAUDE.md` w wiadomości kontekstowej; ticket R-050
-uzupełniony); `spec/build.md` w odmowie od R-066; pliki właściciela obejmują też każdy `CLAUDE.md` i `CLAUDE.local.md`;
-`ticket.md` R-054 gotowy (moduł plików właściciela, odmowa `OWNER_FILES` w `land`); inwentarz R-055 i D-182: R-055
-dzielony na R-055 (publikacja według reguły pokrycia, kopia, alert), R-134 (`hold` i `replay`) i R-135 (`land --owner`
-jako akcja kanału właściciela, merge przez sweep); trailer `Limen-Command:` jako dowód pokrycia; do R-065 commity
-ticketów pokryte tymczasowo; ostatni ręczny push przed 5.1; D-183: do Adriana trafia tylko pytanie zmieniające to, co
-on widzi, płaci, utrzymuje lub robi, gwarancję albo ryzyko, albo to, co etap mu daje; resztę sesja rozstrzyga sama.
-Przekazanie do `limen-rebuild-62`. `limen-rebuild-62`: `ticket.md` R-055 (publikacja `main` przez kanał
-właściciela, reguła pokrycia z polem `from` markera, kopia przez indeks Gita, alerty), R-134 (`hold`, `replay`, wake
-projektu), R-135 (`land-owner`) i nowego R-136 (słowo „publish” tylko dla kanału właściciela) gotowe; D-184 rozstrzygnięte
-przez sesję pod D-183; Adrian kwestionuje kryterium D-183, propozycja testu przewidywalności czeka na jego odpowiedź; `ticket.md` R-058
-(wskaźnik dzwonka zamiast tekstu GitHuba, `limen github show`, skan sekretów przed komentarzem) i R-122 (nieudany
-przebieg Actions na opublikowanym `main` dzwoni i budzi koordynatora) gotowe; D-185: R-133 dzielony na prompty (R-133)
-i ustawienia (nowy R-137) z kopii opublikowanej, oba `ready`; każdy ticket etapu 5 jest `ready` albo `done`. D-186:
-pytanie trafia do Adriana tylko, gdy odpowiedź zależy od tego, co wie lub ceni tylko on, a źródła tego nie ustalają
-(próba); D-187: hook decyzji wymaga linii `Only Adrian:` / `Zależy od Ciebie:`; wpis `Stop` dodany przez Adriana.
-R-126 zrobiony w dzień (instalacja dzwonka w TypeScript, dwie rundy recenzji). `limen-rebuild-63`: commit `Tools:`
-D-187, potem w dzień R-127, R-128, R-054, R-129 i R-136 (`done`); D-188: przebieg unieważniony tylko za brak ścieżki
-źródłowej w `## Change` przyjęty jak w D-089; przekazanie do `limen-rebuild-64` przy 37 %.
-`limen-rebuild-64`: R-049 zrobiony w dzień (narzędzie roota `seat/engine-setup.ts install`, odmowa innej wersji Pi i
-bridge'a, drzewo silnika i folder agenta sprawdzane jako własność roota; dwie rundy recenzji); D-189: nazwa narzędzia
-bez wyjątku od reguły unikalnych nazw; D-190: nieśledzony plik bieżącego ticketu usuwany przez `git add` i `git rm
--f`; noc do 8:30 z kolejką od R-050.
-Noc 2.12: R-050 zrobiony (narzędzie roota `seat/coordinator.ts start`, rejestracja koordynatora, jednostka
-`limen-coordinator-<id>`, silnik i środowisko jak job; trzy rundy recenzji PASS, poprawki F1–F8); notatka fikstury
-grup przeniesiona do R-130. R-055 zrobiony (kanał właściciela publikuje `main` według reguły pokrycia, kopia
-opublikowana, alerty; nazwy `coverage-rule.ts` i `LIMEN_COPY_ROOT` po dwóch BLOCKED; trzy rundy recenzji PASS).
-Przebieg 1 przerwał limit pięciogodzinny w trakcie R-060; przebieg 2 (od 6:01) zrobił R-060 (strażnik pomyłek przeciw
-`crontab`, `at` i `systemd-run --on-calendar`, raport obcej pracy sweepa, alert `unattributed-engine`; dwie rundy
-recenzji PASS); D-191: przebieg unieważniony tylko przez własny wpis sesji w `plan.md` przyjęty jak w D-035. R-125
-zrobiony (polski status line jako hook koordynatora czytający `usage.json`, bez „Koszt”; dwie rundy recenzji PASS);
-kroki 5.5 i 5.18 poprawione; noc zakończona powodem `end-time`, bez pytań do Adriana.
-`limen-rebuild-64` po nocy: R-130 zrobiony w dzień (stub projektu wycięty, kopie w projektach to pozostałości,
-`LIMEN_PACKAGE` usunięty; recenzja PASS w rundzie 1); D-192: pierwszy commit R-130 wypchnięty tylko z usunięciami,
-więc R-130 ma dwa commity `R-130:` (wyjątek w `changes-entries.mjs`, commit `Tools:`). R-131 zrobiony w dzień
-(funkcja „wywołujący jest zarejestrowanym koordynatorem”, `LIMEN_COORDINATOR` usunięty; dwie rundy recenzji);
-przekazanie do `limen-rebuild-65` przy 42 %.
-`limen-rebuild-65`: R-132 zrobiony w dzień (budzenia należą do zarejestrowanego koordynatora projektu; wycięte
-subskrypcje sesji, budzenie zastępcze i trasa przez panel Herdra, która od R-131 nie ma zastosowania; zaległe budzenie
-to brak potwierdzenia dostarczenia; alert `no-coordinator` po 15 minutach; dwie rundy recenzji, poprawki F1–F6).
-R-051 zrobiony w dzień (budzenie to nagłówek z rekordu bez tekstu joba, `limen show <id> --result` z ograniczonym
-odczytem, budzenia jako wiadomości własne Pi `limen-wake`; trzy rundy recenzji, poprawki F1–F8, pytanie F4 rozstrzygnięte
-przez sesję: istnienie pliku `start-notice` jako znacznik, bez nowego pola rekordu); przekazanie do `limen-rebuild-66`
-przy szacowanych 40–50 %.
-`limen-rebuild-66`: R-052 zrobiony w dzień (narzędzie `handoff(note)` hooka koordynatora, archiwum w `.limen/handoffs/`
-bez dowiązań, `limen handoff show` ze sprawdzeniem SHA-256, przypomnienie od `handoffPercent` co 10 punktów, rozszerzenie
-seata usunięte; dwie rundy recenzji, poprawki F1–F2). R-053 zrobiony w dzień (koperta wpisu steer z `from`, prefiks
-pochodzenia, odrzucone wpisy w `steer/rejected/`, `limen steer` tylko dla koordynatora i nie do joba recenzji; dwie rundy
-recenzji, poprawki F1–F3). Decyzje Adriana: D-193 (R-138 `limen stats --signals` w etapie 7), D-194 (bez narzędzia
-statystyk procesu przebudowy), D-195 (pętla uczenia po a1.0.0: retro w czystym Pi, najpierw proces rozwoju).
-`limen-rebuild-67`: R-058, R-133 w dzień, noc 2–3.12 z R-134, R-122, R-135 i R-137; wszystkie tickety etapu 5 zrobione.
-`limen-rebuild-68`: zamknięcie etapu 5 (bramka 2487/2487, M-10 524,2 s, M-01 koordynatora −1251 B); dwa commity
-`Tools:` (pomiar M-01 od R-127 z plantu refa; `seat-check.mjs`, kontrole seata etapu 5 w dziesięciu blokach tylko do
-odczytu, D-160 (3)); inwentarz i sprawdzone rozmieszczenie otwartych punktów bramki 5.5 wpisane do planu jako D-196
-(notatki, R-139 na początek etapu 6, R-082 poszerzony do L, `## Deployment` po etapie 5 w formie bloków). Bramka 5.5
-przyjęta (D-197, tag a0.5.0); D-198 wydziela migrację R-061 jako R-140; wdrożenie a0.5.0 na seacie w toku: D-199
-(R-141, natywny plik Claude Code), D-200 (JDK 21 i Maven roota w zadeklarowanym PATH, krok 5.6) i D-201 (R-142,
-koordynator startuje tylko na Node roota); D-202: ticket naprawczy R-143 i tag a0.5.1, bo Pi blokuje swój magazyn
-logowań przy każdym odczycie, a katalogi agentów należą tylko do roota. D-203: testy mogą wykonywać
-wybrane moduły Pi z vendor/ bez modelu i tokenów (R-144). D-204: prognozy czasu z historii projektu
-(dane R-145 w etapie 7, `limen forecast` R-146 w etapie 9). D-205 i D-206: tickety naprawcze R-147 i R-148 oraz tag a0.5.2, bo job
-startuje Pi bez `--no-approve`, a Pi czyta wtedy magazyn zaufania z blokadą w folderze agenta roota, a raport obcej
-pracy wymienia timer dystrybucji, którego konto nie utworzyło. D-207: tickety naprawcze R-149 i R-150 oraz tag
-a0.5.3, bo bridge w trakcie zapytania przekazuje modelowi tylko wyniki narzędzi (steer nie dociera), a raport obcej
-pracy nie rozpoznaje `claude.exe`. D-208: R-151 wyłącza auto-pamięć Claude Code w każdej sesji Limena. D-209: ticket
-dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude Code nie robimy. D-210: R-062 podzielony
-na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-153 (`limen init`, pair); etap 6 ruszył
-3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc; noc 3–4.12 do 08:30: R-062 zamknięty (wymagane `maxJobs` w każdej ścieżce startu,
-`testLineCap` zamiast zdania w wizji, bramka 2605/2605, trzy rundy recenzji); R-140 zamknięty (krok ticketów
-w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie rundy recenzji); R-141 zamknięty
-(natywne binarium Claude Code linkowane przez instalację, bramka 2662/2662 za drugim razem); D-211: jednorazowa
-porażka niezwiązanego testu `ticket done` zmierzona metodą D-133, znalezisko A-097 i nowy ticket R-154; R-142
-zamknięty (Pi tylko na Node roota, `ENGINE_UNSAFE` wskazujące `/usr/bin/node`, bramka 2668/2668); noc skończona
-powodem `no-ticket`, bramka 5.6 jeszcze nie należna; o 02:20 R-152 (trasy z `routes.json`) gotowy na drugi
-przebieg nocy i w nim zamknięty (trasy ról i koordynatora z pliku kopii, flagi trasy odrzucane, `GROUP_ROUTE` usunięty,
-AC-3 w dwóch wywołaniach przez limit 600 s, bramka 2696/2696, dwie rundy recenzji z poprawką F1; `## Deployment` 6.0
-publikuje `routes.json` przed a0.6.0); drugi przebieg skończony powodem `no-ticket`; o 04:45 R-154 (wyścig testu
-`ticket done`) gotowy na trzeci przebieg, inwentarz R-063 w `evidence/`; w trzecim przebiegu R-154 zamknięty (przyczyną
-nie wyścig, tylko losowy token id joba czytany jako numer ticketu; bramka 2699/2699, recenzja PASS w jednej rundzie);
-trzeci przebieg skończony powodem `no-ticket`. 4.12 wieczorem (D-220 (2), (3)): sekcja `## State` trzyma tylko wskaźnik,
-najnowszy wpis i `Next`, a starsze akapity są w `state-log.md` (przenosi je `handover.mjs log-previous`, kształt
-pilnuje check.mjs); implementer czyta generowany skrót części B `taste-digest.md`. Noc 4–5.12: R-068, R-144, R-153 i R-155
-zamknięte; 5.12 D-221 i D-222 (R-159 zamknięty po usunięciu zbłąkanego pliku, T-22 bez spawnu), blok `publish` i
-`owner` na seacie; D-223: R-163 (hosty logowania Claude Code w liście egress), kroki 5.16 i 5.11 przeniesione do
-wdrożenia a0.6.0 (krok 6.6); narzędzie rebuild-cost.mjs i pierwszy pomiar D-220; R-163 zamknięty; D-224: odpowiedzi
-na arkusze R-156, R-157 i R-066 (podział R-066 na R-066, R-164–R-167); 5.12 wieczorem sześć ticket.md (R-156, R-157,
-R-066, R-164, R-165, R-166) gotowych na noc do 08:30. Noc 5–6.12: R-160 zamknięty (rejestr 92 limitów, decyzje
-nocne 5, 6, 8, 10 (2) i 11 do potwierdzenia); D-225: obca porażka testu `limen status` w `fails-before` zmierzona,
-znalezisko A-100 i ticket R-168; R-161 zamknięty (komunikat handshake'u nazywa przyczynę, limit 10 s zostaje); R-162
-zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na koniec przebiegu); R-157 zamknięty
-(`ticket new --survey`, bramka pominięta dla gałęzi zmieniającej tylko `spec/`); R-156 zamknięty (hook na `main`,
-`publish:diverged`); D-226: nieważny przebieg R-156 przyjęty jak D-188; R-066 zamknięty (cała tablica generowana,
-`limen spec fix`); R-164 zamknięty (krok tablicy w `limen migrate`); R-165 zamknięty (kontrola tablicy, keeper usunięty);
-noc skończona ok. 09:45 powodem `end-time`, R-166 zostaje `ready`. 6.12 rano D-227: praca bez Adriana, dopóki nie jest
-potrzebny, ponowne uruchomienie nocy po wcześniejszym końcu i rozstrzyganie problemu blokującego po dwóch rundach
-przez sesję; punkt „After a night” w protokole. 6.12: D-228 (push tylko, gdy Adrian jest potrzebny), D-229
-(`seat-check.mjs` cytuje pliki po nazwie), D-230 (zamknięcie etapu 6, R-169) i D-231: bramka 5.6 przyjęta zgodnie z
-rekomendacjami, tag `a0.6.0`, etap 7 zaczyna R-169 po kroku 6.6 na seacie. 6.12 wieczorem: D-232 (kroki seata a0.6.0
-poprawione z kodu) i D-233 (A-101, R-170, PATCH `a0.6.1`); w nocy 6/7.12 D-234: okno seata etapu 6 zamknięte (6.8,
-6.7, 5.11; blok `reboot` jeszcze raz po dziennym prune), znaleziska A-102–A-107 z ticketami R-171–R-176 w etapie 7
-i krokami seata 7.6–7.9. 7.12 w nocy `limen-rebuild-87` zaczyna etap 7: zmiana `Tools:` kontroli seata 5.14 i linii
-wake bloku `reboot` (D-234 (1), (3)); notatka do R-071 o Node bramki synchronizera, który job może podmienić; R-169
-gotowy (`copiedText` nie idzie za dowiązaniem symbolicznym); R-172 gotowy (konto agentów bez lokalnych interfejsów
-systemd-resolved); R-175 gotowy (start koordynatora wymaga nazw proxy); R-173 gotowy (hosty logów Actions w proxy); poprawka
-`fails-before.mjs` (kopia bez konserwacji gita); R-171 gotowy (brak worktree to nie brak gita); rano
-`limen-rebuild-88`: R-174 gotowy (strażnik koordynatora czyta cytowane argumenty jednego polecenia limen jako dane);
-R-176 gotowy (czas każdego kroku startu w sesji Pi i w 5.10; skrócenie po pomiarze 7.9 osobnym ticketem); R-069
-podzielony na R-069, R-177 i R-178 (D-235); R-069 gotowy (rundy recenzji ticketu z rekordów i limit `maxReviewRounds`).
-`limen-rebuild-89`: R-070 zrobiony (Limen sam zapisuje recenzję z werdyktem jako `review-<runda>.md` w folderze ticketu na
-`main`, jednym commitem `file-review` objętym regułą pokrycia; budzenie czeka na zapis); inwentarz R-072 i D-237: R-072
-podzielony na R-072 (`limen decide`), R-179 (dostarczanie aktywnych decyzji) i R-180 (`--answers`); R-072 zrobiony
-(`limen decide` ze sprawdzonym cytatem z bieżącej sesji koordynatora, niezmienne wpisy `.limen/decisions/`); inwentarz
-R-067 i przekazanie do `limen-rebuild-90`. `limen-rebuild-90`: R-067 podzielony (D-238) na R-067 (etykieta joba z kodu),
-R-181 (spawn po numerze ticketu), R-182 (zadanie budowane z ticketu) i R-183 (ścieżka ustaleń w naprawie i ponownej
-recenzji); R-067 zrobiony (etykieta `<tytuł> · worker r1 · FNNN` z rekordu, `--label` odrzucany, `status --ticket`,
-karta koordynatora z nazwą folderu projektu); D-239: R-074 czeka na R-180; R-075 zrobiony (`limen migrate` zamienia klucze
-`needs-adam` otwartych ticketów na otwarte prośby do właściciela); D-240: Adrian przyjął przebieg poprawki unieważniony
-przez wpis sesji w `ticket.md`, a nowy snapshot przed każdym świeżym implementerem jest regułą;
-przekazanie do `limen-rebuild-91` przed R-076. `limen-rebuild-91`: D-241: R-076 (M) czeka na R-178 i R-180, bo liczy
-eskalacje i odpowiedzi właściciela, których rekordów jeszcze nie ma; R-145 zrobiony (klucz `estimate:` niezmienny po
-pierwszym commicie, `limen ask --ticket` dla pytania koordynatora); Adrian do rana nieobecny, noc do 08:00; R-177 zrobiony
-(kontynuowany recenzent daje werdykt, `met` poza zakresem ścieżek przechodzi; `AC-tests` oceniany zawsze);
-przekazanie do `limen-rebuild-92`, który robi R-071 i przygotowuje oraz uruchamia noc. `limen-rebuild-92`: R-178
-i R-181 gotowe na noc (`ticket.md`), D-242 zapisuje to, czego potrzebują R-180, R-182, R-183, R-074 i R-076 (`ready
-(D-242)`); D-243: R-071 podzielony na sześć ticketów (R-184 helper planta, R-071 warunki land, R-185 land bez pytania i
-z warunkiem w wake, R-186 `stop --done`, R-187 merge przez compare-and-swap, R-188 bramka tylko na narzędziach roota); R-184 zrobiony (helper `landable` w
-plancie), R-071 ma `ticket.md` i jest gotowy na noc; przekazanie do `limen-rebuild-93`, który robi R-071 i uruchamia
-noc. `limen-rebuild-93`: R-071 zrobiony (moduł warunków land z rekordów, sześć kodów odmowy, wspólna reguła zmiany
-tylko w `spec/` dla land i spawnu recenzji; recenzja FAIL w rundzie 1, PASS w rundzie 2); dalej R-178 w dzień, jeśli
-zdąży, i start nocy do 08:00; noc uruchomiona o 22:05 zamiast R-178 w dzień. Noc 7/8.12: R-178 zrobiony (`limen
-escalate` jako pytanie rodzaju `escalation`, zamykane tylko akcją kanału właściciela `round` albo `abandon` przez krok
-sweepa; BLOCKED o `next` rozstrzygnięty według T-37; recenzja PASS w rundzie 2); R-180 zrobiony (`limen decide
---answers Q-NNN` zapisuje odpowiedź właściciela i zamyka pytanie; operacja w nowym `decision-changes.ts`); R-074 i R-076
-dostały `ticket.md` i są gotowe; R-074 zrobiony (odpowiedź właściciela otwiera ticket zapisu decyzji w `docs/`); R-076 zrobiony (pytania do
-właściciela i czekanie na niego w `limen stats`); R-181 zrobiony (spawn workera i recenzenta po numerze ticketu); R-182
-zrobiony (zadanie joba budowane przez kod z ticketu); R-183 dostał `ticket.md`; noc skończona po 08:00 (`end-time`). 8.12 w
-dzień R-183, R-179, R-185 i R-186 zrobione; wieczorem R-187, R-188 i R-190 dostały `ticket.md` i są gotowe (merge landu
-przez `git merge-tree` i compare-and-swap, bramka bez narzędzi z domu konta z krokiem seata 7.11, czas kolejki i limit
-w `limen show`); D-245: noc do 08:00 z tymi trzema ticketami, a w kroku seata 7.11 root dostaje Node 26 zamiast
-24. W nocy 8/9.12 R-187, R-188 i R-190 zrobione (domyślne ustalenia nocy: R-187 decyzja (6), R-190 decyzje (4)–(6));
-w etapie 7 zostały R-189 i R-191 (`pair`), więc noc kończy się powodem `no-ticket` ze szkicem podsumowania bramki 5.7.
-9.12 R-189 i R-191 dostały `ticket.md` z wyborami D-244 (szerokość linii `limen status` i `limen board`, porzucony job,
-korzeń w worktree, ticket z rekordu; skrót tablicy z części ticketów renderera); R-189 zrobiony (bramka 3607/3607,
-recenzja PASS w rundzie 1) i R-191 zrobiony (bramka
-3616/3616); etap 7 zamknięty (M-10 1418 s, M-01: koordynator 31 012 → 24 477 B, inwentarz bramki 5.7), lokalny tag
-a0.7.0 za zgodą Adriana; D-246: najpierw wdrożenie a0.7.0 (runbook sesji), potem etap 8; rozstrzygnięcia etapu 7
-potwierdzone zbiorczo. 9.12 wieczorem: R-192–R-197 zrobione; na noc gotowe R-080 (Picture bez HTML) i R-198
-(ponowienie zapisu `not filed`, wydzielone z R-078 przez D-249) oraz R-079 (odpowiedzi Q-159–Q-162, D-250); D-250
-zapisuje też lekcję z hookiem pytań (pytanie poza jego formą, formułka zamiast zważenia) i jego poprawkę na rano.
-Noc 9/10.12: R-079, R-080 i R-198 zrobione; 10.12 rano hook pytań blokuje pytanie poza formą i bez niezależnego
-sprawdzenia arkusza (D-250 (4), recenzja PASS w rundzie 3). 10.12: arkusz R-078 po dwóch niezależnych sprawdzeniach
-nie zostawił pytania do Adriana; D-251 dzieli R-078 na R-199–R-202 (synteza, kolejka ze skanerem, konto badań, zapis
-raportów i sędzia) i zostawia R-078 teksty promptów (`pair`). Noc 10/11.12: R-209 zrobiony (instalacja silnika
-buduje folder agenta research, a z `--research` magazyn loginów konta research) i R-212 zrobiony (odczyt pokrętła
-startu, którego nie da się sparsować, znaczy brak odczytu; testy zapisują go atomowo). 11.12: D-258 dodaje R-213 (steer
-dociera do joba zespołu wstrzymanego na końcu przebiegu) i daje R-208 trzy uwagi R-206 o odczycie pliku przebiegu.
-Tego dnia R-208 zamknięty (trasy zespołów z klucza `team`, rola `team`, fikstura grup na seacie, Decyzje 4–10);
-Tego dnia R-210 zamknięty, a D-259
-wprowadza kontrolę kursu (liczba w `check.mjs`, zimny odczyt Vision, `Vision: V-N` w tickecie; pierwsza:
-`evidence/course-2026-12-11.md`). Wieczorem R-211 zamknięty (pobieranie cytowanych źródeł), a D-261 dzieli R-202 na
-R-214 (sędzia po obu raportach), R-202 (zapis na `main`), R-215 (wake, odmowa spawnu) i R-216 (limit 5 h); wiersz
-etapu 8 liczy 30 ticketów. Noc 11/12.12: R-213 zamknięty (steer do wstrzymanego joba zespołu dociera w czasie
-wstrzymania) i R-214 zamknięty (sędzia po obu raportach, trasy każdego przebiegu z opublikowanej kopii, raporty
-w ogrodzeniu); noc kończy się powodem `no-ticket`. Po ponownym starcie tej samej nocy R-202 zamknięty (krok przeglądu
-seata zapisuje raporty i ocenę sędziego na `main` z wynikiem sprawdzenia cytatów, pytanie kończy się stanem, który
-zwalnia slot). Rano 12.12: R-215 i R-216 zamknięte w nocy; D-262 rozstrzyga punkty
-strukturalne tekstów R-077 i R-078: A-113 (wynik syntezy bez linii rozbieżności nie jest syntezą, R-217) i A-114
-(przebieg badawczy bez `finish`, R-218), reguła syntezy w jednym pliku doklejanym przez kod; etap 8 liczy 32 tickety. Tego dnia R-217 i R-218 zamknięte; arkusz Q-173 (kto zaczyna grupę) po pięciu
-sprawdzeniach w wersji 6; Adrian wybrał (b) z parametrem; D-263: szacunek czasu pracy z podstawą, który Limen
-koryguje z historii, i próg grupy w nowym tickecie R-219 (etap 9); przekazanie do `limen-rebuild-112`. Etap 8
-zamknięty tagiem `a0.8.0`; bramka 5.8 rozstrzygnięta przez D-267: pierwszy commit etapu 9 po kroku 20 wdrożenia,
-R-219 zawężony do szacunku z podstawą, nowe R-220 (stały tekst wraca po kompakcji, nowe brzmienie V-6 do akceptacji
-Adriana) i R-221 (ustalenia innych członków grupy tylko w wyniku narzędzia); etap 9 liczy 10 ticketów. Wdrożenie
-a0.8.0 zakończone 13–14.12 (23 kroki: wydanie, grupa próbna, badania); przekazanie do `limen-rebuild-115`. 14.12
-D-268: problemy wdrożenia a0.8.0 to znaleziska A-115–A-117 i pierwsze tickety etapu 9, R-222 (fikstura grupy),
-R-223 (dostawca bez loginu nazwany w przyczynie) i R-224 (`limen show` wylądowanego joba); brak miejsca na
-rozstrzygnięcie badania to projekt, nie znalezisko; etap 9 liczy 13 ticketów. Otwarte punkty bramki 5.8 rozmieszczone
-(notatki dla sześciu ticketów etapu 9, zdania kroków 9.0 i 9.2) po sprawdzeniu przez drugiego agenta. Tego dnia
-R-222, R-223 i R-224 zrobione; przekazanie do `limen-rebuild-116`. -->
+<!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
+(D-001–D-285, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 267 ticketów
+R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 19.12.2026: wszystkie
+267 ticketów zamknięte, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, pytania Q-192
+i Q-194 do Adriana, tag a1.0.0 jeszcze nie założony). -->
 
 
 
@@ -529,8 +52,11 @@ Derived from `taste.md` → Part B and the gate-2 decisions. The sentences are n
 
 Stage numbers. The rebuild prompt (`input/prompt.md`, local) has rebuild stages 0–6 with gates 0, 2, 3, 4 and 5.N;
 rebuild stage 1 has no gate. Rebuild stage 5 carries out this plan's stages 1–9, and gate 5.N follows plan stage N.
-`## Decisions`, `## Engine facts` and the copy of §2 were written in rebuild stages 0–3, so "stage N" there means
-rebuild stage N; from `## Stages` on, "stage N" means plan stage N, and a rebuild stage is written "rebuild stage N".
+`## Engine facts` and the copy of §2 were written in rebuild stages 0–3, so "stage N" there means rebuild stage N.
+`## Decisions` runs from rebuild stage 0 to the close and uses both senses: "stage N" there is plan stage N when it
+names tickets, a tag `a0.N.x` or gate 5.N, and rebuild stage N when it names the prompt's own work (the audit, the taste,
+the plan, the `pre-push` hook of stage 0), as in D-003, D-006 and D-010. From `## Stages` on, "stage N" means plan stage
+N, and a rebuild stage is written "rebuild stage N".
 
 - **seat**: the VPS that runs Limen for Adrian's two projects, `synchronizer` (Node, milestone M1 closed) and `ledger`
   (Java), with its accounts, timers and start queue.
@@ -539,8 +65,11 @@ rebuild stage N; from `## Stages` on, "stage N" means plan stage N, and a rebuil
   coordinator and the job logs.
 - **Max window**: the 5-hour and the weekly usage limits of that one subscription, shared by every session on the seat
   and by the rebuild's sessions on Adrian's laptop.
-- **`rebuild-base`**: the local tag of the commit `3b5edd7` the rebuild starts from; every `path:line` reference in this
-  file points there.
+- **`rebuild-base`**: the local tag of the commit `3b5edd7` the rebuild starts from; a `path:line` reference to the
+  author's code points there, and one to code the rebuild wrote holds at the commit of the entry that cites it (its
+  date, ticket or tag).
+- **`## State`, `limen-rebuild-NN`**: a reference to that session's entry; since D-220 (2) every entry but the newest
+  is in `state-log.md`, oldest first, so such a reference reads there.
 - **IDs**: A-NNN findings and the gate-2 items G1–G4, S1+, §N and H-NN (`audit.md`); T-NN taste rules (`taste.md`);
   AU-NNN items of `taste.md` → Part A (the author's taste); D-NNN decisions and E-N engine facts (this file); R-NNN
   tickets; M-NN metrics; "z. N" a rule of Adrian's harness
@@ -564,6 +93,28 @@ rebuild stage N; from `## Stages` on, "stage N" means plan stage N, and a rebuil
 - **alerts**: gate 2's "bell", notifications to Adrian's phone through ntfy, renamed by T-18; the **GitHub module** is
   gate 2's "doorbell".
 - **`limen replay`** (T-22) puts held commits back on `main`; the **same-task runner** (R-011) is a measurement tool.
+- **Questions and local files**: Q-NNN is a question the rebuild put to Adrian, numbered in one series since D-250 (2);
+  Q-51–Q-60 were used twice, by D-097–D-100 and again by gate 5.3's D-103–D-110, so there a Q number reads with its
+  decision. A question's text, its variants sheet (`.night/sheets/Q-NNN.md`), the night's `questions.md`,
+  `status.json` and logs, the seat runbooks (`.night/seat-a0.N.0-runbook.md`) and the vendored engine sources
+  (`input/vendor/`) are local and untracked by design (`.gitignore`), since they hold seat hosts and home paths or
+  third-party code; a decision quotes what it rests on, and Adrian's answer in his words.
+- **the four sources**: `input/gate-2-decisions.md`, `taste.md`, `input/zasady-budowy-harnessu.md` and this file's
+  `## Decisions` (D-083), searched before any question to Adrian. **Settled by the session** (D-183, D-186): a point
+  the sources decide, recorded with its reason and Adrian's to overturn; a **night default** (D-054 (2) (b)) is the
+  same made by a night run, for Adrian to confirm.
+- **In ticket notes and entries**: "OP n" is item n of a ticket's `outcome.md` → `## Open points`, "Dev n" of its
+  `## Deviations`, "Decision n" of its `ticket.md` → `## Decisions`; "R-NNN's before" is the code before that
+  ticket; N1, M1, U1, B12 and the like are items of a ticket's inventory, `evidence/inventories/R-NNN.md` of that
+  ticket or of the ticket it was split from (R-241–R-245 of R-083's, R-262 and R-263 of R-081's, R-209 and R-210 of
+  R-201's); `limen-rebuild-N` is a main session of the rebuild.
+- **Project IDs**: FNNN is a ticket of a project Limen serves; a D-NNN or Q-NNN of a project (for example
+  limen-scratch's D-001, recorded by `limen decide`) is written with its project. **limen-scratch** is the seat's
+  scratch project for trial routes, and the **group proof repository** (`limen-group-proof`) the disposable repository
+  of `bin/limen-group-fixture.mjs` (8.1).
+- **Seat checks**: a **block** is one named group of checks that root runs on the seat with
+  `adrian-rebuild/tools/seat-check.mjs <block>` (for example `deploy`, `engine`, `coordinator`), each printing a
+  `PASS`, `FAIL` or **`LOOK`** line, the last for a fact Adrian reads himself (D-160 (3)).
 
 ## Decisions
 
@@ -4249,11 +3800,52 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   3600000 in Claude Code would cut the gate loudly (exit 143, no verdict), as D-212's bound did. Rejected: a faster gate
   in shards (D-212's reasons stand); nights without a gate (no night could commit). Check: `node --test
   adrian-rebuild/tools/test-night.mjs` (the test "D-212, D-284: …"); `evidence/night-bash-limit-60/`.
+- 2026-12-19 D-285 (settled by `limen-rebuild-131` under D-183 and D-186, each part Adrian's to overturn; the close of
+  stage 9 and of the rebuild, before his answers to Q-192 and Q-194): (1) **The cold read** of the rebuild prompt's
+  stage 6: seven fresh read-only readers at `2341fba8`, one part of `plan.md` or `changes.md` each, 32 blocking and 53
+  minor remarks, every one fixed in the files or settled here (`evidence/cold-read-5.9.md`); `changes.md` gains a
+  reading preamble and its entries stay as committed. (2) **Test mode** (A-119, high): the course check's Q3 is the
+  session's, since the fix goes the way A-025 decided and accepting the risk is not proposed: R-268 (S, `delegated`)
+  before the tag makes test mode hold only where Limen's own package does not lie in a folder of root's, so the
+  release ignores every knob, and `SECURITY.md` says so. Weighed against Adrian's wish to close the improvement and
+  work on the projects (D-260): about half a day. Rejected: the fix after a1.0.0 (the release would state a boundary
+  one variable turns off), the risk accepted (Adrian's, not proposed), a guard on the command's text (A-029, z. 14).
+  (3) **CI** (A-120, medium): `.github/workflows/check.yml` stops `npm run check` at 20 minutes on a 4-core runner,
+  under the gate's 28.4 minutes on 12 cores, and Actions are on; AU-228 kept CI at gate 2, so R-269 (S, `delegated`)
+  before the tag gives the limit a value with its basis, and the first run on `main` is its proof (`unmeasured` until
+  then). (4) **D-196 (3)'s `Tools:` change** of `same-task.mjs` (its coordinator started with `coordinatorHooks()`, no
+  `LIMEN_PACKAGE`), never made, is made before the tag in D-105's form, with its test and a `rebuild-reviewer` review.
+  (5) **D-160 (2) at the close**: stage 9's steps run `seat/deploy.ts`, the same-task runner and `seat-check.mjs`;
+  their runs on stubs are the gate's at the closing commit (`test/seat/deploy.test.ts`; `tools/test-same-task.mjs`,
+  `tools/test-seat-check.mjs`), as at stage 7. (6) **What ends the rebuild**: the commit `Stage 9: close` with a green
+  gate on it, the local tag `a1.0.0`, `main` moved as Q-192's answer says, and this decision with Adrian's answers.
+  The course check of gate 5.9 (`evidence/course-5.9.md`) is also the close's (D-259 (1), D-260 (4)), since gate 5.9
+  is the close. The seat steps 9.0–9.5 and 9.1's measurements follow without the rebuild waiting for them (D-160 (1),
+  D-260 (3)); the course check's Q2 is answered by D-260 (3). (7) **The course check's dispositions**: the 16 `Vision:`
+  lines of its §3 that fit no sentence read as `Vision: none — <the ticket's Sources>` (taste rules, D-282's docs,
+  D-204's forecast), and the 16 weak ones stand; `audit.md`'s final status is the closure `tools/course.mjs` computes
+  from ticket status (fix findings closed by their tickets, `check.mjs` → `course:`), with `rejected` and
+  `accepted-risk` carrying their reasons, and no hand-written copy of it (A-085); T-01's `Check` now names the scan of
+  D-269 (2) (`taste.md`); step 0.2 names each script's branch. (8) **Open points**: the 44 of class (a) in
+  `evidence/gate-5.9-inventory.md` → §4 and its 87 open review notes, none critical, are work after a1.0.0 on new
+  branches (D-282 (3)) and material for Adrian's file of v1.x candidates (D-260 (3)); so are the cold read's open items
+  for that work (the `Settled` column of `## Engine facts`, `seat/deploy.ts`'s texts of R-267 OP 1). (9) **Record
+  corrections**: a0.8.0 was deployed on 2026-12-13 from about 22:45 CET (`state-log.md`), not on 2026-12-12 as D-265
+  (1) says; D-012's deadline became moot under D-113 (paused projects, the risk not live) and ended with a0.5.0;
+  D-210 replaced D-043 (1)'s route flags (now removed names), D-282 (3) with R-267 replaced D-008 (2)–(3)'s branch,
+  and D-220 (3)'s digest replaced D-015's full reading of Part B; D-132's `<fix>` is `2bbabd33`, and D-086's "(a)" is
+  `evidence/handover/review.md` line 76; whether the bridge's sources were ever unpacked into `input/vendor/` is not
+  recorded (`input/` is local); D-088's place, D-142's sheet items "V-1 (a)" and the `removed by R-NNN` markers of
+  `templates/` stay as they are. (10) Stage 9 counts 58 tickets, 11 / 46 / 1. Check: `evidence/cold-read-5.9.md`;
+  `audit.md` → A-119, A-120; `## Tickets` rows R-268 and R-269; `## Stages` → Stage 9 and the cost table; `## State`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
 when the two differ. Where a rule of `taste.md` changes one of these decisions, the list "Changes to gate 2 decisions
-made in stage 3" in `taste.md` names it, and the rule holds (D-006).
+made in stage 3" in `taste.md` names it, and the rule holds (D-006). Decisions made after the copy also amend the
+copy, which stays verbatim; where they differ, the decision holds. Among them: D-181 (6) adds `.claude/**` and every
+`CLAUDE.md` and `CLAUDE.local.md` to the owner files, D-182 (3) makes `land --owner` an action of the owner channel, not
+a `limen` flag, and D-250 (1) starts the quality pass with `limen spawn quality` in place of G1.13's `limen quality`.
 
 <!-- gate2-s2:begin -->
 **G1 — features.**
@@ -4346,7 +3938,9 @@ Answers to gate 2 §7 B, read on 2026-11-17 from the npm tarballs of Pi 1.5.1 (`
 and source lines: `evidence/engine-sources/pi-1.5.1.md` and `evidence/engine-sources/bridge-5.0.3.md`. The bridge
 inlines its own Agent SDK (0.3.261) and spawns the `claude` binary found at run time; what Claude Code itself decides is
 not in these sources and is a seat check (`## Deployment` item 12). The main session checked E-1, E-3 and E-12 against
-the sources itself.
+the sources itself. The `Settled` column holds the state when its row was written; a row marked "partly … seat check"
+names the check, whose result is in the entry of `state-log.md` for that step's deployment, and the close of the
+rebuild did not re-read those results row by row (open for the work after a1.0.0).
 
 | # | Question | Answer | Feeds | Settled |
 |---|---|---|---|---|
@@ -4491,19 +4085,22 @@ step fails, Adrian chooses the rollback of 0.7 or a fix. The next stage starts i
 Adrian's cost per stage: the pair tickets he works on by day, the decisions the plan already expects from him, and
 the seat steps of `## Deployment`: the stage's own steps N.0–N.k, where N.0 is the deployment by 0.1–0.3, plus the
 measurements before (B.1 and B.2 before a0.1.0, B.3 after a0.2.0). Delegated tickets may also stop with `BLOCKED`
-questions; their number cannot be known in advance.
+questions; their number cannot be known in advance. The ticket counts below are those of `## Tickets` at the close
+(recounted on 2026-12-19); the stage sections after the table name the tickets as the plan and its decisions added
+them, and `## Tickets` → Stage is each stage's full list, which also holds R-092–R-097 and R-099 (stage 2),
+R-101–R-103 (stage 3), R-124, R-136, R-137 and R-151 (stage 5) and R-163–R-166 and R-170 (stage 6).
 
 | Stage | Tag | Tickets: S / M / L | Pair (Run) | Expected decisions | Seat steps |
 |---|---|---|---|---|---|
 | 1 | a0.1.0 | 17: 6 / 4 / 7 | 2: R-014, R-088 (day-after) | 4: gate 5.1; the golden help of R-014 (the wording is set by T-19, Adrian confirms the output); the same-task ticket before B.2 (R-011); the leftover list before `--drop-leftovers` (1.1) | 4 (1.0 bootstrap), plus B.1 and B.2 before it |
-| 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
-| 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
-| 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
+| 2 | a0.2.0 | 19: 6 / 10 / 3 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
+| 3 | a0.3.0 | 18: 1 / 10 / 7 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
+| 4 | a0.4.0 | 22: 8 / 11 / 3 | 3: R-041, R-046 (day-after), R-114 (night) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
+| 5 | a0.5.0 | 41: 11 / 25 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
+| 6 | a0.6.0 | 29: 10 / 13 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 56: 9 / 46 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 4 |
+| 9 | a1.0.0 | 58: 11 / 46 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4628,7 +4225,9 @@ R-256 (the tests' JSON reads), R-257 (two waits' seams) and R-258 (a clock a tes
 D-279, R-259 (the word plant leaves `test/`) before R-085; from D-280, R-260 (T-18's words leave the code) between
 them. From D-281, R-258's split: R-264 (the wrapper's limits), R-265 (the start queue and a Check's limit) and R-266
 (the other limits and the scan of the class). From D-282, R-081's split: R-261 (generated sections), R-262 (the job
-and command docs) and R-263 (the setup and seat docs), R-081 last; and R-267 (`seat/deploy.ts` deploys `main`).
+and command docs) and R-263 (the setup and seat docs), R-081 last; and R-267 (`seat/deploy.ts` deploys `main`). From D-285, at the
+close: R-268 (test mode holds only outside a root-owned release, A-119) and R-269 (the CI check's time limit, A-120),
+both before the tag.
 
 ## Tickets
 
@@ -4925,11 +4524,22 @@ Columns:
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279, D-280 | R-080, R-219, R-259, R-260 | M | pair | night | yes | — | — | done |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | done |
+| R-268 | Test mode holds only outside a root-owned release | 9 | A-119, T-03, D-285 | — | S | delegated | night | — | — | — | planned |
+| R-269 | The CI check's time limit fits the gate | 9 | A-120, D-285 | — | S | delegated | night | — | — | — | planned |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
 
 Notes for the tickets (facts a ticket needs that its row cannot hold):
+
+Reading the notes at the close (2026-12-19): every row above is `done`, so no note is open work. Each note was taken by
+the ticket its heading names, or by the ticket a decision moved it to, whose `ticket.md` holds it (D-269 (1)):
+R-015's and R-062's route notes by R-152 (D-210), R-078's retry of a `not filed` filing by R-198 (D-249 (1)), R-082's
+parts by R-225–R-258 (D-269, D-275, D-278; R-082's own row is M, the last part D-269 left it, where D-196 (3) had made it L), the notes
+headed R-249–R-251 whose bodies still say R-238 by the ticket of their heading (D-275 (2)), and R-081's by R-261–R-263
+(D-282 (5); T-21's names scan covers `docs/` since R-263). A note keeps the tense and the ticket of the day it was
+written; an open point a ticket's `outcome.md` left is listed by `evidence/gate-5.9-inventory.md` → §4. Rows are
+found by their ID: their order in the table carries no meaning.
 - R-062 (seat, 2026-11-20, trial route of `a0.1.1`): a `limen continue` started with the model `claude-opus-5-5` and
   no provider failed in 3 s with no tool call: the route counts as bridged only by its provider (`engineRoute`), so
   the job's Pi ran without the bridge and refused the model as ambiguous across providers. A continuation inherits no
@@ -6305,6 +5915,11 @@ parallel, is after a0.3.0 is deployed:
 - From then on, every tag deploys onto live data the same way (0.1–0.7). Stage 4 changes how the models behave in the
   middle of the projects' work; that is the change M-05 measures, not a reason to wait.
 
+What happened instead: Adrian kept the projects paused after a0.3.0 so that the Max window went to the rebuild (D-113),
+then until a1.0.0 is deployed (D-247 (2)); the projects start once a1.0.0 is deployed and its seat checks have run
+(9.0, 9.2–9.5), and the measurements of 9.1 run on their first work, with no stage or tag waiting for them (D-260
+(3)). So every tag from a0.1.1 to a0.8.0 deployed onto paused projects, and the conditions below apply from 9.0 on.
+
 Conditions:
 1. Before the first deployment (`a0.1.1`, D-046): B.1 and B.2 run on `rebuild-base`, and the snapshot of 0.1 taken before that first
    deployment is kept as the "before" data of B.3, because resumed projects add jobs of several versions to the live
@@ -6345,14 +5960,16 @@ One Max window for the laptop and the seat:
 The deployment script (D-008, R-012) is the only way a commit reaches `/opt/limen`; gate 5.N gives the tag and its
 full SHA.
 
-- **0.1** Snapshot `<project>/.limen/` of both projects and the seat state directory to a place the agents' account
-  cannot write; keep it until the next tag has run a trial route.
+- **0.1** Snapshot `<project>/.limen/` of every project the seat serves (synchronizer and ledger; from 5.15 also
+  limen-scratch, and from 8.1 the group proof repository) and the seat's state folders (root's `/var/lib/limen-*`:
+  the owner channel's, the GitHub module's and research's, where installed) to a place the agents' account cannot write; keep it until the next tag has run a trial route.
 - **0.2** As root: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA. The script refuses, listing the running
-  jobs, while any job runs (§7 D3); fetches `origin adrian-rebuild`; refuses a SHA that is not an ancestor of
-  `origin/adrian-rebuild`; checks it out detached and tags it locally; compares `git rev-parse HEAD` with the SHA;
+  jobs, while any job runs (§7 D3); fetches its release branch, `origin adrian-rebuild` up to a0.8.0's script (which
+  deploys a1.0.0 in 9.0) and `origin main` from a1.0.0's on (R-267, 9.4); refuses with `NOT_ON_BRANCH` a SHA that is
+  not an ancestor of that branch; checks it out detached and tags it locally; compares `git rev-parse HEAD` with the SHA;
   from a0.3.0 verifies the generated systemd units with
   `systemd-analyze verify` (R-032), and from a0.5.0 the nftables rules with `nft -c -f` (R-056). On any failure after
-  the checkout it returns to the previous SHA and exits with code 4 (D-010). The script that runs is the one already
+  the checkout it returns to the previous SHA and exits with code 4, or 5 for an internal failure (D-010). The script that runs is the one already
   in `/opt/limen`, the previous tag's, and its verifications are its own list, so a verification a tag adds runs only
   from the next deployment; at its own tag it runs by hand from the new checkout, as root (at a0.3.0: `node
   seat/sweep-units.ts` in `/opt/limen`; found at the a0.3.0 deployment, `## State`, "`limen-rebuild-33`"). At a0.5.0
@@ -6360,7 +5977,8 @@ full SHA.
   `nft -c -f` of the egress rules (`node seat/egress.ts rules`) among them (step 5.0; D-196 (2)).
 - **0.3** Restart every coordinator session through the start script (R-050, from a0.5.0): end its Pi session and run
   the start tool in its pane again; a `/reload` keeps the code its process loaded at its start (R-194).
-- **0.4** The stage's steps below, in order; a migration runs first with `--dry-run` where the step says so.
+- **0.4** The stage's steps below, in order, unless a step names its place (for example 9.3, "before 9.2"); a migration
+  runs first with `--dry-run` where the step says so.
 - **0.5** From a0.4.0: the bridge contract of R-038 (T-31, D-119), `node /opt/limen/seat/bridge-contract.ts <pi
   session file> <claude code session file>` for the first turn of a new coordinator session and of a new job, each
   exit 0. It runs at every tag and after any change of the Pi, bridge or Claude Code version; a version change lands
@@ -6400,6 +6018,10 @@ commit, outside `/opt/limen`, and points it at the `rebuild-base` checkout in `/
   directory (Pi's sessions directory for the project's folder, under the Pi agent folder of the agents' account; it
   holds only the coordinator's sessions, since jobs write theirs under `.limen/`) beside the snapshot of 0.1, one copy
   per project; R-098 reads that copy with `--sessions` as the "before" of M-03 and M-04 (D-072, D-098).
+- At the close (2026-12-19): no entry of `state-log.md` records B.3's a0.3.0 part or B.4 after 2026-11-26, when both
+  were left to a0.4.0's deployment, and no file of `evidence/` holds their results; the projects stayed paused (D-113).
+  So 9.1's "before" is B.1, B.2 and B.3's a0.2.0 part; M-03 and M-04 have a "before" only if B.4's copy exists on the
+  seat beside the snapshot of 0.1, which 9.1 checks first, and otherwise they are measured after only.
 
 ### After stage 1 (a0.1.0)
 
@@ -6978,23 +6600,38 @@ The window, in order; each block is one run as root and one output that Adrian p
 
 - **9.0** Deploy a1.0.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.9.
   The research runner, on the seat since step 8.2 (R-210 OP 4): `deploy.ts` asks once, before its fetch, whether
-  `limen-research-run.service` runs (`refuseWhileResearchRuns`, `seat/running-jobs.ts` line 63, called at
+  `limen-research-run.service` runs (`refuseWhileResearchRuns`, at a0.8.0 `seat/running-jobs.ts` line 63, called at
   `seat/deploy.ts` line 145) and leaves `limen-research-run.timer` enabled, so a run the timer starts during the checkout or
   the units step would load two releases. As root, before `deploy.ts`: `systemctl stop limen-research-run.timer`,
   then `systemctl is-active limen-research-run.service` prints `inactive` or `failed` (`activating` is a run under
-  way: read it again after the run ends); after `deploy.ts` exits 0, `systemctl start limen-research-run.timer`, and
-  `systemctl is-active limen-research-run.timer` prints `active`. A rollback's `deploy.ts` (0.7) takes the same steps.
+  way: read it again after the run ends); after `deploy.ts` ends, whether it passed or failed (a failure returns to the
+  previous release), `systemctl start limen-research-run.timer`, as `docs/seat/agent-setup.md` has it, and
+  `systemctl is-active limen-research-run.timer` prints `active`. A rollback's `deploy.ts` (0.7) takes the same steps;
+  it runs a1.0.0's script, which takes only commits of `origin/main`, so it needs the closing gate's fast-forward of
+  `main` (9.4), after which `a0.8.0` is an ancestor of `main`.
+  Then, on the agents' account in the root of synchronizer, ledger and limen-scratch: `limen migrate --dry-run`, then
+  `limen migrate` (R-260, R-085, `Mig.` yes): R-260 rewrites a Picture map's root node of the older kind, where the
+  project has a map, and names a leftover `.limen/group-leads/`; R-085 lists each tracked line of the project that
+  names a removed command or flag and changes none, so a listed line is a project ticket after the resumption.
+  R-260's rewrite is an on-disk change, so a rollback by 0.7 restores the snapshot of 0.1 where it rewrote a map.
 - **9.1** Measurements after the rebuild on the seat, by the same method as before: M-02–M-09, M-11 and M-14. M-05's
   evaluator is E2 (D-159 (2)), written and checked by its controls before the attempts; it also evaluates the
-  candidates of 4.8's `f013-4`, `f013-7` and `f013-8`.
+  candidates of 4.8's `f013-4`, `f013-7` and `f013-8`. E2 does not exist at a1.0.0: it is a black-box test from
+  synchronizer's F013 ticket, which no rebuild session can read, so the main session writes it with Adrian as 9.1's
+  first item, after the projects start (D-260 (3)); until its controls pass, M-05's pass^3 stays `unmeasured` and
+  9.1 reads M-05's run signals only, as 4.8 did (D-159 (1)).
   M-02 also reads the raw request of one job in a project with `AGENTS.md` and no `CLAUDE.md` (R-086 Decision 1,
   R-151 OP 1): whether Claude Code adds the file beside Limen's context message, which carries it once; a second copy
   is a fix ticket.
 - **9.2** (D-267) In the group proof repository of 8.1 and in limen-scratch with research switched on, as at 8.1 and
-  8.2: R-220, after a `/compact` in a team job's session and in a research run, the bridge's per-query log
-  (`CLAUDE_BRIDGE_DEBUG=1`) shows the fixed text of the task and of the current round sent again; R-221, a worker's
-  finding reaches its team job only in a tool result, and the end of the team's turn delivers Limen's lines and the
-  count. The exact commands come from the two tickets' `ticket.md`.
+  8.2: R-220, after a `/compact` in a team job's session and in a research run, the Claude Code session file of each
+  (read as 4.2 and 5.8 read a job's: the newest in the Claude Code project folder of its cwd, on the agents' account
+  for the team job and on the research account for the run; no job writes a per-query log, 5.8) shows the fixed text
+  of the task and of the current round sent again; R-221, a worker's finding reaches its team job only in a tool
+  result, and the end of the team's turn delivers Limen's lines and the count. The two tickets' `ticket.md` name what
+  to read, not commands; the paste-ready commands are in the session's runbook of a1.0.0
+  (`.night/seat-a1.0.0-runbook.md`, untracked like those of a0.6.0–a0.8.0, because they name the seat's hosts and
+  home paths, which tracked files may not hold).
   The group runs with `--workers 1` and `maxJobs` 4, its team count plus one as R-222's fixture writes it, set through
   the owner channel with 9.3's change of `team-1`'s route: at 8.1 the start gave no `--workers` and no worker ran
   (`limen-rebuild-114`). With a team's worker running, the same run reads in the team job's session and log what 8.1
@@ -7005,12 +6642,15 @@ The window, in order; each block is one run as root and one output that Adrian p
 - **9.3** (D-268) R-223, in the group proof repository of 8.1 before 9.2, while its published `routes.json` still
   routes `team-1` to `openai-codex`: the team's job, or its start, shows R-223's failure or refusal naming the provider,
   not "worker exited with code 1". Then the owner channel gives `team-1` the worker's route, as R-222's fixture writes
-  it, so 9.2's group runs on the seat's login. The exact commands come from R-223's `ticket.md`.
+  it, so 9.2's group runs on the seat's login. R-223's Decision 1 leaves the paste-ready commands, (a)–(e), to the
+  session's runbook of a1.0.0, as 9.2's are.
 - **9.4** (D-282 (3), R-267) `a1.0.0` is deployed in 9.0 by the script of the release installed then (`a0.8.0`), which
   takes commits of `adrian-rebuild`. From `a1.0.0` on, `seat/deploy.ts` fetches `main` and refuses with `NOT_ON_BRANCH` a
   commit that `origin/main` does not hold, so the next release needs the closing gate's fast-forward of GitHub's `main`
   to `a1.0.0` (done by the session after Adrian's yes) before it is deployed: as root, `node /opt/limen/seat/deploy.ts
-  <sha>` with the full SHA of a commit of `main`, by 0.1–0.3. A deployment of a commit of `main` that runs its fetch
+  <sha>` with the full SHA of the commit of `main` Adrian chooses to deploy, by 0.1–0.3. After the rebuild no gate gives
+  that SHA, and `seat/deploy.ts`'s usage error and success line still point at this plan's gate summary and step 0.3
+  (R-267 Open point 1, an open point for the work after a1.0.0). A deployment of a commit of `main` that runs its fetch
   and checks it out is R-267's seat proof; until then R-267 is checked only by `test/seat/deploy.test.ts`.
 - **9.5** (D-282 (4), R-081) Adrian turns on private vulnerability reporting in the repository's GitHub settings
   (Settings → Security → Private vulnerability reporting), since `SECURITY.md` offers contact only through a private
@@ -7238,7 +6878,7 @@ Every stage:
 | reviewer: checks | `node --test <test file>`, `node bin/limen <args>` on a test fixture (never the full gate, D-015) |
 | main session, implementer: checks | `node adrian-rebuild/tools/gate.mjs`, `node adrian-rebuild/tools/gate.mjs --out <file>` (D-130), `npm run check`, `npm run typecheck`, `npx tsc --noEmit`, `npx biome check --error-on-warnings <path>`, `node --test <test file>`, `node adrian-rebuild/tools/check.mjs`, `node --test adrian-rebuild/tools/test-changes-entries.mjs`, `node --test adrian-rebuild/tools/test-review-guard.mjs`, `node --test adrian-rebuild/tools/test-fails-before.mjs`, `node --test adrian-rebuild/tools/test-review-verdict.mjs`, `node --test adrian-rebuild/tools/test-night.mjs`, `node --test adrian-rebuild/tools/test-tool-calls.mjs`, `node --test adrian-rebuild/tools/test-handover.mjs`, `node --test adrian-rebuild/tools/test-ticket-rules.mjs`, `node --test adrian-rebuild/tools/test-decision-guard.mjs`, `node --test adrian-rebuild/tools/test-gate.mjs`, `sh adrian-rebuild/tools/test-pre-push.sh`, `node bin/limen <args>` on a test fixture |
 | main session, implementer: changes | `npx biome format --write <path>`, `npm ci`; `git rm <path>`, `git rm -r <path>` and `git mv <old> <new>` on the paths a ticket's `## Change` names (the cuts of stage 1, R-042 and R-059 replace files, R-083 renames test files, and others); every deletion and move goes through them, so the list stays the same every night (D-014) |
-| main session only | `node adrian-rebuild/tools/review-guard.mjs snapshot --out <file>`, `snapshot --git --out <file>`, `diff --out <file>`, `compare <file>` and `compare --git <file> <ticket.md>`; `node adrian-rebuild/tools/fails-before.mjs`, `node adrian-rebuild/tools/fails-before.mjs --out <file>` (D-146 (7)); `node adrian-rebuild/tools/review-verdict.mjs <reply> <ticket.md>`; `git restore --source=HEAD -- <path>` and `git apply --include=<path> <diff>` (after a void review); `git add <paths>` (`git add -A -- <paths>` for deletions and renames), `git commit`, `git push origin adrian-rebuild`; `sh adrian-rebuild/tools/install-hooks.sh` (after a move or a new clone); `node adrian-rebuild/tools/handover.mjs start <n>` and `node adrian-rebuild/tools/handover.mjs close-previous` (by day, D-047); at the close of a stage `git tag <tag> <sha>` (local), the gate-time tool of R-011 (`node adrian-rebuild/tools/gate-time.mjs --out <file>`) and, from stage 4, `node adrian-rebuild/tools/context-size.mjs <ref>` |
+| main session only | `node adrian-rebuild/tools/review-guard.mjs snapshot --out <file>`, `snapshot --git --out <file>`, `diff --out <file>`, `compare <file>` and `compare --git <file> <ticket.md>`; `node adrian-rebuild/tools/fails-before.mjs`, `node adrian-rebuild/tools/fails-before.mjs --out <file>` (D-146 (7)); `node adrian-rebuild/tools/review-verdict.mjs <reply> <ticket.md>`; `git restore --source=HEAD -- <path>` and `git apply --include=<path> <diff>` (after a void review); `git add <paths>` (`git add -A -- <paths>` for deletions and renames), `git commit`, `git push origin adrian-rebuild`; `sh adrian-rebuild/tools/install-hooks.sh` (after a move or a new clone); `node adrian-rebuild/tools/handover.mjs start <n>` and `node adrian-rebuild/tools/handover.mjs close-previous` (by day, D-047), and `node adrian-rebuild/tools/handover.mjs log-previous` (every session's and night run's first act after them, D-220 (2)); at the close of a stage `git tag <tag> <sha>` (local), the gate-time tool of R-011 (`node adrian-rebuild/tools/gate-time.mjs --out <file>`) and, from stage 4, `node adrian-rebuild/tools/context-size.mjs <ref>` |
 
 In addition, per stage:
 
@@ -7248,6 +6888,11 @@ In addition, per stage:
 | 3 | none: scopes, units and timers are tested on fakes (T-28 (5)); `systemd-run`, `systemctl` and `loginctl` are seat steps | — |
 | 4 | `node adrian-rebuild/tools/context-size.mjs <ref>` for the implementer too | R-039 |
 | 5–8 | none: `nft`, `systemd-analyze`, `ssh` and account setup are seat steps | — |
+
+One exception, by D-282 (3) and only after Adrian's explicit yes at the closing gate (Q-192): the main session's one
+fast-forward push of `main` to the SHA its answer names, `git push origin <full sha>:refs/heads/main`, through the
+`pre-push` hook's one-time exception for that SHA in a `Tools:` commit with its test. It is not on the allow list:
+the auto-mode check judges it, and a refusal goes to Adrian, never around the check.
 
 Deny rules (never on the allow list): Edit and Write on `.claude/**` and `adrian-rebuild/input/**`; `git push` of any
 other ref, `git push --force` or `-f`, `git push --delete`, `git reset --hard`, `git rebase`,
@@ -7264,79 +6909,61 @@ with a copy of `Next`, and keeps `Next`; the session then writes its entry above
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
 `limen-rebuild-131` (2026-12-19, from about 22:38 CET): `close-previous` closed `limen-rebuild-130` (its tmux session
-and its `claude` process); `log-previous` moved its entry. The close goes on by `Next` 1: first the cold read (a).
+and its `claude` process); `log-previous` moved its entry. The cold read of the prompt's stage 6: seven fresh
+read-only readers at `2341fba8`, one part of `plan.md` or `changes.md` each, 32 blocking and 53 minor remarks, each
+fixed or settled (`evidence/cold-read-5.9.md`); the fixes: `## Terms` (the stage reading, `path:line`, old `## State`
+references, questions and local files, the four sources, ticket-note IDs, project IDs, seat-check blocks), the cost
+table recounted, the stage sections' tickets, the notes of `## Tickets` read as history, `## Commands` (the one push of
+`main`, `log-previous`), the gate-2 copy's amendments, `## Engine facts`, B.3 and B.4, the resumption paragraph,
+`## Deployment` 0.1, 0.2, 0.4, 9.0 (`limen migrate`, the rollback, the timer), 9.1 (E2), 9.2, 9.3, 9.4, both
+files' `PL:` blocks, and `changes.md`'s reading preamble; T-01's `Check` (`taste.md`, the digest regenerated). D-285
+settles the rest: A-119 (test mode, high) and A-120 (CI's 20-minute limit, medium) with R-268 and R-269 before the
+tag, D-196 (3)'s `Tools:` change before the tag, D-160 (2), what ends the rebuild, the course check's dispositions, the
+open points as work after a1.0.0, and record corrections. Questions Q-192 (when and to which tag `main` moves) and
+Q-194 (the bulk confirmation of stage 9's settlements with gate 5.4's leftover points and A-091), sheet
+`.night/sheets/Q-192.md` version 2 after one D-250 check, with a second check running at this commit.
 
-Next (for `limen-rebuild-131`, the handover of `limen-rebuild-130` at about 40 % of context, by day or evening of
-2026-12-19; stage 9 has every ticket `done` (267 of 267), the prompt's stage 5 ends and its stage 6, the close, is
-under way; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no tag `a1.0.0` yet):
-0. The close's evidence at `2a5a675d` (R-081's commit), committed with this entry: `evidence/gate-time-a1.0.0.md`
-   (gate exit 0, 4641/4641, tools 873/873, M-10 1705.7 s; a0.8.0 1437.5 s), `evidence/context-size-a1.0.0.md` (M-01:
-   coordinator 24 492 B, a0.8.0 24 477 B; worker 9568 B, a0.8.0 9921 B), `evidence/course-5.9.md` (the course check of
-   D-259 (1)) and `evidence/gate-5.9-inventory.md` (106 settled points in 43 tickets, none confirmed; 5 night defaults
-   unanswered; 231 open points, (a) 44; 41 `unmeasured` items, 25 with no M-NN; steps 9.0–9.5 and their gaps).
-   `check.mjs`: fix findings 108 closed, 0 open.
-1. Left of `## Stages` → Closing a stage and of the prompt's stage 6 (the course check's §5 lists each condition):
-   (a) the cold read of `plan.md` and `changes.md` by a fresh read-only subagent (stage 6; the only one on record is
-   `evidence/plan-cold-read.md` of 2026-11-17, without `changes.md`), its remarks fixed or settled, its reply into
-   `evidence/cold-read-5.9.md`; (b) what the session settles under D-183 and lists for Adrian: T-01's `Check` wording
-   after D-269 (2) (`taste.md`, a dated entry), the 16 Vision lines the course check finds without a sentence (§3) as
-   `Vision: none — <rule or stage 6>` in the close's decision (D-259 (1)), `audit.md`'s final status as the computed
-   closure of `tools/course.mjs` (or a generated `fixed (R-NNN)`), and step 0.2's wording, true only for 9.0; (c) the
-   questions only Adrian answers, numbered from Q-192 in one plain message with a push, each with options, pros and
-   cons and `Pełna odpowiedź:` (D-250; search the four sources first, and check D-250 (4) for a sheet's independent
-   checks): the course check's §6 Q1 (GitHub's `main` to `a1.0.0` before or after 9.0–9.3: a1.0.0's `seat/deploy.ts`
-   takes only commits of `origin/main`, which holds neither a0.8.0 nor a1.0.0 until the fast-forward, so a rollback by
-   0.7 is refused until then; the inventory's step gaps say the same), Q2 (the projects resume after 9.0–9.3 or after
-   9.1's measurements), Q3 (`LIMEN_TEST_MODE=1` in a caller's environment relaxes the root-owned checks, and since
-   stage 9 the clock and the GitHub doctor's seat: an accepted risk named in `SECURITY.md`, or a fix after a1.0.0); and
-   the confirmation of stage 9's session settlements and night defaults in bulk, as D-267 (6) did for stage 8 (the
-   inventory's §1–§2; among them the night's settlements listed on 2026-12-18 at about 11:00: R-259 Decisions 2 and 3,
-   R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3, and item 5 below); (d) the inventory's step gaps
-   that are the session's to write into `## Deployment` (9.0 without `limen migrate` for R-260 and R-085, 9.2's exact
-   commands, 9.3's runbook); (e) then `Stage 9: close` (State and the close's decision), the gate at that commit (the
-   tools' tests read `adrian-rebuild/`, so the gate runs on the commit the tag names), the local tag `a1.0.0`, the
-   seat runbook `.night/seat-a1.0.0-runbook.md` (the form of `.night/seat-a0.8.0-runbook.md`) and the gate summary of
-   Closing a stage step 5; (f) after Adrian's explicit yes (D-282 (3)), a `Tools:` commit with the `pre-push` hook's
-   one-time exception for `refs/heads/main` and its test, then the fast-forward push of `main` to `a1.0.0`.
-2. A further night only on Adrian's word (D-024), asked in the evening with the next Q number.
-3. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after
-   the deployment (2026-12-13 21:49 UTC): its three 5.0 lines failed only because they had not run yet. Unmeasured on
-   the seat until 9.2 and 9.3: R-207's hold while a worker runs, R-213's steer to a held job, R-204's
-   `structuredContent`, R-223's real no-login end; R-216's re-queue after a real 5-hour limit; R-228's doctor on an
-   `EACCES` read and on the release's `.git` and `node_modules`. The coordinators were asked to `/quit` (D-247 (2));
-   the group proof repository `limen-group-proof` and the research account stay installed.
-4. Stray files for Adrian (`rm` and `mv` are denied to the sessions): R-264's implementer's copy of `a4433467`,
-   `~/.cache/limen-rebuild-gate/r264-before-01GQPp` (55 MB; `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`);
-   `/tmp/r214-round2-fails-before.txt` and `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt
-   /tmp/limen-board-probe-T9rRJX`); the files of `node_modules/.rebuild-review/` are ignored and harmless.
-5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
-   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
-   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering; his
-   confirmation of R-227's night defaults (Decisions 3 and 4) and of the choices settled under D-183 (R-234 Decisions
-   3–6, R-228 Decision 1, R-229 Decision 1, R-230 Decisions 1 and 2, R-236 Decisions 3 and 4), of the night's (R-239
-   Decisions 2–5) and of D-275 with the tickets' own (R-246 Decisions 1–3, R-247 Decisions 1 and 2, R-248 Decisions 1
-   and 2). Today's review notes left open by D-092: R-261 notes 2, 3, 5; R-262 note 4; R-263 note 1; R-267 note 1
-   (`seat/deploy.ts`'s usage error and success line still name the rebuild's plan); R-081 notes 1 and 2.
-6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); build its path
-   list from `git status --porcelain -uall` (one line per untracked file), without trimming the first line, and leave
-   out of `git add` a path already staged as deleted (`D ` in the status), whose pathspec makes `git add -A` fail
-   (R-081's first chain stopped there, nothing committed); after every review round `review-guard.mjs compare` and
-   `review-verdict.mjs` before any edit (protocol step 5); the main session's own `fails-before.mjs` run goes into
-   `outcome.md` → `## Fails before` before the review; a handover at 40–50 % of context at a safe point (D-167, kept by
-   D-220 (1)), never while the night's lock is held (D-102 (5)); a new `snapshot --git` after every change of a
-   reserved path, `ticket.md` and `plan.md` included, before a fresh or a resumed implementer (D-035, D-240). The
-   handover after `limen-rebuild-130` is `limen-rebuild-131`. A new file goes into the index only after a round's
-   `compare --git` and out of it again before the next round's `snapshot --git` (D-271). A reviewer's line 1 is `PASS`
-   or `FAIL` alone, and its prompt names the finding form (four parts, ` · ` between them) and says that `## Criteria`
-   holds one line per criterion and nothing else. The sessions cannot remove or move files (`rm`, `mv` denied): a
-   stray file is Adrian's to remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad.
-   `fails-before.mjs` copies every new and changed file of `test/` over HEAD, a changed helper included, so for a
-   change of tests only no test fails in its copy: the implementer's in-tree runs are the proof (D-276 (4)), and an
-   implementer's prompt says that `fails-before.mjs` is the main session's.
-7. Learned: a gate and `fails-before.mjs` are awaited in one script or command, never chained to run after the script
-   returns (2026-12-17); an implementer's run of new tests at the old code may be refused by the auto-mode check, and
-   then the main session's `fails-before.mjs` decides; a gate failure of a test the ticket does not change is measured
-   by D-133's method (R-252 Decision 1). On 2026-12-19 the weekly limit stopped two read-only subagents of the close;
-   after Adrian's reset each resumed with `SendMessage` to its id, and its report came by its hand-back call, not as
-   its last text in the task's output file. No gate runs while the session writes in the repository, ignored files
-   included (D-105's guard); the closing gate runs with the repository untouched.
+Next (for the session that continues the close, by evening of 2026-12-19 or on 2026-12-20; every ticket of stages 1–9
+`done` but R-268 and R-269 (`planned`); tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no
+`a1.0.0` yet; `course:` shows A-119 and A-120 open until their tickets):
+0. First read `## Vision` (D-259 (1)), then D-285.
+1. Adrian's answers to Q-192 and Q-194, when they come: D-286 in his words; Q-194 (b)'s overturned points become
+   tickets or notes by D-092. A further night only on his word, asked in the evening with the next Q number (D-024).
+2. Before the tag, each by the protocol of `## Agents`: `ticket.md` of R-268 and R-269 (`ready (D-285)`, `Vision:`
+   V-5 and V-9), then each ticket; D-196 (3)'s `Tools:` change of `adrian-rebuild/tools/same-task.mjs` (its
+   coordinator started with `coordinatorHooks()`, no `LIMEN_PACKAGE`) in D-105's form, with its test and a
+   `rebuild-reviewer` review.
+3. Then the close (`## Stages` → Closing a stage): with the repository untouched, the gate at the closing commit
+   (`gate-time.mjs` re-records M-10 and `context-size.mjs` M-01, since R-268 changes code; D-160 (2) is the gate's
+   own runs, D-285 (5)); `## State` and the commit `Stage 9: close`; the local tag `a1.0.0` on it; the runbook
+   `.night/seat-a1.0.0-runbook.md` in the form of `.night/seat-a0.8.0-runbook.md`, with 9.0 (the research timer,
+   `limen migrate` in three projects), 9.2's and 9.3's paste-ready commands from R-220's, R-221's and R-223's
+   `ticket.md`, 9.5 and the reboot check of item 5; the gate summary of step 5 in the reply.
+4. After Q-192's answer: a `Tools:` commit with the `pre-push` hook's one-time exception for the SHA(s) it names and
+   its test, the hook installed again (`sh adrian-rebuild/tools/install-hooks.sh`), the push of `main` as `## Commands`
+   says, then the first CI run on `main` read with `gh` (R-269's proof).
+5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
+   on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
+   limit; in 9.2 R-204, R-207 and R-213, in 9.3 R-223's real no-login end. Repeat
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after a
+   deployment: its three 5.0 lines failed on 2026-12-13 only because they had not run yet.
+6. Stray files for Adrian (`rm` and `mv` are denied to the sessions): `~/.cache/limen-rebuild-gate/r264-before-01GQPp`
+   (55 MB; `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`), `/tmp/r214-round2-fails-before.txt` and
+   `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); the
+   files of `node_modules/.rebuild-review/` are ignored and harmless.
+7. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption); synchronizer's F026 docs change by a ticket and its Q-001's close (the coordinator's;
+   `state-log.md`, 2026-12-07); the open review notes of R-261 (2, 3, 5), R-262 (4), R-263 (1), R-267 (1) and R-081 (1,
+   2), work after a1.0.0 by D-285 (8).
+8. Protocol: commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224),
+   the path list from `git status --porcelain -uall`, and no `git add` of a path staged as deleted; after every review
+   round `review-guard.mjs compare` and `review-verdict.mjs` before any edit; the main session's own `fails-before.mjs`
+   run goes into `outcome.md` → `## Fails before` before the review; a new `snapshot --git` after every change of a
+   reserved path, `ticket.md` and `plan.md` included, before a fresh or resumed implementer (D-035, D-240); a new file
+   enters the index only after a round's `compare --git` and leaves it before the next `snapshot --git` (D-271); a
+   reviewer's line 1 is `PASS` or `FAIL` alone, its prompt names the finding form and one line per criterion. A gate
+   and `fails-before.mjs` are awaited in one command, never chained after a script returns; no gate runs while the
+   session writes in the repository (D-105). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
+   context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
+   scratchpad.

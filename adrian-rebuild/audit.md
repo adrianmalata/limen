@@ -2492,6 +2492,56 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added by the night run of D-274 under D-183 and D-186 by D-133's method, as D-256 was (`plan.md` D-276).
 - Decision: fix — R-252 (D-276).
 
+### A-119 One environment variable of the caller turns off the release's root-owned checks
+- Area: security
+- Severity: high
+- Location: `src/runtime/engine.ts:1`
+- Evidence: at `2341fba8`, test mode is decided only by `LIMEN_TEST_MODE` in a process's own environment
+  (`src/config.ts`, lines 358–360), and only in it does `testKnob` read the test knobs (lines 362–371). The knobs relax the walks
+  that require root's ownership (`rootOwnedUid`, `rootOwnedTop` in `src/platform/root-owned.ts`, called by the engine's
+  and the extensions' checks, `src/runtime/engine.ts` line 141 and `src/runtime/worker-extensions.ts` line 70); since stage 9 they
+  also drive the clock of Limen's limits (`LIMEN_CLOCK`, R-258) and the GitHub doctor's seat paths and worker uid
+  (R-253), and a spawner in test mode passes them into a job's environment (`wrapperEnvironment`). The coordinator's
+  start passes none (`src/config.ts`, lines 365–366), but a Bash call of the coordinator can set the variable for one
+  `limen` command, and the mistake guard does not refuse it and is no boundary by its own header
+  (`src/runtime/mistake-guard.ts`). `SECURITY.md` line 18 states root-owned code as a boundary without this exception;
+  the course check of gate 5.9 (`evidence/course-5.9.md` §4.1) and the D-250 check of Q-192 found it. Location: the
+  engine module at `rebuild-base`, which had no test mode.
+- Rule: z. 14, z. 16
+- Verdict: non-compliant
+- Direction: test mode holds only where Limen's own package does not lie in a folder of root's, so the release in
+  `/opt/limen` ignores every test knob, and `SECURITY.md` says so; a test that fails before the change (R-268, D-285).
+- Scenario: A coordinator led by text it read runs one `limen` command with the variable set, and the job it starts
+  loads an engine or an extension that is not root's alone, or runs under a clock that is not the real one.
+- Candidates: none (found in rebuild stage 9 at the close, 2026-12-19)
+- Status: new
+- History: Related: A-025 (all agent code from root-owned folders), A-029 (a guard keyed on a variable is a mistake
+  guard), T-03 (no variable overrides what affects agents or limits).
+- Note: Added by `limen-rebuild-131` under D-183 and D-186, a new finding fixed in the direction A-025 decided
+  (`plan.md` D-285).
+- Decision: fix — R-268 (D-285).
+
+### A-120 The repository's CI check stops at 20 minutes, under the length of the gate
+- Area: reliability
+- Severity: medium
+- Location: `.github/workflows/check.yml:15`
+- Evidence: the workflow runs `npm run check` on every push to `main` and on pull requests with `timeout-minutes: 20`
+  (line 15 at `rebuild-base` and at `2341fba8`). The gate took 1705.7 s, 28.4 minutes, at `2a5a675d` on the laptop's 12
+  cores (`evidence/gate-time-a1.0.0.md`), and GitHub's runner for a public repository has 4. Actions are on
+  (`gh api repos/adrianmalata/limen/actions/permissions` → `"enabled":true`), and `main` has had no run since the
+  rebuild began (`actions/runs` → `total_count` 0), so the first push of `main` would end its check at the time limit.
+- Rule: z. 31
+- Verdict: non-compliant
+- Direction: the limit takes a value with its basis in the workflow, before `main` moves; the first run on `main` is
+  the proof (R-269, D-285).
+- Scenario: The fast-forward of `main` to a1.0.0 shows a failed check on the public default branch, from a time limit,
+  not a defect.
+- Candidates: none (found by the D-250 check of Q-192, 2026-12-19)
+- Status: new
+- History: Related: AU-228 (one gate command for a person, CI and an agent, kept at gate 2).
+- Note: Added by `limen-rebuild-131` under D-183 and D-186 (`plan.md` D-285).
+- Decision: fix — R-269 (D-285).
+
 ## Pass 2: hypotheses from the owner's analysis
 
 Dispositions at gate 2: `## Gate 2: decisions` → §4.

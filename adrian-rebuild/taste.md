@@ -657,7 +657,10 @@ the author's choice. Taste decisions taken after this interview are added here w
   ignore `ok: false`).
 - Why: the author's side channels swallow their errors (40 `.catch(() => {})`, 108 `catch {` in `src/` and `hook/`),
   and `limen land` reports success while the ticket close failed (A-021); z. 1, z. 12.
-- Check: a script in `npm run check` allows `catch` only in `src/side.ts` and in the transition function; every command
+- Check: a scan in `npm run check` finds every handler that can end without a throw outside `bestEffort` and
+  `bestEffortSync` of `src/side.ts`, an explicit absence check and the listed exceptions, and holds their count at zero
+  (`test/structure.test.ts` "T-01: no handler in src/, hook/, bin/ or seat/ can end without a throw, …"; the form of
+  2026-12-14 below, which replaced "`catch` only in `src/side.ts` and in the transition function"); every command
   has an error-path test that asserts its exit code; a test makes `recordCommits` fail and asserts `done`, an entry in
   `sideFailures` and its line in `limen status`; a test makes the transition write fail and asserts exit code 4.
 - 2026-12-14 (`plan.md` D-269 (2), settled by `limen-rebuild-116` under D-183 and D-186): the Check's `catch` scan
