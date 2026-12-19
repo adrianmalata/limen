@@ -10,24 +10,207 @@ Where the reference shows `<id|token>`, a command takes the job's full ID or its
 
 Every command ends with one line of JSON, its final line, after the text for people. After a success the line ends stdout; after a failure it ends stderr, after the message. A command prints all of its text when it ends, its diagnostics on stderr and the rest on stdout, the text it gave before a failure too; only `limen picture serve`, which serves until it is stopped, prints while it runs. In a terminal, `limen land`'s confirm question carries its notes, the uncommitted-files note, the ticket check's warn lines and the test-line cap line, written before the answer. The exit code is the class:
 
-| Exit code | `class` | Meaning |
-|---|---|---|
-| 0 | `ok` | success, also "nothing to do" |
-| 1 | `refused` | a condition that Limen checks is not met, each with its own code, such as `TICKET_NOT_AT_BASE`, `BRANCH_LIVE_JOB` or `NO_ACTIVE_TICKET`; an engine or a role that a job record names and Limen does not know, one a cut removed included (`ENGINE_UNKNOWN`, `ROLE_UNKNOWN`); a command of a module that is off in the project, or a spawn or continuation of its role (`MODULE_OFF`, [Modules](setup.md#modules)); a continuation of an older researcher's or judge's job, which the research runner alone starts (`ROLE_BY_RUNNER`); `github connect` in a project bound to another repository than its origin's (`GITHUB_BOUND`, with `limen github disconnect` in `next`) |
-| 2 | `usage` | an unknown command, one a cut removed included (`UNKNOWN_COMMAND`); words that the shared parser refuses (`BAD_ARGUMENT`): an unknown flag, one a cut removed included, a flag without its value or given twice, a missing required flag, a missing or an extra argument; a role that no job runs as, as spawn's first word (`ROLE_UNKNOWN`); a spawn of a researcher or a judge, which the research runner alone starts (`ROLE_BY_RUNNER`); a value a command cannot take, each with its own code, such as `BAD_DURATION`, `REVIEW_NEEDS_BRANCH` or `PIN_WITHOUT_REVIEW`; a handoff nonce of another form than the poller's, at `github deliver` and `github resolve` (`BAD_NONCE`), and a no-job answer that is blank or longer than its bound, at `github resolve` (`BAD_ANSWER`, naming the bound); a `picture serve --port` that is no number from 0 to 65535 (`BAD_PORT`) |
-| 3 | `transient` | safe to retry: `github poll` after a failed request, HTTP 429, a 5xx, or a 403 that is a rate limit (`x-ratelimit-remaining: 0` or a `retry-after` header), with `limen github poll` in `next` and, when GitHub gives one, the time of a retry on the project's line (from `retry-after`, else from `x-ratelimit-reset` when no request remains); a lock still held after its 60-second wait (`LOCK_TIMEOUT`), whose message names the lock file and its owner; a fact a command checked that another process changed before the command's first write (`STATE_CHANGED`); a group start that started only part of its roster (`GROUP_PARTIAL_START`) and a group stop that could not confirm every member stopped while running it again can still stop each one (`GROUP_STOP_INCOMPLETE`), each with the same command in `next` |
-| 4 | `environment` | `github poll` with a missing or invalid setting, projects file or credential, HTTP 401 or any other 403; `github poll` when GitHub answers a status that no other class covers, such as 422, or 404 where the App needs an answer (`GITHUB_API`, naming the status and the request, with `limen github doctor` in `next`); a GitHub claim, its readable copy, a project's binding, a no-job answer, a cursor of the poller's state or an answer of GitHub that does not read (`BAD_DATA`, naming the file or the request and the field); a Node.js older than 24; Pi's CLI file or its package.json, or on a `pi-claude` route the bridge's folder or its package.json, missing from root's install in `/opt/limen-engine` (`ENGINE_MISSING`, `BRIDGE_MISSING`; the message names the path and the seat step that installs it); that install's folder, Pi's CLI file or the bridge's folder writable by an account other than root (`ENGINE_UNSAFE`); another version of Pi or the bridge than Limen supports there (`ENGINE_VERSION`, naming both); a job agent folder, its `claude-bridge.json` or a folder above them that is missing or that someone other than root can write, and on a `pi-claude` route a `claude-bridge.json` whose Claude Code is missing or not root's alone or whose `provider.settingSources` is not `["project"]` (`JOB_AGENT_FOLDER`); a git call that fails (`GIT_FAILED`); the `.agents/limen/limits.json` of a project's published copy that exists but cannot be read (`LIMITS_UNREADABLE`, naming that file); a project with no published copy in `/var/lib/limen/published/<id>`, or one whose link names no folder, which the prompts and the settings read, at `spawn`, `continue`, `land`, every command of a module, and the coordinator's start tool (`NO_PUBLISHED_COPY`; the message names the copy and the owner channel's install that makes it, and `limen status` names the missing copy on one line); a lock that something outside Limen removed or replaced while a command held it (`LOCK_LOST`); a `limen research submit` on a seat with no research spool folder (`RESEARCH_NO_SPOOL`, naming the folder); `limen seat sweep --install` on an account that does not linger (`NO_LINGER`); a group stop with a member whose record runs with no recorded pid, which no rerun can stop (`GROUP_STOP_INCOMPLETE`, with `limen seat sweep` in `next`), or whose stop of a member failed in the environment (`GROUP_STOP_INCOMPLETE`, with the same stop in `next`); `github connect` from an account outside the `limen-github` group, which root's setup of the GitHub module provisions (`GITHUB_GROUP`, with `limen github doctor` in `next`); `github doctor` with a check that needs repair (`GITHUB_DOCTOR_FAILED`, after the report, whose `FIX` lines name each repair); `github doctor` on a machine whose PATH lacks getfacl, stat or test, the tools its checks run, before any line (`MISSING_TOOL`, naming the tool); a workspace repository that a job's record or `--repo` names and that is not there, or is not the top folder of a Git repository (`REPO_MISSING`, naming the folder; a name that is no single folder name stays `BAD_REPO`); a `picture serve` port that another server holds (`PORT_IN_USE`); systemd-run that did not start a command in its user scope (`SCOPE_START_FAILED`, naming the scope); `seat sweep --install` from a package root that `ExecStart` cannot hold as one word (`PACKAGE_ROOT_INVALID`) or with a value of a unit, such as a proxy name of the installing shell, that systemd cannot read (`UNIT_DIRECTIVE_INVALID`); an answer of Herdr that does not read (`BAD_DATA`, naming the call and the field); any other failure of the system a command runs on, such as a file that cannot be read for another reason than its absence (`SYSTEM_FAILED`, with Node.js's message, which names the call and the path) |
-| 5 | `internal` | an unexpected exception, whose stack comes before the final line; a command that returns an `ids` key its registry entry does not declare (`UNDECLARED_IDS`); a group stop whose stop of a member was refused after the stop's own checks (`GROUP_STOP_INCOMPLETE`, with the same stop in `next`); a read of an environment name that Limen's own code does not register for that reader (`CONFIG_NAME_UNKNOWN`); a unit file whose header Limen's own code wrote as no comment line (`UNIT_HEADER_INVALID`); a job's wrapper run without a transport name its launcher sets, which ends the job `failed`, kind `internal` (`TRANSPORT_MISSING`, naming the name) |
+<!-- exit-codes:begin -->
+- 0 `ok`: success, also "nothing to do"
+- 1 `refused`: a condition that Limen checks is not met; each refusal has its own code
+- 2 `usage`: words the command cannot take: an unknown command, flag or argument, or a value it
+    refuses
+- 3 `transient`: safe to retry: a lock still held after its wait, a fact that changed meanwhile, the
+    network
+- 4 `environment`: the system the command runs on failed or lacks what it needs: git, a file, a
+    tool, a setting
+- 5 `internal`: an unexpected exception, whose stack comes before the final line, or a fault in
+    Limen's own code
+
+The final line is JSON with the keys `class`, `code`, `next` and `ids`, in this order; a line may
+    leave out `ids`.
+<!-- exit-codes:end -->
+
+Beside the codes each command refuses with ([Refusal codes](#refusal-codes)), each failure class covers:
+
+- `refused`: a condition that Limen checks is not met, each with its own code, such as `TICKET_NOT_AT_BASE`, `BRANCH_LIVE_JOB` or `NO_ACTIVE_TICKET`; an engine or a role that a job record names and Limen does not know, one a cut removed included (`ENGINE_UNKNOWN`, `ROLE_UNKNOWN`); a command of a module that is off in the project, or a spawn or continuation of its role (`MODULE_OFF`, [Modules](setup.md#modules)); a continuation of an older researcher's or judge's job, which the research runner alone starts (`ROLE_BY_RUNNER`); `github connect` in a project bound to another repository than its origin's (`GITHUB_BOUND`, with `limen github disconnect` in `next`)
+- `usage`: an unknown command, one a cut removed included (`UNKNOWN_COMMAND`); words that the shared parser refuses (`BAD_ARGUMENT`): an unknown flag, one a cut removed included, a flag without its value or given twice, a missing required flag, a missing or an extra argument; a role that no job runs as, as spawn's first word (`ROLE_UNKNOWN`); a spawn of a researcher or a judge, which the research runner alone starts (`ROLE_BY_RUNNER`); a value a command cannot take, each with its own code, such as `BAD_DURATION`, `REVIEW_NEEDS_BRANCH` or `PIN_WITHOUT_REVIEW`; a handoff nonce of another form than the poller's, at `github deliver` and `github resolve` (`BAD_NONCE`), and a no-job answer that is blank or longer than its bound, at `github resolve` (`BAD_ANSWER`, naming the bound); a `picture serve --port` that is no number from 0 to 65535 (`BAD_PORT`)
+- `transient`: safe to retry: `github poll` after a failed request, HTTP 429, a 5xx, or a 403 that is a rate limit (`x-ratelimit-remaining: 0` or a `retry-after` header), with `limen github poll` in `next` and, when GitHub gives one, the time of a retry on the project's line (from `retry-after`, else from `x-ratelimit-reset` when no request remains); a lock still held after its 60-second wait (`LOCK_TIMEOUT`), whose message names the lock file and its owner; a fact a command checked that another process changed before the command's first write (`STATE_CHANGED`); a group start that started only part of its roster (`GROUP_PARTIAL_START`) and a group stop that could not confirm every member stopped while running it again can still stop each one (`GROUP_STOP_INCOMPLETE`), each with the same command in `next`
+- `environment`: `github poll` with a missing or invalid setting, projects file or credential, HTTP 401 or any other 403; `github poll` when GitHub answers a status that no other class covers, such as 422, or 404 where the App needs an answer (`GITHUB_API`, naming the status and the request, with `limen github doctor` in `next`); a GitHub claim, its readable copy, a project's binding, a no-job answer, a cursor of the poller's state or an answer of GitHub that does not read (`BAD_DATA`, naming the file or the request and the field); a Node.js older than 24; Pi's CLI file or its package.json, or on a `pi-claude` route the bridge's folder or its package.json, missing from root's install in `/opt/limen-engine` (`ENGINE_MISSING`, `BRIDGE_MISSING`; the message names the path and the seat step that installs it); that install's folder, Pi's CLI file or the bridge's folder writable by an account other than root (`ENGINE_UNSAFE`); another version of Pi or the bridge than Limen supports there (`ENGINE_VERSION`, naming both); a job agent folder, its `claude-bridge.json` or a folder above them that is missing or that someone other than root can write, and on a `pi-claude` route a `claude-bridge.json` whose Claude Code is missing or not root's alone or whose `provider.settingSources` is not `["project"]` (`JOB_AGENT_FOLDER`); a git call that fails (`GIT_FAILED`); the `.agents/limen/limits.json` of a project's published copy that exists but cannot be read (`LIMITS_UNREADABLE`, naming that file); a project with no published copy in `/var/lib/limen/published/<id>`, or one whose link names no folder, which the prompts and the settings read, at `spawn`, `continue`, `land`, every command of a module, and the coordinator's start tool (`NO_PUBLISHED_COPY`; the message names the copy and the owner channel's install that makes it, and `limen status` names the missing copy on one line); a lock that something outside Limen removed or replaced while a command held it (`LOCK_LOST`); a `limen research submit` on a seat with no research spool folder (`RESEARCH_NO_SPOOL`, naming the folder); `limen seat sweep --install` on an account that does not linger (`NO_LINGER`); a group stop with a member whose record runs with no recorded pid, which no rerun can stop (`GROUP_STOP_INCOMPLETE`, with `limen seat sweep` in `next`), or whose stop of a member failed in the environment (`GROUP_STOP_INCOMPLETE`, with the same stop in `next`); `github connect` from an account outside the `limen-github` group, which root's setup of the GitHub module provisions (`GITHUB_GROUP`, with `limen github doctor` in `next`); `github doctor` with a check that needs repair (`GITHUB_DOCTOR_FAILED`, after the report, whose `FIX` lines name each repair); `github doctor` on a machine whose PATH lacks getfacl, stat or test, the tools its checks run, before any line (`MISSING_TOOL`, naming the tool); a workspace repository that a job's record or `--repo` names and that is not there, or is not the top folder of a Git repository (`REPO_MISSING`, naming the folder; a name that is no single folder name stays `BAD_REPO`); a `picture serve` port that another server holds (`PORT_IN_USE`); systemd-run that did not start a command in its user scope (`SCOPE_START_FAILED`, naming the scope); `seat sweep --install` from a package root that `ExecStart` cannot hold as one word (`PACKAGE_ROOT_INVALID`) or with a value of a unit, such as a proxy name of the installing shell, that systemd cannot read (`UNIT_DIRECTIVE_INVALID`); an answer of Herdr that does not read (`BAD_DATA`, naming the call and the field); any other failure of the system a command runs on, such as a file that cannot be read for another reason than its absence (`SYSTEM_FAILED`, with Node.js's message, which names the call and the path)
+- `internal`: an unexpected exception, whose stack comes before the final line; a command that returns an `ids` key its registry entry does not declare (`UNDECLARED_IDS`); a group stop whose stop of a member was refused after the stop's own checks (`GROUP_STOP_INCOMPLETE`, with the same stop in `next`); a read of an environment name that Limen's own code does not register for that reader (`CONFIG_NAME_UNKNOWN`); a unit file whose header Limen's own code wrote as no comment line (`UNIT_HEADER_INVALID`); a job's wrapper run without a transport name its launcher sets, which ends the job `failed`, kind `internal` (`TRANSPORT_MISSING`, naming the name)
 
 Every change command of the registry (`src/registry.ts`), public or internal, has one shape (`src/operation.ts`). Each makes all its checks before it writes anything, so a refusal (1) or a usage error (2) leaves the project as it was. A read of its checks that the file system fails is the environment's failure (`CHECK_FAILED`, exit 4). Before its first write it reads again, under a lock, the facts its checks relied on; when another process changed one in between, it writes nothing and exits 3 with `STATE_CHANGED`, with the same command in `next` (null after `research submit`, so the final line never carries a question's text), and running it again checks anew. A failure after its first write is never a refusal: it exits 3, 4 (git or the file system failed, `STEP_FAILED`) or 5 (`REFUSED_AFTER_VALIDATE`, a check that belongs before the first write). A command with several effects records each as a step, and running it again goes on from the first step it did not record (`land`, [Land and clean up](#land-and-clean-up)). `limen <command> --help` says the kind of the command, `kind: read` or `kind: change`, on the line after its summary.
 
-The line has the fields `class`, `code` and `next` in this order, then `ids` when the command names what it created:
+What its fields hold; `ids` stands only when the command names what it created:
 
 - `code` is `null` on success. On a failure it is an upper-case identifier, such as `UNKNOWN_COMMAND`, `BAD_ARGUMENT` or `TICKET_CHECK_FAILED`; a failure of the system that no other code names has `SYSTEM_FAILED`, and an unexpected exception has `INTERNAL`.
 - `next` is a Limen command with concrete values, such as the branch or the group ID, or `null` when no command follows; it is never prose or a placeholder, and what to do in words is on the text line before the final line. After `BAD_ARGUMENT` it is `limen <command> --help`, and the message has two lines: what is wrong, then the command's usage line. After `TICKET_CHECK_FAILED` and `PICTURE_INVALID` it is the same check again (`limen ticket check <branch>`, `limen picture build --strict` with the `--dir` given), after the line that says to fix what is listed above. A command or a flag that a cut removed is an unknown one, with no pointer to what replaced it: `UNKNOWN_COMMAND` with `limen --help` in `next`, or `BAD_ARGUMENT`; `limen migrate` names each line of a project's own text that still names one ([Migrate a project](#migrate-a-project)). `SYSTEM_FAILED`, `INTERNAL` and a success with no next step have `null`.
 - `ids` holds identifiers, never data: `job`, the full job ID, after `spawn`, `continue`, `github review` and `github work`; `ticket`, the `FNNN` of the ticket, after `ticket new`, and after `ticket start`, `ticket drop` and `ticket commit` when they changed it; `question`, the `Q-NNN` of the question, three digits or more, after `ask`, `answer` and `escalate`. Each command's registry entry (`src/registry.ts`) declares its keys.
 
 For example, `limen land a1b2c3d4 --ontoo main` prints `limen land: unknown flag --ontoo` and `usage: limen land <job> [--onto <branch>] [--keep-open] [--note <text>]` on stderr and exits 2. A spawn ends with the text line `End your turn; Limen wakes you when the job ends.` and the final line `{"class":"ok","code":null,"next":null,"ids":{"job":"<full id>"}}`; `continue`, `github review` and `github work` end with the same two lines. A program that runs Limen reads the final line through one client function, `readOutcome` (`src/outcome.ts`), never the text before it, with one exception: when `limen github deliver` fails, the GitHub poller tells an unavailable coordinator from an unconfirmed delivery by the text on its stderr. Limen starts its own CLI from one module, `src/runtime/launcher.ts`, which reads the final line through that function. The internal job run that a job's wrapper starts prints no final line.
+
+### Refusal codes
+
+The codes each command ends with, generated from the command registry (`src/registry.ts`) and the codes every command shares (`SHARED_CODES`, `src/operation.ts`); a test fails when they differ.
+
+<!-- refusals:begin -->
+Every command can end with `STATE_CHANGED`, `LOCK_TIMEOUT`, `STEP_FAILED`, `REFUSED_AFTER_VALIDATE`,
+    `BAD_ARGUMENT`, `UNKNOWN_COMMAND` and `SYSTEM_FAILED`.
+
+Each command's own codes of the classes `refused` and `usage`, as its registry entry declares them:
+
+- `limen spawn`: `ACCEPTANCE_INVALID`, `BAD_BRANCH`, `BAD_COMMIT`, `BAD_EXTENSION`, `BAD_GROUP_ID`,
+    `BAD_NOTE`, `BAD_REPO`, `BAD_TASK_FILE`, `BOARD_NOT_GENERATED`, `BRANCH_IN_PRIMARY`,
+    `BRANCH_LIVE_JOB`, `BRANCH_MISSING`, `CRITERIA_FAILED`, `CRITERIA_NOT_RUN`, `CRITERIA_PENDING`,
+    `EXTENSION_GONE`, `FINDINGS_NOT_FILED`, `FINDINGS_NOT_ON_MAIN`, `GROUP_ALLOWANCE`,
+    `GROUP_CLOSED`, `GROUP_CONTEXT`, `GROUP_EXTENSIONS`, `GROUP_LAUNCH_FLAGS`, `GROUP_NOT_FOUND`,
+    `GROUP_NO_ROUTE`, `GROUP_NO_TIME`, `GROUP_RECORD`, `GROUP_REVIEW_BRANCH`, `GROUP_ROSTER`,
+    `GROUP_TEAM_UNKNOWN`, `GROUP_WORKER_SPAWN`, `MAX_JOBS`, `MAX_OPEN_DECISIONS`, `MODULE_OFF`,
+    `NOTHING_LANDED`, `NOT_A_PROJECT`, `NO_CANDIDATE`, `NO_COMMIT`, `NO_SEAM`, `NO_TASK`,
+    `NO_TICKET`, `PIN_WITHOUT_REVIEW`, `QUALITY_ROLE_TASK`, `RECORD_EXTENSIONS`,
+    `REPO_OUTSIDE_WORKSPACE`, `REPO_REQUIRED`, `REVIEW_HEAD_MOVED`, `REVIEW_NEEDS_BRANCH`,
+    `ROLE_BY_RUNNER`, `ROLE_NO_ENGINE`, `ROLE_UNKNOWN`, `ROUNDS_SPENT`, `SEVERAL_TICKETS`,
+    `SPAWN_COORDINATOR_ROLE`, `TASK_TWICE`, `TICKETS_UNCOMMITTED`, `TICKET_BRANCH`,
+    `TICKET_CHECK_FAILED`, `TICKET_CLOSED`, `TICKET_NOT_AT_BASE`, `TICKET_NOT_PUBLISHED`,
+    `TICKET_ROLE_TASK`, `UNLANDED_WORK`
+- `limen continue`: `ACCEPTANCE_INVALID`, `BAD_EXTENSION`, `BAD_GROUP_ID`, `BAD_REPO`,
+    `ENGINE_UNKNOWN`, `EXTENSION_GONE`, `GROUP_ALLOWANCE`, `GROUP_CLOSED`, `GROUP_CONTEXT`,
+    `GROUP_EXTENSIONS`, `GROUP_EXTENSIONS_PARENT`, `GROUP_GONE`, `GROUP_NOT_ALLOWED`,
+    `GROUP_NOT_FOUND`, `GROUP_NO_ROUTE`, `GROUP_NO_TIME`, `GROUP_RECORD`, `GROUP_ROSTER`,
+    `GROUP_TEAM_JOB`, `GROUP_TEAM_UNKNOWN`, `JOB_NOT_EXACT`, `JOB_NOT_FINISHED`, `JOB_NOT_FOUND`,
+    `JOB_NO_BRANCH`, `JOB_NO_SESSION`, `JOB_NO_WORKTREE`, `JOB_OTHER_TEAM`, `JOB_TOKEN_SHARED`,
+    `JOB_TREE_GONE`, `LIVE_CONTINUATION`, `MAX_JOBS`, `MODULE_OFF`, `NOT_A_PROJECT`,
+    `NOT_COORDINATOR`, `NO_INSTRUCTION`, `RECORD_EXTENSIONS`, `RECORD_GROUP_ID`, `REVIEW_GIVEN`,
+    `ROLE_BY_RUNNER`, `ROLE_NO_ENGINE`, `ROLE_UNKNOWN`, `ROUNDS_SPENT`, `TICKET_NOT_PUBLISHED`
+- `limen steer`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `JOB_NOT_EXACT`,
+    `JOB_NOT_FOUND`, `JOB_NOT_RUNNING`, `JOB_TOKEN_SHARED`, `NOT_A_PROJECT`, `NOT_COORDINATOR`,
+    `STEER_EMPTY`, `STEER_INBOX_FULL`, `STEER_NOT_READY`, `STEER_REVIEWER`
+- `limen stop`: `DONE_NO_REASON`, `DONE_PREFIX`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`,
+    `JOB_NOT_EXACT`, `JOB_NOT_FOUND`, `JOB_NO_PID`, `JOB_OTHER_TEAM`, `JOB_TOKEN_SHARED`,
+    `NOT_A_PROJECT`, `NOT_COORDINATOR`
+- `limen abandon`: `ABANDON_BRANCH_LACKS_WORK`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`,
+    `JOB_CONTINUED`, `JOB_IN_GROUP`, `JOB_NOT_EXACT`, `JOB_NOT_FINISHED`, `JOB_NOT_FOUND`,
+    `JOB_OTHER_TEAM`, `JOB_TOKEN_SHARED`, `NOT_A_PROJECT`, `NO_UNLANDED_WORK`
+- `limen land`: `BAD_NOTE`, `BAD_REPO`, `BOARD_DIFFERS`, `BRANCH_CHANGES_BOARD`, `GROUP_RECORD`,
+    `HELD_COMMIT`, `JOB_NOT_DONE`, `JOB_NOT_EXACT`, `JOB_NOT_FOUND`, `JOB_NO_BASE`, `JOB_NO_BRANCH`,
+    `JOB_TOKEN_SHARED`, `JUDGMENT_NOT_MET`, `LAND_IN_GROUP`, `MAP_SOURCE_GONE`, `MAP_SOURCE_MOVED`,
+    `NOTE_WITHOUT_CLOSE`, `NOTHING_TO_LAND`, `NOT_A_PROJECT`, `NO_REVIEW`, `NO_VERDICT`,
+    `ON_JOB_BRANCH`, `OUTCOME_EXISTS`, `OWNER_FILES`, `PICTURE_NOT_A_FOLDER`, `REVIEW_FAILED`,
+    `REVIEW_NOT_AT_TIP`, `RUN_NOT_PASSED`, `TARGET_NOT_CHECKED_OUT`, `TARGET_STAGED`,
+    `TEST_LINE_CAP`, `TICKETS_UNCOMMITTED`, `TICKET_CHECK_FAILED`, `TICKET_NOT_ACTIVE`,
+    `UNCOMMITTED_OVERLAP`
+- `limen diff`: `BAD_REPO`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `JOB_NOT_EXACT`,
+    `JOB_NOT_FOUND`, `JOB_NO_BASE`, `JOB_NO_BRANCH`, `JOB_TOKEN_SHARED`, `NOT_A_PROJECT`
+- `limen show`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `JOB_NOT_EXACT`,
+    `JOB_NOT_FOUND`, `JOB_TOKEN_SHARED`, `NOT_A_PROJECT`
+- `limen open`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `HERDR_UNAVAILABLE`,
+    `JOB_NOT_EXACT`, `JOB_NOT_FOUND`, `JOB_TOKEN_SHARED`, `NOT_A_PROJECT`
+- `limen criteria`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `JOB_NOT_EXACT`,
+    `JOB_NOT_FOUND`, `JOB_TOKEN_SHARED`, `NOT_A_PROJECT`
+- `limen file-review`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `JOB_NOT_EXACT`,
+    `JOB_NOT_FOUND`, `JOB_TOKEN_SHARED`, `NOT_A_PROJECT`
+- `limen ask`: `ASK_KIND`, `ASK_NOT_WORKER`, `ASK_TICKET`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `NO_TICKET`, `QUESTION_ASKED`,
+    `QUESTION_PARTS`, `RULE_NOT_FOUND`, `TICKET_CLOSED`
+- `limen answer`: `BAD_QUESTION_ID`, `BAD_SOURCE`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `JOB_NOT_FINISHED`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `QUESTION_CLOSED`,
+    `QUESTION_ESCALATION`, `QUESTION_NOT_FOUND`, `QUOTE_NOT_FOUND`, `SOURCE_NOT_FOUND`
+- `limen decide`: `BAD_DECISION_ID`, `BAD_QUESTION_ID`, `BAD_SCOPE`, `BAD_UNTIL`, `DECISION_FORM`,
+    `DECISION_NOT_ACTIVE`, `DECISION_NOT_FOUND`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`,
+    `JOB_NOT_FINISHED`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `NO_SESSION_FILE`, `NO_TICKET`,
+    `QUESTION_CLOSED`, `QUESTION_ESCALATION`, `QUESTION_NOT_FOUND`, `QUOTE_NOT_FOUND`,
+    `SESSION_NOT_REGISTERED`, `TICKET_CLOSED`
+- `limen escalate`: `ESCALATED`, `ESCALATION_PARTS`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `NO_TICKET`, `ROUNDS_LEFT`, `TICKET_CLOSED`
+- `limen init`: `LEGACY_CONTROL_PATH`, `MAIN_HOOK_FOREIGN`, `MAIN_HOOK_IN_TREE`, `NOT_A_PROJECT`,
+    `NOT_A_REPOSITORY`
+- `limen status`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `NOT_A_PROJECT`
+- `limen stats`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `NOT_A_PROJECT`,
+    `SESSIONS_NOT_FOUND`
+- `limen forecast`: `FORECAST_NO_HISTORY`, `FORECAST_NO_MILESTONE`,
+    `FORECAST_TICKETS_AND_MILESTONE`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`,
+    `NOT_A_PROJECT`, `NO_TICKET`, `TICKET_CLOSED`
+- `limen board`: `BAD_REPO`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `NOT_A_PROJECT`
+- `limen migrate`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `MAIN_HOOK_FOREIGN`,
+    `MAIN_HOOK_IN_TREE`, `MIGRATE_TICKETS_BLOCKED`, `NOT_A_PROJECT`, `TICKETS_UNCOMMITTED`
+- `limen replay`: `BAD_HELD_BRANCH`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`,
+    `HELD_BRANCH_MISSING`, `MAIN_NOT_CHECKED_OUT`, `NOT_A_PROJECT`, `NOT_COORDINATOR`,
+    `REPLAY_CONFLICT`, `REPLAY_PATCH_ID`, `UNCOMMITTED_OVERLAP`
+- `limen ticket new`: `BAD_ESTIMATE`, `BAD_TITLE`, `BAD_TOUCHES`, `NOT_A_PROJECT`,
+    `PICTURE_INVALID`, `PICTURE_NOT_A_FOLDER`, `PICTURE_NO_MAP`, `TEMPLATE_NO_OUTCOME`,
+    `TICKET_CHECK_FAILED`
+- `limen ticket start`: `BOARD_IN_JOB`, `BOARD_NOT_GENERATED`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `NOT_A_PROJECT`, `NO_TICKET`, `TICKETS_UNCOMMITTED`, `TICKET_CHECK_FAILED`,
+    `TICKET_CLOSED`
+- `limen ticket drop`: `BOARD_IN_JOB`, `BOARD_NOT_GENERATED`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `NOT_A_PROJECT`, `NO_TICKET`, `OUTCOME_EXISTS`, `TICKETS_UNCOMMITTED`,
+    `TICKET_CHECK_FAILED`, `TICKET_CLOSED`
+- `limen ticket renumber`: `BOARD_IN_JOB`, `BOARD_NOT_GENERATED`, `GROUP_CONTEXT`,
+    `GROUP_NOT_FOUND`, `GROUP_RECORD`, `NOT_A_PROJECT`, `NO_TICKET`, `NUMBER_TAKEN`,
+    `TICKETS_UNCOMMITTED`, `TICKET_CHECK_FAILED`, `TICKET_CLOSED`, `TICKET_STARTED`
+- `limen ticket commit`: `BOARD_IN_JOB`, `BOARD_NOT_GENERATED`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `NOT_A_PROJECT`, `NOT_A_REPOSITORY`, `NO_TICKET`, `TICKETS_UNCOMMITTED`,
+    `TICKET_CHECK_FAILED`, `TICKET_CLOSED`, `TICKET_MOVED`
+- `limen ticket check`: `BAD_BRANCH`, `BOARD_DIFFERS`, `BRANCH_IS_TARGET`, `GROUP_CONTEXT`,
+    `GROUP_NOT_FOUND`, `GROUP_RECORD`, `MAP_SOURCE_GONE`, `MAP_SOURCE_MOVED`, `NOT_A_PROJECT`,
+    `PICTURE_NOT_A_FOLDER`, `TICKET_CHECK_FAILED`
+- `limen ticket done`: `BAD_DATE`, `BOARD_IN_JOB`, `BOARD_NOT_GENERATED`, `GROUP_CONTEXT`,
+    `GROUP_NOT_FOUND`, `GROUP_RECORD`, `NOT_A_PROJECT`, `NO_ACTIVE_TICKET`, `OUTCOME_EXISTS`,
+    `TICKETS_UNCOMMITTED`, `TICKET_CHECK_FAILED`
+- `limen spec fix`: `BOARD_IN_JOB`, `BOARD_NOT_GENERATED`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `NOT_A_PROJECT`, `TICKETS_UNCOMMITTED`
+- `limen handoff show`: `BAD_HANDOFF_NAME`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`,
+    `HANDOFF_CHANGED`, `NOT_A_PROJECT`, `NO_HANDOFF`
+- `limen seat queue`: none of its own
+- `limen seat sweep`: `SWEEP_FLAGS`, `SWEEP_IN_JOB`
+- `limen github connect`: `GITHUB_BOUND`, `GITHUB_ORIGIN`, `GITHUB_PIN_MISMATCH`,
+    `GITHUB_PRIVILEGED`, `MODULE_OFF`, `NOT_A_PROJECT`, `NOT_COORDINATOR`
+- `limen github disconnect`: `MODULE_OFF`, `NOT_A_PROJECT`
+- `limen github status`: `MODULE_OFF`, `NOT_A_PROJECT`
+- `limen github show`: `BAD_CLAIM`, `BAD_ROOT`, `GITHUB_NO_CLAIM`, `MODULE_OFF`, `NOT_A_PROJECT`
+- `limen github doctor`: `MODULE_OFF`, `NOT_A_PROJECT`
+- `limen github ensure`: `BAD_ROOT`, `GITHUB_DISCONNECTED`, `GITHUB_NO_COORDINATOR`,
+    `GITHUB_ORIGIN`, `GITHUB_PRIVILEGED`, `MODULE_OFF`, `NOT_A_PROJECT`
+- `limen github poll`: `GITHUB_CONFLICT`, `GITHUB_PRIVILEGED`
+- `limen github deliver`: `BAD_CLAIM`, `BAD_NONCE`, `BAD_ROOT`, `GITHUB_CLAIM_MISMATCH`,
+    `GITHUB_CONFLICT`, `GITHUB_DISCONNECTED`, `GITHUB_NO_CLAIM`, `GITHUB_NO_COORDINATOR`,
+    `GITHUB_ORIGIN`, `GITHUB_PRIVILEGED`, `HERDR_UNAVAILABLE`, `MODULE_OFF`, `NOT_A_PROJECT`
+- `limen github review`: `BAD_CLAIM`, `BAD_ROOT`, `BRANCH_EXISTS`, `GITHUB_BASE_MOVED`,
+    `GITHUB_CLAIM_MISMATCH`, `GITHUB_CLAIM_REFUSED`, `GITHUB_CONFLICT`, `GITHUB_DISCONNECTED`,
+    `GITHUB_HANDOFF_GATE`, `GITHUB_HEAD_MOVED`, `GITHUB_ISSUE_REVIEW`, `GITHUB_NO_CLAIM`,
+    `GITHUB_ORIGIN`, `GITHUB_PRIVILEGED`, `MODULE_OFF`, `NOT_A_PROJECT`, `NOT_COORDINATOR`
+- `limen github work`: `BAD_CLAIM`, `BAD_ROOT`, `GITHUB_CLAIM_MISMATCH`, `GITHUB_CLAIM_REFUSED`,
+    `GITHUB_CONFLICT`, `GITHUB_DISCONNECTED`, `GITHUB_HANDOFF_GATE`, `GITHUB_NO_CLAIM`,
+    `GITHUB_ORIGIN`, `GITHUB_PRIVILEGED`, `MODULE_OFF`, `NOT_A_PROJECT`, `NOT_COORDINATOR`,
+    `NO_TASK`
+- `limen github resolve`: `BAD_ANSWER`, `BAD_CLAIM`, `BAD_NONCE`, `BAD_ROOT`,
+    `GITHUB_CLAIM_MISMATCH`, `GITHUB_CONFLICT`, `GITHUB_DISCONNECTED`, `GITHUB_HANDOFF_GATE`,
+    `GITHUB_NO_CLAIM`, `GITHUB_ORIGIN`, `GITHUB_PRIVILEGED`, `MODULE_OFF`, `NOT_A_PROJECT`,
+    `NOT_COORDINATOR`
+- `limen group start`: `BAD_DURATION`, `BAD_EXTENSION`, `BAD_FEATURE`, `BAD_GROUP_ID`, `BAD_ROUND`,
+    `BAD_TEAM_EXTENSION`, `BAD_WORKERS`, `FINAL_NOT_LAST`, `GROUP_COORDINATOR_ONLY`,
+    `GROUP_NOT_FOUND`, `GROUP_NO_ROUTE`, `GROUP_PACKET_MISSING`, `GROUP_PACKET_UNCOMMITTED`,
+    `GROUP_RECORD`, `GROUP_RUN_LIVE`, `GROUP_TIMEOUT_SHORT`, `MAX_JOBS`, `MODULE_OFF`,
+    `NOT_A_PROJECT`, `NOT_COORDINATOR`
+- `limen group status`: `BAD_GROUP_ID`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`,
+    `GROUP_ROSTER`, `MEMBER_GROUP_ID`, `MODULE_OFF`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `NO_GROUP`
+- `limen group share`: `BAD_GROUP_ID`, `GROUP_CLOSED`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `GROUP_ROSTER`, `GROUP_TEAM_UNKNOWN`, `MODULE_OFF`, `NOT_A_PROJECT`,
+    `NOT_COORDINATOR`, `NO_GROUP`, `SHARE_LENGTH`
+- `limen group stop`: `BAD_GROUP_ID`, `GROUP_CONTEXT`, `GROUP_COORDINATOR_ONLY`, `GROUP_NOT_FOUND`,
+    `GROUP_RECORD`, `GROUP_ROSTER`, `MODULE_OFF`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `NO_GROUP`
+- `limen group land`: `ACCEPTANCE_INVALID`, `BAD_GROUP_ID`, `GROUP_CLOSED`, `GROUP_CONTEXT`,
+    `GROUP_COORDINATOR_ONLY`, `GROUP_NOT_FINISHED`, `GROUP_NOT_FOUND`, `GROUP_NO_FINAL`,
+    `GROUP_RECORD`, `GROUP_ROSTER`, `MODULE_OFF`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `NO_GROUP`,
+    `TICKET_CHECK_FAILED`, `TICKET_NOT_PUBLISHED`
+- `limen group close`: `BAD_GROUP_ID`, `GROUP_CONTEXT`, `GROUP_COORDINATOR_ONLY`,
+    `GROUP_MEMBER_UNCOMMITTED`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `GROUP_ROSTER`, `GROUP_RUN_LIVE`,
+    `MODULE_OFF`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `NO_GROUP`
+- `limen group advance`: `BAD_GROUP_ID`, `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_NO_ROUTE`,
+    `GROUP_RECORD`, `MODULE_OFF`, `NOT_A_PROJECT`
+- `limen picture build`: `MODULE_OFF`, `NOT_A_PROJECT`, `PICTURE_INVALID`, `PICTURE_NOT_A_FOLDER`,
+    `PICTURE_NO_MAP`
+- `limen picture serve`: `BAD_PORT`, `MODULE_OFF`, `NOT_A_PROJECT`
+- `limen workspace init`: `MODULE_OFF`, `WORKSPACE_IN_GIT`
+- `limen research submit`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `MAX_JOBS`,
+    `MODULE_OFF`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `RESEARCH_NO_SOURCE`, `RESEARCH_SECRET`,
+    `RESEARCH_TOO_LONG`
+<!-- refusals:end -->
 
 ## Command list
 

@@ -2,7 +2,7 @@
 `jobs.md`, `groups.md`, `picture.md`, `herdr-status.md`) poza sekcjami generowanymi mówią to, co robi ostateczny kod: każda
 fałszywa linia z inwentarza R-081 §1.2 poprawiona, braki z notatek N2, N4, N7, N8, N10 i N11 uzupełnione, słowa T-18
 zastąpione, a nowy test linków sprawdza każdy względny link i kotwicę w `docs/`. Stan: napisany 18.12 przy `6a45e200`,
-`ready (D-282)`, po R-261. -->
+`ready (D-282)`, po R-261; 19.12 decyzja 1 z uwagi 1 recenzji R-261 (proza „in detail” obok sekcji generowanych). -->
 
 # R-262 The job and command docs say what the final code does
 Vision: V-7
@@ -96,3 +96,10 @@ deployment.
 `git revert $(git log --format=%H --grep='^R-262:' adrian-rebuild --)`.
 
 ## Decisions
+
+1. 2026-12-19, R-261's review note 1 (D-092; `adrian-rebuild/R-261-doc-sections-generated/review.md`): two hand
+   enumerations stand beside R-261's generated sections as prose "in detail": the `failed` row of `### Job states` in
+   `docs/jobs.md` names every failure kind, and the per-class list after the `exit-codes` section of `docs/commands.md`
+   names refusal and usage codes that the `refusals` section generates; no staleness test covers them. This ticket
+   keeps in that prose only what the sections do not say and drops each member a section lists (z. 22: one copy of a
+   fact).

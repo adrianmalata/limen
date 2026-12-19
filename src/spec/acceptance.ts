@@ -1,25 +1,46 @@
 // A ticket's `## Acceptance` (A-031 (1), T-06, T-12 (1)): its line grammar, its one parser, on top of the one section
-// reader (src/spec/sections.ts, T-25), and its one writer of a criterion. One criterion per line, each a list item
-// with an ID and a type (R-063 Decision 1):
-//   - AC-<n> Check: `<command>`                        passes when the command exits 0
-//   - AC-<n> Check [timeout: <minutes>m]: `<command>`  with its own time limit, the registry's by default, no bound
-//   - AC-<n> Judgment: <criterion>                     judged by the reviewer
-//   - AC-<n> Judgment [paths: <path>, …]: <criterion>  limited to those paths of the repository (T-06)
-// `<n>` is a positive integer with no leading zero, each ID once, and the command is one backtick span with nothing
-// after it. Blank lines may stand between the items; every other line is refused, the template's comment among them,
-// so no filler stays (Decision 3). A refusal is a problem with its rule, `ticket.acceptance-<rule>`, its line in the
-// ticket's text and its fix; the parser goes on after a refused line, so each one is named. There is no count limit
-// (T-10: Acceptance excluded). Beside the grammar stand the two fixed judgments Limen adds to every review (A-031 (5)),
-// whose IDs no ticket can hold, the criteria a review asks, the ID and the default time limit of the project's gate
-// command, which Limen runs after a ticket's Checks (A-031 (3), (6), R-159), and a survey ticket's criteria, which
-// `limen ticket new --survey` writes and a job's task reads (T-34 (2), R-157, R-182). Its quote of a refused fragment is
-// the one that T-22's rules quote by too (src/spec/ticket-rules.ts). It imports only the section reader and the registry
-// of limits.
+// reader (src/spec/sections.ts, T-25), and its one writer of a criterion. The grammar is `ACCEPTANCE_FORMS` and
+// `ACCEPTANCE_RULES` below, one criterion per line, each a list item with an ID and a type (R-063 Decision 1): its one
+// source, from which the ticket template's comment and the section of docs/jobs.md are generated (src/doc-sections.ts,
+// A-084). Every other line is refused, the template's comment among them, so no filler stays (Decision 3). A refusal is
+// a problem with its rule, `ticket.acceptance-<rule>`, its line in the ticket's text and its fix; the parser goes on
+// after a refused line, so each one is named. There is no count limit (T-10: Acceptance excluded). Beside the grammar
+// stand the two fixed judgments Limen adds to every review (A-031 (5)), whose IDs no ticket can hold, the criteria a
+// review asks, the ID and the default time limit of the project's gate command, which Limen runs after a ticket's
+// Checks (A-031 (3), (6), R-159), and a survey ticket's criteria, which `limen ticket new --survey` writes and a job's
+// task reads (T-34 (2), R-157, R-182). Its quote of a refused fragment is the one that T-22's rules quote by too
+// (src/spec/ticket-rules.ts). It imports only the section reader and the registry of limits.
 import { limitValue } from "../limit-registry.ts";
 import { sectionNamed } from "./sections.ts";
 
 /** A criterion's ID: `AC-` and a positive integer with no leading zero; the record's reader checks it too. */
 export const CRITERION_ID = /^AC-[1-9]\d*$/;
+
+/** One form of a criterion's line and what a criterion of that form means. */
+export type AcceptanceForm = { readonly form: string; readonly means: string };
+/**
+ * The forms of a criterion's line, each with what it means (R-063 Decision 1), and the rules every line keeps: the one
+ * text of the grammar, which the template's comment and docs/jobs.md show; `ticketAcceptance` reads the same forms by
+ * its patterns below, and a test of each form keeps the two together (test/spec/acceptance.test.ts).
+ */
+export const ACCEPTANCE_FORMS: readonly AcceptanceForm[] = [
+	{ form: "- AC-<n> Check: `<command>`", means: "passes when the command exits 0 within Limen's default time limit" },
+	{
+		form: "- AC-<n> Check [timeout: <minutes>m]: `<command>`",
+		means: "the same, within its own time limit, which has no upper bound",
+	},
+	{ form: "- AC-<n> Judgment: <criterion>", means: "judged by the reviewer" },
+	{
+		form: "- AC-<n> Judgment [paths: <path>, …]: <criterion>",
+		means: "judged by the reviewer, and again only when a change touches those paths; a folder ends in /, no glob",
+	},
+];
+export const ACCEPTANCE_RULES: readonly string[] = [
+	"`<n>` is a positive integer with no leading zero, and each ID stands once.",
+	"The command is one backtick span with nothing after it.",
+	"Blank lines may stand between the items; `limen ticket check` refuses every other line.",
+	"A section holds any number of criteria.",
+];
 
 /**
  * One criterion as the job's record keeps it (R-063 Decision 13): a Check's text is its command, and a Judgment's its

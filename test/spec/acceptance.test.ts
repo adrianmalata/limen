@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	ACCEPTANCE_FORMS,
 	type Acceptance,
 	acceptanceMessage,
 	criterionLine,
@@ -63,6 +64,26 @@ test("T-12: the parser reads each form of a criterion, its ID, kind and text, a 
 			},
 		],
 	});
+});
+
+// A-084: the docs and the ticket template show the grammar from ACCEPTANCE_FORMS, so each form, its placeholders filled,
+// must be a line the parser takes.
+test("each form of the grammar's text, its placeholders filled, is a criterion the parser reads", () => {
+	const filled = ACCEPTANCE_FORMS.map(({ form }, index) =>
+		form
+			.replace("<n>", String(index + 1))
+			.replace("<command>", "npm test")
+			.replace("<minutes>", "5")
+			.replace("<criterion>", "It holds.")
+			.replace("<path>, …", "src/, docs/"),
+	);
+	const read = ticketAcceptance(ticket(filled));
+	assert.deepEqual(read.valid ? read.criteria.map(({ id, kind }) => `${id} ${kind}`) : refusals(read), [
+		"AC-1 check",
+		"AC-2 check",
+		"AC-3 judgment",
+		"AC-4 judgment",
+	]);
 });
 
 test("a command keeps its quotes, pipes and dollar signs as written, since sh runs it whole", () => {

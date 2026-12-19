@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { LIMITS, limitTable, type Proof } from "../src/limit-registry.ts";
+import { LIMITS, type Proof } from "../src/limit-registry.ts";
 import { importsOf } from "./imports.ts";
 
 const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
@@ -20,12 +20,16 @@ function packageFile(path: string): string {
 	return readFileSync(join(PACKAGE, path), "utf8");
 }
 
-test("A-084: the limits section of docs/setup.md equals the table the registry generates", () => {
+// A-084: test/doc-sections.test.ts compares the limits section with the list the registry generates, laid out within
+// the line width (src/doc-sections.ts); this file keeps its place and the list's items.
+test("the limits section of docs/setup.md holds one item per limit of the registry, in its order", () => {
 	const docs = packageFile(SETUP);
-	const start = docs.indexOf(BEGIN);
-	const stop = docs.indexOf(END);
-	assert.ok(start >= 0 && stop > start, `${SETUP} has no limits section`);
-	assert.equal(docs.slice(start + BEGIN.length, stop), limitTable(), `regenerate the limits section of ${SETUP}`);
+	const section = docs.slice(docs.indexOf(BEGIN) + BEGIN.length, docs.indexOf(END));
+	const items = section.split("\n").filter((line) => line.startsWith("- "));
+	assert.deepEqual(
+		items.map((line) => /^- `([^`]+)`/.exec(line)?.[1]),
+		LIMITS.map(({ id }) => id),
+	);
 });
 
 test("the limits section of docs/setup.md stands under ### Limit registry, the heading after ### Limits file", () => {

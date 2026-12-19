@@ -48,7 +48,7 @@ import {
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
 import { SHA1_ID } from "../git-names.ts";
-import { FAILURE_KINDS } from "../job/record.ts";
+import { FAILURE_KINDS, type FailureKind } from "../job/record.ts";
 import { limitValue } from "../limit-registry.ts";
 import { cleanedUp } from "../operation.ts";
 import { LimenError } from "../outcome.ts";
@@ -94,6 +94,14 @@ export type QuestionState = (typeof STATES)[number];
  */
 export const QUESTION_FAILURE_KINDS = [...FAILURE_KINDS, "request-lost", "module-off"] as const;
 export type QuestionFailureKind = (typeof QUESTION_FAILURE_KINDS)[number];
+/**
+ * What each of a question's own failure kinds means, one line each, beside a run's (`FAILURE_KIND_MEANINGS`), which the
+ * docs' failure-kind section prints (src/doc-sections.ts, A-084).
+ */
+export const QUESTION_FAILURE_MEANINGS: Readonly<Record<Exclude<QuestionFailureKind, FailureKind>, string>> = {
+	"request-lost": "a research question's request was lost before the research account's scan took it",
+	"module-off": "the research module was off in the question's project when the seat sweep settled the question",
+};
 /**
  * A question's folder name as a record holds it: lower-case letters and digits joined by single `-`, the form of
  * `<YYYY-MM-DD>-<slug>`, whose date the job id's module alone writes as a pattern (T-25 (2)); the record's file name

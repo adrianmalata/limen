@@ -11,6 +11,15 @@ import { isSystemError } from "./system-error.ts";
 export const EXIT_CODES = { ok: 0, refused: 1, usage: 2, transient: 3, environment: 4, internal: 5 } as const;
 export type OutcomeClass = keyof typeof EXIT_CODES;
 export type FailureClass = Exclude<OutcomeClass, "ok">;
+/** What each class means, one line each, which the docs' exit-code section prints (src/doc-sections.ts, A-084). */
+export const EXIT_CODE_MEANINGS: Readonly<Record<OutcomeClass, string>> = {
+	ok: 'success, also "nothing to do"',
+	refused: "a condition that Limen checks is not met; each refusal has its own code",
+	usage: "words the command cannot take: an unknown command, flag or argument, or a value it refuses",
+	transient: "safe to retry: a lock still held after its wait, a fact that changed meanwhile, the network",
+	environment: "the system the command runs on failed or lacks what it needs: git, a file, a tool, a setting",
+	internal: "an unexpected exception, whose stack comes before the final line, or a fault in Limen's own code",
+};
 
 /** The identifiers of what a command created or changed, never its data (D-022); the registry declares each command's keys. */
 export type Ids = { readonly job?: string; readonly ticket?: string; readonly question?: string };
@@ -74,7 +83,8 @@ export const FINAL_LINE_KEYS: ReadonlyArray<{ readonly key: string; readonly opt
 	{ key: "ids", optional: true },
 ];
 const KEYS: readonly string[] = FINAL_LINE_KEYS.map(({ key }) => key);
-const OUTCOME_CLASSES: readonly OutcomeClass[] = Object.keys(EXIT_CODES).filter(isOutcomeClass);
+/** The classes in the order of their exit codes. */
+export const OUTCOME_CLASSES: readonly OutcomeClass[] = Object.keys(EXIT_CODES).filter(isOutcomeClass);
 const ID_KEYS: readonly IdKey[] = ["job", "ticket", "question"];
 
 type FailureFields = {

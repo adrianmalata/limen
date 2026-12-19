@@ -43,6 +43,31 @@ opened: 2026-10-06
 - **Body rules.** The same check refuses the body of a planned or active ticket, below the front matter, that breaks a rule code can check, each an error that names the rule, the line, the quoted fragment and the fix: a line that starts with a `Status:` or `State:` label (`ticket.status-line`); a `Date:`, `Author:` or `Tags:` line, a line of `#tags` alone or a badge image (`ticket.meta-line`); a ticket number not written as `(FNNN)`, the title's own number aside (`ticket.bare-number`); a check box, a `Phase <n>` heading or label, or a `Landed:` or `Remaining:` line (`ticket.progress-marker`); a branch name `limen/<name>` or `refs/heads/<name>` (`ticket.branch-name`); more than 500 words, the front matter, fenced code and `## Acceptance` not counted (`ticket.too-long`); a first heading other than `# FNNN · <title>` with the folder's number, or a title of more than 78 characters, the room a line of the board leaves it (`ticket.title`); a `## Scope` with other than 3 to 6 list items or a `## Out of scope` with other than 2 to 4 (`ticket.item-count`); and a `milestone` outside `docs/`, of a file the commit checked does not hold, or whose anchor is no heading of that file as GitHub writes a heading's anchor (`ticket.milestone`), the commit being HEAD for `limen ticket commit` and `limen ticket start`, and the branch's tip for `limen ticket check` and `limen land`; and an `estimate` that no commit holds yet for the ticket's number, where the estimate is first committed, without a `## Estimate` section that holds a line outside an HTML comment, its basis: the parts that change, and the closed tickets it compares with as `(FNNN)` and their work time, which `limen ticket new --estimate` lists (`ticket.estimate-basis`, at the `estimate:` line). Only the basis's presence is checked; what it says is the coordinator's judgment. No pattern reads a fenced code block or inline code, so a `Check:` command never matches. The rules read only a ticket one of these commands checks: one a branch adds, changes or moves (`limen ticket check`, `limen land`), the text `limen ticket commit` commits, and a planned ticket moved to `active/` by hand, whose files `limen ticket start` commits from where they are. The start of a ticket in `planned/` moves its folder as committed and adds its `started` date without them, a spawn does not run them on the published text of its ticket, and a done or dropped ticket is history, so a ticket written before the rules is started, starts its jobs, closes and drops with its body as it is, and a ticket nobody changes keeps its old body.
 - **Migration.** `limen migrate` brings existing tickets to this form in one commit: a planned ticket with no front matter gets one with `opened`, and a byte-order mark, carriage returns, quoted values and inline lists are converted; the older pair of keys of an owner's open question leaves every ticket, and the question of a planned or active ticket becomes an open request; any other shape the parser refuses stops it until a commit fixes the ticket ([Migrate a project](commands.md#migrate-a-project)).
 
+### Ticket acceptance
+
+A ticket's `## Acceptance` holds its criteria, which one parser reads (`src/spec/acceptance.ts`); the grammar below is generated from that module, and a test fails when it differs.
+
+<!-- acceptance:begin -->
+One criterion per line, each a list item with an ID and a type, in one of these forms:
+
+```text
+- AC-<n> Check: `<command>`
+      passes when the command exits 0 within Limen's default time limit
+- AC-<n> Check [timeout: <minutes>m]: `<command>`
+      the same, within its own time limit, which has no upper bound
+- AC-<n> Judgment: <criterion>
+      judged by the reviewer
+- AC-<n> Judgment [paths: <path>, …]: <criterion>
+      judged by the reviewer, and again only when a change touches those paths; a folder ends in /,
+          no glob
+```
+
+- `<n>` is a positive integer with no leading zero, and each ID stands once.
+- The command is one backtick span with nothing after it.
+- Blank lines may stand between the items; `limen ticket check` refuses every other line.
+- A section holds any number of criteria.
+<!-- acceptance:end -->
+
 ### Wakes
 
 Every job of a project belongs to the project's coordinator, the one that root's start tool registered in `.limen/coordinator.json`, whichever session, Herdr tab or pane spawned the job (A-033):
@@ -61,9 +86,38 @@ A wake is a header that Limen computes from the job's record and its own counts,
 | State | Meaning |
 |---|---|
 | `done` | The run ended cleanly. The selected engine exited 0, and the last stop reason was not `error` or `aborted`; or the coordinator declared the job done with `limen stop <id> --done "<reason>"`, whose record then holds `doneBy: "coordinator"` beside the reason, and that end passes every check an engine's end passes. A job of a read-only role also left its worktree and its own branch as it found them (see `read-only-violation` below). |
-| `failed` | The run failed, and Limen records one failure: its kind, set by the code that detected it, never read back from the text, and its detail. The kinds: `timeout`, `tool-cap` and `stall` when a limit runs out (a group's deadline before the engine starts is `timeout` too); `exit` for a nonzero exit, but Pi's end on a provider with no login, which is `launch`; `signal`, with the signal's name (`killed by SIGTERM`, `killed by SIGKILL`), for a signal with no stop request in the record, and `oom` instead when the job's scope counted an OOM kill; `reaped` for a job whose wrapper Limen found gone; `queue` for a wait in the start queue past its limit; `quota` for the provider's subscription limit or rate limit, with its reset time, which Limen resumes itself (see [Subscription limit](#subscription-limit)), and `quota-exhausted` for that end in a job's third resume; `engine-error` for any other error the engine stopped on, and for a run in which a Limen hook refused a Pi event of the wrong shape (`a Limen hook refused Pi event <name>: <field> …`), unless a limit, a signal, a queue end or `quota` ended it; `launch` when the engine did not start (the wrapper outside its scope, a missing worktree, a job folder without its `context.md`, the engine's spawn error, a failed spawn or group launch, a failed wrapper launch or handshake, a role outside the role table, a read-only role's start state that could not be taken, by git or by a read of a path its `git status` lists), and when the engine exits nonzero with no failed stop reason and its first stderr line is Pi's `No API key found for <provider>.` or `Authentication failed for "<provider>". …`, so it never got to work: the detail is `the route's provider <provider> has no login for the engine: <that line>`, the provider the job's route names and the line cut at a word to 200 characters (`engine-line-characters`), and the fix is a login for that provider or another route; `internal` for an error the wrapper itself threw; and `read-only-violation` for a job of a read-only role (`reviewer`, `judge`, `researcher`) that would end `done` while its worktree differs from its start state: its HEAD, the tip of its own branch (a reviewer, detached at its candidate, has none of its own), or the paths `git status` lists, ignored files left out, with the content of each, so a second write to a path that was already changed at the start counts too. Its detail names what changed (`HEAD moved <commit>..<commit>`, `branch <name> moved <commit>..<commit>`, `<n> paths changed: <at most five paths>`), or is `unproven: <what could not be read>` when the start state, the worktree or one of its listed files cannot be read, so a job whose change cannot be proven never ends `done`. A `failed` or `stopped` end of such a job keeps its own kind or state and logs `read-only: <difference>`. The check sees the worktree and the branch only: a write elsewhere is not seen. The reset time of `quota` is the one of the bridge's `kendex:rate-limit` event when the engine received one, which the job's log names (`rate-limit event: <type>, resets <time>`), else the one the provider's text names in its zone (`resets 3pm (UTC)`: the first such hour after the error); a text without a zone leaves it `null`. A failed job keeps its transcript, and its worktree while that holds unlanded work (see [Finished jobs](#finished-jobs)). |
+| `failed` | The run failed, and Limen records one failure: its kind, set by the code that detected it, never read back from the text, and its detail. The kinds of the list below the table, in detail: `timeout`, `tool-cap` and `stall` when a limit runs out (a group's deadline before the engine starts is `timeout` too); `exit` for a nonzero exit, but Pi's end on a provider with no login, which is `launch`; `signal`, with the signal's name (`killed by SIGTERM`, `killed by SIGKILL`), for a signal with no stop request in the record, and `oom` instead when the job's scope counted an OOM kill; `reaped` for a job whose wrapper Limen found gone; `queue` for a wait in the start queue past its limit; `quota` for the provider's subscription limit or rate limit, with its reset time, which Limen resumes itself (see [Subscription limit](#subscription-limit)), and `quota-exhausted` for that end in a job's third resume; `engine-error` for any other error the engine stopped on, and for a run in which a Limen hook refused a Pi event of the wrong shape (`a Limen hook refused Pi event <name>: <field> …`), unless a limit, a signal, a queue end or `quota` ended it; `launch` when the engine did not start (the wrapper outside its scope, a missing worktree, a job folder without its `context.md`, the engine's spawn error, a failed spawn or group launch, a failed wrapper launch or handshake, a role outside the role table, a read-only role's start state that could not be taken, by git or by a read of a path its `git status` lists), and when the engine exits nonzero with no failed stop reason and its first stderr line is Pi's `No API key found for <provider>.` or `Authentication failed for "<provider>". …`, so it never got to work: the detail is `the route's provider <provider> has no login for the engine: <that line>`, the provider the job's route names and the line cut at a word to 200 characters (`engine-line-characters`), and the fix is a login for that provider or another route; `internal` for an error the wrapper itself threw; and `read-only-violation` for a job of a read-only role (`reviewer`, `judge`, `researcher`) that would end `done` while its worktree differs from its start state: its HEAD, the tip of its own branch (a reviewer, detached at its candidate, has none of its own), or the paths `git status` lists, ignored files left out, with the content of each, so a second write to a path that was already changed at the start counts too. Its detail names what changed (`HEAD moved <commit>..<commit>`, `branch <name> moved <commit>..<commit>`, `<n> paths changed: <at most five paths>`), or is `unproven: <what could not be read>` when the start state, the worktree or one of its listed files cannot be read, so a job whose change cannot be proven never ends `done`. A `failed` or `stopped` end of such a job keeps its own kind or state and logs `read-only: <difference>`. The check sees the worktree and the branch only: a write elsewhere is not seen. The reset time of `quota` is the one of the bridge's `kendex:rate-limit` event when the engine received one, which the job's log names (`rate-limit event: <type>, resets <time>`), else the one the provider's text names in its zone (`resets 3pm (UTC)`: the first such hour after the error); a text without a zone leaves it `null`. A failed job keeps its transcript, and its worktree while that holds unlanded work (see [Finished jobs](#finished-jobs)). |
 | `stopped` | A stop request ended the run: `limen stop <id> [reason]`, or a group's stop of its members, writes the reason into the record before its TERM, and the reason is the detail. The reason's text never changes the end: `--done` declares a job done (see `done`), and a reason that starts with `done:` without it exits 2 with `DONE_PREFIX` and writes nothing. |
 | `needs-decision` | A worker asked the owner with `limen ask --kind decision` as its last step; once that call has returned, its wrapper ends the engine, without waiting for the model to end its turn, and the job ends as one that ends `done` does: the question is in the record (`question`), the wake names `Question: Q-NNN (decision)` and no text of it, and the job waits for its answer, which `limen answer` or the owner's decision of `limen decide --answers` closes and `limen continue` brings to the job ([Questions for the owner](commands.md#questions-for-the-owner)). A `done` end decided by another process, such as `limen stop <id> --done "<reason>"`, is `needs-decision` as well once the record holds the question. A run that fails or is stopped before that end keeps that state and the question. A job in `needs-decision` is finished: `limen land` refuses it as a job that is not done, and its unlanded work makes only a worker spawn for its own ticket refuse. |
+
+The failure kinds, generated from `FAILURE_KINDS` (`src/job/record.ts`) and a research question's own kinds (`src/research/requests.ts`), each with what it means; a test fails when they differ:
+
+<!-- failure-kinds:begin -->
+- `quota`: the subscription limit or a rate limit stopped the engine; with a known reset, Limen
+    resumes the job
+- `timeout`: the job's time limit ran out, or its group's deadline came before its engine started
+- `tool-cap`: the job reached its cap of tool starts (`toolCalls`)
+- `stall`: a tool ran while the job's scope used almost no CPU and no tool made progress
+    (`toolStall`)
+- `reaped`: Limen found the job's wrapper gone and ended the job
+- `engine-error`: the engine stopped on another error, or a Limen hook refused a Pi event of the
+    wrong shape
+- `exit`: the engine exited nonzero, and no other kind names the cause
+- `signal`: a signal ended the engine with no stop request in the record
+- `oom`: the job's scope counted an out-of-memory kill, and a signal or the reaper ended the job
+- `queue`: the job waited in the start queue past its limit, and no engine started
+- `read-only-violation`: a job of a read-only role would end done with its worktree or branch
+    changed
+- `quota-exhausted`: the subscription limit stopped the job again in the last resume Limen makes
+- `launch`: the engine did not start, or the route's provider has no login for it
+- `internal`: Limen's own code that runs the job threw an error
+
+A research question also fails with these kinds:
+
+- `request-lost`: a research question's request was lost before the research account's scan took it
+- `module-off`: the research module was off in the question's project when the seat sweep settled
+    the question
+<!-- failure-kinds:end -->
 
 A job's first `finish` call ends it with its handoff as the result, in the job's folder as `result`. Limen parses nothing in it and puts none of it in the wake, which names the file; `limen show <id> --result` prints it. So every `done` job is a plain `done` in its wake, its toast, `limen status` and `limen show`. The record of an older `done` job may hold `openChecks`, the items its final check left open; `limen show <id>` still prints them under `open-checks`, and a new job writes `null` there.
 
@@ -222,10 +276,10 @@ Every plant on the seat shares one machine, so detached jobs wait in one queue f
 | Limit | Job |
 |---|---|
 | Time | the `timeout` of the job role's route in the routes file ([Routes file](setup.md#routes-file)); a group's job, its deadline |
-| Tool-start events | 900 (`toolCalls` in the plant limits file) |
-| `--prepare` command | 5 minutes (`prepare` in the plant limits file) |
-| Stalled tool | 3 minutes of an idle scope and no tool progress (`toolStall` in the plant limits file) |
-| Wake grace | 15 minutes a finished job's wake waits with no live coordinator before the alerts send `no-coordinator` (`wakeGrace` in the plant limits file; [Wakes](#wakes)) |
+| Tool-start events | the limit `tool-calls` of the [limit registry](setup.md#limit-registry) (`toolCalls` in the project's limits file) |
+| `--prepare` command | the limit `prepare-minutes` of the [limit registry](setup.md#limit-registry) (`prepare` in the project's limits file) |
+| Stalled tool | an idle scope and no tool progress for the limit `tool-stall-minutes` of the [limit registry](setup.md#limit-registry) (`toolStall` in the project's limits file) |
+| Wake grace | the limit `wake-grace-minutes` of the [limit registry](setup.md#limit-registry), which a finished job's wake waits with no live coordinator before the alerts send `no-coordinator` (`wakeGrace` in the project's limits file; [Wakes](#wakes)) |
 
 A prepare command that runs out of time is stopped, and the job log records `prepare failed: timed out`. The job still starts.
 

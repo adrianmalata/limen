@@ -20,7 +20,21 @@ opened: YYYY-MM-DD
 
 ## Acceptance
 
-<!-- Replace this comment with one criterion per line: - AC-<n> Check: `<command>` passes when the command exits 0, and - AC-<n> Judgment: <criterion> is judged by the reviewer. After Check, [timeout: <minutes>m] sets its time limit; after Judgment, [paths: <path>, …] names the paths it covers, a folder ending in /. limen ticket check refuses any other line, this comment too. -->
+<!-- Replace this comment with one criterion per line, in one of these forms:
+- AC-<n> Check: `<command>`
+    passes when the command exits 0 within Limen's default time limit
+- AC-<n> Check [timeout: <minutes>m]: `<command>`
+    the same, within its own time limit, which has no upper bound
+- AC-<n> Judgment: <criterion>
+    judged by the reviewer
+- AC-<n> Judgment [paths: <path>, …]: <criterion>
+    judged by the reviewer, and again only when a change touches those paths; a folder ends in /, no
+        glob
+`<n>` is a positive integer with no leading zero, and each ID stands once.
+The command is one backtick span with nothing after it.
+Blank lines may stand between the items; `limen ticket check` refuses every other line.
+A section holds any number of criteria.
+limen ticket check refuses this comment too. -->
 
 ## Notes
 

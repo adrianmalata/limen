@@ -4911,7 +4911,7 @@ Columns:
 | R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | done |
 | R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | done |
 | R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | done |
-| R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | ready (D-282) |
+| R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | done |
 | R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | ready (D-282) |
 | R-263 | The setup and seat docs say what the final code and the seat do, and name no one | 9 | A-084, T-18, T-21, D-282 | R-261, R-262, R-267 | M | delegated | night | — | — | — | ready (D-282) |
 | R-267 | `seat/deploy.ts` deploys commits of `main` after the rebuild | 9 | D-282 | R-012 | S | delegated | night | — | — | — | ready (D-282) |
@@ -7259,15 +7259,11 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-129` (2026-12-19, again from about 07:20 CET, after the night of D-283): `log-previous` moved the night's
-entry (R-266's implementer `DONE`; its gate killed at D-212's 1800000 ms; `cannot-wait` at about 22:55, nothing
-committed). R-266 from protocol step 4: `compare --git` → within its limits; gate 4614/4614, tools 873/873 (1594 s);
-`fails-before.mjs` 22 of 180 fail at `6a45e200` (18 of them whole files at load, so the implementer's in-tree runs are
-AC-7's proof, D-276 (4)); review PASS in round 1, five notes (note 4, a home path in `Next`'s copies, fixed in
-`plan.md`, the log's new copies and `evidence/inventories/R-078-texts.md`, the log at HEAD being append-only; notes 1–3 to Open points; note 5 already one);
-R-266 `done` (`0272807b`). D-284: `night.mjs` raises the night's Bash limit to 3600000 ms, a `Tools:` change by
-D-105's form (`evidence/night-bash-limit-60/`: its test failed first, review PASS, four notes). Handover to
-`limen-rebuild-130` at about 41 % of context (D-167).
+`limen-rebuild-130` (2026-12-19, from about 08:08 CET): `close-previous` closed `limen-rebuild-129`; `log-previous`
+moved its entry. R-261 by the protocol: implementer `DONE`; `compare --git` → within its limits; gate 4633/4633, tools
+873/873 (1605 s); `fails-before.mjs` 3 of 21 fail at `34e4f823` (two whole files at load, so the implementer's run
+before the docs is the staleness proof, D-276 (4)); review PASS in round 1, five notes (1 to R-262's Decisions, 4 to
+R-081's, 2, 3 and 5 to Open points); R-261 `done`.
 
 Next (for the day session after the night of D-283, written by `limen-rebuild-129`, 2026-12-18, about 19:20, and
 brought up to date by the night run at about 22:55;

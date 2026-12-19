@@ -153,17 +153,24 @@ export type AlertsInput = {
 };
 
 /**
+ * What the docs' alert section shows of an event beside its word (src/doc-sections.ts, A-084): what its alert names
+ * after the word, when it names something, and what the event is, in one line. An event whose word the code computes,
+ * a job's or a research question's, also gives its word as the section shows it.
+ */
+type Described = { readonly subject?: string; readonly about: string };
+/**
  * An event of the job records (A-066): what a run's summary counts, and the words it sends, read from the job record
  * with the id of the newest record on that job's worktree.
  */
-type RecordEvent = {
+type RecordEvent = Described & {
 	readonly from: "record";
 	readonly kind: string;
+	readonly word: string;
 	readonly counted: string;
 	readonly of: (record: JobRecord, newest: string | undefined) => string | undefined;
 };
 /** An event of the `main` watcher (seat/main-watch.ts): its kind, its word in the alert, and whether a tip follows. */
-type WatchEvent = {
+type WatchEvent = Described & {
 	readonly from: "main";
 	readonly kind: MainKind;
 	readonly event: string;
@@ -173,27 +180,28 @@ type WatchEvent = {
  * An event of the owner channel's state file of a project (seat/owner-channel.ts): its kind, its word in the alert, and
  * the subject and the key of its occurrence, when the state holds one.
  */
-type CopyEvent = {
+type CopyEvent = Described & {
 	readonly from: "copy";
 	readonly kind: "blocked" | "diverged" | "failed";
 	readonly event: string;
 	readonly of: (state: CopyState) => { readonly subject: string | undefined; readonly at: string } | undefined;
 };
 /** An event of the seat sweep's report of foreign work (src/runtime/foreign-work.ts): its kind and its word. */
-type ReportEvent = { readonly from: "report"; readonly kind: "engine"; readonly event: string };
+type ReportEvent = Described & { readonly from: "report"; readonly kind: "engine"; readonly event: string };
 /** An event of the usage poll's reading (src/project/provider-usage.ts, R-192): its kind and its word. */
-type UsageEvent = { readonly from: "usage"; readonly kind: "login"; readonly event: string };
+type UsageEvent = Described & { readonly from: "usage"; readonly kind: "login"; readonly event: string };
 /** An event of a project as a whole, read from its job records and its coordinator's registration: its kind and word. */
-type ProjectEvent = { readonly from: "project"; readonly kind: "no-coordinator"; readonly event: string };
+type ProjectEvent = Described & { readonly from: "project"; readonly kind: "no-coordinator"; readonly event: string };
 /** An event of a project's questions to the owner (src/owner/questions.ts, R-068): its kind and its word. */
-type QuestionEvent = { readonly from: "question"; readonly kind: "escalation"; readonly event: string };
+type QuestionEvent = Described & { readonly from: "question"; readonly kind: "escalation"; readonly event: string };
 /**
  * An event of a project's research questions (src/research/requests.ts, R-216): its kind, and the words it sends for
  * a question's record with the occurrence its key names: the question's folder, and for a wait the end it waits after.
  */
-type ResearchEvent = {
+type ResearchEvent = Described & {
 	readonly from: "research";
 	readonly kind: "research-failed" | "research-no-reset";
+	readonly word: string;
 	readonly of: (record: QuestionRecord) => { readonly event: string; readonly at: string } | undefined;
 };
 /** What a project's `.limen/checks/` holds (src/project/check-records.ts): its records and the checks step's state. */
@@ -202,7 +210,7 @@ type Checks = { readonly records: readonly CheckRecord[]; readonly state: Checks
  * An event of a project's `.limen/checks/` (src/runtime/checks-step.ts): its kind, its word in the alert, and the
  * subject and the key of each of its occurrences there.
  */
-type CheckEvent = {
+type CheckEvent = Described & {
 	readonly from: "checks";
 	readonly kind: "check-failed" | "check-unread";
 	readonly event: string;
@@ -229,6 +237,9 @@ const EVENTS: ReadonlyArray<
 	{
 		from: "record",
 		kind: "failed",
+		word: "failed:<kind>",
+		subject: "<job id>",
+		about: "a failed job; a quota failure with a known reset only once its resume is overdue",
 		counted: "failed job",
 		of: (record, newest) =>
 			record.state === "failed" && (record.failure?.kind !== "quota" || quotaRings(record, newest))
@@ -239,6 +250,9 @@ const EVENTS: ReadonlyArray<
 	{
 		from: "record",
 		kind: "queue",
+		word: "queue",
+		subject: "<job id>",
+		about: "a job whose wait in the start queue got its diagnosis",
 		counted: "long start-queue wait",
 		of: (record) => ((record.queueWait?.diagnosedAt ?? null) === null ? undefined : "queue"),
 	},
@@ -246,14 +260,37 @@ const EVENTS: ReadonlyArray<
 	{
 		from: "record",
 		kind: "stuck",
+		word: "stuck",
+		subject: "<job id>",
+		about: `a job whose processes the seat sweep failed to end ${limitValue("stuck-attempts")} runs in a row`,
 		counted: "stuck job",
 		of: (record) => (escalatedStuck(record) === undefined ? undefined : "stuck"),
 	},
 	// Each forced update or deletion of a watched `main` rings at once, with the tip the watcher's copy held; a remote no
 	// run could reach in UNWATCHED_AFTER runs in a row rings once per such run of failures (D-117 (2), (4), (5)).
-	{ from: "main", kind: "forced", event: "main:forced", namesTip: true },
-	{ from: "main", kind: "deleted", event: "main:deleted", namesTip: true },
-	{ from: "main", kind: "unwatched", event: "main:unwatched", namesTip: false },
+	{
+		from: "main",
+		kind: "forced",
+		event: "main:forced",
+		namesTip: true,
+		subject: "<tip>",
+		about: "a forced update of a watched main, with the tip the watcher's copy held",
+	},
+	{
+		from: "main",
+		kind: "deleted",
+		event: "main:deleted",
+		namesTip: true,
+		subject: "<tip>",
+		about: "a deletion of a watched main, with the tip the watcher's copy held",
+	},
+	{
+		from: "main",
+		kind: "unwatched",
+		event: "main:unwatched",
+		namesTip: false,
+		about: `a watched main that no run reached ${UNWATCHED_AFTER} runs in a row, once per such run of failures`,
+	},
 	// A commit the owner channel's coverage rule holds rings once per block, with its first 12 characters and its reason
 	// (T-22 (3), R-055); a block is keyed by its commit and its first time, so the same commit held again later rings.
 	// It rings once BLOCKED_AFTER runs held it: a land the first run met between its merge and its marker write is
@@ -263,6 +300,8 @@ const EVENTS: ReadonlyArray<
 		from: "copy",
 		kind: "blocked",
 		event: "uncovered-commit",
+		subject: "<commit> <reason>",
+		about: `a commit the owner channel holds from publication, once ${BLOCKED_AFTER} runs held it`,
 		of: ({ blocked }) =>
 			blocked === null || blocked.reason === "diverged" || blocked.runs < BLOCKED_AFTER
 				? undefined
@@ -275,6 +314,8 @@ const EVENTS: ReadonlyArray<
 		from: "copy",
 		kind: "diverged",
 		event: "publish:diverged",
+		subject: "<commit>",
+		about: `the agents' main left the published commit it names, once ${BLOCKED_AFTER} runs found it`,
 		of: ({ blocked }) =>
 			blocked === null || blocked.reason !== "diverged" || blocked.runs < BLOCKED_AFTER
 				? undefined
@@ -286,29 +327,57 @@ const EVENTS: ReadonlyArray<
 		from: "copy",
 		kind: "failed",
 		event: "publish:failed",
+		about: `${UNWATCHED_AFTER} failed runs of the owner channel in a row, once per such run`,
 		of: ({ failures }) =>
 			failures === null || failures.runs < UNWATCHED_AFTER ? undefined : { subject: undefined, at: failures.since },
 	},
 	// Each engine the seat sweep found outside every job's scope and every live coordinator's scope rings once per pid
 	// and start time (A-029), with the fixed fields alone: the project `seat`, the event and the pid, never its command
 	// (A-066); `limen seat sweep --status` over SSH gives the rest.
-	{ from: "report", kind: "engine", event: "unattributed-engine" },
+	{
+		from: "report",
+		kind: "engine",
+		event: "unattributed-engine",
+		subject: "<pid>",
+		about: "an engine outside every job's and every live coordinator's scope, once per pid and start time",
+	},
 	// A lost login of the agents' Claude Code, which every job and coordinator turn fails on, rings once per run of
 	// failures, an expired token only once engine work could not renew it (A-108, R-192 Decisions 1 and 3). The line
 	// holds the code alone; the poll's journal and the docs hold the command that renews the login (Decision 2).
-	{ from: "usage", kind: "login", event: "login" },
+	{
+		from: "usage",
+		kind: "login",
+		event: "login",
+		subject: "<code>",
+		about: "a lost login of the agents' Claude Code, by the code of the failed request, once per run of failures",
+	},
 	// A project whose finished jobs' wakes wait with no live coordinator rings once its oldest waits past the grace,
 	// naming that job, and once more only after a coordinator started (A-033, R-132 Decision 6).
-	{ from: "project", kind: "no-coordinator", event: "no-coordinator" },
+	{
+		from: "project",
+		kind: "no-coordinator",
+		event: "no-coordinator",
+		subject: "<job id>",
+		about: "the oldest finished job whose wake waits past the grace with no live coordinator; once until one starts",
+	},
 	// A question to the owner that is still open its project's grace after it was asked rings once, naming the job that
 	// asked it, or the coordinator's question by its number: one the coordinator answers from the sources first rings
 	// nothing (T-05 (2), (3); R-068 Decision 3).
-	{ from: "question", kind: "escalation", event: "escalation" },
+	{
+		from: "question",
+		kind: "escalation",
+		event: "escalation",
+		subject: "<job id or Q-NNN>",
+		about: "a question to the owner still open its project's grace after it was asked, once",
+	},
 	// A research question that ends `failed` rings once, as a failed job does, `failed:<kind>` with its folder: one the
 	// 5-hour limit stopped again after Limen's 3 resumes rings `failed:quota-exhausted` (A-016 (5), R-216).
 	{
 		from: "research",
 		kind: "research-failed",
+		word: "failed:<kind>",
+		subject: "<folder>",
+		about: "a research question that ended failed, once",
 		of: ({ state, failure, folder }) =>
 			state === "failed" ? { event: `failed:${failure?.kind ?? "unknown"}`, at: folder } : undefined,
 	},
@@ -319,6 +388,9 @@ const EVENTS: ReadonlyArray<
 	{
 		from: "research",
 		kind: "research-no-reset",
+		word: "failed:quota",
+		subject: "<folder>",
+		about: "a research question that waits after the subscription limit with no reset read, once per end",
 		of: ({ quota, folder }) =>
 			quota === undefined || quota.resetAt !== null
 				? undefined
@@ -330,6 +402,8 @@ const EVENTS: ReadonlyArray<
 		from: "checks",
 		kind: "check-failed",
 		event: "check:failed",
+		subject: "<commit>",
+		about: "a published commit whose GitHub Actions check runs failed, once per commit",
 		of: ({ records }) => records.map(({ sha }) => ({ subject: sha.slice(0, TIP_CHARACTERS), at: sha })),
 	},
 	// The checks step's failed GitHub reads ring once per run of UNWATCHED_AFTER in a row, keyed by the first, as the owner
@@ -338,6 +412,7 @@ const EVENTS: ReadonlyArray<
 		from: "checks",
 		kind: "check-unread",
 		event: "check:unread",
+		about: `${UNWATCHED_AFTER} failed reads of the check runs in a row, once per such run`,
 		of: ({ state }) => {
 			const failures = state?.failures ?? null;
 			return failures === null || failures.reads < UNWATCHED_AFTER
@@ -355,6 +430,21 @@ const RESEARCH_EVENTS = EVENTS.filter((each): each is ResearchEvent => each.from
  * not a project's.
  */
 const SEAT_PROJECT = "seat";
+
+/**
+ * Each event as the docs' alert section shows it (src/doc-sections.ts, A-084): its alert's words, with `<project>` for
+ * the project folder's base name and a placeholder for what follows the event's word, and what the event is.
+ */
+export function alertEvents(): ReadonlyArray<{ readonly line: string; readonly about: string }> {
+	return EVENTS.map((each) => {
+		const project = each.from === "report" || each.from === "usage" ? SEAT_PROJECT : "<project>";
+		const word = "event" in each ? each.event : each.word;
+		return {
+			line: [project, word, ...(each.subject === undefined ? [] : [each.subject])].join(" "),
+			about: each.about,
+		};
+	});
+}
 
 /**
  * One event to report: the root of its project, or the name of a watched one; its kind; its key, `<project

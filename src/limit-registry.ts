@@ -2,7 +2,7 @@
 // back or warns on what a role, the owner or a person gives, reads or runs, an excerpt inside a message, a list cut at a
 // count, a warning about a job or a run after a time or after a count of runs in a row, the start queue's gate
 // and a time window of a view's list included, with its value, its unit, where it is enforced, why, its source and the
-// test that shows it. Each place reads its value here, so a value exists once (T-25), and docs/setup.md's table between
+// test that shows it. Each place reads its value here, so a value exists once (T-25), and docs/setup.md's list between
 // its limits markers is generated from it (`limitTable`). Not here, as no reader needs what they cut or no role or owner
 // acts on them (R-160 Decisions 1, 8, 10 and 11): the shown length of a format (a hash, a date, a job id's slug);
 // Limen's own timing: its polls, retries and waits, the bounds after which it treats its own claim, lock, cache or
@@ -1318,14 +1318,16 @@ function valueWithUnit({ value, unit }: Limit): string {
 }
 
 /**
- * The table of docs/setup.md between its limits markers (A-084): one row per limit, with its id, its value and unit,
- * where it is enforced, why, with its source, and the owner key that sets it.
+ * The list of docs/setup.md between its limits markers (A-084): one item per limit, with its id, its value and unit,
+ * why, with its source, where it is enforced, and the owner key that sets it when it has one. A list, not a table, so
+ * that src/doc-sections.ts lays each item out in lines of the registry's line width (T-10), which this module, which
+ * imports nothing, does not do itself.
  */
 export function limitTable(limits: readonly Limit[] = LIMITS): string {
-	const rows = limits.map((limit) => {
+	const items = limits.map((limit) => {
 		const where = limit.enforcedAt.map(({ path, at }) => `\`${path}\` \`${at}\``).join("; ");
-		const key = limit.ownerKey === undefined ? "none" : `\`${limit.ownerKey}\``;
-		return `| \`${limit.id}\` | ${valueWithUnit(limit)} | ${where} | ${limit.reason} (${limit.source}) | ${key} |`;
+		const key = limit.ownerKey === undefined ? "" : `; owner key \`${limit.ownerKey}\``;
+		return `- \`${limit.id}\`, ${valueWithUnit(limit)}: ${limit.reason} (${limit.source}); enforced at ${where}${key}`;
 	});
-	return ["| Limit | Value | Where | Why | Owner key |", "| --- | --- | --- | --- | --- |", ...rows, ""].join("\n");
+	return [...items, ""].join("\n");
 }

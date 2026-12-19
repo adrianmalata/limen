@@ -203,6 +203,26 @@ export const FAILURE_KINDS = [
 	"internal",
 ] as const;
 export type FailureKind = (typeof FAILURE_KINDS)[number];
+/**
+ * What each failure kind means, one line each, which the docs' failure-kind section prints (src/doc-sections.ts,
+ * A-084); the code that detects a failure sets its kind and its detail.
+ */
+export const FAILURE_KIND_MEANINGS: Readonly<Record<FailureKind, string>> = {
+	quota: "the subscription limit or a rate limit stopped the engine; with a known reset, Limen resumes the job",
+	timeout: "the job's time limit ran out, or its group's deadline came before its engine started",
+	"tool-cap": "the job reached its cap of tool starts (`toolCalls`)",
+	stall: "a tool ran while the job's scope used almost no CPU and no tool made progress (`toolStall`)",
+	reaped: "Limen found the job's wrapper gone and ended the job",
+	"engine-error": "the engine stopped on another error, or a Limen hook refused a Pi event of the wrong shape",
+	exit: "the engine exited nonzero, and no other kind names the cause",
+	signal: "a signal ended the engine with no stop request in the record",
+	oom: "the job's scope counted an out-of-memory kill, and a signal or the reaper ended the job",
+	queue: "the job waited in the start queue past its limit, and no engine started",
+	"read-only-violation": "a job of a read-only role would end done with its worktree or branch changed",
+	"quota-exhausted": "the subscription limit stopped the job again in the last resume Limen makes",
+	launch: "the engine did not start, or the route's provider has no login for it",
+	internal: "Limen's own code that runs the job threw an error",
+};
 
 /** The process that runs the job (A-056): written in the transition to `running`; each part null when unknown. */
 export type Identity = { readonly pid: number | null; readonly born: string | null; readonly bootId: string | null };

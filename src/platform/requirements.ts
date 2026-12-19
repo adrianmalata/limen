@@ -42,10 +42,19 @@ const PROBE_IDENTITY = {
 	GIT_COMMITTER_EMAIL: "probe@limen.invalid",
 } as const;
 const GIT_PROBE_TIMEOUT_MS = 10_000;
-const NEWER_GIT = "Install git 2.38 or newer.";
+/** The oldest git that runs both calls. */
+const GIT_FLOOR = "2.38";
+const NEWER_GIT = `Install git ${GIT_FLOOR} or newer.`;
 
-/** One declared tool and its probe, which returns the failure or undefined when the tool is there. */
-export type Requirement = { readonly tool: string; readonly probe: () => LimenError | undefined };
+/**
+ * One declared tool, what Limen needs of it in one line, which the docs' requirement section prints (src/doc-sections.ts,
+ * A-084), and its probe, which returns the failure or undefined when the tool is there.
+ */
+export type Requirement = {
+	readonly tool: string;
+	readonly about: string;
+	readonly probe: () => LimenError | undefined;
+};
 
 /** A declared tool that is not on PATH or cannot start. */
 function missingTool(message: string, cause?: unknown): LimenError {
@@ -76,6 +85,11 @@ export function nodeFailure(version: string): LimenError | undefined {
 /** The probe of a tool that only has to be on PATH, found by the adapter's one lookup, as Herdr and Hunk are. */
 function present(tool: string, use: string): Requirement["probe"] {
 	return () => (platform.programOnPath(tool) === undefined ? missingTool(`${tool} is not on PATH; ${use}`) : undefined);
+}
+
+/** A tool that only has to be on PATH: what Limen does with it, `use`, and how to install it, both in its failure. */
+function onPath(tool: string, use: string, install: string): Requirement {
+	return { tool, about: use, probe: present(tool, `${use}. ${install}`) };
 }
 
 /** A package of the engine whose version Limen supports: Pi or the bridge (src/platform/engine-install.ts). */
@@ -212,7 +226,7 @@ function herdrFailure(): LimenError | undefined {
 
 /** What a user scope is for and how a host gets one, for both failures of its probe. */
 const USER_SCOPE =
-	"every job runs in its own systemd user scope, which needs the account's systemd user instance; root keeps it running with lingering (loginctl enable-linger <account>).";
+	"every job runs in its own systemd user scope, which needs the account's systemd user instance; root keeps it running with lingering (loginctl enable-linger <account>)";
 
 /** A new user scope runs `true`: a host without the account's user instance runs no job (no unscoped run, A-029). */
 function userScopeFailure(): LimenError | undefined {
@@ -221,36 +235,48 @@ function userScopeFailure(): LimenError | undefined {
 		return;
 	}
 	if (probe.kind === "missing") {
-		return missingTool(`systemd-run is not on PATH; ${USER_SCOPE}`);
+		return missingTool(`systemd-run is not on PATH; ${USER_SCOPE}.`);
 	}
-	const message = `systemd-run --user --scope --quiet true failed: ${probe.detail}. Limen needs it: ${USER_SCOPE}`;
+	const message = `systemd-run --user --scope --quiet true failed: ${probe.detail}. Limen needs it: ${USER_SCOPE}.`;
 	return new LimenError({ class: "environment", code: "MISSING_FEATURE", message, next: null });
 }
 
-/** The declared tools, each with its probe, in the order the check runs them. */
+/** The declared tools, each with what Limen needs of it and its probe, in the order the check runs them. */
 export const REQUIREMENTS: readonly Requirement[] = [
-	{ tool: "node", probe: () => nodeFailure(process.versions.node) },
-	{ tool: "git", probe: gitFailure },
-	{ tool: "tar", probe: present("tar", "limen land unpacks the tickets of a job's branch with tar. Install tar.") },
-	{ tool: "ps", probe: present("ps", "Limen reads the name of a process's program with ps. Install ps (procps).") },
-	{ tool: "systemd-run", probe: userScopeFailure },
+	{ tool: "node", about: `Node.js ${NODE_MAJOR} or newer`, probe: () => nodeFailure(process.versions.node) },
 	{
-		tool: "systemd-analyze",
-		probe: present(
-			"systemd-analyze",
-			"limen seat sweep --install verifies the sweep's units with it. Install systemd.",
-		),
+		tool: "git",
+		about: `git that runs \`${WORKTREES.words}\` and \`${MERGES.words}\`, as git ${GIT_FLOOR} and newer do`,
+		probe: gitFailure,
+	},
+	onPath("tar", "limen land unpacks the tickets of a job's branch with tar", "Install tar."),
+	onPath("ps", "Limen reads the name of a process's program with ps", "Install ps (procps)."),
+	{
+		tool: "systemd-run",
+		about: `systemd-run --user --scope --quiet true starts a user scope, since ${USER_SCOPE}`,
+		probe: userScopeFailure,
+	},
+	onPath("systemd-analyze", "limen seat sweep --install verifies the sweep's units with it", "Install systemd."),
+	onPath(
+		"gh",
+		"the seat sweep reads the check runs of the published main with it",
+		"Install the GitHub CLI (Ubuntu's gh) and log in with it on the agents' account (gh auth login).",
+	),
+	{
+		tool: "pi",
+		about: `Pi ${PI.version} (${PI.package}), the CLI file of root's install; a pi on PATH does not count`,
+		probe: piFailure,
 	},
 	{
-		tool: "gh",
-		probe: present(
-			"gh",
-			"the seat sweep reads the check runs of the published main with it. Install the GitHub CLI (Ubuntu's gh) and log in with it on the agents' account (gh auth login).",
-		),
+		tool: "bridge",
+		about: `${BRIDGE.package} ${BRIDGE.version}, Pi's provider for Claude models, in root's install`,
+		probe: bridgeFailure,
 	},
-	{ tool: "pi", probe: piFailure },
-	{ tool: "bridge", probe: bridgeFailure },
-	{ tool: "herdr", probe: herdrFailure },
+	{
+		tool: "herdr",
+		about: `Herdr ${HERDR.version}, only inside a Herdr pane, where Limen opens job tabs with it`,
+		probe: herdrFailure,
+	},
 ];
 
 /**
@@ -260,21 +286,13 @@ export const REQUIREMENTS: readonly Requirement[] = [
  * and the coordinator's start do not, which would refuse a seat that never runs the doctor.
  */
 export const GITHUB_DOCTOR_TOOLS: readonly Requirement[] = [
-	{
-		tool: "getfacl",
-		probe: present("getfacl", "limen github doctor reads the poller's ACL rights with it. Install acl."),
-	},
-	{
-		tool: "stat",
-		probe: present("stat", "limen github doctor reads the owner of the poller's paths with it. Install coreutils."),
-	},
-	{
-		tool: "test",
-		probe: present(
-			"test",
-			"limen github doctor asks the kernel with test -r whether this account can read the App's key. Install coreutils.",
-		),
-	},
+	onPath("getfacl", "limen github doctor reads the poller's ACL rights with it", "Install acl."),
+	onPath("stat", "limen github doctor reads the owner of the poller's paths with it", "Install coreutils."),
+	onPath(
+		"test",
+		"limen github doctor asks the kernel with test -r whether this account can read the App's key",
+		"Install coreutils.",
+	),
 ];
 
 /**

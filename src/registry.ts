@@ -67,6 +67,7 @@ import { RESULT_SHOWN } from "./job/result.ts";
 import { limitValue } from "./limit-registry.ts";
 import type { CommandText, IdKey, Success } from "./outcome.ts";
 import type { Command, Flag, Parsed, Positional } from "./parser.ts";
+import { MODULE_SUMMARIES } from "./project/modules.ts";
 
 /** What a command acts on (T-18): one job, the owner's conversation, this project, or the group it belongs to. */
 export type CommandObject =
@@ -127,16 +128,11 @@ export const GROUPS: readonly Group[] = [
 	{ object: "spec", header: "Spec: the board, spec/build.md, generated from spec/features/" },
 	{ object: "handoff", header: "Handoff: the notes a coordinator session leaves for the next one" },
 	{ object: "seat", header: "Seat: all projects on this machine" },
-	{ object: "github", module: true, summary: "answer @limen mentions on GitHub pull requests" },
-	{ object: "group", module: true, summary: "several agents on one ticket" },
-	{ object: "picture", module: true, summary: "the architecture map check and the job activity feed" },
-	{
-		object: "workspace",
-		module: true,
-		summary: "a folder outside Git with several Git repositories; each job works in one (--repo)",
-	},
-	// R-200 Decision 11, R-202 (4(a) 1): what a question gives once Limen files its reports and judgment.
-	{ object: "research", module: true, summary: "questions answered from the sources they name" },
+	{ object: "github", module: true, summary: MODULE_SUMMARIES.github },
+	{ object: "group", module: true, summary: MODULE_SUMMARIES.group },
+	{ object: "picture", module: true, summary: MODULE_SUMMARIES.picture },
+	{ object: "workspace", module: true, summary: MODULE_SUMMARIES.workspace },
+	{ object: "research", module: true, summary: MODULE_SUMMARIES.research },
 ];
 /**
  * D-122 (1), T-19 (5): `limen init` writes every module off, and no `limen` command switches one on; the owner switches

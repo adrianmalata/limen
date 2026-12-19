@@ -43,7 +43,40 @@ Each project's coordinator starts only through the start tool of the root-owned 
 
 ## Alerts
 
-The alerts send one line to the phone through the public ntfy relay for each failed job of every registered project, `<project folder's base name> failed:<kind> <job id>`, such as `synchronizer failed:quota 2026-11-16-f001-work-a-37c02ed6`, for each job whose wait in the start queue got its diagnosis ([Start queue](../jobs.md#start-queue)), `<project folder's base name> queue <job id>`, for each forced update or deletion of a watched `main` ([The watch of `main`](#the-watch-of-main)), for each commit the owner channel holds, each divergence of the agents' `main` from the published one, and each run of 15 failed runs of it ([The owner channel](#the-owner-channel)), and for each engine process the sweep's report of foreign work names, one in no job's scope and no live coordinator's scope ([Sweep](#sweep)), `seat unattributed-engine <pid>`, once per pid and start time, and for each project whose oldest finished job has waited past its grace (`wakeGrace`, 15 minutes) for a coordinator that does not run, `<project folder's base name> no-coordinator <job id>`, once until a coordinator starts ([Wakes](../jobs.md#wakes)), and for each question to the owner still open that grace after it was asked, `<project folder's base name> escalation <job id>`, or `escalation Q-NNN` for a question of the coordinator's, once ([Questions for the owner](../commands.md#questions-for-the-owner)), and for each published commit whose GitHub Actions check runs failed, `<project folder's base name> check:failed <commit>`, the commit's first 12 characters, once per commit, and `<project folder's base name> check:unread` once per run of 15 failed reads of them in a row ([Sweep](#sweep)), and for each research question that ends `failed`, `<project folder's base name> failed:<kind> <folder>`, once per question, and for a wait of one after the 5-hour limit, `<project folder's base name> failed:quota <folder>` (below) ([Research questions](../commands.md#research-questions)), and for a lost Claude Code login of the agents' account, `seat login <CODE>` (below), each with no title. No path, job text or command line leaves the seat, and of a job's label or a research question nothing but the slug of its first words that the job's id or the question's folder carries; `limen status` over SSH gives the details, and the diagnosis is in the job's record. A job that ends `done` sends nothing. A job the subscription limit stopped sends `failed:quota` at once only when no reset time was read: with a known reset the sweep resumes it (below), and it sends `failed:quota` only once that resume is 15 minutes overdue with no continuation, or `failed:quota-exhausted` when its third resume stops on the limit again. A research question the limit stopped sends `failed:quota` with its folder as such a job does with no reset time: at once, once for each run's end that holds none, while the question waits for a usage reading to name the reset; with a known reset it sends nothing, since the sweep queues the question again itself. Either way it sends `failed:quota-exhausted` once a run stops on the limit again after the question's third re-queue. They are the only escalation path to the owner, so they belong to every seat, and `limen status` warns while their timer is not active or their last run failed.
+The alerts send one line to the phone through the public ntfy relay, with no title, for each event this list names, of every registered project and of the seat itself, generated from `EVENTS` (`seat/alerts.ts`; a test fails when they differ); `<project>` stands for the project folder's base name:
+
+<!-- alerts:begin -->
+- `<project> failed:<kind> <job id>`: a failed job; a quota failure with a known reset only once its
+    resume is overdue
+- `<project> queue <job id>`: a job whose wait in the start queue got its diagnosis
+- `<project> stuck <job id>`: a job whose processes the seat sweep failed to end 3 runs in a row
+- `<project> main:forced <tip>`: a forced update of a watched main, with the tip the watcher's copy
+    held
+- `<project> main:deleted <tip>`: a deletion of a watched main, with the tip the watcher's copy held
+- `<project> main:unwatched`: a watched main that no run reached 15 runs in a row, once per such run
+    of failures
+- `<project> uncovered-commit <commit> <reason>`: a commit the owner channel holds from publication,
+    once 2 runs held it
+- `<project> publish:diverged <commit>`: the agents' main left the published commit it names, once 2
+    runs found it
+- `<project> publish:failed`: 15 failed runs of the owner channel in a row, once per such run
+- `seat unattributed-engine <pid>`: an engine outside every job's and every live coordinator's
+    scope, once per pid and start time
+- `seat login <code>`: a lost login of the agents' Claude Code, by the code of the failed request,
+    once per run of failures
+- `<project> no-coordinator <job id>`: the oldest finished job whose wake waits past the grace with
+    no live coordinator; once until one starts
+- `<project> escalation <job id or Q-NNN>`: a question to the owner still open its project's grace
+    after it was asked, once
+- `<project> failed:<kind> <folder>`: a research question that ended failed, once
+- `<project> failed:quota <folder>`: a research question that waits after the subscription limit
+    with no reset read, once per end
+- `<project> check:failed <commit>`: a published commit whose GitHub Actions check runs failed, once
+    per commit
+- `<project> check:unread`: 15 failed reads of the check runs in a row, once per such run
+<!-- alerts:end -->
+
+No path, job text or command line leaves the seat, and of a job's label or a research question nothing but the slug of its first words that the job's id or the question's folder carries; `limen status` over SSH gives the details, and the diagnosis is in the job's record. A job that ends `done` sends nothing. A job the subscription limit stopped sends `failed:quota` at once only when no reset time was read: with a known reset the sweep resumes it (below), and it sends `failed:quota` only once that resume is 15 minutes overdue with no continuation, or `failed:quota-exhausted` when its third resume stops on the limit again. A research question the limit stopped sends `failed:quota` with its folder as such a job does with no reset time: at once, once for each run's end that holds none, while the question waits for a usage reading to name the reset; with a known reset it sends nothing, since the sweep queues the question again itself. Either way it sends `failed:quota-exhausted` once a run stops on the limit again after the question's third re-queue. They are the only escalation path to the owner, so they belong to every seat, and `limen status` warns while their timer is not active or their last run failed.
 
 The login line names the code of the usage poll's last failed request, which `~/.limen/usage.json` of the agents' account keeps ([Sweep](#sweep)); every job and every coordinator turn runs Claude Code on that login. `NO_CREDENTIALS`, `CREDENTIALS_UNREADABLE`, `NO_TOKEN` and `TOKEN_REFUSED` ring at once, once until a reading succeeds again: with no login, or one the endpoint refuses, whatever runs fails. `TOKEN_EXPIRED` is also what the poll reads while the seat is idle, since only Claude Code renews an expired token, before its next request; so it rings only when a job started or ended, or a coordinator started, after the token's `expiredAt` and at least 5 minutes before the run, while the reading still holds that `expiredAt`: Claude Code ran and could not renew the login. It rings once per token, and a reading the poll wrote before it recorded `expiredAt` rings nothing. To renew the login, as the agents' account in a login shell (`bash -l`, so its profile sets the proxy names, [Egress](#egress)), run `/opt/limen-engine/node_modules/@anthropic-ai/claude-code/bin/claude.exe auth login` and open the link it prints: Claude Code's executable of root's install, the file its package.json's `bin.claude` names ([Engine](#engine)). The poll's journal names the same command after each failed login (`journalctl --user -u limen-usage.service`), and its next run reads the new login. Other failures of the poll, such as `ENDPOINT_UNREACHABLE`, ring nothing: its next run may get past them.
 
@@ -120,7 +153,23 @@ Install, on the agents' account, from its login shell, once lingering is on:
 
 ## Egress
 
-The agents' account sends outbound traffic only to an allow-list of hosts (B2c). An nftables rule for its uid lets it send only through loopback and to no resolver, and Limen's own proxy on `127.0.0.1:3128` tunnels `CONNECT <host>:443` to the names of `EGRESS_HOSTS` in `seat/egress.ts`: `api.anthropic.com`; `platform.claude.com` and `claude.ai`, the sign-in hosts of a claude.ai login that Claude Code's network requirements name; `github.com`, `api.github.com` and `codeload.github.com`; `results-receiver.actions.githubusercontent.com`, from which GitHub serves an Actions run's logs; `registry.npmjs.org`; `repo.maven.apache.org` and `repo1.maven.org`. It also tunnels to a host that a pattern of `EGRESS_HOST_PATTERNS` matches whole: `productionresultssa<N>.blob.core.windows.net`, `<N>` one to three digits, the storage hosts of Actions' logs. A pattern, because the number in the name varies (the proxy's journal at seat step 6.6 named such a host); so narrow, because GitHub documents `*.blob.core.windows.net` for logs, which would admit every Azure storage account, anyone's. The proxy asks `listedHost` in `seat/egress.ts`, which checks both. Every other account, root's, the alerts' and the research account's included, is not restricted.
+The agents' account sends outbound traffic only to an allow-list of hosts (B2c). An nftables rule for its uid lets it send only through loopback and to no resolver, and Limen's own proxy on `127.0.0.1:3128` tunnels `CONNECT <host>:443` to the names of `EGRESS_HOSTS` and to a host that a pattern of `EGRESS_HOST_PATTERNS` matches whole, both in `seat/egress.ts` and generated here (a test fails when they differ):
+
+<!-- egress:begin -->
+- `api.anthropic.com`
+- `platform.claude.com`
+- `claude.ai`
+- `github.com`
+- `api.github.com`
+- `codeload.github.com`
+- `results-receiver.actions.githubusercontent.com`
+- `registry.npmjs.org`
+- `repo.maven.apache.org`
+- `repo1.maven.org`
+- pattern `^productionresultssa\d{1,3}\.blob\.core\.windows\.net$`
+<!-- egress:end -->
+
+`platform.claude.com` and `claude.ai` are the sign-in hosts of a claude.ai login that Claude Code's network requirements name. GitHub serves an Actions run's logs from `results-receiver.actions.githubusercontent.com` and from the storage hosts the pattern matches, `productionresultssa<N>.blob.core.windows.net`, `<N>` one to three digits. A pattern, because the number in the name varies (the proxy's journal at seat step 6.6 named such a host); so narrow, because GitHub documents `*.blob.core.windows.net` for logs, which would admit every Azure storage account, anyone's. The proxy asks `listedHost` in `seat/egress.ts`, which checks both. Every other account, root's, the alerts' and the research account's included, is not restricted.
 
 - The rule, `limen-egress-rules.service`: a oneshot that loads `/etc/limen-egress/rules.nft` with `nft -f` before `network-pre.target`. In the table `inet limen_egress`, chain `output`, for the packets of the account's uid (`meta skuid`): TCP and UDP to port 53 are rejected, a stub resolver on loopback included, so only the proxy resolves names; every packet through `lo` is accepted; every other packet is rejected, so a client fails at once instead of after a timeout. Each load replaces the table whole.
 - The resolver's local interfaces. systemd-resolved also answers lookups on its system bus service `org.freedesktop.resolve1`, which `resolvectl` calls, and on its varlink socket `/run/systemd/resolve/io.systemd.Resolve`, which `resolvectl` and glibc's `nss-resolve` use. Neither is a packet, so the rule does not see them, and resolved sends the query out as its own service (A-103). Both are closed to the agents' account alone:

@@ -19,6 +19,20 @@ import { copyLimits, limitsFile, PROJECT_LIMITS, projectLimits } from "./limits.
  */
 export const MODULES = ["github", "group", "picture", "workspace", "research", "quality"] as const;
 export type Module = (typeof MODULES)[number];
+/**
+ * What each module gives, one line each as a usage criterion (z. 13, T-19 (2)): the general help's module lines show
+ * those of the modules with commands (src/registry.ts `GROUPS`), and the docs' module section shows every one
+ * (src/doc-sections.ts, A-084).
+ */
+export const MODULE_SUMMARIES: Readonly<Record<Module, string>> = {
+	github: "answer @limen mentions on GitHub pull requests",
+	group: "several agents on one ticket",
+	picture: "the architecture map check and the job activity feed",
+	workspace: "a folder outside Git with several Git repositories; each job works in one (--repo)",
+	// R-200 Decision 11, R-202 (4(a) 1): what a question gives once Limen files its reports and judgment.
+	research: "questions answered from the sources they name",
+	quality: "a pass over the work landed since the last findings file, which writes one under spec/quality/",
+};
 
 /** How a message heads a module's part, "<Title> module" (T-18: "the GitHub module"). */
 const TITLES: Readonly<Record<Module, string>> = {

@@ -89,6 +89,24 @@ const LIMITS = {
 	gateCommand: matching(/\S/, GATE_EXPECTED),
 	qualityLandings: numberIn({ integer: true, min: 1 }),
 };
+/**
+ * What each key of the limits file holds, one line each, which the docs' limits-file section prints with the limit of
+ * the registry that gives a key its default (src/doc-sections.ts, A-084).
+ */
+export const LIMIT_KEY_MEANINGS: Readonly<Record<keyof typeof LIMITS | "modules", string>> = {
+	prepare: "the time a job's `--prepare` command may run, in the `--timeout` form",
+	toolStall: "the window of the stalled-tool rule, in the `--timeout` form",
+	toolCalls: "the tool starts after which a job ends, a positive integer",
+	wakeGrace: "how long a finished job's wake or an open question waits before an alert, in the `--timeout` form",
+	handoffPercent: "the percent of its context window, 1 to 99, at which the coordinator's handoff reminders begin",
+	maxJobs: "required: the most jobs of the project that run at once, an integer of at least 1",
+	testLineCap: "the test-line cap of land: at most `lines` lines in the files below `path`; no cap without it",
+	maxOpenDecisions: "the open questions of kind decision before a worker spawn refuses, a positive integer",
+	maxReviewRounds: "the review rounds of a ticket before its review, repair and continue refuse, a positive integer",
+	gateCommand: "the project's gate command, which `sh -c` runs at a job's tip after the ticket's Checks",
+	qualityLandings: "the landings after the newest quality findings at which a quality pass is due, a positive integer",
+	modules: "the module switches, one boolean per module; a module it does not set `true` is off",
+};
 type Duration = "prepare" | "toolStall" | "wakeGrace";
 type Count = "toolCalls" | "handoffPercent" | "maxOpenDecisions" | "maxReviewRounds" | "qualityLandings";
 type Readers = typeof LIMITS;

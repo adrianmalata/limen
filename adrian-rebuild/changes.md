@@ -2128,3 +2128,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10)
 - Commit: R-266
 - Rollback: git revert $(git log --format=%H --grep='^R-266:' adrian-rebuild --)
+
+## 2026-12-19 R-261 Code constants reach the docs in generated sections with staleness and width tests
+- What: `src/doc-sections.ts` (new: the table of the 15 generated sections, `sectionIn`, `withSection`); the one-line meanings beside their constants in `src/outcome.ts`, `src/job/record.ts`, `src/research/requests.ts`, `src/project/limits.ts`, `src/project/modules.ts` (`MODULE_SUMMARIES`, read by `src/registry.ts`), `src/platform/requirements.ts`, `seat/alerts.ts`; `src/spec/acceptance.ts` (`ACCEPTANCE_FORMS`, `ACCEPTANCE_RULES`); `src/limit-registry.ts` (the limits as a list); the generated sections of `docs/commands.md`, `docs/jobs.md`, `docs/setup.md`, `docs/seat/README.md` and the comment of `templates/spec/features/_template/ticket.md`; `test/doc-sections.test.ts`, `test/rewrite-doc-sections.ts` (new), `test/limit-registry.test.ts`, `test/spec/acceptance.test.ts`
+- Why: A-084, T-02, T-10, D-282
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-261.gate` → exit 0 (4633/4633, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-261.fails` → exit 0 (3 of 21 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-261
+- Rollback: git revert $(git log --format=%H --grep='^R-261:' adrian-rebuild --)
