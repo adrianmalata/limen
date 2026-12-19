@@ -1,5 +1,5 @@
 /**
- * Root's deployment of one commit of `adrian-rebuild` to the checkout above this folder, run as
+ * Root's deployment of one commit of `main` (D-282 (3)) to the checkout above this folder, run as
  * `node /opt/limen/seat/deploy.ts <sha>` (D-008, D-010). It checks nothing out until no job runs and the research
  * runner does not run (seat/running-jobs.ts, R-210 B17), the release folder and every folder above it are root's
  * alone, the commit is on the branch and the checkout is clean; every failure after the checkout returns the checkout
@@ -27,7 +27,7 @@ import { refuseWhileJobsRun, refuseWhileResearchRuns, unreadable } from "./runni
 import { internalFailure, printable, problemSink, type SeatOutcome, toolOutcome } from "./tool-outcome.ts";
 import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, RESEARCH_SERVICE, unitUser } from "./units.ts";
 
-const BRANCH = "adrian-rebuild";
+const BRANCH = "main";
 const UPSTREAM = `origin/${BRANCH}`;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 /** The lines of a failed verification's output that its failure holds: the end, where a command says why. */
@@ -324,7 +324,7 @@ function requireOnBranch(checkout: Checkout, sha: string): void {
 	const why = ancestor.status === 1 ? "it is not an ancestor of the branch" : `git: ${detail(ancestor)}`;
 	throw refused(
 		"NOT_ON_BRANCH",
-		`refused: ${sha} is not a commit of ${UPSTREAM}; ${why}; deploy a commit of ${BRANCH}: the full SHA from the stage's gate summary`,
+		`refused: ${sha} is not a commit of ${UPSTREAM}; ${why}; deploy a commit of ${BRANCH}: the full SHA of the release to deploy`,
 	);
 }
 

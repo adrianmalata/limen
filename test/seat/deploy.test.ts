@@ -49,10 +49,10 @@ type Fixture = {
 	/** A folder with no `.limen/`, listed in the registry after the project. */
 	readonly tools: string;
 	readonly older: string;
-	/** Pushed to origin's `adrian-rebuild` after the clone, so only the script's fetch brings it. */
+	/** Pushed to origin's `main` after the clone, so only the script's fetch brings it. */
 	readonly newer: string;
-	/** On origin's branch `side`, which the clone has, and not on `adrian-rebuild`. */
-	readonly side: string;
+	/** On origin's branch `adrian-rebuild`, which the clone has, and not on `main`. */
+	readonly rebuild: string;
 };
 
 function commit(work: string, file: string, text: string): string {
@@ -67,21 +67,22 @@ async function fixture(t: TestContext): Promise<Fixture> {
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const [work, origin, repo] = [join(dir, "work"), join(dir, "origin.git"), join(dir, "repo")];
 	await mkdir(work);
-	git(work, "init", "-q", "-b", "adrian-rebuild");
+	git(work, "init", "-q", "-b", "main");
 	git(work, "config", "user.email", "limen@example.test");
 	git(work, "config", "user.name", "Limen Test");
 	const older = commit(work, "README.md", "older\n");
-	git(work, "checkout", "-q", "-b", "side");
-	const side = commit(work, "side.txt", "side\n");
-	git(work, "checkout", "-q", "adrian-rebuild");
+	// The rebuild's branch, whose commits the deployment took until D-282 (3), holds a commit that `main` does not.
+	git(work, "checkout", "-q", "-b", "adrian-rebuild");
+	const rebuild = commit(work, "rebuild.txt", "rebuild\n");
+	git(work, "checkout", "-q", "main");
 	git(dir, "clone", "-q", "--bare", work, origin);
-	git(dir, "clone", "-q", "--branch", "adrian-rebuild", origin, repo);
+	git(dir, "clone", "-q", "--branch", "main", origin, repo);
 	git(repo, "checkout", "-q", "--detach", older);
 	// The release folder is root's alone up to the fixture's folder, whatever the umask made of the clone's mode.
 	await chmod(repo, 0o755);
 	process.env.LIMEN_ROOT_TOP = dir;
 	const newer = commit(work, "newer.txt", "newer\n");
-	git(work, "push", "-q", origin, "adrian-rebuild");
+	git(work, "push", "-q", origin, "main");
 	const [home, project, tools] = [join(dir, "agents"), join(dir, "project"), join(dir, "tools")];
 	const done = join(project, ".limen", "jobs", "2026-11-18-done-0a0b0c0d");
 	await Promise.all([mkdir(join(home, ".limen"), { recursive: true }), mkdir(tools)]);
@@ -91,7 +92,7 @@ async function fixture(t: TestContext): Promise<Fixture> {
 	await writeFile(registry, `${project}\n${tools}\n`);
 	const passwd = join(dir, "passwd");
 	await writeFile(passwd, `root:x:0:0:root:${join(dir, "root")}:/bin/sh\nagents:x:1000:1000::${home}:/bin/sh\n`);
-	return { dir, repo, passwd, registry, project, tools, older, newer, side };
+	return { dir, repo, passwd, registry, project, tools, older, newer, rebuild };
 }
 
 /** The fixture's unit folder, where a test writes the service of a seat service it installs. */
@@ -146,7 +147,7 @@ const listed = (run: SeatOutcome): string[] => {
 	return [...lines.slice(0, -1), (lines.at(-1) ?? "").replace(/; wait until .*$/, "")];
 };
 const tags = (f: Fixture) => git(f.repo, "tag", "--list");
-const fetched = (f: Fixture) => git(f.repo, "rev-parse", "origin/adrian-rebuild");
+const fetched = (f: Fixture) => git(f.repo, "rev-parse", "origin/main");
 
 /** The project's job `JOB` with the record fields `fields`. */
 async function jobFolder(f: Fixture, fields: Partial<JobRecord>): Promise<void> {
@@ -265,22 +266,20 @@ test("a folder above the release folder that others can write refuses the deploy
 	assert.ok(run.stderr.includes(`${f.dir} is writable by its group or by others (mode 707)`), run.stderr);
 });
 
-test("NOT_ON_BRANCH: a commit of another branch of origin is refused, naming the branch, and HEAD and the tags stay", async (t) => {
+test("NOT_ON_BRANCH: a commit that only origin's adrian-rebuild holds is refused, naming origin/main, and HEAD and the tags stay", async (t) => {
 	const f = await fixture(t);
-	const run = await deployTo(f, f.side);
-	assert.deepEqual(
-		[run.code, ended(run), head(f), tags(f)],
-		[1, { class: "refused", code: "NOT_ON_BRANCH", next: null }, f.older, ""],
-		run.stderr,
-	);
-	assert.match(run.stderr, /origin\/adrian-rebuild/);
+	const run = await deployTo(f, f.rebuild);
+	assert.deepEqual([run.code, head(f), tags(f)], [1, f.older, ""], run.stderr);
+	assert.deepEqual(ended(run), { class: "refused", code: "NOT_ON_BRANCH", next: null });
+	const refusal = `refused: ${f.rebuild} is not a commit of origin/main; it is not an ancestor of the branch; deploy a commit of main: the full SHA of the release to deploy`;
+	assert.ok(run.stderr.includes(refusal), run.stderr);
 });
 
 test("a commit the checkout does not have is refused, naming the branch, and HEAD and the tags stay", async (t) => {
 	const f = await fixture(t);
 	const run = await deployTo(f, MISSING);
 	assert.deepEqual([run.code, head(f), tags(f)], [1, f.older, ""], run.stderr);
-	assert.match(run.stderr, /origin\/adrian-rebuild/);
+	assert.match(run.stderr, /origin\/main/);
 });
 
 test("a newer commit of the branch is fetched, checked out detached and tagged once", async (t) => {
@@ -629,11 +628,11 @@ console.log("limen-alerts.service: rewritten for " + version);`,
 test("D-107: a tag that fails after the alerts units step returns the checkout and runs the previous checkout's units step, so its units are in place", async (t) => {
 	const f = await fixture(t);
 	await installAlerts(f, "User=alerts-test");
-	git(f.repo, "tag", TAG, f.side);
+	git(f.repo, "tag", TAG, f.rebuild);
 	const run = await deployTo(f, f.newer, [], process.env, { alerts: versionedUnits(f) });
 	assert.deepEqual(
 		[run.code, head(f), git(f.repo, "rev-parse", TAG), await readFile(join(f.dir, "units", "units"), "utf8")],
-		[4, f.older, f.side, "alerts-test older\n"],
+		[4, f.older, f.rebuild, "alerts-test older\n"],
 		run.stderr,
 	);
 	assert.ok(run.stderr.includes(`git tag ${TAG} ${f.newer} failed`), run.stderr);
@@ -644,7 +643,7 @@ test("D-107: a tag that fails after the alerts units step returns the checkout a
 test("D-107: when the previous checkout's units step fails after a failed tag, the deployment names it as its second error", async (t) => {
 	const f = await fixture(t);
 	await installAlerts(f, "User=alerts-test");
-	git(f.repo, "tag", TAG, f.side);
+	git(f.repo, "tag", TAG, f.rebuild);
 	const run = await deployTo(f, f.newer, [], process.env, { alerts: versionedUnits(f, "older") });
 	assert.deepEqual([run.code, head(f)], [4, f.older], run.stderr);
 	assert.ok(run.stderr.includes(`git tag ${TAG} ${f.newer} failed`), run.stderr);

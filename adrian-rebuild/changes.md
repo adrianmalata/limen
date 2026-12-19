@@ -2144,3 +2144,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-262
 - Rollback: git revert $(git log --format=%H --grep='^R-262:' adrian-rebuild --)
+
+## 2026-12-19 R-267 `seat/deploy.ts` deploys commits of `main` after the rebuild
+- What: `seat/deploy.ts` (`BRANCH` is `main`: the fetch, the ancestor check and the NOT_ON_BRANCH refusal read `origin/main`); `test/seat/deploy.test.ts` (the fixture's origin holds `main` and a second branch `adrian-rebuild` with a commit `main` lacks; the NOT_ON_BRANCH test refuses it); `docs/seat/agent-setup.md` (`origin/main`)
+- Why: D-282
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-267.gate` → exit 0 (4635/4635, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-267.fails` → exit 0 (26 of 51 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-267
+- Rollback: git revert $(git log --format=%H --grep='^R-267:' adrian-rebuild --)
