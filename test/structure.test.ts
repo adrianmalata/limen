@@ -3971,8 +3971,10 @@ test("the publish scan finds the word in an identifier of any case, and skips th
 const OLD_WORDS = ["plant", "pulse", "cabinet", "doorbell", "bell", "keeper"] as const;
 /** An old word or its plural as a whole word, in any case. */
 const OLD_WORD = new RegExp(`^(?:${OLD_WORDS.join("|")})s?$`, "i");
-/** The folders whose files the scan reads: those of T-18's Check, and test/ (R-085 Change 6). */
-const OLD_WORD_FOLDERS = ["src", "hook", "seat", "bin", "templates", "test"] as const;
+/** The folders whose files the scan reads: those of T-18's Check, test/ (R-085 Change 6) and docs/ (R-263 Change 5). */
+const OLD_WORD_FOLDERS = ["src", "hook", "seat", "bin", "templates", "test", "docs"] as const;
+/** The cut spec role's name, an old word that the docs name where the code still recognises it (R-263 Change 3). */
+const CUT_SPEC_ROLE = OLD_WORDS[5];
 
 /** A top-level declaration of a file that holds an old word by need, with why. */
 type OldWordHolder = { readonly path: string; readonly holder: string; readonly reason: string };
@@ -4040,6 +4042,36 @@ const OLD_WORD_CONSTANTS: readonly OldWordHolder[] = [
 const WORD_LISTS: readonly OldWordHolder[] = [
 	{ path: "test/structure.test.ts", holder: "OLD_WORDS", reason: "the words T-18's scan rejects (R-085 Change 6)" },
 	{ path: "test/templates.test.ts", holder: "METAPHORS", reason: "T-14's list of the author's metaphors and slogans" },
+];
+/** A phrase of a text file that holds an old word by need, with why: the old name that the code still recognises. */
+type OldWordPhrase = { readonly path: string; readonly phrase: string; readonly reason: string };
+/**
+ * The sentences of the docs that name an old name the code still recognises (R-263 Change 3), each by the phrase of its
+ * file that holds the old word, since a text file has no declaration to hold it. The scan blanks each phrase in its
+ * file before it reads the words, as the names scan blanks a token of `ATTRIBUTION`. The list is final, and a phrase
+ * that holds no old word, or that its file does not hold, fails the scan.
+ */
+const OLD_WORD_PHRASES: readonly OldWordPhrase[] = [
+	{
+		path: "docs/commands.md",
+		phrase: `the cut roles \`${CUT_SPEC_ROLE}\``,
+		reason: "the cut spec role's prompt copy an older limen init wrote, which limen status lists as a leftover (R-165)",
+	},
+	{
+		path: "docs/commands.md",
+		phrase: `an older ${CUT_SPEC_ROLE} job`,
+		reason: "the branch an older job of the cut spec role made, whose short commit names no ticket number (R-262)",
+	},
+	{
+		path: "docs/setup.md",
+		phrase: `a \`${CUT_SPEC_ROLE}\` entry`,
+		reason: "the cut spec role's route key in an older routes file, which limen migrate names (R-165 Change 4)",
+	},
+	{
+		path: "docs/setup.md",
+		phrase: `\`${CUT_SPEC_ROLE} route in`,
+		reason: "the line limen migrate prints for that route key, as src/project/routes.ts writes it (R-165 Change 4)",
+	},
 ];
 
 /**
@@ -4144,22 +4176,71 @@ test("the old-word scan finds an old word in code and text with its holder, and 
 	]);
 });
 
-// T-18 (D-280, R-085 Change 6): plain words replaced the old words in identifiers and text, and R-260 renamed them in
-// the code, so an old word stands only where Limen reads data an older Limen wrote, in a fixture of such data, in the
-// removed names limen migrate finds, or in a scan's own list of what it rejects.
-test("T-18: no code, package text or line of limen --help holds an old word, but the listed holders", async () => {
-	const sources = await knownSources(OLD_WORD_FOLDERS);
-	const sites = sources.flatMap(({ path, text }) => oldWordSites(path, text).map((site) => ({ path, ...site })));
-	const kept = [...OLD_WORD_CONSTANTS, ...WORD_LISTS];
+/** The files T-18's scan reads in the repository at `repo`: every file git knows below `OLD_WORD_FOLDERS`. */
+function oldWordSources(repo = root): Promise<ReadonlyArray<{ path: string; text: string }>> {
+	return knownSources(OLD_WORD_FOLDERS, repo);
+}
+
+/**
+ * What T-18's scan finds in `sources`: each old word outside a holder of a code file that `kept` lists and outside a
+ * phrase of a text file that `phrases` lists, which is blanked before the words are read, and, as `unused`, each
+ * listed holder that holds no old word and each listed phrase that holds none or that its file does not hold.
+ */
+function oldWordFindings(
+	sources: ReadonlyArray<{ path: string; text: string }>,
+	kept: readonly OldWordHolder[],
+	phrases: readonly OldWordPhrase[],
+): { words: string[]; unused: string[] } {
+	const blanked = (path: string, text: string) =>
+		phrases
+			.filter((one) => one.path === path)
+			.reduce((rest, { phrase }) => rest.replaceAll(phrase, " ".repeat(phrase.length)), text);
+	const sites = sources.flatMap(({ path, text }) =>
+		oldWordSites(path, blanked(path, text)).map((site) => ({ path, ...site })),
+	);
 	const listed = (path: string, holder: string) => kept.some((one) => one.path === path && one.holder === holder);
-	assert.deepEqual(
-		{
-			words: sites.filter(({ path, holder }) => !listed(path, holder)).map((site) => oldWordText(site.path, site)),
-			help: oldWords("limen --help", generalHelp()),
-			unused: kept
+	const held = ({ path, phrase }: OldWordPhrase) =>
+		oldWordsIn(phrase).length > 0 && sources.some((one) => one.path === path && one.text.includes(phrase));
+	return {
+		words: sites.filter(({ path, holder }) => !listed(path, holder)).map((site) => oldWordText(site.path, site)),
+		unused: [
+			...kept
 				.filter(({ path, holder }) => !sites.some((site) => site.path === path && site.holder === holder))
 				.map(({ path, holder }) => `${path}: ${holder}`),
-		},
+			...phrases.filter((one) => !held(one)).map(({ path, phrase }) => `${path}: ${phrase}`),
+		],
+	};
+}
+
+// The fixture holds an old word in a file of docs/, one inside a listed phrase there, and one in a folder the scan
+// does not read, and lists a phrase that its file does not hold.
+test("the old-word scan reads docs/, blanks a listed phrase there and names a listed phrase its file lacks", async (t) => {
+	const [one, , , , , six] = OLD_WORDS;
+	const repo = await fixtureRepo(t, ["docs/setup.md", "notes/b.md"]);
+	await writeFile(join(repo, "docs/setup.md"), `A ${one} stays here.\nThe \`${six}\` entry is named.\n`);
+	await writeFile(join(repo, "notes/b.md"), `A ${one} outside the folders.\n`);
+	const phrases: readonly OldWordPhrase[] = [
+		{ path: "docs/setup.md", phrase: `\`${six}\` entry`, reason: "the fixture's phrase" },
+		{ path: "docs/setup.md", phrase: `an older ${six} job`, reason: "a phrase the file does not hold" },
+	];
+	assert.deepEqual(oldWordFindings(await oldWordSources(repo), [], phrases), {
+		words: [`docs/setup.md:1: ${one}`],
+		unused: [`docs/setup.md: an older ${six} job`],
+	});
+});
+
+// T-18 (D-280, R-085 Change 6, R-263 Change 5): plain words replaced the old words in identifiers and text, and R-260
+// renamed them in the code, so an old word stands only where Limen reads data an older Limen wrote, in a fixture of such
+// data, in the removed names limen migrate finds, in a scan's own list of what it rejects, or in a sentence of the docs
+// that names such an old name.
+test("T-18: no code, package text, doc or line of limen --help holds an old word, but the listed holders and phrases", async () => {
+	const { words, unused } = oldWordFindings(
+		await oldWordSources(),
+		[...OLD_WORD_CONSTANTS, ...WORD_LISTS],
+		OLD_WORD_PHRASES,
+	);
+	assert.deepEqual(
+		{ words, help: oldWords("limen --help", generalHelp()), unused },
 		{ words: [], help: [], unused: [] },
 	);
 });
@@ -4568,17 +4649,22 @@ test("T-27: no biome-ignore in src/, hook/, bin/, seat/ and test/ gives a reason
 	assert.deepEqual((await knownSuppressions()).debts, []);
 });
 
-/** The folders whose files the names scan reads whole: T-21's but `docs/` (R-081), and the other folders of code. */
-const NAMED = ["src", "hook", "seat", "bin", "templates"] as const;
+/** The folders whose files the names scan reads whole: T-21's, `docs/` among them (R-263), and the other code. */
+const NAMED = ["src", "hook", "seat", "bin", "templates", "docs"] as const;
 /**
  * The files outside those folders that the names scan reads whole: the lint configuration, whose comments give the
  * reason of each rule (R-254).
  */
 const NAMED_FILES = ["biome.jsonc"] as const;
 
-/** The text of each file of `paths`, by its path from the root of the repository. */
-function rootSources(paths: readonly string[]): Promise<Array<{ path: string; text: string }>> {
-	return Promise.all(paths.map(async (path) => ({ path, text: await readFile(join(root, path), "utf8") })));
+/** The text of each file of `paths`, by its path from the root of the repository at `repo`. */
+function rootSources(paths: readonly string[], repo = root): Promise<Array<{ path: string; text: string }>> {
+	return Promise.all(paths.map(async (path) => ({ path, text: await readFile(join(repo, path), "utf8") })));
+}
+
+/** The files the names scan reads in the repository at `repo`: those below `NAMED` and those of `NAMED_FILES`. */
+async function namedSources(repo = root): Promise<Array<{ path: string; text: string }>> {
+	return [...(await knownSources(NAMED, repo)), ...(await rootSources(NAMED_FILES, repo))];
 }
 
 /**
@@ -4606,10 +4692,19 @@ test("the names scan finds a name as a word in any case in a comment, a string a
 	]);
 });
 
+// The fixture holds a name in a file of docs/ and one in a folder the scan does not read.
+test("the names scan reads the files of docs/", async (t) => {
+	const repo = await fixtureRepo(t, ["docs/setup.md", "notes/b.md", ...NAMED_FILES]);
+	await writeFile(join(repo, "docs/setup.md"), "# Setup\nClone overment/limen.\n");
+	await writeFile(join(repo, "notes/b.md"), "Ask Adam.\n");
+	const found = (await namedSources(repo)).flatMap(({ path, text }) => personNames(path, text));
+	assert.deepEqual(found, ["docs/setup.md:2: overment"]);
+});
+
 // T-21: the product names a role, never a person, since a model reads a person's name in its text as an instruction to
 // ask that person.
-test("T-21: no person's name in src/, hook/, seat/, bin/, templates/ and biome.jsonc, except the listed ones", async () => {
-	const files = [...(await knownSources(NAMED)), ...(await rootSources(NAMED_FILES))];
+test("T-21: no person's name in src/, hook/, seat/, bin/, templates/, docs/ and biome.jsonc, except the listed ones", async () => {
+	const files = await namedSources();
 	const found = files.flatMap(({ path, text }) => personNames(path, text));
 	const unused = ATTRIBUTION.filter(({ token }) => !files.some(({ text }) => text.includes(token))).map(
 		({ token }) => token,

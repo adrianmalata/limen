@@ -2152,3 +2152,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-267
 - Rollback: git revert $(git log --format=%H --grep='^R-267:' adrian-rebuild --)
+
+## 2026-12-19 R-263 The setup and seat docs say what the final code and the seat do, and name no one
+- What: `docs/setup.md`, `docs/seat/README.md`, `docs/seat/agent-setup.md`, `docs/remote.md` (outside the generated sections: the inventory's fixes U1–U4, W1–W7, E1–E5, A1–A6 and the demands of N5, N6, N9, N11; every clone names this repository's `main`; the GitHub steps moved to `docs/seat/README.md` with placeholders; T-18's words); `templates/manual.md` (the pointer names the Limen package) and its reference file `test/runtime/context-message/owner-facing-coordinator.md`; `test/structure.test.ts` (T-21's names scan and T-18's old-word scan read `docs/`, with `OLD_WORD_PHRASES`)
+- Why: A-084, T-18, T-21, D-282
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-263.gate` → exit 0 (4637/4637, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-263.fails` → exit 0 (2 of 132 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-263
+- Rollback: git revert $(git log --format=%H --grep='^R-263:' adrian-rebuild --)

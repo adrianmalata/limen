@@ -6,7 +6,7 @@ This project uses tickets under `spec/`, Git and `limen` so that the owner can r
 ## Seat
 <!-- source: T-18, D-142 -->
 
-Run `limen spawn` only on the seat, because a job runs on the host that starts it. A laptop only attaches to the seat's Herdr session, with `herdr --remote` or a session attach, so closing the laptop stops no job; `limen/docs/remote.md` describes how to attach.
+Run `limen spawn` only on the seat, because a job runs on the host that starts it. A laptop only attaches to the seat's Herdr session, with `herdr --remote` or a session attach, so closing the laptop stops no job; `docs/remote.md` of the Limen package describes how to attach.
 
 ## Project files
 <!-- source: AU-134, AU-132, A-011, D-182, A-070, T-22 -->

@@ -4913,7 +4913,7 @@ Columns:
 | R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | done |
 | R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | done |
 | R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | done |
-| R-263 | The setup and seat docs say what the final code and the seat do, and name no one | 9 | A-084, T-18, T-21, D-282 | R-261, R-262, R-267 | M | delegated | night | — | — | — | ready (D-282) |
+| R-263 | The setup and seat docs say what the final code and the seat do, and name no one | 9 | A-084, T-18, T-21, D-282 | R-261, R-262, R-267 | M | delegated | night | — | — | — | done |
 | R-267 | `seat/deploy.ts` deploys commits of `main` after the rebuild | 9 | D-282 | R-012 | S | delegated | night | — | — | — | done |
 | R-078 | The research prompts and the synthesis rule say what the code does | 8 | G1.11, A-046, T-35, T-14, D-251, D-262 | R-202, R-214, R-215, R-216, R-217, R-218 | S | pair | night | — | — | 8.2 | done |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
@@ -7274,7 +7274,9 @@ committed `dd078b91`. R-262: implementer `DONE`; `compare --git` → within its 
 `docs/jobs.md`), Decision 2; round 2 by a fresh implementer → `DONE`, gate 4635/4635, tools 873/873, review PASS (two
 notes: 1 to R-081's Decisions as its Decision 3, 2 already an open point); R-262 `done` (`e2525a22`). R-267: implementer `DONE`;
 gate 4635/4635, tools 873/873; `fails-before.mjs` 26 of 51 fail at `e2525a22`; review PASS in round 1 (two notes, to
-Open points and none); R-267 `done`.
+Open points and none); R-267 `done` (`3070768a`). R-263: implementer `DONE`; gate
+4637/4637, tools 873/873; `fails-before.mjs` 2 of 132 fail at `3070768a` (both scans); review PASS in round 1 (three
+notes, one to Open points); R-263 `done`.
 
 Next (for the day session after the night of D-283, written by `limen-rebuild-129`, 2026-12-18, about 19:20, and
 brought up to date by the night run at about 22:55;
