@@ -2120,3 +2120,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10)
 - Commit: R-265
 - Rollback: git revert $(git log --format=%H --grep='^R-265:' adrian-rebuild --)
+
+## 2026-12-19 R-266 The other limits tests wait out run on the clock, and a scan holds the class at zero
+- What: `src/lock.ts` (the lock's wait bound on the clock, `LockOptions.clock`); `src/integrations/herdr.ts` (the daily close of leftover tabs, a close's retry and its call bound on the clock); `src/job/steer-delivery.ts`, `src/job/group-control.ts` (a steer's wait for the ready mark, `group stop`'s wait for a member); `hook/wake.ts` (the Herdr call's bound a timer on the hook's clock); `src/clock.ts` (`boundOn`, a file clock's sign of each armed timer); `src/config.ts` (`LIMEN_LOCK_WAIT_MS`, `LIMEN_LEFTOVER_TABS_MS` `removed`); `src/runtime/queue-report.ts` (R-265's notes); `test/structure.test.ts` (the scan of shortened limits, the clock's read walk); `test/test-project.ts`, `test/manual-clock.ts`, `test/environment.ts`; the tests of the lock, Herdr, the seat sweep, steer, group, wake, GitHub, criteria runs, config and others
+- Why: T-31, T-03, D-278, D-281
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-266.gate` → exit 0 (4614/4614, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-266.fails` → exit 0 (22 of 180 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10)
+- Commit: R-266
+- Rollback: git revert $(git log --format=%H --grep='^R-266:' adrian-rebuild --)

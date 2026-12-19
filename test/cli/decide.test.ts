@@ -19,7 +19,9 @@ import {
 	installHook,
 	jobDir,
 	jobRecord,
+	LOCK_WAIT_MS,
 	limen,
+	pastArmedLimit,
 	registerThisProcess,
 	type TestProject,
 	TICKET,
@@ -847,12 +849,13 @@ test("decide --answers while the ticket-number lock stays held past its wait kee
 	const c = await coordinated(t);
 	await askingJob(c.p, "needs-decision");
 	const head = git(c.p.root, "rev-parse", "HEAD");
-	const env = { PI_SESSION_FILE: c.file, LIMEN_LOCK_WAIT_MS: "100" };
+	const env = { PI_SESSION_FILE: c.file };
 	const run = await withLock({ file: join(c.p.root, ".limen", "ticket-number") }, async () =>
-		limen(c.p, ["decide", ...ANSWERS], { env }),
+		pastArmedLimit(c.p, ["decide", ...ANSWERS], LOCK_WAIT_MS, t.signal, { env }),
 	);
 	assert.deepEqual(
 		[
+			run.armed,
 			run.status,
 			readOutcome(run),
 			outputText(run).startsWith(
@@ -863,6 +866,7 @@ test("decide --answers while the ticket-number lock stays held past its wait kee
 			git(c.p.root, "status", "--porcelain", "--untracked-files=all"),
 		],
 		[
+			true,
 			3,
 			{ class: "transient", code: "LOCK_TIMEOUT", next: null },
 			true,

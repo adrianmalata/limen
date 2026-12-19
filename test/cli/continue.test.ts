@@ -22,6 +22,7 @@ import { matchReference } from "../references.ts";
 import { snapshot } from "../snapshot.ts";
 import {
 	BRIDGED,
+	clockless,
 	commitWithBoard,
 	copiedSha,
 	damagedArchive,
@@ -1130,7 +1131,7 @@ test("BAD_DATA: a continuation whose project holds a damaged coordinator registr
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
 	await damagedRegistration(p);
-	const env = { LIMEN_LOCK_WAIT_MS: "100" };
+	const env = clockless(p);
 	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
 		const before = snapshot(p.root);
 		const run = limen(p, ["continue", parent, "say next"], { env });

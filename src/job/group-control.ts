@@ -10,8 +10,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { relative, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { atomicRename } from "../atomic-write.ts";
+import { type Clock, heldWithin, processClock } from "../clock.ts";
 import { transport } from "../config.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { type Checked, cleanedUp, type Operation, runOperation, type StateView, stepFailure } from "../operation.ts";
@@ -737,16 +737,23 @@ async function stopReservedSlot(run: GroupRun, member: GroupMember): Promise<voi
  * no setting chooses it (T-03).
  */
 export type MemberStop = (id: string, reason: string, root: string) => Promise<string>;
+/** How long `group stop` waits for each member it stopped to end, on the process's clock (R-266). */
+const MEMBER_END_MS = 6_000;
+/** The pause between two reads of a stopped member, in real time: a member's end raises no event here. */
+const MEMBER_POLL_MS = 100;
+
 /**
- * Stops a live member job and waits up to 6 s for it to end. Returns why it is not confirmed stopped: a member still
- * live after the wait may end yet, and the same stop run again stops or checks it again, so that failure is transient;
- * a stop that failed has the class of its cause (`stopCause`).
+ * Stops a live member job and waits up to 6 s on `clock` for it to end (src/clock.ts). Returns why it is not confirmed
+ * stopped: a member still live after the wait may end yet, and the same stop run again stops or checks it again, so
+ * that failure is transient; a stop that failed, or a wait whose clock failed, has the class of its cause
+ * (`stopCause`).
  */
 export async function stopMemberJob(
 	run: Pick<GroupRun, "root">,
 	member: GroupMember,
 	out: CommandText,
 	stop: MemberStop = stopJob,
+	clock: Clock = processClock(),
 ): Promise<MemberFailure | undefined> {
 	if (!(await memberLive(run.root, member))) {
 		return;
@@ -754,12 +761,11 @@ export async function stopMemberJob(
 	const name = `${member.team} ${member.role} (${member.id})`;
 	try {
 		out.line(await stop(member.id, "group stopped by the coordinator", run.root));
-		const until = Date.now() + 6_000;
-		let live = await memberLive(run.root, member);
-		while (live && Date.now() < until) {
-			await delay(100);
+		let live: string | undefined;
+		await heldWithin(clock, MEMBER_END_MS, MEMBER_POLL_MS, async () => {
 			live = await memberLive(run.root, member);
-		}
+			return live === undefined;
+		});
 		return live ? { line: `${name}: not confirmed stopped (${live})`, class: "transient" } : undefined;
 	} catch (error) {
 		// The failure is kept, not lost: it is the member's line in stop-report.json and the class of the stop's own

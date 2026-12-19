@@ -16,6 +16,7 @@ import {
 	jobFile,
 	limen,
 	liveProcess,
+	pastArmedLimit,
 	registerThisProcess,
 	release,
 	spawnJob,
@@ -96,15 +97,19 @@ test("JOB_NOT_RUNNING: a steer of a running record whose process group is gone e
 	);
 });
 
+/** How long a steer waits for the steering hook's ready mark, 2 s on its clock (src/job/steer-delivery.ts). */
+const READY_WAIT_MS = 2_000;
+
 // R-231 → Risk: the steer waits up to 2 s for the hook's ready mark in its validate, which may wait but writes nothing.
+// R-266: the wait ran on the machine's time, which the test waited out; the project's clock moves past it once armed.
 test("STEER_NOT_READY: a steer of a running job whose steering hook never marked its inbox ready exits 1 after its wait and leaves the snapshot identical", async (t) => {
 	const { p, dir } = await steeredProject(t);
 	await rm(join(dir, "steer", "ready"));
 	const before = snapshot(p.root);
-	const run = limen(p, ["steer", ID, "fix the test first"]);
+	const run = await pastArmedLimit(p, ["steer", ID, "fix the test first"], READY_WAIT_MS, t.signal);
 	assert.deepEqual(
-		[run.status, readOutcome(run), snapshot(p.root)],
-		[1, { class: "refused", code: "STEER_NOT_READY", next: null }, before],
+		[run.armed, run.status, readOutcome(run), snapshot(p.root)],
+		[true, 1, { class: "refused", code: "STEER_NOT_READY", next: null }, before],
 		run.stderr,
 	);
 });

@@ -26,6 +26,16 @@ export function withEnvironment(t: TestContext, values: Readonly<Record<string, 
 }
 
 /**
+ * Makes a clock file that does not exist, below `folder`, this process's clock for the test `t` (LIMEN_CLOCK, in test
+ * mode, src/clock.ts), so a wait that the code under test would arm there, a lock's wait on a live owner among them,
+ * fails at once with the clock's BAD_DATA, where on a clock that runs it would hold the test for its bound (R-266, the
+ * guard that a lock's bound cut short gave before). The code must arm no other timer, which would fail as well.
+ */
+export function withoutClock(t: TestContext, folder: string): void {
+	withEnvironment(t, { LIMEN_CLOCK: join(folder, "no-clock", "now") });
+}
+
+/**
  * A new project in the OS temporary folder (a folder that holds `.agents/limen`), made this process's working
  * directory for the test `t`, and its root. Code that finds its project from the working directory, as a hook's refusal
  * outside a job does (src/runtime/pi-api.ts), then writes there, never into the checkout the tests run from, which is a

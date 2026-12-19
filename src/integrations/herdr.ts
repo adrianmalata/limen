@@ -2,13 +2,14 @@
 // recorded in the job's folder, `limen open`, the one close of a job's recorded tabs that the seat sweep, `limen land`,
 // `limen ticket done` and `limen abandon` share (R-103), and the seat's notifications. Each Herdr call's outcome is a
 // value (`herdrAnswer`): its answer read by a validator of src/boundary.ts, or its failure, HERDR_FAILED or BAD_DATA.
-import { execFile, spawnSync } from "node:child_process";
+// The close's bound and its retry's wait run on the process's clock (src/clock.ts, R-266).
+import { type ChildProcess, execFile, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { basename } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { atomicWrite } from "../atomic-write.ts";
 import { arrayOf, at, matching, object, optional, parseJson, shownField, type Validator } from "../boundary.ts";
+import { type Clock, processClock } from "../clock.ts";
 import { testKnob } from "../config.ts";
 import { closedJobFeatures, isTerminal } from "../job/job.ts";
 import { type JobRecord, jobFolders, readRecord } from "../job/record.ts";
@@ -73,11 +74,12 @@ export async function settleJobTab(jobDir: string): Promise<void> {
 
 /** The bound of one Herdr call that closes or reads a job's tab; a constant, as no setting chooses it (R-015). */
 const TAB_CALL_MS = 10_000;
-/** The wait before the one retry of a tab's close. */
+/** The wait before the one retry of a tab's close, on the process's clock (R-266). */
 const RETRY_MS = 1_000;
 /**
  * The bound of the seat sweep's daily close of leftover tabs, so a hung Herdr leaves the prune and the retire most of
- * the sweep unit's 300 s (R-103, Decision 23 (d)); a constant, as no setting chooses it (R-015).
+ * the sweep unit's 300 s (R-103, Decision 23 (d)); a constant, as no setting chooses it (R-015), on the process's clock
+ * (R-266).
  */
 const LEFTOVER_CLOSE_MS = 60_000;
 /**
@@ -86,16 +88,22 @@ const LEFTOVER_CLOSE_MS = 60_000;
  */
 const CLOSED_MARK = "closed";
 
-/** The time left of a Herdr call before `deadline`, at most `TAB_CALL_MS` and at least one millisecond. */
-function callBound(deadline: number): number {
-	return Math.max(1, Math.min(TAB_CALL_MS, deadline - Date.now()));
+/**
+ * When a close of tabs ends: its `deadline` on `clock`, the daily close's 60 s from its start, or no end
+ * (`Number.POSITIVE_INFINITY`) for the close of one job's tabs, whose calls end by their own bound alone.
+ */
+type CloseBound = { readonly deadline: number; readonly clock: Clock };
+
+/** Whether the close of `bound` has no time left; one with no end never reads its clock. */
+function boundPassed(bound: CloseBound): boolean {
+	return Number.isFinite(bound.deadline) && bound.clock.now() >= bound.deadline;
 }
 
 /**
  * The closer of a job's tab: close the tab, retry a refusal once, and record the result in the job log, whose lines go
  * through `sink` (`noteTabClose`). Returns whether the tab is closed, also when Herdr had closed it already; false when
- * it stays open after the retry. Each call ends by `deadline` too, and a refusal with no time left for its retry is not
- * tried again.
+ * it stays open after the retry. Each call ends by `deadline` on `clock` too, and a refusal with no time left for its
+ * retry is not tried again; the retry's wait runs on `clock` (R-266).
  */
 export async function closeJobTab(
 	herdr: string,
@@ -103,11 +111,13 @@ export async function closeJobTab(
 	tab: string,
 	deadline: number,
 	sink: SideFailureSink,
+	clock: Clock = processClock(),
 ): Promise<boolean> {
 	const note = (message: string) => noteTabClose(jobDir, tab, message, sink);
+	const bound: CloseBound = { deadline, clock };
 	let refusal = "";
 	for (const attempt of [1, 2]) {
-		const closed = herdrAnswer(herdr, ["tab", "close", tab], DONE, callBound(deadline));
+		const closed = await closeCall(herdr, ["tab", "close", tab], DONE, bound);
 		if (closed === true) {
 			await note(attempt === 1 ? "closed" : "closed on retry");
 			return true;
@@ -117,13 +127,13 @@ export async function closeJobTab(
 			return true;
 		}
 		refusal = closed.message;
-		if (attempt === 1 && deadline - Date.now() <= RETRY_MS) {
+		if (attempt === 1 && Number.isFinite(deadline) && deadline - clock.now() <= RETRY_MS) {
 			await note(`failed with no time left for a retry (${refusal})`);
 			return false;
 		}
 		if (attempt === 1) {
 			await note(`refused (${refusal}); retrying once`);
-			await delay(RETRY_MS);
+			await clock.sleep(RETRY_MS);
 		}
 	}
 	await note(`failed after one retry (${refusal})`);
@@ -137,9 +147,10 @@ export async function closeJobTab(
  * The close of the recorded tabs of the finished job at `jobDir` that `limen land`'s `cleaned` step, `limen ticket
  * done` and `limen abandon` make (D-096 (3) (i), T-18 (1)): synchronous, as the seat sweep closes leftover tabs
  * (`closeRecordedTabs`), one line for each tab it closes or that stays open. With no Herdr it is one line, and the
- * caller's step is done; a job with no recorded tab, or only tabs a close found gone, gives none.
+ * caller's step is done; a job with no recorded tab, or only tabs a close found gone, gives none. A retry waits on
+ * `clock`.
  */
-export async function closeJobTabs(jobDir: string): Promise<string[]> {
+export async function closeJobTabs(jobDir: string, clock: Clock = processClock()): Promise<string[]> {
 	const tabs = await recordedTabs(jobDir, await readRecord(jobDir));
 	if (tabs.length === 0) {
 		return [];
@@ -152,7 +163,7 @@ export async function closeJobTabs(jobDir: string): Promise<string[]> {
 		];
 	}
 	const named = (tab: RecordedTab) => `the Herdr tab ${shownField(tab.tab)} of job ${shownField(basename(tab.jobDir))}`;
-	return (await closeRecordedTabs(herdr, tabs, named, Number.POSITIVE_INFINITY)).lines;
+	return (await closeRecordedTabs(herdr, tabs, named, { deadline: Number.POSITIVE_INFINITY, clock })).lines;
 }
 
 /**
@@ -193,14 +204,14 @@ type RecordedTab = {
  * Herdr no longer lists, is marked closed in its place's folder, so no later close asks about it; one that stays open
  * is not (Decision 23 (a)). Each line names the tab as `named` does; a tab id, a job name and Herdr's error text reach
  * the coordinator's model, so each is escaped (`shownField`; z. 15, R-101 review round 2, G1). A line of the close that
- * the job's log does not take is a line here too, after the tab's own (T-01). A tab it reaches no more before
- * `deadline` asks Herdr nothing and comes back in `unreached`.
+ * the job's log does not take is a line here too, after the tab's own (T-01). A tab it reaches no more before the
+ * deadline of `bound` asks Herdr nothing and comes back in `unreached`.
  */
 async function closeRecordedTabs(
 	herdr: string,
 	tabs: readonly RecordedTab[],
 	named: (tab: RecordedTab) => string,
-	deadline: number,
+	bound: CloseBound,
 ): Promise<{ readonly lines: string[]; readonly unreached: RecordedTab[] }> {
 	const own = process.env.HERDR_TAB_ID?.trim();
 	const lines: string[] = [];
@@ -209,7 +220,7 @@ async function closeRecordedTabs(
 		if (recorded.tab === own) {
 			continue;
 		}
-		if (Date.now() >= deadline) {
+		if (boundPassed(bound)) {
 			unreached.push(recorded);
 			continue;
 		}
@@ -219,7 +230,7 @@ async function closeRecordedTabs(
 				unlogged.push(failure);
 			},
 		};
-		const listed = listedTab(herdr, recorded.tab, deadline);
+		const listed = await listedTab(herdr, recorded.tab, bound);
 		if (listed === undefined) {
 			// The closer's word for a tab Herdr does not find goes to the job's log (R-103, review round 1, F2).
 			await noteTabClose(recorded.jobDir, recorded.tab, "already closed", sink);
@@ -227,7 +238,7 @@ async function closeRecordedTabs(
 		} else if ("unread" in listed) {
 			lines.push(`${named(recorded)} stays open: herdr tab get failed (${shownField(listed.unread)})`);
 		} else if (listed.label === recorded.label || listed.label.startsWith(`${recorded.label} · `)) {
-			const closed = await closeJobTab(herdr, recorded.jobDir, recorded.tab, deadline, sink);
+			const closed = await closeJobTab(herdr, recorded.jobDir, recorded.tab, bound.deadline, sink, bound.clock);
 			if (closed) {
 				await markClosed(recorded);
 			}
@@ -392,11 +403,11 @@ async function openJobPlace(input: OpenPlan): Promise<string> {
  * the project at `root` whose features are all closed (`closedJobFeatures`), the tabs it recorded and no close marked
  * closed close as `closeRecordedTabs` closes a job's tabs. Returns one line for each tab it closed or that stays open:
  * a tab that does not close is a line, and the step is done (T-01). With no Herdr it is one line, which counts the tabs
- * that stay open. The whole close ends by `LEFTOVER_CLOSE_MS`, so a hung Herdr cannot keep the sweep's unit past its
- * 300 s (R-103, Decision 23 (d)): once that passes it asks Herdr nothing more, names the tabs it did not reach in one
- * line, and the step is done, so the next daily run takes them.
+ * that stay open. The whole close ends by `LEFTOVER_CLOSE_MS` on `clock`, so a hung Herdr cannot keep the sweep's unit
+ * past its 300 s (R-103, Decision 23 (d)): once that passes it ends the call in flight, asks Herdr nothing more, names
+ * the tabs it did not reach in one line, and the step is done, so the next daily run takes them.
  */
-export async function closeLeftoverTabs(root: string): Promise<string[]> {
+export async function closeLeftoverTabs(root: string, clock: Clock = processClock()): Promise<string[]> {
 	const leftover = await leftoverTabs(root);
 	const count = leftover.reduce((sum, tabs) => sum + tabs.length, 0);
 	if (count === 0) {
@@ -409,14 +420,13 @@ export async function closeLeftoverTabs(root: string): Promise<string[]> {
 			`herdr is not available, so the ${count} leftover ${one ? "tab" : "tabs"} of finished jobs of closed features ${one ? "stays" : "stay"} open`,
 		];
 	}
-	const bound = leftoverBound();
-	const deadline = Date.now() + bound;
+	const bound: CloseBound = { deadline: clock.now() + LEFTOVER_CLOSE_MS, clock };
 	const named = (tab: RecordedTab) =>
 		`the leftover Herdr tab ${shownField(tab.tab)} of job ${shownField(basename(tab.jobDir))}`;
 	const lines: string[] = [];
 	const unreached: RecordedTab[] = [];
 	for (const tabs of leftover) {
-		const closed = await closeRecordedTabs(herdr, tabs, named, deadline);
+		const closed = await closeRecordedTabs(herdr, tabs, named, bound);
 		lines.push(...closed.lines);
 		unreached.push(...closed.unreached);
 	}
@@ -424,16 +434,10 @@ export async function closeLeftoverTabs(root: string): Promise<string[]> {
 		const left = unreached.map((tab) => `${shownField(tab.tab)} of job ${shownField(basename(tab.jobDir))}`);
 		const one = unreached.length === 1;
 		lines.push(
-			`the close of leftover Herdr tabs reached its bound of ${bound / 1000} s, so ${unreached.length} ${one ? "tab waits" : "tabs wait"} for the next daily run: ${left.join(", ")}`,
+			`the close of leftover Herdr tabs reached its bound of ${LEFTOVER_CLOSE_MS / 1000} s, so ${unreached.length} ${one ? "tab waits" : "tabs wait"} for the next daily run: ${left.join(", ")}`,
 		);
 	}
 	return lines;
-}
-
-/** The bound of the daily close of leftover tabs: `LEFTOVER_CLOSE_MS`, or the test knob in milliseconds (R-087). */
-function leftoverBound(): number {
-	const raw = Number(testKnob("LIMEN_LEFTOVER_TABS_MS"));
-	return Number.isFinite(raw) && raw > 0 ? raw : LEFTOVER_CLOSE_MS;
 }
 
 /**
@@ -459,20 +463,58 @@ async function leftoverTabs(root: string): Promise<RecordedTab[][]> {
 }
 
 /**
- * The label Herdr lists the tab `tab` with, read within `TAB_CALL_MS` and by `deadline`; undefined when Herdr lists no
- * such tab, and the failure's words when the read fails another way or its answer does not read, so the caller names
- * it (T-01).
+ * The label Herdr lists the tab `tab` with, read within `TAB_CALL_MS` and by the deadline of `bound`; undefined when
+ * Herdr lists no such tab, and the failure's words when the read fails another way or its answer does not read, so the
+ * caller names it (T-01).
  */
-function listedTab(
+async function listedTab(
 	herdr: string,
 	tab: string,
-	deadline: number,
-): { readonly label: string } | { readonly unread: string } | undefined {
-	const label = herdrAnswer(herdr, ["tab", "get", tab], TAB_LABEL, callBound(deadline));
+	bound: CloseBound,
+): Promise<{ readonly label: string } | { readonly unread: string } | undefined> {
+	const label = await closeCall(herdr, ["tab", "get", tab], TAB_LABEL, bound);
 	if (!(label instanceof LimenError)) {
 		return { label };
 	}
 	return herdrCodeOf(label) === "tab_not_found" ? undefined : { unread: label.message };
+}
+
+/**
+ * One Herdr call of a close of tabs, its outcome as `herdrAnswer` gives one, run beside the caller: it ends by
+ * `TAB_CALL_MS` of the machine's time, as each such call did, and by the deadline of `bound` on its clock, whose timer
+ * is armed before the call starts and ends it with SIGTERM, as the call's own bound does, so the daily close's bound
+ * passes on the tests' clock with no real wait (R-266). A clock that fails ends the call too, naming the failure.
+ */
+function closeCall<T>(
+	herdr: string,
+	args: readonly string[],
+	validator: Validator<T>,
+	bound: CloseBound,
+): Promise<T | LimenError> {
+	const { promise, resolve } = Promise.withResolvers<T | LimenError>();
+	const call: { cut?: string; child?: ChildProcess } = {};
+	const cut = (why: string) => {
+		call.cut ??= why;
+		call.child?.kill("SIGTERM");
+	};
+	const cancel = Number.isFinite(bound.deadline)
+		? bound.clock.after(
+				Math.max(0, bound.deadline - bound.clock.now()),
+				() => cut(`the call reached the close's bound of ${LEFTOVER_CLOSE_MS / 1000} s`),
+				(error) => cut(`the clock of the close's bound failed: ${error.message}`),
+			)
+		: () => {};
+	call.child = execFile(herdr, args, { encoding: "utf8", timeout: TAB_CALL_MS }, (error, stdout, stderr) => {
+		cancel();
+		const status = error === null ? 0 : typeof error.code === "number" ? error.code : null;
+		const failed = error !== null && status === null ? error : undefined;
+		resolve(
+			call.cut === undefined
+				? answerOf(args, validator, { error: failed, status, stdout, stderr })
+				: herdrFailed(call.cut, undefined),
+		);
+	});
+	return promise;
 }
 
 /** A tab to open for a job: its job, its label and folder, the log it shows, its mode, and the place it records. */
@@ -627,15 +669,32 @@ function herdrAnswer<T>(
 	timeout = 180_000,
 ): T | LimenError {
 	const result = spawnSync(herdr, args, { encoding: "utf8", timeout });
-	if (result.error) {
-		return herdrFailed(result.error.message, undefined);
+	return answerOf(args, validator, result);
+}
+
+/** How a Herdr call ran: the error of a call that did not run or was ended, its exit code, and its output. */
+type HerdrRun = {
+	readonly error?: Error | undefined;
+	readonly status: number | null;
+	readonly stdout: string;
+	readonly stderr: string;
+};
+
+/**
+ * The outcome of the Herdr call with `args` that ran as `ran` says, with no handler (T-01): its answer's `result`, or
+ * the whole answer when it holds none, read by `validator` (T-27 (2)); HERDR_FAILED with Herdr's words when the call
+ * did not run or exited with another code than 0; BAD_DATA, naming the call, when its answer does not read.
+ */
+function answerOf<T>(args: readonly string[], validator: Validator<T>, ran: HerdrRun): T | LimenError {
+	if (ran.error) {
+		return herdrFailed(ran.error.message, undefined);
 	}
-	if (result.status !== 0) {
-		const raw = result.stderr.trim() || result.stdout.trim() || `herdr ${args[0]} failed`;
+	if (ran.status !== 0) {
+		const raw = ran.stderr.trim() || ran.stdout.trim() || `herdr ${args[0]} failed`;
 		const said = parseJson("herdr's error", raw, HERDR_ERROR);
 		return said instanceof LimenError ? herdrFailed(raw, undefined) : herdrFailed(said.message ?? raw, said.code);
 	}
-	return parseJson(`herdr ${args.join(" ")}`, result.stdout || "{}", inResult(validator));
+	return parseJson(`herdr ${args.join(" ")}`, ran.stdout || "{}", inResult(validator));
 }
 
 /** HERDR_FAILED with `message`, Herdr's words, and `herdrCode`, the code Herdr's answer names. */

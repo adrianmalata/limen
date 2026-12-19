@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { appendFileSync, type FSWatcher, mkdirSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { atomicWriteSync, TEMPORARY_NAME } from "../src/atomic-write.ts";
+import { type Clock, systemClock } from "../src/clock.ts";
 import { transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../src/integrations/herdr.ts";
@@ -97,6 +98,8 @@ const REFRESH_TICKS = CACHE_REFRESH_MS / SWEEP_MS;
 // Herdr drops pane metadata after its TTL; an unchanged label is re-sent well before then.
 const METADATA_TTL_MS = 180_000;
 const METADATA_REFRESH_MS = 60_000;
+// The bound of one Herdr call of the hook, on the hook's clock, after which the call is killed (R-185, R-266).
+const HERDR_CALL_MS = 2_000;
 // The reason in the job's log of a wake counted because it entered no run (`countLostWakes`).
 const LOST_WAKE = `wake entered no run while the session stayed idle for ${CLAIM_STALE_MS / 1_000} s`;
 // More owed wakes than this at a coordinator's start go as one summary, so one start's context stays bounded and up to
@@ -349,6 +352,8 @@ type PendingDelivery = {
 type WakeSession = {
 	/** The hook's API, through which each wake goes (`injectWake`). */
 	readonly pi: Pick<PiApi, "sendMessage">;
+	/** The clock of the bound of each Herdr call (`herdrCall`): the machine's, or a test's manual clock (R-266). */
+	readonly clock: Clock;
 	watcher: FSWatcher | undefined;
 	sweepTimer: NodeJS.Timeout | undefined;
 	changeTimer: NodeJS.Timeout | undefined;
@@ -410,9 +415,9 @@ type WakeSession = {
 	/** Settles once every registration of the project in the seat folder that a session start began has settled. */
 	registrations: Promise<void>;
 	/**
-	 * One promise for each Herdr call still running; a call's own end, by exit or by its timeout, settles and drops it.
-	 * The timeout kills with SIGKILL, which a Herdr child cannot ignore as it can SIGTERM, so each call ends within it
-	 * and the shutdown's wait has that bound (R-185 review round 1, F2).
+	 * One promise for each Herdr call still running; a call's own end, by exit or by its bound, settles and drops it.
+	 * The bound, a timer on `clock`, kills with SIGKILL, which a Herdr child cannot ignore as it can SIGTERM, so each
+	 * call ends within it and the shutdown's wait has that bound (R-185 review round 1, F2; R-266).
 	 */
 	readonly herdrCalls: Set<Promise<void>>;
 	readonly pendingDeliveries: Map<string, PendingDelivery>;
@@ -442,11 +447,15 @@ type WakeSession = {
 /**
  * The coordinator's wake hook (A-033): it makes the session's state, one `WakeSession`, and registers each handler and
  * the `limen` command through a named function that takes it. In a job's session it registers neither the sleep guard,
- * since a job's sleep is a stall the wrapper watches, nor the command.
+ * since a job's sleep is a stall the wrapper watches, nor the command. Pi gives it only `pi`, so its Herdr calls run
+ * on the machine's clock; an in-process test hands it a manual `clock` (R-266).
  */
-export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "registerCommand">): void {
+export default function limenWake(
+	pi: Pick<PiApi, "on" | "sendMessage" | "registerCommand">,
+	clock: Clock = systemClock,
+): void {
 	markHookStart("wake");
-	const hook = wakeSession(pi);
+	const hook = wakeSession(pi, clock);
 	startInSession(pi, hook);
 	enterWakes(pi, hook);
 	answerWakes(pi, hook);
@@ -460,10 +469,14 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 	registerLimenCommand(pi, hook);
 }
 
-/** The state of the hook before any session starts: inactive, with no session, no watcher and no timer. */
-function wakeSession(pi: Pick<PiApi, "sendMessage">): WakeSession {
+/**
+ * The state of the hook before any session starts: inactive, with no session, no watcher and no timer, its Herdr calls
+ * bounded on `clock`.
+ */
+function wakeSession(pi: Pick<PiApi, "sendMessage">, clock: Clock): WakeSession {
 	return {
 		pi,
+		clock,
 		watcher: undefined,
 		sweepTimer: undefined,
 		changeTimer: undefined,
@@ -873,15 +886,22 @@ function closeClaim(claim: string): void {
 		}
 	}
 }
-/** Runs Herdr with `args`; Herdr reporting is advisory, so a call that cannot start is the process's side failure. */
+/**
+ * Runs Herdr with `args`; Herdr reporting is advisory, so a call that cannot start is the process's side failure. The
+ * call's bound is an explicit timer on the hook's clock, which sends SIGKILL as Node's own timeout of the call did;
+ * Node's timer lay where no clock of Limen's reaches, so a test waited it out (R-266). A clock that fails kills the
+ * call at once and is the process's side failure too.
+ */
 function herdrCall(hook: WakeSession, args: readonly string[]): void {
 	const target = hook.herdr;
 	if (!target) {
 		return;
 	}
 	const call = Promise.withResolvers<void>();
+	let cancel = () => {};
 	const child = bestEffortSync(keptSink(hook), "Herdr", () =>
-		execFile(target.binary, args, { timeout: 2_000, killSignal: "SIGKILL" }, () => {
+		execFile(target.binary, args, () => {
+			cancel();
 			hook.herdrCalls.delete(call.promise);
 			call.resolve();
 		}),
@@ -889,6 +909,14 @@ function herdrCall(hook: WakeSession, args: readonly string[]): void {
 	if (child === undefined) {
 		return;
 	}
+	cancel = hook.clock.after(
+		HERDR_CALL_MS,
+		() => child.kill("SIGKILL"),
+		(error) => {
+			child.kill("SIGKILL");
+			keptSink(hook).add({ channel: "the bound of a Herdr call", error });
+		},
+	);
 	child.unref();
 	hook.herdrCalls.add(call.promise);
 }

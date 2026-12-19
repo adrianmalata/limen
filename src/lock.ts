@@ -4,8 +4,10 @@
 // pid, or the start time under that pid is gone; an owner the system cannot describe is kept. A gone owner's lock is
 // taken over under a claim on the record found dead, which is itself a lock of this module, and is moved aside only
 // while it still holds that record, so a lock taken after "found dead" is never moved (D-029). A wait is bounded at
-// 60 s and ends in LOCK_TIMEOUT, class transient (T-02); a caller that holds another lock can ask for one attempt
-// instead. A folder moved under its own lock takes the lock with it, and the lock is released at its new place (R-101).
+// 60 s on the process's clock (src/clock.ts, R-266), while its 25 ms re-read of the lock stays real time, since a
+// release raises no event here, and ends in LOCK_TIMEOUT, class transient (T-02); a caller that holds another lock can
+// ask for one attempt instead. A folder moved under its own lock takes the lock with it, and the lock is released at
+// its new place (R-101).
 // A caller that may not write where a lock lives reads it only: what holds it, or a wait under the same bound while a
 // live owner holds it (D-164). The coordinator's registration names its process as a lock record names its owner and
 // takes the same rule of a gone owner (src/runtime/coordinator-registration.ts). Only this file names a lock file: a
@@ -17,6 +19,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { atomicRename, atomicWrite } from "./atomic-write.ts";
 import { at, either, isoTime, matching, numberIn, object, optional, parseJson } from "./boundary.ts";
+import { type Bound, boundOn, type Clock, processClock } from "./clock.ts";
 import { testKnob } from "./config.ts";
 import { failureOf, LimenError } from "./outcome.ts";
 import { BOOT_ID, type ProcessQueryOutcome, platform } from "./platform/platform.ts";
@@ -85,6 +88,11 @@ export type LockOptions = {
 	readonly fileMode?: number;
 	/** The injection point of the tests (D-029). Limen's own callers never pass it, and no setting does (T-03). */
 	readonly pause?: (step: LockStep, lock: string) => Promise<void>;
+	/**
+	 * The clock of the wait's bound: the process's (`processClock`), unless an in-process test hands its own
+	 * (src/clock.ts), which Limen's own callers never do.
+	 */
+	readonly clock?: Clock;
 };
 
 /** What the system says now about an owner's pid: the current boot, the process with that pid, and whether it answers. */
@@ -255,19 +263,26 @@ export async function readHolder(guarded: Guarded): Promise<LockHolder> {
  * LOCK_TIMEOUT. For a caller that may read the lock's folder and not write there, as `github disconnect` in the
  * poller's state (D-164).
  */
-export async function waitWhileHeld(guarded: Guarded, options: Pick<LockOptions, "pause"> = {}): Promise<void> {
+export async function waitWhileHeld(
+	guarded: Guarded,
+	options: Pick<LockOptions, "pause" | "clock"> = {},
+): Promise<void> {
 	const path = lockPath(guarded);
-	const bound = waitBound();
-	const deadline = Date.now() + bound;
-	let waits = 0;
-	for (let owned = await readLock(path); owned !== undefined; owned = await readLock(path)) {
-		if (await abandoned(owned)) {
-			return;
+	let bound: Bound | undefined;
+	try {
+		let waits = 0;
+		for (let owned = await readLock(path); owned !== undefined; owned = await readLock(path)) {
+			if (await abandoned(owned)) {
+				return;
+			}
+			bound ??= waitBound(options);
+			if (bound.passed()) {
+				throw timedOut(path, owned);
+			}
+			await waiting(path, waits++, options);
 		}
-		if (Date.now() >= deadline) {
-			throw timedOut(path, owned, bound);
-		}
-		await waiting(path, waits++, options);
+	} finally {
+		bound?.cancel();
 	}
 }
 
@@ -293,20 +308,24 @@ async function lockedAt<T>(path: string, operation: () => Promise<T>, options: L
 /** Takes the lock `path`: at once when it is free or abandoned, else after its owner releases it (`wait`). */
 async function acquire(path: string, options: LockOptions): Promise<Held | undefined> {
 	await mkdir(dirname(path), { recursive: true });
-	const bound = waitBound();
-	const deadline = Date.now() + bound;
-	for (let waits = 0; ; waits++) {
-		const tried = await tryToTake(path, options);
-		if ("token" in tried) {
-			return tried;
+	let bound: Bound | undefined;
+	try {
+		for (let waits = 0; ; waits++) {
+			const tried = await tryToTake(path, options);
+			if ("token" in tried) {
+				return tried;
+			}
+			if (options.mode === "skip") {
+				return undefined;
+			}
+			bound ??= waitBound(options);
+			if (bound.passed()) {
+				throw timedOut(path, tried.busy);
+			}
+			await waiting(path, waits, options);
 		}
-		if (options.mode === "skip") {
-			return undefined;
-		}
-		if (Date.now() >= deadline) {
-			throw timedOut(path, tried.busy, bound);
-		}
-		await waiting(path, waits, options);
+	} finally {
+		bound?.cancel();
 	}
 }
 
@@ -557,18 +576,20 @@ function ownerOf(value: unknown, field: string): LockRecord | number {
 	return either(recordOf, numberIn({ integer: true, min: 1, max: MAX_PID }))(value, field);
 }
 
-/** The wait bound: 60 s, or the test knob `LIMEN_LOCK_WAIT_MS` (src/config.ts) in milliseconds. */
-function waitBound(): number {
-	const raw = Number(testKnob("LIMEN_LOCK_WAIT_MS"));
-	return Number.isFinite(raw) && raw > 0 ? raw : WAIT_MS;
+/**
+ * The bound of a wait on a live owner, 60 s on the clock of `options` (src/clock.ts), armed once a call first finds the
+ * lock busy, so a call that takes its lock at once arms no timer; a test moves the tests' clock past it (R-266).
+ */
+function waitBound(options: Pick<LockOptions, "clock">): Bound {
+	return boundOn(options.clock ?? processClock(), WAIT_MS);
 }
 
 /** The end of a wait (T-02: transient, safe to retry): the lock, its owner and what to do, with no next command. */
-function timedOut(path: string, owned: Owned | undefined, boundMs: number): LimenError {
+function timedOut(path: string, owned: Owned | undefined): LimenError {
 	return new LimenError({
 		class: "transient",
 		code: "LOCK_TIMEOUT",
-		message: `${path} is still held after ${boundMs / 1000} s by ${describeOwner(owned)}; ${hint(path, owned)}`,
+		message: `${path} is still held after ${WAIT_MS / 1000} s by ${describeOwner(owned)}; ${hint(path, owned)}`,
 		next: null,
 	});
 }

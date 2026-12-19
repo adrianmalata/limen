@@ -216,7 +216,8 @@ test("a Check that outlives its time limit is timed out with its whole scope, a 
 		`- AC-1 Check [timeout: 1m]: \`setsid sh -c 'echo $$ > ${pidFile}; exec sleep 600' & sleep 600\``,
 	]);
 	// One minute's move passes the Check's own limit, which the default of 30 minutes would outlast; the Check and the
-	// child it detached end on the TERM, so the grace before the KILL (R-264) is not waited for.
+	// child it detached end on the TERM, so the grace before the KILL (R-264) is not waited for. The Check ran for less
+	// than the minute the move passed, so a limit back on the machine's time fails the test (R-266 Decision 2 (a)).
 	const id = await checkRunning(p, marks, pidFile, t.signal);
 	await advanceClock(p, MINUTE_MS);
 	assert.equal(waitJob(p, id), "done");
@@ -227,8 +228,10 @@ test("a Check that outlives its time limit is timed out with its whole scope, a 
 			outcome: onlyRun(p, id).outcome,
 			result: [result?.id, result?.exit, result?.signal, result?.timedOut],
 			detached: (await platform.processInfo(detached)).kind,
+			withinTheMinute: (result?.ms ?? MINUTE_MS) < MINUTE_MS,
 		},
-		{ outcome: "failed", result: ["AC-1", null, "SIGTERM", true], detached: "absent" },
+		{ outcome: "failed", result: ["AC-1", null, "SIGTERM", true], detached: "absent", withinTheMinute: true },
+		`the Check ran ${result?.ms} ms`,
 	);
 });
 
@@ -237,6 +240,8 @@ test("a Check that outlives its time limit is timed out with its whole scope, a 
 // decided: a clock that cannot time it ends it at once, the scope ends, the result stands, and the job's log names the
 // clock's failure. One minute's move passes the limit (R-265 Decision 1); the clock breaks once the tests' systemctl
 // logged the TERM to the Check's scope, which comes after the limit, after the job's end, so no other timer waits on it.
+// The Check ran for less than the minute the move passed, so a limit back on the machine's time fails the test (R-266
+// Decision 2 (a)).
 test("a Check past its time limit whose grace's clock fails is ended with its scope at once, counts as timed out, and the job's log names the clock's failure", async (t) => {
 	const p = await fresh(t);
 	const marks = join(p.parent, "marks");
@@ -258,9 +263,10 @@ test("a Check past its time limit whose grace's clock fails is ended with its sc
 			result: [result?.id, result?.exit, result?.signal, result?.timedOut],
 			deaf: (await platform.processInfo(deaf)).kind,
 			line: jobFile(p, id, "log").includes(line),
+			withinTheMinute: (result?.ms ?? MINUTE_MS) < MINUTE_MS,
 		},
-		{ result: ["AC-1", null, "SIGKILL", true], deaf: "absent", line: true },
-		jobFile(p, id, "log"),
+		{ result: ["AC-1", null, "SIGKILL", true], deaf: "absent", line: true, withinTheMinute: true },
+		`the Check ran ${result?.ms} ms\n${jobFile(p, id, "log")}`,
 	);
 });
 

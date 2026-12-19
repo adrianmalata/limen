@@ -18,7 +18,7 @@ import {
 	registrationFile,
 } from "../../src/runtime/coordinator-registration.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
-import { withEnvironment } from "../environment.ts";
+import { withEnvironment, withoutClock } from "../environment.ts";
 import { fakeCgroup, OTHER_BOOT } from "../test-project.ts";
 
 /** A pid above every Linux pid_max, so no process ever has it. */
@@ -182,10 +182,11 @@ test("the function holds for a grandchild of the registered coordinator, a proce
 
 // R-131 review round 1, finding 8: every reader refuses the whole registration for one session id that is no Pi
 // session id, so the one writer checks it first; while another process holds the registration's lock, a check made
-// only under that lock would end in LOCK_TIMEOUT instead.
+// only under that lock would end in LOCK_TIMEOUT instead, here at once with the clock's BAD_DATA, since this process's
+// clock does not read (`withoutClock`, R-266).
 test("BAD_DATA: adding a session id that is no Pi session id refuses before the registration's lock and writes nothing", async (t) => {
 	const root = await registeredHere(t);
-	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "100" });
+	withoutClock(t, root);
 	const before = await readFile(registrationFile(root), "utf8");
 	await withLock({ file: registrationFile(root) }, () =>
 		assert.rejects(

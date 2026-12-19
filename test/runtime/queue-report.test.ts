@@ -1,10 +1,14 @@
-// src/runtime/queue-report.ts: the gate line of `limen seat queue` names the wait's two thresholds after the settle.
+// src/runtime/queue-report.ts: the gate line of `limen seat queue` names the wait's two thresholds after the settle,
+// and the report reads its clock's time after its sample of the load.
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import type { Clock } from "../../src/clock.ts";
 import { queueReport } from "../../src/runtime/queue-report.ts";
 import { withEnvironment } from "../environment.ts";
+import { manualClock } from "../manual-clock.ts";
 import { queueSeat } from "../test-project.ts";
 
 /**
@@ -38,4 +42,25 @@ test("the line of the off gate in seat queue names no thresholds", async (t) => 
 		'start gate off (start-gate.json is "off"): detached jobs start at once',
 		"queue empty",
 	]);
+});
+
+// R-265's review round 1 note 3, R-266 Decision 2 (c): the report read its clock's time before the load's sample of up
+// to 2 s, where it had read the machine's time after it, so its settle showed longer and each wait shorter by the
+// sample. The clock here turns the reading closed when its time is read, so a report that read the time before the
+// sample would show the gate closed.
+test("seat queue reads its clock's time after its sample of the load, so the sample shows the reading from before that time", async (t) => {
+	const home = await queueSeat(t);
+	const reading = join(home, "start-reading.json");
+	await writeFile(reading, JSON.stringify({ cpuIdle: 90, memoryFree: 80 }));
+	withEnvironment(t, { LIMEN_START_READING: reading });
+	const { clock } = manualClock(Date.parse("2026-01-05T09:00:00.000Z"));
+	const read: Clock = {
+		...clock,
+		now: () => {
+			writeFileSync(reading, JSON.stringify({ cpuIdle: 10, memoryFree: 80 }));
+			return clock.now();
+		},
+	};
+	const [gateLine] = (await queueReport(read)).split("\n");
+	assert.equal(gateLine, `${OPEN}; diagnose after 30m, fail after 2h`);
 });

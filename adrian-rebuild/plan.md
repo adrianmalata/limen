@@ -4901,7 +4901,7 @@ Columns:
 | R-260 | T-18's words leave the code: identifiers and texts say project, activity, group registry and the GitHub module | 9 | T-18, D-146, D-280 | R-259 | L | delegated | night | yes | — | — | done |
 | R-264 | The wrapper's limits and the TERM's grace run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258 | M | delegated | night | — | — | — | done |
 | R-265 | The start queue's thresholds and settle and a Check's limit run on the clock | 9 | T-31, T-03, D-278, D-281 | R-258, R-264 | M | delegated | night | — | — | — | done |
-| R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | ready (D-281) |
+| R-266 | The other limits tests wait out run on the clock, and a scan holds the class at zero | 9 | T-31, T-03, D-278, D-281 | R-258, R-264, R-265 | M | delegated | night | — | — | — | done |
 | R-261 | Code constants reach the docs in generated sections with staleness and width tests | 9 | A-084, T-02, T-10, D-282 | R-258, R-264, R-265, R-266 | M | delegated | night | — | — | — | ready (D-282) |
 | R-262 | The job and command docs say what the final code does | 9 | A-084, T-18, D-282 | R-261 | M | delegated | night | — | — | — | ready (D-282) |
 | R-263 | The setup and seat docs say what the final code and the seat do, and name no one | 9 | A-084, T-18, T-21, D-282 | R-261, R-262, R-267 | M | delegated | night | — | — | — | ready (D-282) |
@@ -7250,28 +7250,41 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-129` (2026-12-18, from about 17:20 CET): `close-previous` closed `limen-rebuild-128`; `log-previous` ran.
-R-265 by the protocol: the implementer's `BLOCKED` before any change (a test project's still clock and the queue's
-settle) settled under D-183 as Decision 2 ((a): `start-gate.json`'s `settle` takes `"0s"`, off; R-266 Decision 1: the
-scan does not count it), resumed → `DONE`; gate 4601/4602 (a queue test of `test/cli/spawn.test.ts`: equal queue stamps on a
-still clock; Decision 3); `fails-before.mjs` 11 failed and 6 cancelled of 256 at `fadc3153`; a fresh implementer moved that
-test's clock 1 s between two spawns; gate 4602/4602, tools 873/873; review PASS in round 1, four notes (1–3 to R-266
-Decision 2, 4 to Open points); R-265 `done`. Q-191 (the night) asked with a push after a D-250
-check of its sheet (version 2); Adrian: "zgoda na rekomendację" at about 19:15, recorded as D-283 with the `ticket.md` of R-261, R-262,
-R-263 and R-267 (written from D-282 and `evidence/inventories/R-081.md`, their grep criteria run at `6a45e200`), each
-`ready (D-282)`, and step 9.4 in `## Deployment`; then D-024's preflight and `night.mjs --until 08:00`.
+`limen-rebuild-129` (2026-12-19, again from about 07:20 CET, after the night of D-283): `log-previous` moved the night's
+entry (R-266's implementer `DONE`; its gate killed at D-212's 1800000 ms; `cannot-wait` at about 22:55, nothing
+committed). R-266 from protocol step 4: `compare --git` → within its limits; gate 4614/4614, tools 873/873 (1594 s);
+`fails-before.mjs` 22 of 180 fail at `6a45e200` (18 of them whole files at load, so the implementer's in-tree runs are
+AC-7's proof, D-276 (4)); review PASS in round 1, five notes (note 4, a home path in `Next`'s copies, fixed in
+`plan.md`, the log's new copies and `evidence/inventories/R-078-texts.md`, the log at HEAD being append-only; notes 1–3 to Open points; note 5 already one);
+R-266 `done`.
 
-Next (for the night run of D-283 and the day session after it, written by `limen-rebuild-129`, 2026-12-18, about 19:20;
-stage 9 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-266,
-R-267, R-261, R-262, R-263 and R-081):
+Next (for the day session after the night of D-283, written by `limen-rebuild-129`, 2026-12-18, about 19:20, and
+brought up to date by the night run at about 22:55;
+stage 9 goes on, the prompt's stage 5; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; left: R-266
+(`active`, its change uncommitted in the working tree), R-267, R-261, R-262, R-263 and R-081; the night of D-283 ended
+`cannot-wait` at about 22:55, see its entry):
 0. The night's settlements (R-259 Decisions 2 and 3, R-082 Decisions 3–5, R-260 Decision 2, R-085 Decisions 2 and 3)
    were listed to Adrian at about 11:00 on 2026-12-18; he answered nothing yet on them.
-1. The night of D-283, `--until 08:00`: R-266, R-261, R-262, R-267, R-263 (protocol step 1: the lowest ID whose
-   dependencies are `done`; R-263 waits for R-267), each `ready`. R-266 holds
-   Decisions 1 and 2 (the settle's "0s" outside its scan; R-265's review notes 1–3). The test project's clock stands still
-   (`test/test-project.ts`), so a test whose result depends on the order of two stamps moves the clock between them
-   (R-265 Decision 3). A reviewer's prompt names the sections `## Criteria`, `## Findings`, `## Taste questions`, says
-   that line 1 is `PASS` or `FAIL` alone and that `## Criteria` holds one line per criterion and nothing else.
+1. R-266 is `done` (2026-12-19). Its night notes, kept for the record: by day from protocol step 4, first `review-guard.mjs compare --git node_modules/.rebuild-review/R-266.git
+   adrian-rebuild/R-266-other-limits-clock-scan/ticket.md` (exit 0 expected); no fresh implementer, since its run ended
+   `DONE` and was not cut (the resume rule of `## Agents` is for a cut run); the gate and `fails-before.mjs` as
+   background tasks (D-176), the latter's run into `outcome.md` → `## Fails before`; then the review. The implementer's
+   deviations for the review (draft `outcome.md`): a file clock appends a sign `armed/<pid>` beside the clock file for
+   each timer it arms (code in `src/clock.ts` that only tests read); Herdr's close calls are an `execFile` beside the
+   caller, ended by a clock timer; `boundOn` in `src/clock.ts` and `LockOptions.clock`; the scan's knob list is literal,
+   with a test against the registry. R-266 holds Decisions 1 and 2 (the settle's "0s" outside its scan; R-265's review
+   notes 1–3). The test project's clock stands still (`test/test-project.ts`), so a test whose result depends on the
+   order of two stamps moves the clock between them (R-265 Decision 3). A reviewer's prompt names the sections
+   `## Criteria`, `## Findings`, `## Taste questions`, says that line 1 is `PASS` or `FAIL` alone and that
+   `## Criteria` holds one line per criterion and nothing else. Then R-261, R-262, R-267, R-263 (each `ready`; R-263
+   waits for R-267). Before any further night, D-212's 1800000 ms no longer holds a gate (tonight about 36 min with
+   `tsc`, Biome and the tools; R-264's tests alone 32.8 min by day): a `Tools:` change by D-105's form raising
+   `BASH_MAX_TIMEOUT_MS` in `night.mjs` (for example to 3600000; the bundle of 2.1.336 capped none,
+   `evidence/night-bash-limit/ticket.md` fact 2, to check again in today's 2.1.352) with its test "D-212: …" in
+   `tools/test-night.mjs`, settled under D-183 as D-212 was, or no night can gate a ticket. The night's diagnosis files
+   `node_modules/.rebuild-review/R-266.diag`, `.diag2`, `.ab-head` and `.ab-work` are ignored and harmless; the cut gate
+   and the cut diagnosis may have left test projects in `~/.cache/limen-rebuild-gate/` (at 22:10 two job runners of
+   `lim-project-121nqt` with a fake engine's `sleep 600` still ran) and in the system temp folder, for Adrian to remove.
 2. By day after the night: R-081's own `ticket.md` with D-282 in `## Decisions` (then `Run` `night`, D-054 (3); it
    depends on R-261–R-263), and item 3's GitHub step of the sheet (private vulnerability reporting, off today) into
    `## Deployment` with R-081; the night's questions and settlements (D-227).
@@ -7283,7 +7296,7 @@ R-267, R-261, R-262, R-263 and R-081):
    `EACCES` read and on the release's `.git` and `node_modules`. The coordinators were asked to `/quit` (D-247 (2));
    the group proof repository `limen-group-proof` and the research account stay installed.
 5. Stray files for Adrian (`rm` and `mv` are denied to the sessions): R-264's implementer's copy of `a4433467`,
-   `~/.cache/limen-rebuild-gate/r264-before-01GQPp` (55 MB; `! rm -r /home/adrianmalata/.cache/limen-rebuild-gate/r264-before-01GQPp`); `/tmp/r214-round2-fails-before.txt` and
+   `~/.cache/limen-rebuild-gate/r264-before-01GQPp` (55 MB; `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`); `/tmp/r214-round2-fails-before.txt` and
    `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); today's
    `node_modules/.rebuild-review/R-252.status-head-0` to `-9`, the night's `r254-explore.mjs` and the implementers'
    files there are ignored and harmless.

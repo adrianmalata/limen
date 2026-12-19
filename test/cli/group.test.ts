@@ -41,6 +41,7 @@ import {
 	liveProcess,
 	memberEnv,
 	moduleRequest,
+	pastArmedLimit,
 	publishTeams,
 	type RunOptions,
 	ranGroup,
@@ -871,17 +872,21 @@ async function lingering(p: TestProject) {
 	return run;
 }
 
+/** How long `group stop` waits for each member it stopped to end, 6 s on its clock (src/job/group-control.ts). */
+const MEMBER_END_MS = 6_000;
+
 // T-02: a member that the stop signalled and that has not ended within the stop's wait may still end, and the same
-// stop run again stops or checks it again, so the stop exits 3, which a timer retries. The one wait is the stop's own.
+// stop run again stops or checks it again, so the stop exits 3, which a timer retries. The one wait is the stop's own,
+// which ran on the machine's time until R-266; the project's clock moves past it once it is armed.
 test("GROUP_STOP_INCOMPLETE: group stop of a member still live after the stop's wait exits 3 and names the same stop in next", async (t) => {
 	const p = await testProject({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const env = await asCoordinator(p);
 	const run = await lingering(p);
-	const stop = limen(p, ["group", "stop", run.id], { env });
+	const stop = await pastArmedLimit(p, ["group", "stop", run.id], MEMBER_END_MS, t.signal, { env });
 	assert.deepEqual(
-		[stop.status, readOutcome(stop)],
-		[3, { class: "transient", code: "GROUP_STOP_INCOMPLETE", next: `limen group stop ${run.id}` }],
+		[stop.armed, stop.status, readOutcome(stop)],
+		[true, 3, { class: "transient", code: "GROUP_STOP_INCOMPLETE", next: `limen group stop ${run.id}` }],
 		stop.stderr,
 	);
 });

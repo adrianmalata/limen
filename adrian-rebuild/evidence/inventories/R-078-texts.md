@@ -2,7 +2,7 @@
 
 # R-078 texts inventory (read-only, HEAD `655332ba`, branch `adrian-rebuild`)
 
-Scope: the texts R-078 owns ("The research prompts and the synthesis rule say what the code does", `adrian-rebuild/plan.md:4322`), what the code does now for each claim, which sentences are false, which tests pin the texts, and the constraints on new texts. All paths are relative to `/home/adrianmalata/limen`. `ar/` = `adrian-rebuild/`.
+Scope: the texts R-078 owns ("The research prompts and the synthesis rule say what the code does", `adrian-rebuild/plan.md:4322`), what the code does now for each claim, which sentences are false, which tests pin the texts, and the constraints on new texts. All paths are relative to the repository root. `ar/` = `adrian-rebuild/`.
 
 ## 0. Sources that name R-078 (verbatim excerpts)
 

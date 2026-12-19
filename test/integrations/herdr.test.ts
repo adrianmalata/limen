@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { closeJobTabs, closeLeftoverTabs } from "../../src/integrations/herdr.ts";
 import { withEnvironment } from "../environment.ts";
+import { manualClock } from "../manual-clock.ts";
 import { type HerdrState, herdrFake, recordTab, writeRecord } from "../test-project.ts";
 
 type Tabs = HerdrState["tabs"];
@@ -88,14 +89,36 @@ test("a run from a Herdr pane leaves the tab of its own pane, though Herdr lists
 	assert.deepEqual([await closeLeftoverTabs(root), closes()], [[], []]);
 });
 
+/** The wait before the one retry of a tab's close, 1 s on the closer's clock (src/integrations/herdr.ts). */
+const RETRY_MS = 1_000;
+
+/**
+ * The lines of `closing`, a close of tabs on the manual clock `clock` that meets one refusal, once its retry's wait is
+ * armed and the clock moved past it, and the deadlines on the clock when that wait was armed. A close whose wait is not
+ * on the clock ends by itself, with no such deadline, which the test then shows (R-266).
+ */
+async function pastRetry(clock: ReturnType<typeof manualClock>, closing: Promise<string[]>) {
+	await Promise.race([clock.armed(RETRY_MS), closing]);
+	const armed = clock.pending();
+	clock.advance(RETRY_MS);
+	return { lines: await closing, armed };
+}
+
 // D-097 (4) (k), T-01: a tab that does not close is reported and the step is done, as `closeJobTab` closes one.
+// R-266: the retry's 1 s ran on the machine's time, which each such test waited out.
 test("a leftover tab that does not close after one retry is a line, and the step is done", async (t) => {
 	const { root, closes } = await project(t, { "w1:t1": { label: "F012 demo · done" } }, { refuse: ["w1:t1"] });
 	const dir = await finishedJob(root, ID, "F012 demo", { log: "w1:t1" });
-	const lines = await closeLeftoverTabs(root);
+	const clock = manualClock();
+	const { lines, armed } = await pastRetry(clock, closeLeftoverTabs(root, clock.clock));
 	assert.deepEqual(
-		[lines, closes(), readFileSync(join(dir, "log"), "utf8").includes("failed after one retry (busy)")],
-		[[`the leftover Herdr tab w1:t1 of job ${ID} did not close; its log says why`], ["w1:t1", "w1:t1"], true],
+		[lines, armed, closes(), readFileSync(join(dir, "log"), "utf8").includes("failed after one retry (busy)")],
+		[
+			[`the leftover Herdr tab w1:t1 of job ${ID} did not close; its log says why`],
+			[RETRY_MS],
+			["w1:t1", "w1:t1"],
+			true,
+		],
 	);
 });
 
@@ -109,10 +132,18 @@ test("each line of a leftover tab that stays open shows the recorded tab id and 
 		unread: { [unread]: "daemon gone\nclosed the leftover Herdr tab w1:t9" },
 	});
 	await finishedJob(root, ID, "F012 demo", { log: refused, diff: unread });
-	assert.deepEqual(await closeLeftoverTabs(root), [
-		`the leftover Herdr tab w1:t1\\nretired 2026-11-24-fake-5e6f7a8b to /tmp of job ${ID} did not close; its log says why`,
-		`the leftover Herdr tab w1:t2\\u001b[2J of job ${ID} stays open: herdr tab get failed (daemon gone\\nclosed the leftover Herdr tab w1:t9)`,
-	]);
+	const clock = manualClock();
+	const { lines, armed } = await pastRetry(clock, closeLeftoverTabs(root, clock.clock));
+	assert.deepEqual(
+		[armed, lines],
+		[
+			[RETRY_MS],
+			[
+				`the leftover Herdr tab w1:t1\\nretired 2026-11-24-fake-5e6f7a8b to /tmp of job ${ID} did not close; its log says why`,
+				`the leftover Herdr tab w1:t2\\u001b[2J of job ${ID} stays open: herdr tab get failed (daemon gone\\nclosed the leftover Herdr tab w1:t9)`,
+			],
+		],
+	);
 });
 
 test("with no Herdr the daily step is one line, and it closes nothing", async (t) => {
@@ -171,35 +202,53 @@ test("a new tab recorded in a place marked closed is asked about and closed", as
 	);
 });
 
+/** The bound of the daily close of leftover tabs, 60 s on the sweep's clock (src/integrations/herdr.ts). */
+const LEFTOVER_CLOSE_MS = 60_000;
+
 // R-103 Decision 23 (d): with a hung Herdr each tab cost up to 10 s, so about 30 tabs passed the sweep unit's 300 s.
 // R-103, review round 1, F5: the test asserts what the bound decides, not how fast the fake Herdr starts, which a slow
 // host does not decide: the tab it reached stays open with its failure, each tab past the bound is named and asked
-// nothing, and the call it made ended by the bound, not by its own 10 s.
+// nothing, and the call it made ended by the bound, not by its own 10 s. R-266: the bound ran on the machine's time,
+// which a knob of 300 ms cut, so the test waited it out; the call's own 10 s still run on the machine's time.
 test("on a Herdr that hangs the daily close stops at its bound, names the tabs it did not reach in one line, and is done", async (t) => {
 	const { root, calls } = await project(t, { "w1:t1": { label: "F012 demo · done" } }, { hang: true });
 	await finishedJob(root, ID, "F012 demo", { log: "w1:t1", diff: "w1:t2" });
 	await finishedJob(root, "2026-11-24-f012-more-5e6f7a8b", "F012 more", { log: "w1:t3" });
-	withEnvironment(t, { LIMEN_LEFTOVER_TABS_MS: "300" });
-	const started = Date.now();
-	const lines = await closeLeftoverTabs(root);
+	const clock = manualClock();
+	const closing = closeLeftoverTabs(root, clock.clock);
+	// The close's first call arms its end at the close's bound; a close whose bound is not on the clock ends by itself.
+	await Promise.race([clock.armed(LEFTOVER_CLOSE_MS), closing]);
+	const armed = clock.pending();
+	clock.advance(LEFTOVER_CLOSE_MS - 1);
+	const before = clock.pending();
+	clock.advance(1);
+	const lines = await closing;
 	const asked = calls().map(([, , tab]) => tab);
 	assert.deepEqual(
+		[[armed, before, clock.pending()], lines.length, lines.at(-1), asked.filter((tab) => tab !== "w1:t1"), lines[0]],
 		[
-			lines.length,
-			lines.at(-1),
-			asked.filter((tab) => tab !== "w1:t1"),
-			new RegExp(`^the leftover Herdr tab w1:t1 of job ${ID} stays open: herdr tab get failed`).test(lines[0] ?? ""),
-			Date.now() - started < 10_000,
-		],
-		[
+			[[LEFTOVER_CLOSE_MS], [LEFTOVER_CLOSE_MS], []],
 			2,
-			`the close of leftover Herdr tabs reached its bound of 0.3 s, so 2 tabs wait for the next daily run: w1:t2 of job ${ID}, w1:t3 of job 2026-11-24-f012-more-5e6f7a8b`,
+			`the close of leftover Herdr tabs reached its bound of 60 s, so 2 tabs wait for the next daily run: w1:t2 of job ${ID}, w1:t3 of job 2026-11-24-f012-more-5e6f7a8b`,
 			[],
-			true,
-			true,
+			`the leftover Herdr tab w1:t1 of job ${ID} stays open: herdr tab get failed (the call reached the close's bound of 60 s)`,
 		],
 		lines.join("\n"),
 	);
+});
+
+// T-01, R-264 Decision 3 (a): the close's bound is a timer on the sweep's clock, so a clock that fails ends the call it
+// bounds at once, named, and never lets a hung Herdr hold the close past the bound it could not time.
+test("on a Herdr that hangs, a close whose clock fails ends the call in flight at once, and its line names the clock's failure", async (t) => {
+	const { root } = await project(t, { "w1:t1": { label: "F012 demo · done" } }, { hang: true });
+	await finishedJob(root, ID, "F012 demo", { log: "w1:t1" });
+	const clock = manualClock();
+	const closing = closeLeftoverTabs(root, clock.clock);
+	await Promise.race([clock.armed(LEFTOVER_CLOSE_MS), closing]);
+	const failure = clock.fail();
+	assert.deepEqual(await closing, [
+		`the leftover Herdr tab w1:t1 of job ${ID} stays open: herdr tab get failed (the clock of the close's bound failed: ${failure.message})`,
+	]);
 });
 
 // D-096 (3) (i), R-103 Decision 21: land's `cleaned` step, ticket done and abandon close a job's tabs with the sweep's
@@ -235,9 +284,11 @@ test("the close of one job's tabs leaves the tab of the pane it runs in", async 
 test("the close of one job's tabs names a tab that does not close, and leaves its place unmarked", async (t) => {
 	const { root } = await project(t, { "w1:t1": { label: "F013 next · done" } }, { refuse: ["w1:t1"] });
 	const dir = await finishedJob(root, ID, "F013 next", { log: "w1:t1" });
+	const clock = manualClock();
+	const { lines, armed } = await pastRetry(clock, closeJobTabs(dir, clock.clock));
 	assert.deepEqual(
-		[await closeJobTabs(dir), existsSync(join(dir, "herdr", "closed"))],
-		[[`the Herdr tab w1:t1 of job ${ID} did not close; its log says why`], false],
+		[lines, armed, existsSync(join(dir, "herdr", "closed"))],
+		[[`the Herdr tab w1:t1 of job ${ID} did not close; its log says why`], [RETRY_MS], false],
 	);
 });
 

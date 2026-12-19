@@ -64,6 +64,7 @@ import {
 	string,
 	type Validator,
 } from "../src/boundary.ts";
+import { armedFolder } from "../src/clock.ts";
 import { type RecordedCriteria, reviewCriteria } from "../src/job/criteria.ts";
 import { dueFiling } from "../src/job/filing.ts";
 import { isTerminal, makeJobId, repositoryOf, TERMINAL_STATES } from "../src/job/job.ts";
@@ -1244,7 +1245,8 @@ export async function testProject(options: { readonly modules?: readonly Module[
 
 /**
  * The clock file of a test project at `parent`, in a folder of its own, so that a clock's watch of the folder meets no
- * other file's events (src/clock.ts); it holds the real time of the project's creation until a test moves it.
+ * other file's events but the making of the folder `armed` of the clock's signs (src/clock.ts); it holds the real time
+ * of the project's creation until a test moves it.
  */
 async function projectClock(parent: string): Promise<string> {
 	const clock = join(parent, "clock", "now");
@@ -1286,6 +1288,50 @@ export async function breakClock(project: TestProject): Promise<string> {
 	const file = clockFileOf(project);
 	await atomicWrite(file, "stopped\n");
 	return `${file}: expected a whole number of epoch milliseconds`;
+}
+
+/**
+ * Resolves once the process `pid` armed a timer of `ms` on the clock of `project`, by the line `ms` in its sign
+ * (src/clock.ts); bounded by the test whose `signal` (`t.signal`) it is given.
+ */
+export async function armedOn(project: TestProject, pid: number, ms: number, signal: AbortSignal): Promise<void> {
+	const folder = armedFolder(clockFileOf(project));
+	await mkdir(folder, { recursive: true });
+	const sign = join(folder, String(pid));
+	await until(folder, () => endedLines(sign).includes(String(ms)), signal);
+}
+
+/**
+ * Runs the real CLI with `args` beside the test, as `start` does, and gives its run once it ended: once the run armed a
+ * timer of `ms` on the project's clock, which its sign shows (`armedOn`), the clock moves on by `ms`, so the limit that
+ * timer bounds passes with no real wait (R-266). A run that ends before is given as it ended, with `armed` false, for
+ * the test's assertions: a limit that runs on the machine's time arms no timer on the clock.
+ */
+export async function pastArmedLimit(
+	project: TestProject,
+	args: readonly string[],
+	ms: number,
+	signal: AbortSignal,
+	options: RunOptions = {},
+): Promise<Run & { readonly armed: boolean }> {
+	const { child, done } = start(project, args, options);
+	const signed = armedOn(project, child.pid ?? 0, ms, signal).then(() => true);
+	const armed = await Promise.race([signed, done.then(() => false)]);
+	await advanceClock(project, ms);
+	return { ...(await done), armed };
+}
+
+/** The lock module's bound of a wait on a live owner, 60 s on the process's clock (src/lock.ts). */
+export const LOCK_WAIT_MS = 60_000;
+
+/**
+ * The environment of a run that must not wait for a lock the test holds: its clock file does not exist, so a wait it
+ * would arm there fails at once with the clock's BAD_DATA, where on the project's clock, which stands, it would hold
+ * the test until the test's own timeout (R-266, the guard a bound cut short to 100 ms gave before). The run must arm
+ * no other timer on its clock, which would fail as well.
+ */
+export function clockless(project: TestProject): Readonly<Record<string, string>> {
+	return { LIMEN_CLOCK: join(project.parent, "no-clock", "now") };
 }
 
 /** A fresh test project with every module off, which cleanup removes after the test `t`. */

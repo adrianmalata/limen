@@ -36,6 +36,7 @@ import { outputText, readOutcome } from "../final-line.ts";
 import { snapshot } from "../snapshot.ts";
 import {
 	BORN,
+	clockless,
 	editRecord,
 	engineEvents,
 	failingSystemctl,
@@ -51,6 +52,7 @@ import {
 	LOST_FILER,
 	landable,
 	limen,
+	pastArmedLimit,
 	type Run,
 	type RunOptions,
 	recordTab,
@@ -81,6 +83,8 @@ const DEAD: Identity = { pid: 2_147_483_646, born: "1", bootId: platform.bootId(
 /** The seat's folder of a test project, beside its root (LIMEN_HOME), which the snapshot of a refusal digests too. */
 const SEAT = ["../.limen"] as const;
 const HOUR = 60 * 60_000;
+/** The bound of the daily close of leftover tabs, 60 s on the sweep's clock (src/integrations/herdr.ts). */
+const LEFTOVER_CLOSE_MS = 60_000;
 
 /** `limen seat sweep` in the project, its dead-job confirmation shortened to 1 ms, with `options`. */
 function sweep(p: TestProject, args: readonly string[] = [], options: RunOptions = {}) {
@@ -1027,7 +1031,8 @@ test("a second run within 24 hours does no daily step", async (t) => {
 });
 
 // R-103 Decision 23 (d): on a hung Herdr the daily close of leftover tabs could pass the sweep unit's 300 s, and the
-// cut run wrote no stamp, so every minute ran the daily steps again.
+// cut run wrote no stamp, so every minute ran the daily steps again. R-266: the bound ran on the machine's time, which
+// a knob of 300 ms cut; the project's clock moves past it once the close's first call armed its end there.
 test("a daily close of leftover tabs that reaches its bound on a Herdr that hangs names what it left, and the run writes the stamp", async (t) => {
 	const p = await fresh(t);
 	await mkdir(join(p.root, "spec/features/done/2026-11/F009-old"), { recursive: true });
@@ -1036,12 +1041,13 @@ test("a daily close of leftover tabs that reaches its bound on a Herdr that hang
 	await recordTab(jobDir(p, id), "log", "w1:t1");
 	await recordTab(jobDir(p, id), "diff", "w1:t2");
 	const herdr = await herdrFake(join(p.parent, "herdr-hung"), { tabs: {}, hang: true });
-	const run = sweep(p, [], { env: { LIMEN_HERDR: herdr.binary, LIMEN_LEFTOVER_TABS_MS: "300" } });
-	assert.equal(run.status, 0, run.stderr);
+	const env = { LIMEN_REAP_CONFIRM_MS: "1", LIMEN_HERDR: herdr.binary };
+	const run = await pastArmedLimit(p, ["seat", "sweep"], LEFTOVER_CLOSE_MS, t.signal, { env });
+	assert.deepEqual([run.armed, run.status], [true, 0], run.stderr);
 	assert.deepEqual(
 		[
 			outputText(run).includes(
-				`the close of leftover Herdr tabs reached its bound of 0.3 s, so 1 tab waits for the next daily run: w1:t2 of job ${id}\n`,
+				`the close of leftover Herdr tabs reached its bound of 60 s, so 1 tab waits for the next daily run: w1:t2 of job ${id}\n`,
 			),
 			outputText(run).includes(`ran the daily steps of ${p.root}\n`),
 			existsSync(stampOf(p)),
@@ -1291,15 +1297,13 @@ test("the daily retire moves an abandoned job to the job archive and keeps its l
 
 // R-101 review round 1, F5: retire waited up to 60 s for a job's own lock while it held the jobs lock, so a spawn in
 // that window could end in LOCK_TIMEOUT, and one job lock held elsewhere failed the whole daily retire, stamp and all.
-// The wait is cut to 200 ms, so a run that still waits fails at once.
+// The run's clock does not read, so a run that still waits fails at once (`clockless`).
 test("the daily retire keeps a job whose lock another process holds, with a line, retires the others and writes the stamp", async (t) => {
 	const p = await fresh(t);
 	const [held, free] = ["2026-11-23-held-1a2b3c4d", "2026-11-23-free-5e6f7a8b"];
 	await retirable(p, held);
 	const target = archived(p, free, await retirable(p, free));
-	const run = await withLock({ folder: jobDir(p, held) }, async () =>
-		sweep(p, [], { env: { LIMEN_LOCK_WAIT_MS: "200" } }),
-	);
+	const run = await withLock({ folder: jobDir(p, held) }, async () => sweep(p, [], { env: clockless(p) }));
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
 		{
@@ -1315,12 +1319,12 @@ test("the daily retire keeps a job whose lock another process holds, with a line
 });
 
 // R-104, R-101 open point 6: prune waited up to 60 s for a folder's own lock while it held the jobs lock, so one lock
-// held elsewhere failed the whole daily prune with LOCK_TIMEOUT, and no stamp was written. The wait is cut to 200 ms,
-// so a run that still waits fails at once.
+// held elsewhere failed the whole daily prune with LOCK_TIMEOUT, and no stamp was written. The run's clock does not
+// read, so a run that still waits fails at once (`clockless`).
 test("the daily prune keeps a folder whose lock another process holds, with a line, and the run writes the stamp", async (t) => {
 	const p = await fresh(t);
 	const folder = await leftover(p);
-	const run = await withLock({ folder }, async () => sweep(p, [], { env: { LIMEN_LOCK_WAIT_MS: "200" } }));
+	const run = await withLock({ folder }, async () => sweep(p, [], { env: clockless(p) }));
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
 		{

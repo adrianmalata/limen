@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import limenWake, { notMigratedNotice } from "../../hook/wake.ts";
 import { TEMPORARY_NAME } from "../../src/atomic-write.ts";
 import { boolean, object, optionalFields, string } from "../../src/boundary.ts";
+import type { Clock } from "../../src/clock.ts";
 import { coordinatorRefusals } from "../../src/integrations/coordinator-refusals.ts";
 import {
 	type CriteriaRun,
@@ -31,6 +32,7 @@ import { sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts"
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { deadlineSteer } from "../../src/runtime/wrapper.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
+import { manualClock } from "../manual-clock.ts";
 import {
 	addHostedFiles,
 	advanceClock,
@@ -258,8 +260,11 @@ type Coordinator = {
 type HookProject = {
 	readonly root: string;
 	readonly jobs: string;
-	/** A new instance of the hook on a fake `pi`, started for the session `session` in the project. */
-	startCoordinator(session: string): Coordinator;
+	/**
+	 * A new instance of the hook on a fake `pi`, started for the session `session` in the project, its Herdr calls
+	 * bounded on `clock`, the machine's unless a test gives a manual one.
+	 */
+	startCoordinator(session: string, clock?: Clock): Coordinator;
 };
 
 /**
@@ -283,16 +288,19 @@ async function hookProject(t: TestContext, prefix: string): Promise<HookProject>
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_HOME: home, HOME: home, HERDR_TAB_ID: "", HERDR_PANE_ID: "" });
 	await mkdir(join(root, ".agents", "limen"), { recursive: true });
 	await registerCoordinatorOf(t, root, process.pid);
-	const startCoordinator = (session: string) => {
-		const coordinator = newCoordinator(root, session);
+	const startCoordinator = (session: string, clock?: Clock) => {
+		const coordinator = newCoordinator(root, session, clock);
 		started.push(coordinator);
 		return coordinator;
 	};
 	return { root, jobs: join(root, ".limen", "jobs"), startCoordinator };
 }
 
-/** A new instance of the hook on a fake `pi`, started for the session `session` in `root`. */
-function newCoordinator(root: string, session: string): Coordinator {
+/**
+ * A new instance of the hook on a fake `pi`, started for the session `session` in `root`, its Herdr calls bounded on
+ * `clock`, the hook's own default unless a test gives one.
+ */
+function newCoordinator(root: string, session: string, clock?: Clock): Coordinator {
 	const handlers = new Map<unknown, unknown>();
 	const notes: string[] = [];
 	const statuses: Array<string | undefined> = [];
@@ -314,7 +322,7 @@ function newCoordinator(root: string, session: string): Coordinator {
 		},
 		registerCommand() {},
 	};
-	limenWake(pi);
+	limenWake(pi, clock);
 	const start = handlers.get("session_start");
 	const shutdown = handlers.get("session_shutdown");
 	assert.ok(
@@ -874,28 +882,71 @@ test("once the hook's shutdown has settled, no Herdr call it started still runs,
 	assert.equal(releases.length, 1);
 });
 
+/** The bound of one Herdr call of the hook, 2 s on its clock (hook/wake.ts). */
+const HERDR_CALL_MS = 2_000;
+
 // R-185 review round 1, F2: a Herdr call's 2 s timeout sent SIGTERM alone, so a call that ignored it ran on, and the
-// shutdown, which waits for every Herdr call the hook started, did not settle while it ran.
+// shutdown, which waits for every Herdr call the hook started, did not settle while it ran. R-266: the timeout was
+// Node's own timer, which the test waited out; the bound is a timer on the hook's clock, here a manual one, which the
+// test moves past it once the shutdown has started the last call.
 test("the hook's shutdown settles within its Herdr calls' bound and leaves none running, also when a Herdr call ignores SIGTERM", async (t) => {
 	const { root, startCoordinator } = await hookProject(t, "limen-wake-herdr-term-");
 	const tabs = { "tab-1": { label: "coordinator" } };
 	const herdr = await herdrFake(join(root, "herdr"), { tabs, hang: "ignoring SIGTERM" });
 	withEnvironment(t, { HERDR_ENV: "1", HERDR_TAB_ID: "tab-1", HERDR_PANE_ID: "pane-1", LIMEN_HERDR: herdr.binary });
-	const coordinator = startCoordinator("wake-herdr-term-session");
+	const clock = manualClock();
+	const coordinator = startCoordinator("wake-herdr-term-session", clock.clock);
 	await waitFor(coordinator.root, "a Herdr call", () => herdr.pids().length > 0);
 	let ended = false;
+	// The shutdown starts its release of the pane at once, and the hook starts no Herdr call after it.
 	const shutdown = coordinator.shutdown().finally(() => {
 		ended = true;
 	});
-	const settled = await within(root, () => ended, 10_000);
+	const armed = clock.pending();
+	clock.advance(HERDR_CALL_MS - 1);
+	const before = { pending: clock.pending().length, ended };
+	clock.advance(1);
+	const settled = await within(root, () => ended, WAIT_MS);
 	const running = herdr.pids().filter((pid) => platform.processAlive(pid));
 	// A call still running would hold the teardown's own shutdown, so the test ends each one before it asserts.
 	for (const pid of running) {
 		process.kill(pid, "SIGKILL");
 	}
-	assert.deepEqual({ settled, running }, { settled: true, running: [] });
+	assert.deepEqual(
+		{ armed: armed.length > 1 && armed.every((due) => due === HERDR_CALL_MS), before, settled, running },
+		{ armed: true, before: { pending: armed.length, ended: false }, settled: true, running: [] },
+	);
 	// A shutdown that settled by an error fails the test with that error.
 	await shutdown;
+});
+
+// T-01, R-264 Decision 3 (a): a Herdr call's bound is a timer on the hook's clock, so a clock that fails ends the call
+// at once, which never outlives a bound its clock could not time, and the failure is the process's side failure, which
+// the refusal file names (R-234 Decision 3).
+test("a Herdr call of the hook whose clock fails is killed at once, and the refusal file names the clock's failure", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-herdr-clock-");
+	const herdr = await herdrFake(join(root, "herdr"), { tabs: { "tab-1": { label: "coordinator" } }, hang: true });
+	withEnvironment(t, { HERDR_ENV: "1", HERDR_TAB_ID: "tab-1", HERDR_PANE_ID: "pane-1", LIMEN_HERDR: herdr.binary });
+	const clock = manualClock();
+	const coordinator = startCoordinator("wake-herdr-clock-session", clock.clock);
+	await waitFor(coordinator.root, "a Herdr call", () => herdr.calls().length > 0);
+	const failure = clock.fail();
+	// The shutdown's release of the pane is a call armed after the failure, which the move ends.
+	const shutdown = coordinator.shutdown();
+	clock.advance(HERDR_CALL_MS);
+	await shutdown;
+	const folder = join(root, ".limen", "refusals");
+	const kept = readdirSync(folder)
+		.filter((name) => !TEMPORARY_NAME.test(name))
+		.map((name) => JSON.parse(readFileSync(join(folder, name), "utf8")));
+	assert.ok(
+		kept.some(
+			({ field, message }) =>
+				field === "the bound of a Herdr call" &&
+				String(message).endsWith(`the bound of a Herdr call: ${failure.message}`),
+		),
+		JSON.stringify(kept),
+	);
 });
 
 // T-01: a job's progress tells the completion wake only whether the job produced nothing; a damaged one holds no wake.

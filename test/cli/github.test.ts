@@ -25,8 +25,10 @@ import {
 	jobDir,
 	jobFile,
 	LIMEN,
+	LOCK_WAIT_MS,
 	limen,
 	moduleRequest,
+	pastArmedLimit,
 	pullRequestOrigin,
 	type Run,
 	registerThisProcess,
@@ -571,15 +573,15 @@ test("limen github disconnect: removes the binding past an abandoned poll lock a
 test("github disconnect while a live poll holds its lock in the poller's state waits out the bound, exits 3 and writes nothing else", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = { ...(await disconnecting(p)), LIMEN_LOCK_WAIT_MS: "300" };
+	const env = await disconnecting(p);
 	const { before, run, after } = await withLock(pollLockOf(p), async () => {
 		const before = unbound(p);
-		const run = limen(p, ["github", "disconnect"], { env });
+		const run = await pastArmedLimit(p, ["github", "disconnect"], LOCK_WAIT_MS, t.signal, { env });
 		return { before, run, after: unbound(p) };
 	});
 	assert.deepEqual(
-		[run.status, readOutcome(run).code, existsSync(join(p.root, ".limen/github/binding.json")), after],
-		[3, "LOCK_TIMEOUT", false, before],
+		[run.armed, run.status, readOutcome(run).code, existsSync(join(p.root, ".limen/github/binding.json")), after],
+		[true, 3, "LOCK_TIMEOUT", false, before],
 		run.stderr,
 	);
 });
@@ -1521,13 +1523,18 @@ test("NOT_COORDINATOR: github resolve from a process outside the registered coor
 test("LOCK_TIMEOUT: github resolve while another process holds the jobs lock exits 3 and leaves the snapshot identical", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = { ...(await coordinatorWithClaim(p)), LIMEN_LOCK_WAIT_MS: "100" };
+	const env = await coordinatorWithClaim(p);
+	const resolve = ["github", "resolve", p.root, "104", "0".repeat(48), "Already fixed on main"];
 	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
 		const before = snapshot(p.root);
-		const run = limen(p, ["github", "resolve", p.root, "104", "0".repeat(48), "Already fixed on main"], { env });
+		const run = await pastArmedLimit(p, resolve, LOCK_WAIT_MS, t.signal, { env });
 		return { before, run, after: snapshot(p.root) };
 	});
-	assert.deepEqual([run.status, readOutcome(run).code, after], [3, "LOCK_TIMEOUT", before], run.stderr);
+	assert.deepEqual(
+		[run.armed, run.status, readOutcome(run).code, after],
+		[true, 3, "LOCK_TIMEOUT", before],
+		run.stderr,
+	);
 });
 
 /** `github resolve` of claim 104 of the project `p` at the root `root` with the no-job answer `answer`. */
@@ -1689,13 +1696,17 @@ test("GITHUB_CONFLICT: github work on a claim that an archived job of another sh
 test("LOCK_TIMEOUT: github work whose spawn waits out the jobs lock exits 3 and leaves the snapshot identical", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = { ...(await coordinatorWithClaim(p)), LIMEN_LOCK_WAIT_MS: "100" };
+	const env = await coordinatorWithClaim(p);
 	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
 		const before = snapshot(p.root);
-		const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
+		const run = await pastArmedLimit(p, [...WORK, p.root, "104", "--task", "Fix it"], LOCK_WAIT_MS, t.signal, { env });
 		return { before, run, after: snapshot(p.root) };
 	});
-	assert.deepEqual([run.status, readOutcome(run).code, after], [3, "LOCK_TIMEOUT", before], run.stderr);
+	assert.deepEqual(
+		[run.armed, run.status, readOutcome(run).code, after],
+		[true, 3, "LOCK_TIMEOUT", before],
+		run.stderr,
+	);
 });
 
 // A start that fails after the gate and before a job record answers the claim takes the gate away, and the folder of
@@ -1719,12 +1730,12 @@ test("STEP_FAILED: github work whose job record cannot be created exits 4 and ta
 test("limen github work: run again after a start that failed before its job record, it starts the job", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = { ...(await coordinatorWithClaim(p)), LIMEN_LOCK_WAIT_MS: "100" };
+	const env = await coordinatorWithClaim(p);
 	const held = await withLock({ file: join(p.root, ".limen", "jobs") }, async () =>
-		limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env }),
+		pastArmedLimit(p, [...WORK, p.root, "104", "--task", "Fix it"], LOCK_WAIT_MS, t.signal, { env }),
 	);
 	const rerun = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
-	assert.deepEqual([held.status, rerun.status], [3, 0], rerun.stderr);
+	assert.deepEqual([held.armed, held.status, rerun.status], [true, 3, 0], rerun.stderr);
 });
 
 /** The handoff gate of claim 104, from the project's root. */

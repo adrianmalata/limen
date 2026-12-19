@@ -1,15 +1,18 @@
-// src/clock.ts: the file clock a test moves, its timers, its sleep and its watch, and the clock a process runs on.
+// src/clock.ts: the file clock a test moves, its timers, its sleep, its watch and its signs, a bound on a clock, and
+// the clock a process runs on.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { atomicWrite } from "../src/atomic-write.ts";
-import { fileClock, processClock, systemClock } from "../src/clock.ts";
+import { boundOn, fileClock, processClock, systemClock } from "../src/clock.ts";
 import { LimenError } from "../src/outcome.ts";
 import { withEnvironment } from "./environment.ts";
+import { manualClock } from "./manual-clock.ts";
 
 /** A clock file that holds `ms`, in a folder of its own in the OS temporary folder, removed after the test `t`. */
 async function clockFile(t: TestContext, ms: number): Promise<string> {
@@ -242,6 +245,45 @@ test("a file clock's sleep rejects with BAD_DATA naming the file once its file s
 	const rejected = assert.rejects(fileClock(file).sleep(100), (error: unknown) => clockFileFailure(error, file));
 	await atomicWrite(file, "soon\n");
 	await rejected;
+});
+
+// R-266: a test of several processes moved the clock before the limit it meant to pass was armed, so the limit's
+// deadline moved on with it; the sign shows the arming, as a lock's waiter sign shows a wait (D-029).
+test("a timer armed on a file clock leaves its milliseconds as a line of the file named by the process's pid in the folder armed beside the clock's file", async (t) => {
+	const file = await clockFile(t, 1_000);
+	const clock = fileClock(file);
+	const cancels = [clock.after(2_000, () => {}, unfailing), clock.after(60_000, () => {}, unfailing)];
+	for (const cancel of cancels) {
+		cancel();
+	}
+	const signs = readdirSync(join(dirname(file), "armed"));
+	const lines = readFileSync(join(dirname(file), "armed", String(process.pid)), "utf8");
+	assert.deepEqual([signs, lines], [[String(process.pid)], "2000\n60000\n"]);
+});
+
+// R-266: the bound of a wait whose steps poll in real time, a lock's wait among them, which asks it between its steps.
+test("a bound on a clock has not passed before its time, has passed from its time on, and throws the clock's failure once the clock failed", () => {
+	const before = manualClock();
+	const bound = boundOn(before.clock, 1_000);
+	const passed = [bound.passed()];
+	before.advance(999);
+	passed.push(bound.passed());
+	before.advance(1);
+	passed.push(bound.passed());
+	const failing = manualClock();
+	const failed = boundOn(failing.clock, 1_000);
+	const failure = failing.fail();
+	assert.deepEqual(passed, [false, false, true]);
+	assert.throws(
+		() => failed.passed(),
+		(error: unknown) => error === failure,
+	);
+});
+
+test("a cancelled bound leaves no timer on its clock", () => {
+	const { clock, pending } = manualClock();
+	boundOn(clock, 1_000).cancel();
+	assert.deepEqual(pending(), []);
 });
 
 // T-03: the knob is read in test mode alone (src/config.ts), so on the seat, where no process is in test mode, a

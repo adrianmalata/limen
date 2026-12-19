@@ -104,15 +104,10 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "how often a job's wrapper samples its scope's CPU time for the stall rule and its peak, in place of 3 s",
 	},
-	LIMEN_LOCK_WAIT_MS: { kind: "test", carries: "the lock's wait bound, in place of 60 s" },
 	LIMEN_LOCK_WAITERS: {
 		kind: "test",
 		carries:
 			"a folder where a call of the lock module that waits for a live owner writes the lock's path, once, in a file named by its pid, so a test sees another process wait (D-029)",
-	},
-	LIMEN_LEFTOVER_TABS_MS: {
-		kind: "test",
-		carries: "the bound of the seat sweep's daily close of leftover Herdr tabs, in place of 60 s",
 	},
 	LIMEN_CGROUP_ROOT: {
 		kind: "test",
@@ -200,7 +195,7 @@ export const ENVIRONMENT = {
 	LIMEN_CLOCK: {
 		kind: "test",
 		carries:
-			"a file whose number is the tests' clock, in epoch milliseconds, which Limen's own time limits run on in place of the machine's",
+			"a file whose number is the tests' clock, in epoch milliseconds, which Limen's own time limits run on in place of the machine's, and beside which each timer armed on it leaves its sign in the folder armed",
 	},
 	LIMEN_WORKER_MODEL: {
 		kind: "removed",
@@ -296,6 +291,18 @@ export const ENVIRONMENT = {
 		kind: "removed",
 		carries: "the length of one minute of a criteria run's time limits, in place of 60 s",
 		replacement: "the tests' clock, LIMEN_CLOCK, which a test moves past a Check's time limit, whose minute is 60 s",
+	},
+	// R-266: a lock's wait and the daily close of leftover tabs run on the process's clock, so a test moves the tests'
+	// clock past their 60 s in place of shortening them.
+	LIMEN_LOCK_WAIT_MS: {
+		kind: "removed",
+		carries: "the lock's wait bound, in place of 60 s",
+		replacement: "the tests' clock, LIMEN_CLOCK, which a test moves past the lock's 60 s wait",
+	},
+	LIMEN_LEFTOVER_TABS_MS: {
+		kind: "removed",
+		carries: "the bound of the seat sweep's daily close of leftover Herdr tabs, in place of 60 s",
+		replacement: "the tests' clock, LIMEN_CLOCK, which a test moves past the close's 60 s bound",
 	},
 	LIMEN_PACKAGE: {
 		kind: "removed",

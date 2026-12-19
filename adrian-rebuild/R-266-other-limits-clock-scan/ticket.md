@@ -1,7 +1,7 @@
 <!-- PL: Ticket R-266 (etap 9, czwarta część podziału R-258 przez D-281): sześć pozostałych limitów Limena, na które testy
 czekają (oczekiwanie locka, zamykanie starych kart, ponowienie zamknięcia karty, oczekiwanie steera na gotowość, czekanie
 `group stop` na członka, wywołanie Herdr w hooku), przechodzi na zegar z R-258, a skan w `test/structure.test.ts` trzyma
-klasę „test czeka na skrócony limit” na zerze. Stan: napisany 18.12 przy `f1285a3d`, `ready (D-281)`, po R-264 i R-265;
+klasę „test czeka na skrócony limit” na zerze. Stan: `done` 19.12, po R-264 i R-265;
 decyzje 1 i 2 z R-265 (settle "0s" poza skanem, trzy uwagi recenzji R-265). -->
 
 # R-266 The other limits tests wait out run on the clock, and a scan holds the class at zero

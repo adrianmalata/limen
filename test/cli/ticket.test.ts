@@ -25,7 +25,9 @@ import {
 	installHook,
 	jobDir,
 	jobRecord,
+	LOCK_WAIT_MS,
 	limen,
+	pastArmedLimit,
 	recordTab,
 	SEAM,
 	seamText,
@@ -1217,20 +1219,19 @@ test("LOCK_TIMEOUT: ticket new exits 3 and writes no ticket while the ticket-num
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	const numbers = { file: join(p.root, ".limen", "ticket-number") };
-	const env = { LIMEN_LOCK_WAIT_MS: "100" };
 	const title = "Two tickets never share a number";
 	const folder = join(p.root, "spec/features/planned/F002-two-tickets-never-share-a-number");
 	// Both snapshots are taken while the lock is held, so its holder file is in each (T-38 (4)).
 	const { held, before, after } = await withLock(numbers, async () => {
 		const clean = snapshot(p.root);
-		const run = limen(p, ["ticket", "new", title], { env });
+		const run = await pastArmedLimit(p, ["ticket", "new", title], LOCK_WAIT_MS, t.signal);
 		return { held: run, before: clean, after: snapshot(p.root) };
 	});
-	assert.equal(held.status, 3, held.stderr);
+	assert.deepEqual([held.armed, held.status], [true, 3], held.stderr);
 	assert.deepEqual(readOutcome(held), { class: "transient", code: "LOCK_TIMEOUT", next: null });
 	assert.ok(outputText(held).includes(lockPath(numbers)), held.stderr);
 	assert.deepEqual([existsSync(folder), after], [false, before]);
-	const free = limen(p, ["ticket", "new", title], { env });
+	const free = limen(p, ["ticket", "new", title]);
 	assert.equal(free.status, 0, free.stderr);
 	assert.deepEqual([readOutcome(free).ids, existsSync(folder)], [{ ticket: "F002" }, true]);
 });
@@ -1322,12 +1323,12 @@ test("ticket done run again after its marker write failed marks the job with the
 	const id = ticketJob(p);
 	git(p.root, "merge", "-q", "--no-edit", jobRecord(p, id)?.branch ?? "");
 	const failed = await withLock({ folder: jobDir(p, id) }, async () =>
-		limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"], { env: { LIMEN_LOCK_WAIT_MS: "100" } }),
+		pastArmedLimit(p, ["ticket", "done", "F001", "--on", "2026-11-21"], LOCK_WAIT_MS, t.signal),
 	);
 	const close = git(p.root, "rev-parse", "HEAD");
 	assert.deepEqual(
-		[failed.status, readOutcome(failed), jobRecord(p, id)?.landed],
-		[3, { class: "transient", code: "LOCK_TIMEOUT", next: "limen ticket done F001 --on 2026-11-21" }, undefined],
+		[failed.armed, failed.status, readOutcome(failed), jobRecord(p, id)?.landed],
+		[true, 3, { class: "transient", code: "LOCK_TIMEOUT", next: "limen ticket done F001 --on 2026-11-21" }, undefined],
 		failed.stderr,
 	);
 	const again = limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]);

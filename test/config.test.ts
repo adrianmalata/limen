@@ -97,7 +97,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
 
 /**
  * The inventory of R-015's ticket (`## Decisions`): every name Limen's code held when that ticket was written, by kind,
- * and the names added since: LIMEN_LOCK_WAIT_MS, the lock module's wait bound (R-019), LIMEN_CGROUP_ROOT and
+ * and the names added since: LIMEN_LOCK_WAIT_MS, the lock module's wait bound (R-019), removed once the wait ran on the
+ * tests' clock (R-266), LIMEN_CGROUP_ROOT and
  * LIMEN_CGROUP, the tests' systemd user scopes (R-026), LIMEN_ALERTS_URL, the ntfy server of the alerts' tests (R-033),
  * LIMEN_STOP_GRACE_MS, the one grace of stop, exhaustion and the reaper (R-027), removed once the grace ran on the
  * tests' clock (R-264), LIMEN_END_GATE, the tests' hold of a
@@ -105,7 +106,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * LIMEN_STALL_TICK_MS, the tick of a wrapper's samples of its scope's CPU time (R-036), and LIMEN_TEST_MODE, the
  * marker of test mode, in which alone the knobs are read (R-087). LIMEN_SETUP, the mark of a spawn's start that owes its
  * setup, replaced LIMEN_SETUP_KEEP when the setup prune went (R-101, Decision 7). LIMEN_LEFTOVER_TABS_MS, the bound of
- * the seat sweep's daily close of leftover Herdr tabs (R-103, Decision 23). LIMEN_PREAMBLE, the file of the role's
+ * the seat sweep's daily close of leftover Herdr tabs (R-103, Decision 23), removed once that bound ran on the tests'
+ * clock (R-266). LIMEN_PREAMBLE, the file of the role's
  * preamble, went when the role's text moved into the job's context message (R-039). LIMEN_JOB_AGENT_DIR, the tests'
  * job agent folder (R-048). LIMEN_ENGINE_DIR, the tests' install root of the engine, with the job agent folder below
  * it, replaced LIMEN_JOB_AGENT_DIR (R-127). LIMEN_ROOT_UID, the uid the tests accept as root's, replaced R-048's knob
@@ -156,9 +158,7 @@ const INVENTORY = {
 		"LIMEN_START_POLL_MS",
 		"LIMEN_START_READING",
 		"LIMEN_STALL_TICK_MS",
-		"LIMEN_LOCK_WAIT_MS",
 		"LIMEN_LOCK_WAITERS",
-		"LIMEN_LEFTOVER_TABS_MS",
 		"LIMEN_CGROUP_ROOT",
 		"LIMEN_CGROUP",
 		"LIMEN_PROC_ROOT",
@@ -207,6 +207,8 @@ const INVENTORY = {
 		"LIMEN_WORKER_MODEL",
 		"LIMEN_STOP_GRACE_MS",
 		"LIMEN_CRITERIA_MINUTE_MS",
+		"LIMEN_LOCK_WAIT_MS",
+		"LIMEN_LEFTOVER_TABS_MS",
 	],
 } as const;
 
@@ -252,6 +254,8 @@ test("each removed name names the place that replaces it", () => {
 		["LIMEN_WORKER_MODEL", /^the job role's route in \.agents\/limen\/routes\.json$/],
 		["LIMEN_STOP_GRACE_MS", /^the tests' clock, LIMEN_CLOCK, /],
 		["LIMEN_CRITERIA_MINUTE_MS", /^the tests' clock, LIMEN_CLOCK, /],
+		["LIMEN_LOCK_WAIT_MS", /^the tests' clock, LIMEN_CLOCK, /],
+		["LIMEN_LEFTOVER_TABS_MS", /^the tests' clock, LIMEN_CLOCK, /],
 	]);
 	for (const [name, entry] of Object.entries(ENVIRONMENT)) {
 		if (entry.kind === "removed") {

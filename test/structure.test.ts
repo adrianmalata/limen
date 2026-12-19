@@ -7,7 +7,9 @@ import { basename, dirname, join, posix, relative } from "node:path";
 import test, { type TestContext } from "node:test";
 import ts from "typescript";
 import { object, parseJson, string } from "../src/boundary.ts";
+import { ENVIRONMENT } from "../src/config.ts";
 import { generalHelp } from "../src/help.ts";
+import { limitMilliseconds } from "../src/limit-registry.ts";
 import { SHARED_CODES, throughRunner } from "../src/operation.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
@@ -1611,6 +1613,13 @@ const WRITE_EXCEPTIONS: readonly WriteException[] = [
 		why: "competing subscribers record their failures at once, and each append keeps its line, where a rename would keep only the last",
 	},
 	{
+		path: "src/clock.ts",
+		inside: "signArmed",
+		primitives: ["appendFileSync"],
+		what: "a timer's milliseconds in the sign of a file clock, the tests' clock of test mode only",
+		why: "one line per timer armed, which a test reads to see another process arm a limit before it moves the clock (R-266)",
+	},
+	{
 		path: "src/lock.ts",
 		inside: "waiting",
 		primitives: ["appendFile"],
@@ -2599,6 +2608,30 @@ const STATE_TRANSITIONS: ReadonlySet<string> = new Set([
 ]);
 /** The functions of the lock module that wait for a lock another process holds, up to the module's 60 s bound. */
 const LOCK_WAITS: ReadonlySet<string> = new Set(["withLock", "moveLockedFolder"]);
+/** The one clock of Limen's own time limits (T-25, R-258). */
+const CLOCK_MODULE = "src/clock.ts";
+/**
+ * The functions of the clock module that wait or arm a timer, which count as a wait where a module imports them, as a
+ * lock's waits do.
+ */
+const CLOCK_WAITS: ReadonlySet<string> = new Set(["heldWithin", "boundOn"]);
+/** The members of a clock that arm a timer, which count as a wait where a module names them, on whatever value. */
+const CLOCK_TIMERS: ReadonlySet<string> = new Set(["sleep", "after"]);
+/**
+ * The exports of the clock module that neither wait nor arm a timer: the clocks, their types, and where a file clock
+ * leaves its signs, which a read command may reach for a clock's `now`, the one thing `limen seat queue` reads of it
+ * (R-265). With `CLOCK_WAITS` they are every export of the module, which a test below holds, so a new export is sorted
+ * into one of them before the walk trusts it (R-266 Decision 2 (b)).
+ */
+const CLOCK_READS: ReadonlySet<string> = new Set([
+	"Clock",
+	"clockOf",
+	"systemClock",
+	"armedFolder",
+	"fileClock",
+	"processClock",
+	"Bound",
+]);
 /**
  * Node's module of timers that return a promise: each of its timers (`setTimeout`, `setInterval`, `scheduler.wait`) is
  * a wait when awaited, so any import of it counts, whatever it names. Its name is joined from its parts, so that no text
@@ -2624,22 +2657,23 @@ type Reached = {
 /**
  * Each wait of the code `text` at `path` (D-116 (1)): an import from `TIMER_PROMISES`, by its names, its default, a
  * namespace or a star; a call of `setTimeout` or `setInterval` inside a `new Promise(…)`, which its caller awaits;
- * and an import of a function of the lock module that waits for the lock. Each counts whatever its bound, since a bound
- * is the reason an exception names.
+ * an import of a function of the lock module that waits for the lock; and an import of a function of the clock module
+ * that waits or arms a timer, or a clock's member that arms one, named on any value (R-266 Decision 2 (b)). Each counts
+ * whatever its bound, since a bound is the reason an exception names.
  */
 function moduleWaits(path: string, text: string): string[] {
 	const waits = new Set<string>();
 	for (const { form, module, names, typeOnly } of importsOf(path, text)) {
 		const timers = module !== undefined && TIMER_PROMISES.has(module);
-		const lock = module !== undefined && importedFile(path, module) === LOCK_MODULE;
+		const from = module === undefined ? undefined : importedFile(path, module);
 		if (timers && !typeOnly && (form === "namespace" || form === "star")) {
 			waits.add(`imports every name of ${module}`);
 		}
 		for (const name of typeOnly ? [] : names) {
 			if (timers) {
 				waits.add(`imports ${name} from ${module}`);
-			} else if (lock && LOCK_WAITS.has(name)) {
-				waits.add(`imports ${name} from ${LOCK_MODULE}`);
+			} else if ((from === LOCK_MODULE && LOCK_WAITS.has(name)) || (from === CLOCK_MODULE && CLOCK_WAITS.has(name))) {
+				waits.add(`imports ${name} from ${from}`);
 			}
 		}
 	}
@@ -2648,6 +2682,9 @@ function moduleWaits(path: string, text: string): string[] {
 		const callee = inPromise && ts.isCallExpression(node) ? calleeName(node) : undefined;
 		if (callee === "setTimeout" || callee === "setInterval") {
 			waits.add(`calls ${callee} in a promise`);
+		}
+		if (ts.isPropertyAccessExpression(node) && CLOCK_TIMERS.has(node.name.text)) {
+			waits.add(`names a clock's ${node.name.text}`);
 		}
 		const promise = ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Promise";
 		ts.forEachChild(node, (child) => visit(child, inPromise || promise));
@@ -2687,7 +2724,9 @@ function importReach(
  * import of a file, `import { type X, f }` and `export … from` included, but an `import type`, which runs no code, and
  * a `node:` module. It finds each import of a name of `STATE_TRANSITIONS`, each wait of `moduleWaits`, and each import
  * it cannot follow: a namespace or star import of a file, which hides the names it takes, a file `sources` lacks, and a
- * module the code computes.
+ * module the code computes. The clock module's own timers count where a module imports or names them
+ * (`CLOCK_WAITS`, `CLOCK_TIMERS`), not in the module, so a read that reaches it only for a clock's `now` reaches no
+ * wait there, and one that reaches its `sleep`, `after`, `heldWithin` or `boundOn` does (R-266 Decision 2 (b)).
  */
 function readReach(reads: readonly ReadCommand[], sources: ReadonlyMap<string, string>): Reached[] {
 	const found: Reached[] = [];
@@ -2700,7 +2739,8 @@ function readReach(reads: readonly ReadCommand[], sources: ReadonlyMap<string, s
 				found.push({ read, module, kind: "hidden", what: "is no file of src/ that git knows" });
 				continue;
 			}
-			found.push(...moduleWaits(module, text).map((what) => ({ read, module, kind: "wait" as const, what })));
+			const waits = module === CLOCK_MODULE ? [] : moduleWaits(module, text);
+			found.push(...waits.map((what) => ({ read, module, kind: "wait" as const, what })));
 			for (const imported of importsOf(module, text).filter(({ typeOnly }) => !typeOnly)) {
 				const { found: reached, next } = importReach(module, imported, sources);
 				found.push(...reached.map(([kind, what]) => ({ read, module, kind, what })));
@@ -2726,7 +2766,10 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 		"src/runtime/queue-reading.ts",
 		"`readLoad`'s 2 s sample of the machine's CPU for `limen seat queue`, a bounded reading T-04 names (D-107 (3))",
 	],
-	["src/integrations/herdr.ts", "the 1 s wait before the one retry of a job tab's close (`closeJobTab`)"],
+	[
+		"src/integrations/herdr.ts",
+		"the 1 s wait before the one retry of a job tab's close (`closeJobTab`) and the bound of a close's Herdr call, both on the process's clock (R-266)",
+	],
 	[
 		"src/job/group-registry.ts",
 		"`groupLock`, which a group's launch, events and rounds, a job's creation and a queued job's start take",
@@ -2736,7 +2779,10 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 		"the job's lock that the record's writers take: `transition`, `writeMarker`, `writeStuck`, `writeOwedWake`, `writeCriteriaRun` and `writeFiling`",
 	],
 	["src/job/reference.ts", "the jobs lock under which `withNewJobId` names a new job"],
-	["src/lock.ts", "the poll of a lock another process holds, which only `withLock` and `moveLockedFolder` run"],
+	[
+		"src/lock.ts",
+		"the poll of a lock another process holds and its bound on the process's clock, which only `withLock`, `moveLockedFolder` and `waitWhileHeld` run",
+	],
 	["src/operation.ts", "the lock under which a change command's `apply` checks its facts again and writes (T-38 (2))"],
 	["src/platform/linux.ts", "the poll until a command it starts in a new user scope runs (`startInScope`)"],
 	["src/project/seat.ts", "the registry's lock of `updateRegisteredProjects`: `limen init`, the wake hook, the sweep"],
@@ -2747,10 +2793,6 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	[
 		"src/runtime/coordinator-registration.ts",
 		"the registration's lock of `registerCoordinator` and `addCoordinatorSession`: the start tool and the wake hook",
-	],
-	[
-		"src/clock.ts",
-		"the timers a limit's owner arms on a clock and `heldWithin`'s poll; `limen seat queue` reads only the clock's `now`, the time its waits and its settle count to (R-265)",
 	],
 ]);
 
@@ -2941,6 +2983,61 @@ for (const name of ["withLock", "moveLockedFolder"]) {
 		assert.deepEqual(walked(files), [`src/job/a.ts: wait: imports ${name} from src/lock.ts`]);
 	});
 }
+
+// R-266 Decision 2 (b): R-265 listed the whole clock module for `limen seat queue`'s read of a clock's `now`, so a read
+// that reached its sleep, a timer or a bounded wait went unseen. The names are written out, not read from the sets, so
+// a name that leaves one fails its own case.
+test("the read walk finds a wait in an import of heldWithin or boundOn from the clock module and in a clock's sleep or after, and none in a clock's now or in the module's own timers", () => {
+	const files = {
+		"src/commands/read.ts": ["a", "b", "c", "d", "e"]
+			.map((name) => `import { ${name} } from "../job/${name}.ts";`)
+			.join("\n"),
+		"src/job/a.ts": 'import { heldWithin, processClock } from "../clock.ts";\n',
+		"src/job/b.ts": 'import { boundOn, type Clock } from "../clock.ts";\n',
+		"src/job/c.ts": "export const c = (clock) => clock.sleep(10);\n",
+		"src/job/d.ts": "export const d = (clock) => clock.after(10, () => {}, () => {});\n",
+		"src/job/e.ts": 'import { processClock } from "../clock.ts";\nexport const e = () => processClock().now();\n',
+		"src/clock.ts": `export const heldWithin = () => new Promise((resolve) => ${WAIT_WORDS.timeout}(resolve, 10));\n`,
+	};
+	assert.deepEqual(walked(files), [
+		"src/job/a.ts: wait: imports heldWithin from src/clock.ts",
+		"src/job/b.ts: wait: imports boundOn from src/clock.ts",
+		"src/job/c.ts: wait: names a clock's sleep",
+		"src/job/d.ts: wait: names a clock's after",
+	]);
+});
+
+/** The names a module exports, as its declarations and its export lists give them, its types included. */
+function exportedNames(path: string, text: string): string[] {
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	const names: string[] = [];
+	for (const statement of source.statements) {
+		const exported = ts.canHaveModifiers(statement)
+			? (ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+			: false;
+		if (!exported) {
+			continue;
+		}
+		if (ts.isVariableStatement(statement)) {
+			names.push(...statement.declarationList.declarations.map((declared) => declared.name.getText(source)));
+		} else if (
+			(ts.isFunctionDeclaration(statement) ||
+				ts.isClassDeclaration(statement) ||
+				ts.isTypeAliasDeclaration(statement)) &&
+			statement.name !== undefined
+		) {
+			names.push(statement.name.text);
+		}
+	}
+	return names.sort();
+}
+
+// R-266 Decision 2 (b): the walk counts the clock module's timers where a module reaches them, so each export of the
+// module is sorted as one that waits or one that does not; a new one fails here until it is.
+test("every export of the clock module is a wait the read walk counts where a module imports it, or a clock or its reading, which waits for nothing", async () => {
+	const text = await readFile(join(root, CLOCK_MODULE), "utf8");
+	assert.deepEqual(exportedNames(CLOCK_MODULE, text), [...CLOCK_WAITS, ...CLOCK_READS].sort());
+});
 
 /** A finding of the read command `command`, whose handler is `src/commands/<file>.ts`, in `module`. */
 function finding(command: string, file: string, module: string, kind: Reached["kind"], what: string): Reached {
@@ -4871,5 +4968,263 @@ test("T-31: no file of test/ waits in real time but the kept helpers of test/tes
 			).map(({ path, holder }) => `${path}: ${holder}`),
 		},
 		{ waits: [], unused: [] },
+	);
+});
+
+// T-31 (4), R-266 Change 4: a test that waits out one of Limen's own time limits, cut short by a test knob or by a
+// value below the limit's default, has no site in the scan of real waiting above, since the timer is Limen's (R-246
+// Open point 1). This scan counts that class and holds it at zero but its final exceptions. The polls' knobs,
+// LIMEN_STALL_TICK_MS and LIMEN_START_POLL_MS, and LIMEN_REAP_CONFIRM_MS cut no such limit, so it does not count them.
+
+/**
+ * The knobs that cut one of Limen's limits short until the tests' clock replaced them (R-264, R-265, R-266): the
+ * registry's removed names whose replacement is the clock, which a test below holds. They are listed here, not read
+ * from the registry, so the scan counts them in a tree whose registry has not removed them yet, as at R-266's start,
+ * and each is joined from its parts, so no text of this file names one.
+ */
+const CLOCK_KNOBS: ReadonlySet<string> = new Set(
+	[
+		["STOP", "GRACE"],
+		["CRITERIA", "MINUTE"],
+		["LOCK", "WAIT"],
+		["LEFTOVER", "TABS"],
+	].map((parts) => ["LIMEN", ...parts, "MS"].join("_")),
+);
+
+// R-266 Change 4: the scan counts a knob whose removed entry names the clock; a knob the clock replaces later joins it.
+test("the knobs the scan of shortened limits counts are the registry's removed names whose replacement is the tests' clock", () => {
+	const replaced = Object.entries(ENVIRONMENT).flatMap(([name, entry]) =>
+		entry.kind === "removed" && entry.replacement.includes("LIMEN_CLOCK") ? [name] : [],
+	);
+	assert.deepEqual([...CLOCK_KNOBS].sort(), replaced.sort());
+});
+
+/**
+ * Limen's time limits that a test gives a value, by the field that a limits file, a routes file or the seat's gate file
+ * gives it in, each with its default in the limit registry (src/limit-registry.ts): a worker's or route's `timeout`,
+ * `toolStall`, `prepare`, and the gate's `diagnoseAfter`, `failAfter` and `settle`.
+ */
+const LIMIT_FIELDS: ReadonlyMap<string, number> = new Map([
+	["timeout", limitMilliseconds("job-minutes")],
+	["toolStall", limitMilliseconds("tool-stall-minutes")],
+	["prepare", limitMilliseconds("prepare-minutes")],
+	["diagnoseAfter", limitMilliseconds("queue-diagnosis-minutes")],
+	["failAfter", limitMilliseconds("queue-fail-hours")],
+	["settle", limitMilliseconds("queue-settle-seconds")],
+]);
+/** The default of a Check's own `[timeout: …]` in a ticket's `## Acceptance` (src/spec/acceptance.ts). */
+const CHECK_DEFAULT_MS = limitMilliseconds("check-minutes");
+/** The units of a duration as Limen's files give one (`parseDuration`, src/job/job.ts), in milliseconds. */
+const DURATION_UNITS: Readonly<Record<string, number>> = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000 };
+
+/**
+ * Whether `value`, given to a limit whose default is `defaultMs`, cuts it short: a duration above zero and below the
+ * default. A zero turns the gate's settle off (R-266 Decision 1), and every other limit refuses it and keeps its
+ * default, as it refuses a text that is no duration, so no test waits either out.
+ */
+function shortened(value: string, defaultMs: number): boolean {
+	const match = /^(\d+)(ms|s|m|h)$/.exec(value.trim());
+	const ms = match === null ? 0 : Number(match[1]) * (DURATION_UNITS[match[2] ?? ""] ?? 0);
+	return ms > 0 && ms < defaultMs;
+}
+
+/**
+ * What a text gives of the class: a limit's field below its default in a file's JSON, or a Check's limit below its
+ * default in whole minutes, the one form a ticket's `## Acceptance` takes; any other form is refused (bad-timeout).
+ */
+function textLimits(text: string): string[] {
+	const fields = [...text.matchAll(/"(\w+)"\s*:\s*"([^"]*)"/g)].flatMap(([, field = "", value = ""]) => {
+		const defaultMs = LIMIT_FIELDS.get(field);
+		return defaultMs !== undefined && shortened(value, defaultMs) ? [`gives ${field} ${value} in a file's text`] : [];
+	});
+	const checks = [...text.matchAll(/\[timeout:\s*([^\]]*)\]/g)].flatMap(([, value = ""]) =>
+		/^[1-9]\d*m$/.test(value.trim()) && shortened(value, CHECK_DEFAULT_MS)
+			? [`gives a Check's time limit ${value}`]
+			: [],
+	);
+	return [...fields, ...checks];
+}
+
+/**
+ * What `node` gives of the class: a knob of `knobs` that it names, a limit's field below its default that it sets as a
+ * property in code, or what its text gives as a string or a template (`textLimits`), each substitution as `_`.
+ */
+function limitForms(node: ts.Node, knobs: ReadonlySet<string>): string[] {
+	if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && knobs.has(node.text)) {
+		return [`names ${node.text}, which the tests' clock replaced`];
+	}
+	if (ts.isPropertyAssignment(node)) {
+		const field = ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name) ? node.name.text : "";
+		const defaultMs = LIMIT_FIELDS.get(field);
+		const value = ts.isStringLiteralLike(node.initializer) ? node.initializer.text : "";
+		return defaultMs !== undefined && shortened(value, defaultMs) ? [`gives ${field} ${value}`] : [];
+	}
+	const text = childCode(node);
+	return text === undefined ? [] : textLimits(text);
+}
+
+/** Each site of the class in the code `text` at `path`, with its line and the top-level statement it stands in. */
+function shortenedLimits(path: string, text: string, knobs: ReadonlySet<string> = CLOCK_KNOBS): RealWait[] {
+	const source = codeTree(path, text);
+	const found: RealWait[] = [];
+	for (const statement of source.statements) {
+		const holder = holderOf(statement, source);
+		const visit = (node: ts.Node): void => {
+			const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+			found.push(...limitForms(node, knobs).map((form) => ({ line, form, holder })));
+			ts.forEachChild(node, visit);
+		};
+		visit(statement);
+	}
+	return found;
+}
+
+/** The reason of a file's or a route's value that a test reads, records or shows, and no job runs up to. */
+const READ_VALUE = "a value the test reads, records or shows, which no job or wait of the test runs up to";
+
+/**
+ * The places of test/ that give a limit a value below its default or name a knob the clock replaced and wait for no
+ * limit, by their file and their top-level statements, each with its reason. The list is final, and a statement that
+ * holds no such site fails the test below the scan.
+ */
+const SHORTENED_EXCEPTIONS: ReadonlyArray<{
+	readonly path: string;
+	readonly holders: readonly string[];
+	readonly reason: string;
+}> = [
+	{
+		path: "test/config.test.ts",
+		holders: ["INVENTORY", 'test "each removed name names the place that replaces it"'],
+		reason: "the registry's inventory and its replacements name every removed name (R-264 Decision 4); none is set",
+	},
+	{
+		path: "test/job/criteria-runs.test.ts",
+		holders: [
+			'test "a Check that outlives its time limit is timed out with its whole scope, a child it detached with setsid included, and counts as failed"',
+			`test "a Check past its time limit whose grace's clock fails is ended with its scope at once, counts as timed out, and the job's log names the clock's failure"`,
+		],
+		reason:
+			"the Check's minute runs on the project's clock, which the test moves past it, and the test asserts that the Check ran less than that minute (R-266 Decision 2 (a))",
+	},
+	{
+		path: "test/cli/continue.test.ts",
+		holders: [
+			`test "a continuation runs on its parent's recorded route and time limit, provider and reasoning level included, after the routes file changed"`,
+			`test "a continuation of a parent whose record holds no model and no time limit runs on its role's route and time limit from the routes file"`,
+		],
+		reason: `the route's time limit a continuation records; ${READ_VALUE}`,
+	},
+	{
+		path: "test/cli/init.test.ts",
+		holders: ["PROPOSED_ROUTES"],
+		reason: `the routes file init proposes; ${READ_VALUE}`,
+	},
+	{
+		path: "test/cli/migrate.test.ts",
+		holders: [
+			`test "the report names each of the coordinator's, the worker's and the reviewer's entries the published routes file lacks"`,
+			'test "the report of both runs names the route of the cut spec role the published routes file still holds, and writes no owner file"',
+		],
+		reason: `the routes a migration's report names; ${READ_VALUE}`,
+	},
+	{
+		path: "test/cli/seat-sweep.test.ts",
+		holders: [
+			`test "limen seat sweep: resumes a due quota job whose record holds no model on its role's route and time limit from the routes file"`,
+		],
+		reason: `the route's time limit a resumed job records; ${READ_VALUE}`,
+	},
+	{
+		path: "test/cli/show.test.ts",
+		holders: [
+			`test "the detail of a job whose record names a ticket shows each recorded criterion with its ID and kind, and the published copy's commit"`,
+		],
+		reason: `a Check's time limit the job's detail shows; ${READ_VALUE}`,
+	},
+	{
+		path: "test/cli/spawn.test.ts",
+		holders: [
+			`test "a spawn takes the worker's provider, model, reasoning level and time limit from the published routes file and writes them into the record"`,
+			`test "a worker spawned by its ticket's number records the ticket, its criteria and the commit of the published copy they come from"`,
+		],
+		reason: `the route's time limit and a Check's time limit a spawn records; ${READ_VALUE}`,
+	},
+	{
+		path: "test/project/routes.test.ts",
+		holders: [
+			"FULL",
+			"RESEARCHERS",
+			`test "the cut spec role's route is ignored and named, and that role has no route of its own"`,
+		],
+		reason: `the routes file's time limits, which its reader gives; ${READ_VALUE}`,
+	},
+	{
+		path: "test/runtime/queue-reading.test.ts",
+		holders: [
+			'test "T-03: LIMEN_START_GATE set in the environment does not override start-gate.json"',
+			'test "a seat with no start-gate.json gets the default gate, and a gate file object reads as it did"',
+			`test "start-gate.json sets when a wait gets its diagnosis and when it fails, as durations, beside the gate's values"`,
+			`test "BAD_DATA: a failAfter not above diagnoseAfter leaves both at their defaults and names the field, as the gate's other bad values do"`,
+		],
+		reason: `the seat's gate file, which its reader gives or refuses; ${READ_VALUE}`,
+	},
+	{
+		path: "test/seat/research-account.test.ts",
+		holders: ["RESEARCH_ROUTES"],
+		reason: `the research routes of the account's check; ${READ_VALUE}`,
+	},
+	{
+		path: "test/spec/acceptance.test.ts",
+		holders: [
+			'test "a bracket of the other kind or of no kind, and a Judgment with no criterion, are refused as untyped"',
+		],
+		reason: `a Check's time limit in the acceptance a parser reads; ${READ_VALUE}`,
+	},
+];
+
+test("the scan of shortened limits counts a knob the clock replaced, each limit's field below its default in code and in a file's text, and a Check's limit below its default, and skips the rest", () => {
+	const [knob = ""] = CLOCK_KNOBS;
+	const poll = ["LIMEN", "STALL", "TICK", "MS"].join("_");
+	const json = (field: string, value: string) => JSON.stringify(JSON.stringify({ [field]: value }));
+	const check = (value: string) => JSON.stringify(`- AC-1 Check [${"timeout"}: ${value}]: \`true\``);
+	const code = [
+		`export const knob = { ${knob}: "1" };`,
+		...[...LIMIT_FIELDS.keys()].map((field) => `export const ${field}Short = { ${field}: "1s" };`),
+		`export const gate = ${json("failAfter", "3m")};`,
+		`export const short = ${check("1m")};`,
+		`export const poll = { ${poll}: "50" };`,
+		`export const off = ${json("settle", "0s")};`,
+		`export const atDefault = { toolStall: "3m", failAfter: "3h" };`,
+		`export const longCheck = ${check("30m")};`,
+		`export const words = { prepare: "20 minutes" };`,
+	].join("\n");
+	assert.deepEqual(
+		shortenedLimits("test/a.test.ts", code).map(({ line, form, holder }) => `${line}: ${form} (${holder})`),
+		[
+			`1: names ${knob}, which the tests' clock replaced (knob)`,
+			...[...LIMIT_FIELDS.keys()].map((field, index) => `${index + 2}: gives ${field} 1s (${field}Short)`),
+			`${LIMIT_FIELDS.size + 2}: gives failAfter 3m in a file's text (gate)`,
+			`${LIMIT_FIELDS.size + 3}: gives a Check's time limit 1m (short)`,
+		],
+	);
+});
+
+// T-31 (4), R-266 Change 4: before R-266 about 18 tests waited out a lock's wait, the close of leftover tabs and its
+// retry, a steer's wait, a group stop's wait and the hook's Herdr call, each cut short by a knob or a real wait.
+test("T-31: no file of test/ gives one of Limen's time limits a value below its default or names a knob the tests' clock replaced, but the listed places", async () => {
+	const sources = (await knownSources(["test"])).filter(({ path }) => WAIT_SCANNED.test(path));
+	const sites = sources.flatMap(({ path, text }) => shortenedLimits(path, text).map((site) => ({ path, ...site })));
+	const listed = SHORTENED_EXCEPTIONS.flatMap(({ path, holders }) => holders.map((holder) => ({ path, holder })));
+	const isListed = (path: string, holder: string) => listed.some((one) => one.path === path && one.holder === holder);
+	assert.deepEqual(
+		{
+			sites: sites
+				.filter(({ path, holder }) => !isListed(path, holder))
+				.map(({ path, line, form, holder }) => `${path}:${line}: ${form} (${holder})`),
+			unused: listed
+				.filter(({ path, holder }) => !sites.some((site) => site.path === path && site.holder === holder))
+				.map(({ path, holder }) => `${path}: ${holder}`),
+		},
+		{ sites: [], unused: [] },
 	);
 });

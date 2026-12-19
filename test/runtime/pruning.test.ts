@@ -23,7 +23,7 @@ import {
 	trashLine,
 } from "../../src/runtime/pruning.ts";
 import { listSink, type SideFailureSink } from "../../src/side.ts";
-import { withEnvironment } from "../environment.ts";
+import { withEnvironment, withoutClock } from "../environment.ts";
 import {
 	fresh,
 	git,
@@ -70,9 +70,6 @@ const unregisteredOf = (p: TestProject) => join(p.root, ".limen", "archive", "un
 
 /** The one reason of every folder of the worktree root that Git does not register (R-104 Decision 2). */
 const UNREGISTERED = "the directory is not a registered Git worktree";
-
-/** The lock wait of the tests of a held lock: 200 ms instead of 60 s, so a prune that still waits fails at once. */
-const SHORT_WAIT = { LIMEN_LOCK_WAIT_MS: "200" };
 
 // D-097 (4) (d), z. 29 (R-031 open point 1): before R-101 prune deleted the folder of such a record with all it held.
 test("prune moves a record that never started, its spawner gone, to the job archive of its start's month, every file byte for byte, and a second prune moves nothing", async (t) => {
@@ -444,10 +441,11 @@ test("in a workspace, prune moves a folder of one repository's worktree root tha
 });
 
 // R-104, R-101 open point 6: prune waited up to 60 s for a folder's own lock while it held the jobs lock, which every
-// spawn's token draw takes, and a lock held past the wait failed the daily prune with LOCK_TIMEOUT.
+// spawn's token draw takes, and a lock held past the wait failed the daily prune with LOCK_TIMEOUT. In these tests of a
+// held lock this process's clock does not read, so a prune that still waits fails at once (`withoutClock`, R-266).
 test("prune keeps a record that never started while another process holds its lock, names it as held, and moves it at the next prune", async (t) => {
 	const p = await fresh(t);
-	withEnvironment(t, SHORT_WAIT);
+	withoutClock(t, p.parent);
 	const id = "2026-10-03-locked-1a2b3c4d";
 	const dir = jobDir(p, id);
 	await writeRecord(dir, { state: "starting", startedAt: "2026-10-03T00:00:00.000Z", spawnerPid: null });
@@ -477,7 +475,7 @@ async function leftCreation(root: string, id: string): Promise<string> {
 // R-104: the move of a creation folder took the folder's own lock with a wait, under the jobs lock.
 test("prune keeps a left creation folder while another process holds its lock, names it as held, and moves it at the next prune", async (t) => {
 	const p = await fresh(t);
-	withEnvironment(t, SHORT_WAIT);
+	withoutClock(t, p.parent);
 	const id = "2026-10-04-locked-5e6f7a8b";
 	const creating = await leftCreation(p.root, id);
 	const whileHeld = await withLock({ folder: creating }, () => pruneFinishedWorktrees(p.root, STRICT_TRASH));
@@ -495,7 +493,7 @@ test("prune keeps a left creation folder while another process holds its lock, n
 test("prune keeps a left creation folder while another process holds the worktree lock, in a project with no Git repository, and moves it at the next prune", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "limen-prune-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
-	withEnvironment(t, SHORT_WAIT);
+	withoutClock(t, root);
 	const id = "2026-10-04-waiting-9a8b7c6d";
 	const creating = await leftCreation(root, id);
 	const lock = worktreeGuard(join(root, ".limen", "jobs"));

@@ -22,7 +22,7 @@ import { enqueueSteer } from "../../src/job/steer-inbox.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { hookEntry } from "../../src/runtime/hook-set.ts";
 import { checkedJson } from "../checked-json.ts";
-import { inTemporaryProject, withEnvironment } from "../environment.ts";
+import { inTemporaryProject, withEnvironment, withoutClock } from "../environment.ts";
 import {
 	commitFeature,
 	engineEvents,
@@ -617,10 +617,11 @@ test("an aborted signal ends the hold at its next check, before the team job's d
 
 // R-207 Decision 5: a hook skips a held group lock as `limen group wait` did, so no LOCK_TIMEOUT leaves the handler; a
 // tick that skipped it reads whether a batch waits, so the last worker's end behind the lock still comes. The lock
-// counts this test as a live owner, as it would another process.
+// counts this test as a live owner, as it would another process. This process's clock does not read, so a tick that
+// waited for the lock fails at once (`withoutClock`, R-266).
 test("the hold skips the ticks at which the group's lock is held, and returns the batch of its last worker's end once the lock is free, with no error", async (t) => {
 	const { root, own, worker } = await memberOfGroup(t);
-	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "100" });
+	withoutClock(t, root);
 	await drained(own);
 	await recordState(worker, "done");
 	const taken = Promise.withResolvers<void>();

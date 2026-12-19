@@ -31,6 +31,7 @@ import {
 	BRIDGED,
 	CLAUDE_CODE_VERSION,
 	claudeCodeIn,
+	clockless,
 	commitWithBoard,
 	copiedSha,
 	damagedArchive,
@@ -2042,7 +2043,7 @@ test("BAD_DATA: a spawn whose project holds a damaged coordinator registration e
 	const p = await testProject();
 	t.after(() => p.cleanup());
 	await damagedRegistration(p);
-	const env = { LIMEN_LOCK_WAIT_MS: "100" };
+	const env = clockless(p);
 	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
 		const before = snapshot(p.root);
 		const run = limen(p, ["spawn", "worker", "F001"], { env });

@@ -20,6 +20,7 @@ import {
 	type Guarded,
 	type LockOptions,
 	type LockRecord,
+	type LockStep,
 	lockPath,
 	ownerGone,
 	readHolder,
@@ -29,6 +30,7 @@ import {
 import { EXIT_CODES, LimenError } from "../src/outcome.ts";
 import { platform } from "../src/platform/platform.ts";
 import { withEnvironment } from "./environment.ts";
+import { manualClock } from "./manual-clock.ts";
 import { OTHER_BOOT } from "./test-project.ts";
 
 const LOCK_MODULE = new URL("../src/lock.ts", import.meta.url).href;
@@ -289,21 +291,61 @@ test("an owner whose pid the process list lacks but which still answers signal 0
 	assert.equal(ownerGone(record, { bootId: OTHER_BOOT, process: { kind: "absent" }, answers: true }), false);
 });
 
-test("LOCK_TIMEOUT: a wait on a live owner ends after its bound as a transient error that names the lock and its owner", async (t) => {
-	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "100" });
+/** The lock module's bound of a wait on a live owner, 60 s (src/lock.ts). */
+const WAIT_MS = 60_000;
+
+/**
+ * The options of a call that waits on a live owner on a manual clock that the call's `busy` pauses move: the first
+ * pause to the last millisecond before the bound, the second past it, so the call reads the lock once more and ends.
+ * A third pause is a wait that went on past the bound, which fails the call at once with that, so no test waits for a
+ * bound that does not run on its clock (R-266).
+ */
+function pastBound(): Pick<LockOptions, "clock" | "pause"> {
+	const { clock, advance } = manualClock();
+	let busy = 0;
+	const pause = async (step: LockStep) => {
+		if (step !== "busy") {
+			return;
+		}
+		busy += 1;
+		if (busy > 2) {
+			throw new Error(`the wait went on past its bound of ${WAIT_MS} ms on the test's clock`);
+		}
+		advance(busy === 1 ? WAIT_MS - 1 : 1);
+	};
+	return { clock, pause };
+}
+
+// R-266: the bound ran on the machine's time, which a knob of 100 ms cut, so each such test waited it out.
+test("LOCK_TIMEOUT: a wait on a live owner ends once its clock passes its 60 s bound, as a transient error that names the lock and its owner", async (t) => {
 	const guarded = registry(t);
 	const other = await holder(t, guarded);
 	const record = JSON.parse(readFileSync(lockPath(guarded), "utf8"));
-	const error = await rejection(() => withLock(guarded, async () => "ran"));
+	const error = await rejection(() => withLock(guarded, async () => "ran", pastBound()));
 	assert.equal(await other.release(), 0);
 	assert.ok(error instanceof LimenError, String(error));
 	assert.deepEqual([error.class, error.code], ["transient", "LOCK_TIMEOUT"]);
-	const named = [lockPath(guarded), `pid ${record.pid}`, record.born, record.bootId, record.since];
+	const named = [lockPath(guarded), "after 60 s", `pid ${record.pid}`, record.born, record.bootId, record.since];
 	assert.deepEqual(
 		named.filter((part) => !error.message.includes(part)),
 		[],
 		error.message,
 	);
+});
+
+// T-01, R-264 Decision 3 (a): a bound whose clock cannot be read ends the wait with that named failure, never a wait
+// with no bound.
+test("a wait on a live owner whose clock fails ends with the clock's failure", async (t) => {
+	const guarded = registry(t);
+	const other = await holder(t, guarded);
+	const { clock, fail } = manualClock();
+	let failure: LimenError | undefined;
+	const pause = async (step: LockStep) => {
+		failure ??= step === "busy" ? fail() : undefined;
+	};
+	const error = await rejection(() => withLock(guarded, async () => "ran", { clock, pause }));
+	assert.equal(await other.release(), 0);
+	assert.ok(failure !== undefined && error === failure, String(error));
 });
 
 test("skip returns without running the operation while a live owner holds the lock", async (t) => {
@@ -377,12 +419,21 @@ test("BAD_DATA: a lock record whose bootId is not a UUID ends the call with an e
 test("BAD_DATA: a lock record whose born has more than 20 digits ends the call with an error that names the lock file and the field", (t) =>
 	refusesDamagedRecord(t, "born", "1".repeat(21)));
 
+/**
+ * The pause of a call that must not wait on a live owner: its `busy` pause fails the call at once, so a call that
+ * would wait fails the test with no wait (R-266, in place of a bound cut short).
+ */
+const NO_WAIT = {
+	pause: async (step: LockStep) => {
+		assert.notEqual(step, "busy", "the call waited for a lock that a live owner holds");
+	},
+};
+
 test("a claim on a dead lock whose taker died is taken over too, so the takeover goes on", async (t) => {
-	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "300" });
 	const guarded = registry(t);
 	writeRecord(lockPath(guarded), deadRecord(TOKEN));
 	writeRecord(`${lockPath(guarded)}.takeover.${TOKEN}`, deadRecord("c".repeat(32)));
-	assert.equal(await withLock(guarded, async () => "ran"), "ran");
+	assert.equal(await withLock(guarded, async () => "ran", NO_WAIT), "ran");
 });
 
 // The forms an older Limen wrote (R-019's Migration, D-056 (3)): a folder with a holder file (named `owner`), a file
@@ -432,10 +483,9 @@ test("a lock folder of an older Limen without a holder file is taken over once i
 });
 
 test("LOCK_TIMEOUT: a wait on a holder file of an older Limen names the file to remove by hand", async (t) => {
-	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "50" });
 	const guarded = registry(t);
 	writeFileSync(lockPath(guarded), `${process.pid}\n`);
-	const error = await rejection(() => withLock(guarded, async () => "ran"));
+	const error = await rejection(() => withLock(guarded, async () => "ran", pastBound()));
 	assert.ok(error instanceof LimenError && error.code === "LOCK_TIMEOUT", String(error));
 	assert.ok(error.message.includes(`remove ${lockPath(guarded)} by hand`), error.message);
 });
@@ -468,12 +518,11 @@ test("waitWhileHeld returns at once on a lock whose owner is gone and leaves tha
 	assert.equal(readFileSync(lockPath(guarded), "utf8"), before);
 });
 
-test("waitWhileHeld on a live owner ends after its bound in a transient LOCK_TIMEOUT and leaves the lock as it was", async (t) => {
-	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "100" });
+test("waitWhileHeld on a live owner ends once its clock passes its 60 s bound in a transient LOCK_TIMEOUT and leaves the lock as it was", async (t) => {
 	const guarded = registry(t);
 	const other = await holder(t, guarded);
 	const before = readFileSync(lockPath(guarded), "utf8");
-	const error = await rejection(() => waitWhileHeld(guarded));
+	const error = await rejection(() => waitWhileHeld(guarded, pastBound()));
 	const after = readFileSync(lockPath(guarded), "utf8");
 	assert.equal(await other.release(), 0);
 	assert.ok(error instanceof LimenError, String(error));

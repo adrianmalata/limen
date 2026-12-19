@@ -5,7 +5,7 @@
 // coordinator's (A-033), so no form steers the jobs of one session: `--running` went with the subscriptions it read
 // (R-132). A steer is an operation of T-38 (src/operation.ts): its validate refuses before anything is written, and its
 // apply writes the envelope under the job's lock, which every write of the job's record takes, its end too.
-import { setTimeout as delay } from "node:timers/promises";
+import { heldWithin, processClock } from "../clock.ts";
 import { type Operation, runOperation, type StateView, stateChanged } from "../operation.ts";
 import { type CommandText, LimenError, refused, usageError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
@@ -15,8 +15,9 @@ import { hasCode } from "../system-error.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";
 import { enqueueSteer, freeNumber, inboxFull } from "./steer-inbox.ts";
 
+/** How long a steer waits for the steering hook's ready mark, on the process's clock (R-266). */
 const READY_WAIT_MS = 2_000;
-/** The pause between two reads of the ready mark while a steer waits for it. */
+/** The pause between two reads of the ready mark while a steer waits, in real time: a mark raises no event here. */
 const READY_POLL_MS = 20;
 
 /** What steer's validate decided: the job, its folder, and the message its inbox takes. */
@@ -134,14 +135,12 @@ function readyMark(jobDir: string): string {
 	return `${jobDir}/steer/ready`;
 }
 
-/** Whether the steering hook marks the job's inbox ready within READY_WAIT_MS; validate may wait, and writes nothing. */
+/**
+ * Whether the steering hook marks the job's inbox ready within READY_WAIT_MS on the process's clock (src/clock.ts),
+ * whose failure ends the steer with that failure; validate may wait, and writes nothing.
+ */
 async function readyWithin(view: StateView, jobDir: string): Promise<boolean> {
-	const deadline = Date.now() + READY_WAIT_MS;
-	while (Date.now() <= deadline) {
-		if (await view.text(readyMark(jobDir))) {
-			return true;
-		}
-		await delay(READY_POLL_MS);
-	}
-	return false;
+	return heldWithin(processClock(), READY_WAIT_MS, READY_POLL_MS, async () =>
+		Boolean(await view.text(readyMark(jobDir))),
+	);
 }

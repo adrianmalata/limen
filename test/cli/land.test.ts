@@ -23,9 +23,11 @@ import {
 	installHook,
 	jobDir,
 	jobRecord,
+	LOCK_WAIT_MS,
 	landable,
 	limen,
 	nestedJob,
+	pastArmedLimit,
 	type Run,
 	type RunOptions,
 	recordTab,
@@ -911,11 +913,11 @@ test("LOCK_TIMEOUT: land while a live process holds the ticket-lanes lock exits 
 	await landable(p, id);
 	const before = snapshot(p.root);
 	const run = await withLock({ file: join(p.root, ".limen", "ticket-lanes") }, async () =>
-		limen(p, ["land", id], { env: { LIMEN_LOCK_WAIT_MS: "100" } }),
+		pastArmedLimit(p, ["land", id], LOCK_WAIT_MS, t.signal),
 	);
 	assert.deepEqual(
-		[run.status, readOutcome(run), untouched(snapshot(p.root))],
-		[3, { class: "transient", code: "LOCK_TIMEOUT", next: `limen land ${id}` }, untouched(before)],
+		[run.armed, run.status, readOutcome(run), untouched(snapshot(p.root))],
+		[true, 3, { class: "transient", code: "LOCK_TIMEOUT", next: `limen land ${id}` }, untouched(before)],
 		run.stderr,
 	);
 });
@@ -927,12 +929,18 @@ test("a land run again after its clean-up failed on a held worktree lock cleans 
 	const id = ticketJob(p);
 	await landable(p, id);
 	const failed = await withLock(worktreeGuard(join(p.root, ".limen", "jobs")), async () =>
-		limen(p, ["land", id], { env: { LIMEN_LOCK_WAIT_MS: "100" } }),
+		pastArmedLimit(p, ["land", id], LOCK_WAIT_MS, t.signal),
 	);
 	const close = git(p.root, "rev-parse", "HEAD");
 	assert.deepEqual(
-		[failed.status, readOutcome(failed), jobRecord(p, id)?.land?.closed?.sha, jobRecord(p, id)?.land?.cleaned],
-		[3, { class: "transient", code: "LOCK_TIMEOUT", next: `limen land ${id}` }, close, undefined],
+		[
+			failed.armed,
+			failed.status,
+			readOutcome(failed),
+			jobRecord(p, id)?.land?.closed?.sha,
+			jobRecord(p, id)?.land?.cleaned,
+		],
+		[true, 3, { class: "transient", code: "LOCK_TIMEOUT", next: `limen land ${id}` }, close, undefined],
 		failed.stderr,
 	);
 	const again = limen(p, ["land", id]);

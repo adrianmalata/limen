@@ -8,13 +8,20 @@ import { LimenError } from "../src/outcome.ts";
 /** The message of the failure that `fail` hands the pending timers unless the test gives its own. */
 const STOPPED = "the tests' manual clock stopped";
 
-/** A timer of the manual clock: when it is due, what it runs and what it runs on a failure, and whether it is armed. */
+/**
+ * A timer of the manual clock: the milliseconds it was armed for, when it is due, what it runs and what it runs on a
+ * failure, and whether it is armed.
+ */
 type ManualTimer = {
+	readonly ms: number;
 	readonly due: number;
 	readonly run: () => void;
 	readonly failed: (error: LimenError) => void;
 	live: boolean;
 };
+
+/** A wait of `armed`: the milliseconds of the timer it waits for, any timer's when undefined, and how it ends. */
+type ArmedWait = { readonly ms: number | undefined; readonly resolve: () => void };
 
 /**
  * A manual clock that starts at `start` epoch milliseconds: `clock` to hand to the code under test, `armed` to wait
@@ -24,21 +31,30 @@ type ManualTimer = {
 export function manualClock(start = 0) {
 	let time = start;
 	const timers: ManualTimer[] = [];
-	const waiting: (() => void)[] = [];
+	let waiting: ArmedWait[] = [];
+	/** Whether `timer` is one a wait for timers of `ms` waits for. */
+	const meets = (timer: ManualTimer, ms: number | undefined) => timer.live && (ms === undefined || timer.ms === ms);
 	const after = (ms: number, run: () => void, failed: (error: LimenError) => void) => {
-		const timer = { due: time + ms, run, failed, live: true };
+		const timer = { ms, due: time + ms, run, failed, live: true };
 		timers.push(timer);
-		for (const waiter of waiting.splice(0)) {
-			waiter();
+		const met = waiting.filter((wait) => meets(timer, wait.ms));
+		waiting = waiting.filter((wait) => !met.includes(wait));
+		for (const wait of met) {
+			wait.resolve();
 		}
 		return () => {
 			timer.live = false;
 		};
 	};
 	const clock: Clock = clockOf(() => time, after);
-	/** Resolves once a timer is armed and not cancelled: at once when there is one. */
-	const armed = (): Promise<void> =>
-		timers.some((timer) => timer.live) ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve));
+	/**
+	 * Resolves once a timer armed for `ms`, or any timer when `ms` is undefined, is armed and not cancelled: at once when
+	 * there is one. A limit that arms its timer after other timers of its owner is told apart from them by its `ms`.
+	 */
+	const armed = (ms?: number): Promise<void> =>
+		timers.some((timer) => meets(timer, ms))
+			? Promise.resolve()
+			: new Promise((resolve) => waiting.push({ ms, resolve }));
 	/** The deadlines of the timers armed and neither fired nor cancelled, earliest first. */
 	const pending = (): number[] =>
 		timers
