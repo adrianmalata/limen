@@ -3807,13 +3807,19 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   reading preamble and its entries stay as committed. (2) **Test mode** (A-119, high): the course check's Q3 is the
   session's, since the fix goes the way A-025 decided and accepting the risk is not proposed: R-268 (S, `delegated`)
   before the tag makes test mode hold only where Limen's own package does not lie in a folder of root's, so the
-  release ignores every knob, and `SECURITY.md` says so. Weighed against Adrian's wish to close the improvement and
-  work on the projects (D-260): about half a day. Rejected: the fix after a1.0.0 (the release would state a boundary
+  release ignores every knob, and `SECURITY.md` says so. High: a guarantee of G2 (A-025) that holds only while no
+  caller sets one variable, so by convention rather than code, though the damage is bounded (no write credential, the
+  egress list). It overturns the sessions' readings of an accepted test-mode boundary (R-126 `ticket.md` → D-052 (3),
+  which predates test mode; R-253 `ticket.md` → G2's accepted risk): no decision of Adrian's accepted it. Before the
+  tag by priority 1, by stage 6's condition that every finding has a final status, and as Adrian rejected "the ticket
+  after the rebuild" for R-221 (D-267 (5)), against his wish to close the improvement and work on the projects
+  (D-260): with R-269 and (4), about a day. Rejected: the fix after a1.0.0 (the release would state a boundary
   one variable turns off), the risk accepted (Adrian's, not proposed), a guard on the command's text (A-029, z. 14).
   (3) **CI** (A-120, medium): `.github/workflows/check.yml` stops `npm run check` at 20 minutes on a 4-core runner,
-  under the gate's 28.4 minutes on 12 cores, and Actions are on; AU-228 kept CI at gate 2, so R-269 (S, `delegated`)
-  before the tag gives the limit a value with its basis, and the first run on `main` is its proof (`unmeasured` until
-  then). (4) **D-196 (3)'s `Tools:` change** of `same-task.mjs` (its coordinator started with `coordinatorHooks()`, no
+  under a forecast from D-284's 26.6–32.8 minutes of tests in R-264–R-266's gates, and Actions are on (whether a push
+  of `main` starts it is unproven: GitHub lists no workflow and no run yet); AU-228 kept CI at gate 2, so R-269 (S,
+  `delegated`) before the tag gives the limit a value with its basis, and weighs running the check on pushes of
+  `adrian-rebuild` too, so that the runner's time and result are known before `main` moves. (4) **D-196 (3)'s `Tools:` change** of `same-task.mjs` (its coordinator started with `coordinatorHooks()`, no
   `LIMEN_PACKAGE`), never made, is made before the tag in D-105's form, with its test and a `rebuild-reviewer` review.
   (5) **D-160 (2) at the close**: stage 9's steps run `seat/deploy.ts`, the same-task runner and `seat-check.mjs`;
   their runs on stubs are the gate's at the closing commit (`test/seat/deploy.test.ts`; `tools/test-same-task.mjs`,
@@ -3836,7 +3842,10 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   and D-220 (3)'s digest replaced D-015's full reading of Part B; D-132's `<fix>` is `2bbabd33`, and D-086's "(a)" is
   `evidence/handover/review.md` line 76; whether the bridge's sources were ever unpacked into `input/vendor/` is not
   recorded (`input/` is local); D-088's place, D-142's sheet items "V-1 (a)" and the `removed by R-NNN` markers of
-  `templates/` stay as they are. (10) Stage 9 counts 58 tickets, 11 / 46 / 1. Check: `evidence/cold-read-5.9.md`;
+  `templates/` stay as they are. (10) Stage 9 counts 58 tickets, 11 / 46 / 1. (11) The cold read's remark 4.2, that
+  gate 5.4's inventory §2 (13 points in 6 tickets) and A-091's `accepted-risk` never reached Adrian, is wrong: D-146
+  took `evidence/gate-5.4-placement.md`, which places each as "no change" with its reason; only gate 5.3's D-104 had
+  also confirmed its §2 in words, so nothing is asked again. Check: `evidence/cold-read-5.9.md`;
   `audit.md` → A-119, A-120; `## Tickets` rows R-268 and R-269; `## Stages` → Stage 9 and the cost table; `## State`.
 ### Gate 2 §2, copied
 
@@ -6920,8 +6929,8 @@ files' `PL:` blocks, and `changes.md`'s reading preamble; T-01's `Check` (`taste
 settles the rest: A-119 (test mode, high) and A-120 (CI's 20-minute limit, medium) with R-268 and R-269 before the
 tag, D-196 (3)'s `Tools:` change before the tag, D-160 (2), what ends the rebuild, the course check's dispositions, the
 open points as work after a1.0.0, and record corrections. Questions Q-192 (when and to which tag `main` moves) and
-Q-194 (the bulk confirmation of stage 9's settlements with gate 5.4's leftover points and A-091), sheet
-`.night/sheets/Q-192.md` version 2 after one D-250 check, with a second check running at this commit.
+Q-194 (the bulk confirmation of stage 9's settlements and of D-285), sheet
+`.night/sheets/Q-192.md` version 3 after two D-250 checks.
 
 Next (for the session that continues the close, by evening of 2026-12-19 or on 2026-12-20; every ticket of stages 1–9
 `done` but R-268 and R-269 (`planned`); tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no

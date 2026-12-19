@@ -2518,7 +2518,9 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-025 (all agent code from root-owned folders), A-029 (a guard keyed on a variable is a mistake
   guard), T-03 (no variable overrides what affects agents or limits).
 - Note: Added by `limen-rebuild-131` under D-183 and D-186, a new finding fixed in the direction A-025 decided
-  (`plan.md` D-285).
+  (`plan.md` D-285 (2)). High: the G2 guarantee holds only while no caller sets the variable, by convention rather
+  than code; the damage is bounded by the missing write credential and the egress list. It overturns the readings of
+  R-126's and R-253's `ticket.md` that took test mode for an accepted risk; no decision of Adrian's accepted it.
 - Decision: fix — R-268 (D-285).
 
 ### A-120 The repository's CI check stops at 20 minutes, under the length of the gate

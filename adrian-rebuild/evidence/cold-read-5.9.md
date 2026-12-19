@@ -1,8 +1,8 @@
 <!-- PL: Cold read planu i dziennika zmian przy zamknięciu przebudowy (warunek etapu 6 promptu, z. 39): siedmiu świeżych
 czytelników tylko do odczytu przeczytało przy `2341fba8` każdy swoją część `plan.md` i `changes.md` i zgłosiło 32 uwagi
 blokujące i 53 drobne. Plik ma rozstrzygnięcie każdej uwagi (poprawka w pliku, ustalenie w D-285 albo pytanie Q-192
-lub Q-194 do Adriana) i niezmienione odpowiedzi czytelników. Stan: żadna uwaga nie została bez rozstrzygnięcia; dwie
-czekają na odpowiedź Adriana. -->
+do Adriana) i niezmienione odpowiedzi czytelników. Stan: żadna uwaga nie została bez rozstrzygnięcia; jedna
+czeka na odpowiedź Adriana (Q-192). -->
 
 # Cold read of `plan.md` and `changes.md` at the close (gate 5.9)
 
@@ -23,8 +23,8 @@ scratchpad outside the repository, against their brief; `git status` showed the 
 reader.
 
 **Result.** 32 blocking and 53 minor remarks. Each is settled below: "fixed" (the file now says it, in the commit that
-adds this file), "D-285" (settled by the session under D-183 in the close's decision, with its reason), or "Q-192" /
-"Q-194" (Adrian's, asked in the close's message). Many remarks repeat across parts; a repeat names the first.
+adds this file), "D-285" (settled by the session under D-183 in the close's decision, with its reason), or "Q-192"
+(Adrian's, asked in the close's message). Many remarks repeat across parts; a repeat names the first.
 
 ## Dispositions
 
@@ -91,7 +91,7 @@ Part 3, `## Tickets` (7 blocking, 6 minor):
 Part 4, `## Decisions` D-001–D-150 (2 blocking, 8 minor):
 - 4.1 B, "stage N" in `## Decisions` → fixed: `## Terms` gives the reading by context.
 - 4.2 B, gate 5.4's inventory §2 (13 points in 6 tickets) and A-091's `accepted-risk` were never put to Adrian →
-  Q-194.
+  D-285 (11): the remark is wrong; D-146 took the placement, which keeps each as "no change" with its reason.
 - 4.3 m, Q-51–Q-60 used twice → fixed: `## Terms`.
 - 4.4 m, `path:line` at later commits (= 1.9) → fixed.
 - 4.5 m, D-043 (1), D-008 (2)–(3) and D-015 replaced without being named → D-285 names each replacement.
