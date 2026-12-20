@@ -32,8 +32,11 @@ runner nie czyta, więc raport tam podany ginie, high, fix w R-218), oba po D-26
 (fikstura dowodu grupy pisze ticket bez `## Acceptance`, bez `gateCommand` i z trasą bez loginu na seacie, low, R-222),
 A-116 (trasa do dostawcy bez loginu kończy się gołym kodem wyjścia, medium, R-223) i A-117 (`limen show` wylądowanego
 joba pokazuje `fatal` gita po usunięciu gałęzi, low, R-224), wszystkie po D-268; 17.12 w nocy A-118 (test wake raz
-padł przy sprzątaniu, bo hook po zamknięciu zapisał plik odmowy w usuwanym folderze; fix w R-252 po D-276); razem fix
-107, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+padł przy sprzątaniu, bo hook po zamknięciu zapisał plik odmowy w usuwanym folderze; fix w R-252 po D-276); przy
+zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-269), A-121 (testy liczą plik
+tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
+sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288); razem fix 111, accepted-risk 1, rejected 9,
+rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -2571,6 +2574,45 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-092 and A-118 (the same class: a test's reading of a folder that Limen still writes).
 - Note: Added by `limen-rebuild-132` under D-183 and D-186 by D-133's method, as A-118 was (`plan.md` D-287).
 - Decision: fix — R-270 (D-287).
+
+### A-122 The steering tests remove their project folder while their hook still runs, and a failed removal keeps the file's process open
+- Area: cross-cutting
+- Severity: medium
+- Location: `package.json:27`
+- Evidence: on 2026-12-20 the closing gate at `9dd46fef` (`evidence/gate-time-a1.0.0.md`: exit 1, 4648 of 4649, tools
+  874 of 874, 25290.7 s) failed "a side failure kept for the next event is recorded once when two tool results come at
+  once" (`test/hook/steering.test.ts` line 369) in its cleanup: `ENOTEMPTY: directory not empty, rmdir
+  '…/.limen/jobs/2026-12-02-steer-1a2b3c4d/steer'`; the file's process then stayed open, idle, from about 04:01 until
+  the main session ended it at 10:40. Shown in the code: `jobSession` makes its project with `inTemporaryProject`
+  (`test/hook/steering.test.ts` line 47), whose `t.after` removes the folder (`test/environment.ts` lines 48–51), before
+  `session` registers the hook's `session_shutdown` with its own `t.after` (`test/hook/steering.test.ts` line 98); on
+  Node 26.13.1 a test's `after` hooks run in the order they were registered and the first that throws skips the rest
+  (a two-hook probe printed `["first"]`), so the folder goes while the hook's watcher (`hook/steering.ts` line 144) and
+  its 500 ms sweep still write in `steer/`, and a failed removal leaves the hook running. The hook's recursive watcher is
+  `unref()`ed (line 146), but on Linux Node adds a watcher that holds the process for a subfolder made after that call
+  (a probe: an `unref()`ed recursive watch, then `mkdir` of a subfolder → `FSEventWrap` among
+  `process.getActiveResourcesInfo()` and no exit within 5 s; a file in an existing subfolder, or no change → exit 0);
+  a session of the hook that is never shut down over a job folder that still exists kept its test file open until a
+  30 s `timeout` ended it, and exited when shut down or when its folder was gone. No time bound ends a file's process
+  (`--test-timeout` bounds a test, and D-216 dropped `--test-force-exit`). Measured, not rerun for a green result
+  (D-029): the test alone, 20 runs, no failure; the file, 40 runs four at a time, one failure, in "a rejected entry
+  whose move to steer/rejected fails is the job's side failure once, and the next entry ends the tool result" with the
+  same `ENOTEMPTY`, and that run's process open until `timeout 120` ended it. In Limen itself the hooks' watchers close
+  at `session_shutdown`, which Pi awaits on every path that ends a session (E-22), so only a session no one shuts down,
+  as in these tests, holds its process.
+- Rule: z. 17, z. 31
+- Verdict: non-compliant
+- Direction: each test of `test/hook/` that starts a hook session over a temporary project shuts it down before the
+  folder is removed, so a removal never races the hook's writes and a failed removal cannot leave the hook running, with
+  a test that fails before the change (R-271, D-288).
+- Scenario: The gate fails now and then in a test's cleanup, and the failed file's process never ends, so the gate
+  waits without a bound until someone notices (seven hours at the close).
+- Candidates: none (found in rebuild stage 9, the closing gate, 2026-12-20)
+- Status: new
+- History: Related: A-121 (the same class at the same close: a test's reading of a folder that Limen still writes) and
+  A-098 (a file whose wait never settles keeps its process open).
+- Note: Added by `limen-rebuild-133` under D-183 and D-186 by D-133's method, as A-121 was (`plan.md` D-288).
+- Decision: fix — R-271 (D-288).
 
 ## Pass 2: hypotheses from the owner's analysis
 

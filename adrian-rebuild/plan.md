@@ -1,9 +1,10 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-287, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 270 ticketów
+(D-001–D-288, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 271 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 270 z 270
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 270 z 271
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
-Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zrobione; zostało zamknięcie: bramka, tag a1.0.0, runbook i push `main`;
+Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zrobione; bramka zamykająca padła na
+wyścigu testów sterowania (A-122, D-288), więc przed tagiem R-271; potem bramka, tag a1.0.0, runbook i push `main`;
 Q-195 o włączeniu workflow GitHub Actions czeka na Adriana). -->
 
 
@@ -3875,6 +3876,33 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   D-029 finding, which goes to Adrian as the same step failed twice (z. 1). Why: the failure is at `6f365115` without
   R-268's change, and R-268's code is not on the path of the race. Cost: one more S ticket in stage 9 (59, 12 / 46 /
   1). Check: `audit.md` → A-121; `## Tickets` row R-270; R-268's Decision 2; `## Stages` → Stage 9 and the cost table.
+- 2026-12-20 D-288 (settled by `limen-rebuild-133` under D-183 and D-186 by D-133's method, as D-287 was; Adrian's to
+  overturn): the closing gate at `9dd46fef` (`evidence/gate-time-a1.0.0.md`, committed as it ran: exit 1, 4648 of 4649,
+  tools 874 of 874, 25290.7 s) failed "a side failure kept for the next event is recorded once when two tool results
+  come at once" (`test/hook/steering.test.ts`) in its cleanup with `ENOTEMPTY`, and the file's process stayed
+  open for about seven hours, until the main session ended it at 10:40. Not rerun for a green result (D-029, z. 17):
+  (1) measured: the test alone, 20 runs, none failing; the file, 40 runs four at a time, one failing in a sibling
+  test with the same `ENOTEMPTY` and open until `timeout 120`; (2) finding A-122 (medium, `fix`), shown in the code and
+  by two probes on Node 26.13.1: a test's `after` hooks run in the order registered and the first that throws skips
+  the rest, so `jobSession`'s folder removal runs before `session`'s hook shutdown, while the hook's watcher and sweep
+  still write in `steer/`; and an `unref()`ed recursive watch holds the process once a subfolder appears after that
+  call, so a hook never shut down keeps its file open, and the gate has no bound on a file (D-216); in Limen the
+  watchers close at `session_shutdown`, which Pi awaits on every path (E-22), so the code needs no change; (3) a new
+  ticket R-271 (stage 9, S, `delegated`, `night`, `ready`): each test of `test/hook/` that starts a hook session over a
+  temporary project shuts it down before the folder is removed, with a test that fails before the change, before the
+  tag by stage 6's condition that every finding has a final status, as D-287 placed A-121; (4) the closing gate runs
+  again at the commit after R-271, and a failure of a test in it is again a D-029 finding, which goes to Adrian as the
+  closing gate failed twice (z. 1). (5) Record corrections from the a1.0.0 runbook's draft, each checked in the code:
+  9.2's `/compact` cannot be typed in a team job or a research run, since both run Pi with `--mode json`
+  (`src/runtime/engine.ts`, `argvFor`), so R-220's seat reading waits for a threshold or overflow compaction there and
+  stays `unmeasured` until one happens; and 9.1's same-task runner starts `pi` from `PATH` unless `--pi` names one
+  (`adrian-rebuild/tools/same-task.mjs`), which the agents' account has no longer had since 5.20, so 9.1's command names
+  root's Pi, completed by the session that runs 9.1 from the seat's readings. Rejected: `rm`'s `maxRetries` in
+  `inTemporaryProject`, which hides the live writer and can leave the folder recreated after the removal; a change of the
+  hooks' watchers, which hold nothing in Limen (E-22); a time bound in `gate.mjs`, rejected as (b) of D-216. Why: the
+  failure is in tests unchanged since R-259 (2026-12-18) and in no code of R-268–R-270. Cost: one more S ticket in stage
+  9 (60, 13 / 46 / 1). Check: `audit.md` → A-122; `## Tickets` row R-271; `## Stages` → Stage 9 and the cost table;
+  `## Deployment` → 9.1 and 9.2.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4137,7 +4165,7 @@ R-101–R-103 (stage 3), R-124, R-136, R-137 and R-151 (stage 5) and R-163–R-1
 | 6 | a0.6.0 | 29: 10 / 13 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 59: 12 / 46 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
+| 9 | a1.0.0 | 60: 13 / 46 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4265,7 +4293,7 @@ them. From D-281, R-258's split: R-264 (the wrapper's limits), R-265 (the start 
 and command docs) and R-263 (the setup and seat docs), R-081 last; and R-267 (`seat/deploy.ts` deploys `main`). From D-285, at the
 close: R-268 (test mode holds only outside a root-owned release, A-119) and R-269 (the CI check's time limit, A-120),
 both before the tag; from D-287, R-270 (the tests read a job's steer inbox by its numbered entries, A-121), before the
-tag too.
+tag too; from D-288, R-271 (the hook tests shut their session down before their folder goes, A-122), before the tag.
 
 ## Tickets
 
@@ -4565,6 +4593,7 @@ Columns:
 | R-268 | Test mode holds only outside a root-owned release | 9 | A-119, T-03, D-285 | — | S | delegated | night | — | — | — | done |
 | R-269 | The CI check's time limit fits the gate | 9 | A-120, D-285 | — | S | delegated | night | — | — | — | done |
 | R-270 | Tests read a job's steer inbox by its numbered entries | 9 | A-121, D-287 | — | S | delegated | night | — | — | — | done |
+| R-271 | Hook tests shut their session down before their folder is removed | 9 | A-122, D-288 | — | S | delegated | night | — | — | — | ready |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -6658,12 +6687,16 @@ The window, in order; each block is one run as root and one output that Adrian p
   candidates of 4.8's `f013-4`, `f013-7` and `f013-8`. E2 does not exist at a1.0.0: it is a black-box test from
   synchronizer's F013 ticket, which no rebuild session can read, so the main session writes it with Adrian as 9.1's
   first item, after the projects start (D-260 (3)); until its controls pass, M-05's pass^3 stays `unmeasured` and
-  9.1 reads M-05's run signals only, as 4.8 did (D-159 (1)).
+  9.1 reads M-05's run signals only, as 4.8 did (D-159 (1)). The same-task runner starts `pi` from `PATH` unless
+  `--pi` names one, and the agents' account has had no Pi of its own since 5.20, so 9.1's command names root's Pi, and
+  the session that runs 9.1 completes it from the seat's readings (D-288 (5)).
   M-02 also reads the raw request of one job in a project with `AGENTS.md` and no `CLAUDE.md` (R-086 Decision 1,
   R-151 OP 1): whether Claude Code adds the file beside Limen's context message, which carries it once; a second copy
   is a fix ticket.
 - **9.2** (D-267) In the group proof repository of 8.1 and in limen-scratch with research switched on, as at 8.1 and
-  8.2: R-220, after a `/compact` in a team job's session and in a research run, the Claude Code session file of each
+  8.2: R-220, after a compaction in a team job's session and in a research run (a threshold or an overflow one: both run
+  Pi with `--mode json`, where no `/compact` can be typed, so without one R-220 stays `unmeasured`, D-288 (5)), the
+  Claude Code session file of each
   (read as 4.2 and 5.8 read a job's: the newest in the Claude Code project folder of its cwd, on the agents' account
   for the team job and on the research account for the run; no job writes a per-query log, 5.8) shows the fixed text
   of the task and of the current round sent again; R-221, a worker's finding reaches its team job only in a tool
@@ -6949,8 +6982,13 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 
 `limen-rebuild-133` (2026-12-20, from about 03:30 CET): `close-previous` closed `limen-rebuild-132` (its tmux session
 and its `claude` process); `log-previous` moved its entry. Q-195 has no answer yet; GitHub still lists no workflow
-and no run of the repository (`actions/workflows` and `actions/runs` → `total_count` 0 at 03:35). The close of stage 9
-starts: this entry's commit is the closing gate's, run by `gate-time.mjs` with the repository untouched.
+and no run of the repository (`actions/workflows` and `actions/runs` → `total_count` 0 at 03:35). The closing gate at
+`9dd46fef` (`gate-time.mjs`, the repository untouched) failed in the cleanup of one steering test (`ENOTEMPTY`) and its
+file's process stayed open for about seven hours, until the session ended it at 10:40 (exit 1, 4648 of 4649, tools 874
+of 874); measured and shown in the code, D-288: finding A-122 (medium, `fix`), R-271 (`ready`) before the tag, the
+closing gate again after it. The a1.0.0 runbook's draft by a subagent lies in the session's scratchpad until the tag
+(25 steps, its `TODO(sesja)` items: the worker of 9.2, E2 and 9.1's same-task values); two of its findings, checked in
+the code, became D-288 (5)'s record corrections of 9.1 and 9.2.
 
 Next (for `limen-rebuild-133`, the handover of `limen-rebuild-132` on 2026-12-20; every ticket of stages 1–9 `done`,
 R-268, R-269 and R-270 included; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no `a1.0.0` yet;
@@ -6963,7 +7001,7 @@ R-268, R-269 and R-270 included; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733
    the next push of `adrian-rebuild` with `gh run list --repo adrianmalata/limen` and `gh run view <id>`, record its
    time and conclusion in `## State` before the push of `main`, and a failure that is not the time limit is a
    finding for Adrian before `main` moves (R-269 `ticket.md` → Out of scope).
-2. The close (`## Stages` → Closing a stage): with the repository untouched, the gate at the closing commit
+2. R-271 by the protocol of `## Agents`, then the close (`## Stages` → Closing a stage): with the repository untouched, the gate at the closing commit
    (`gate-time.mjs` re-records M-10 and `context-size.mjs` M-01, since R-268 changed code; D-160 (2) is the gate's own
    runs, D-285 (5)); `## State` and the commit `Stage 9: close`; the local tag `a1.0.0` on it; the runbook
    `.night/seat-a1.0.0-runbook.md` in the form of `.night/seat-a0.8.0-runbook.md`, with 9.0 (the research timer,
