@@ -4,7 +4,8 @@ R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół s
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 271 z 271
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
 Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zrobione; bramka zamykająca padła na
-wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; zostało: bramka, tag a1.0.0, runbook i push `main`;
+wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; bramka przy 6472473e zielona, commit `Stage 9:
+close` i tag a1.0.0; zostało: runbook, wyjątek hooka `pre-push`, push `main` i podsumowanie bramki 5.9;
 Q-195 o włączeniu workflow GitHub Actions czeka na Adriana). -->
 
 
@@ -6990,40 +6991,40 @@ again after it. R-271 by the protocol: the implementer's `DONE` (one helper `tea
 steps run last added first, used by `inTemporaryProject` and the hook tests' sessions; its in-tree run of the order's
 test failing before the change, D-276 (4); the steering file 40 of 40 runs four at a time after it); `compare --git`
 within its limits; the gate exit 0, 4651/4651, tools 874/874; `fails-before.mjs` exit 1 as for every change of tests
-only; review PASS in round 1, three notes (two to Open points, one no action); R-271 `done`. The a1.0.0 runbook's draft by a subagent lies in the session's scratchpad until the tag
-(25 steps, its `TODO(sesja)` items: the worker of 9.2, E2 and 9.1's same-task values); two of its findings, checked in
-the code, became D-288 (5)'s record corrections of 9.1 and 9.2.
+only; review PASS in round 1, three notes (two to Open points, one no action); R-271 `done` (`6472473e`). The
+closing gate again at `6472473e`, the repository untouched: exit 0, 4651/4651, tools 874/874, M-10 1713.4 s
+(`evidence/gate-time-a1.0.0.md`; a0.8.0 1437.5 s), watched this time for a test file's process alive over 25 minutes;
+M-01 at the same commit (`evidence/context-size-a1.0.0.md`): every role's context message as at `2a5a675d`,
+coordinator 24 492 B (a0.8.0 24 477 B), worker 9568 B (a0.8.0 9921 B); D-160 (2)'s seat tools ran in that gate on
+their stubs (D-285 (5)); GitHub still lists no workflow and no run at 12:10, so R-269's first run on GitHub's runner
+stays `unmeasured` (Q-195). This entry's commit is `Stage 9: close`; the local tag `a1.0.0` goes on it. The a1.0.0
+runbook's draft by a subagent (25 steps; its `TODO(sesja)` items: the worker of 9.2, E2 and 9.1's same-task values)
+goes to `.night/seat-a1.0.0-runbook.md` with the tag's SHA; two of its findings, checked in the code, became D-288
+(5)'s record corrections of 9.1 and 9.2.
 
-Next (for `limen-rebuild-133`, the handover of `limen-rebuild-132` on 2026-12-20; every ticket of stages 1–9 `done`,
-R-268, R-269 and R-270 included; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no `a1.0.0` yet;
-`course:` shows no open fix finding):
-0. First read `## Vision` (D-259 (1)), then D-285, D-286 and D-287.
+Next (for `limen-rebuild-133` itself, then its successor; every ticket of stages 1–9 `done`, R-268–R-271 included;
+`course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
+`Stage 9: close`):
+0. First read `## Vision` (D-259 (1)), then D-285–D-288.
 1. Q-195 waits for Adrian (asked by `limen-rebuild-132` with a push, about 03:40): whether he turns on the
-   repository's workflows in GitHub's Actions tab before the tag, (a) recommended, so that a push of `adrian-rebuild`
-   gives the check's first run before `main` moves; (b) CI stays off and R-269's proof stays `unmeasured`; (c) he
-   turns them on after a1.0.0. His answer goes to a new D-NNN. It does not block the close: on (a), read the run of
-   the next push of `adrian-rebuild` with `gh run list --repo adrianmalata/limen` and `gh run view <id>`, record its
-   time and conclusion in `## State` before the push of `main`, and a failure that is not the time limit is a
-   finding for Adrian before `main` moves (R-269 `ticket.md` → Out of scope).
-2. The close (`## Stages` → Closing a stage): with the repository untouched, the gate at the closing commit
-   (`gate-time.mjs` re-records M-10 and `context-size.mjs` M-01, since R-268 changed code; D-160 (2) is the gate's own
-   runs, D-285 (5)); `## State` and the commit `Stage 9: close`; the local tag `a1.0.0` on it; the runbook
-   `.night/seat-a1.0.0-runbook.md` in the form of `.night/seat-a0.8.0-runbook.md`, with 9.0 (the research timer,
-   `limen migrate` in three projects), 9.1's same-task command (no hook after `--`: the runner adds the
-   `--limen` package's own, `evidence/same-task-hooks/review.md` note 2), 9.2's and 9.3's paste-ready commands from
-   R-220's, R-221's and R-223's `ticket.md`, 9.5 and the reboot check of item 5; the gate summary of step 5 in the
-   reply, with R-268–R-270, A-119–A-121 and the unmeasured first CI run.
-3. By D-286 (1), after the tag and its green gate: a `Tools:` commit with the `pre-push` hook's one-time exception for
-   `a1.0.0`'s SHA and its test, the hook installed again (`sh adrian-rebuild/tools/install-hooks.sh`), the push of
-   `main` as `## Commands` says, then, if Q-195's answer turned the workflows on, the first CI run on `main` read with
-   `gh` (R-269's proof).
-4. Stray: `/tmp/claude-1000/s/477655226408/scratchpad/head-copy` (a copy of `6f365115`'s tree for D-287's
-   measurement, in `limen-rebuild-132`'s scratchpad, which a reboot clears).
+   repository's workflows in GitHub's Actions tab, (a) recommended, (b) CI stays off and R-269's proof stays
+   `unmeasured`, (c) after a1.0.0. His answer goes to a new D-NNN. It blocks nothing: once the workflows are on, read
+   the first run of a push with `gh run list --repo adrianmalata/limen` and `gh run view <id>` and record its time and
+   conclusion; a failure that is not the time limit is a finding for Adrian (R-269 `ticket.md` → Out of scope).
+2. By D-286 (1), after the tag and its green gate: a `Tools:` commit with the `pre-push` hook's one-time exception for
+   `a1.0.0`'s SHA and its test (`evidence/main-release-push/`, test first, a `rebuild-reviewer` review), the hook
+   installed again (`sh adrian-rebuild/tools/install-hooks.sh`), the push of `main` as `## Commands` says, then the
+   check of D-286: `git ls-remote origin refs/heads/main` against `git rev-parse a1.0.0^{commit}`.
+3. Gate 5.9's summary to Adrian (`## Stages` → Closing a stage, step 5), with R-268–R-271, A-119–A-122 and the
+   unmeasured first CI run; then the deployment with Adrian by `.night/seat-a1.0.0-runbook.md`, each step read before
+   it is sent (D-234), `SHA_A100` already replaced; its `TODO(sesja)` items are settled with the seat's readings.
+4. Stray: `/tmp/claude-1000/s/477655226408/scratchpad/head-copy` (`limen-rebuild-132`'s scratchpad, which a reboot
+   clears).
 5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
    on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
-   limit; in 9.2 R-204, R-207 and R-213, in 9.3 R-223's real no-login end. Repeat
-   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran after a
-   deployment: its three 5.0 lines failed on 2026-12-13 only because they had not run yet.
+   limit; in 9.2 R-204, R-207 and R-213, R-220 unless a compaction happens (D-288 (5)), in 9.3 R-223's real no-login
+   end. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran
+   after a deployment: its three 5.0 lines failed on 2026-12-13 only because they had not run yet.
 6. Stray files for Adrian (`rm` and `mv` are denied to the sessions): `~/.cache/limen-rebuild-gate/r264-before-01GQPp`
    (55 MB; `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`), `/tmp/r214-round2-fails-before.txt` and
    `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); the
@@ -7040,7 +7041,8 @@ R-268, R-269 and R-270 included; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733
    enters the index only after a round's `compare --git` and leaves it before the next `snapshot --git` (D-271); a
    reviewer's line 1 is `PASS` or `FAIL` alone, its prompt names the finding form and one line per criterion. A gate
    and `fails-before.mjs` are awaited in one command, never chained after a script returns; no gate runs while the
-   session writes in the repository (D-105). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   session writes in the repository (D-105); a gate in the background is watched for a test file's process alive over
+   25 minutes, since nothing else bounds a file (A-122). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
    so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
    context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
    scratchpad.
