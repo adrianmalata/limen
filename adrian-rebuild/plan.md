@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-291, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
+(D-001–D-292, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 273 z 273
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
@@ -9,7 +9,7 @@ close` i tag a1.0.0 (617b2a0d), runbook, wyjątek hooka `pre-push` i push `main`
 R-272 (pierwszy przebieg CI padł na runnerze, A-123, D-290) zrobiona; jej przebieg CI padł na jednym teście z
 4654 (wyścig `mkfifo` w fake engine, A-124, D-291), więc przed tagiem R-273, zrobiony; przebieg CI na jego commicie
 zielony, bramka zielona, commit `Stage 9: close (a1.0.1)` i tag a1.0.1; wyjątek hooka na a1.0.1 i drugi push `main` zrobione;
-zostało wdrożenie a1.0.1 na seacie z Adrianem;
+zostało pytanie bramki 5.9 (Q-197) i wdrożenie a1.0.1 na seacie z Adrianem;
 Adrian włączył workflow GitHub Actions, D-289). -->
 
 
@@ -3958,6 +3958,23 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   tests' fake engine, unchanged in its `block` since R-246 (2026-12-17), and in no code of R-272. Cost: one more S
   ticket in stage 9 (62, 14 / 47 / 1) and one more run on the runner, about 40 minutes. Check: `audit.md` → A-124;
   `## Tickets` row R-273; `## Stages` → Stage 9 and the cost table; `gh run list --repo adrianmalata/limen`.
+- 2026-12-20 D-292 (settled by `limen-rebuild-134` under D-183 and D-186; record corrections from the cold read of the
+  parts written after D-285 (1), before gate 5.9's question Q-197; Adrian's to overturn): (1) D-291's "Why": `block` is
+  unchanged since R-028 (`fe092f9c`, 2026-11-23), not since R-246; R-246 and R-259 changed other parts of
+  `test/fake-engine.mjs`. (2) The evidence files hold the runs that replaced them: D-291 (4)'s gate at `0135af04` is `git show
+  3c29d010:adrian-rebuild/evidence/gate-time-a1.0.1.md`, and D-288's failing gate at `9dd46fef` (and A-122's) is `git
+  show 86adf9a5:adrian-rebuild/evidence/gate-time-a1.0.0.md`. (3) D-288 (4)'s "the commit after R-271" is R-271's own
+  commit, `6472473e`; D-290's "the gate at the closing commit" ran at `dd1645f6` (R-273), since `Stage 9: close
+  (a1.0.1)` changes only the plan and `evidence/`, as at a1.0.0. (4) Counting under D-291: its "second failure" and
+  "third time" count failures of D-290's step, a green run of the check on GitHub's runner before `main` moves: the
+  first was `50631257302` (A-123), the second `50642560459` (A-124), so a third would have gone to Adrian; A-124's
+  "the second CI run" means the same. The other runs before R-272's change (`50633443691`, `50636866608`,
+  `50637076909`) failed for A-123's causes and decided nothing new. The runs are recorded in `## State` and in
+  `gh run list --repo adrianmalata/limen`, not in a tracked file. (5) `changes.md`: R-272's Measurement names a run
+  that failed; `main` moved on R-273's run under D-291; R-269, R-272 and R-273 stay `unmeasured` there, as the entries
+  are append-only, while M-10 on the runner (38.7 min, `50653915682`) is in `## State`; the preamble's "the entries
+  above the first" reads "the entries below". (6) D-289: what was off before Adrian's "Actions Enabled" is recorded
+  only in his words. Check: `## State`; `gh run list --repo adrianmalata/limen`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -6725,6 +6742,16 @@ The window, in order; each block is one run as root and one output that Adrian p
 
 ### After stage 9 (a1.0.0)
 
+The release to deploy is `a1.0.1` (D-290, D-291): `a1.0.0` never reached the seat, and `a1.0.1` = `a1.0.0` with
+R-272 (the CI workflow's Node step, the GitHub doctor's sudo policy read through `checkRead`, the `EISDIR` assertions)
+and R-273 (the tests' fake engine), on the commit `Stage 9: close (a1.0.1)`,
+`658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`. Every step below holds for it as written for `a1.0.0`: 9.0 runs
+`node /opt/limen/seat/deploy.ts 658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` by 0.1–0.3, GitHub's `main` is already at
+`a1.0.1` (the session's fast-forward of D-290), so a rollback by 0.7 runs `a1.0.1`'s script, and the paste-ready
+commands are in the session's runbook of `a1.0.1` (`.night/seat-a1.0.1-runbook.md`, the runbook of `a1.0.0` with the
+SHA and the tag's name replaced; a mention below of the runbook of `a1.0.0` means it). The doctor's change matters on
+the seat only once the GitHub module is connected, which it is not (5.17).
+
 - **9.0** Deploy a1.0.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.9.
   The research runner, on the seat since step 8.2 (R-210 OP 4): `deploy.ts` asks once, before its fetch, whether
   `limen-research-run.service` runs (`refuseWhileResearchRuns`, at a0.8.0 `seat/running-jobs.ts` line 63, called at
@@ -7040,59 +7067,58 @@ with a copy of `Next`, and keeps `Next`; the session then writes its entry above
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
 `limen-rebuild-134` (2026-12-20, from about 15:25 CET): `close-previous` closed `limen-rebuild-133` (its tmux session
-and its `claude` process); `log-previous` moved its entry. R-272 `active` by protocol step 2 (its `ticket.md` written
-by `limen-rebuild-133`, `380246ca`). The pushes of `380246ca` and `3cc6c4a6` started runs `50636866608` and
-`50637076909` on GitHub's runner, without R-272's change; both ended `failure`, as `50631257302` did. R-272 by the
-protocol: the implementer's `DONE` (a step after `actions/setup-node` that takes the group's and others' write right
-from the Node it installed, found from `node`'s real path; the doctor's sudo policy read through `checkRead`; the three
-`EISDIR` assertions for Node 24 and 26); `compare --git` within its limits; `fails-before.mjs` exit 0 (the 3 new tests
-fail at `3cc6c4a6`); the gate exit 0, 4654/4654, tools 874/874, no test file's process over 25 minutes; review PASS in
-round 1, four notes (one fixed in `outcome.md`, one rejected with its reason, two no action); R-272 `done` (this
-commit `0135af04`, pushed). The closing gate at `0135af04` (`gate-time.mjs`, the repository untouched, while the
-runner ran): exit 0, 4654/4654, tools 874/874, M-10 1646.6 s (`evidence/gate-time-a1.0.1.md`), no test file's process
-over 25 minutes; M-01 at the same commit as at a1.0.0 (`evidence/context-size-a1.0.1.md`: coordinator 24 492 B, worker
-9568 B). The runner's run for `0135af04`, `50642560459`: R-272's step passed and none of A-123's causes is left, but
-`npm run check` ended `failure` after 37 min 18 s (tests 4654, pass 4644, fail 1, skipped 9; under the 120-minute
-limit, R-269's first full time on the runner): T-05's ask test lost its `sigterm` when the wrapper's TERM to the
-engine's group killed the fake engine's `mkfifo` in `block`. Settled under D-227 (3) as D-287 and D-288 were (D-291):
-finding A-124 (medium, `fix`), the mechanism shown in the log, the code and a probe, the test alone 20 of 20 green on
-the laptop; R-273 (`ready`) before the tag. No tag yet, and `main` stays at `a1.0.0`. R-273 by the protocol: the
-implementer's `DONE` (`block`'s `mkfifo` in a process group of its own, awaited; its test, a `mkfifo` on the engine's
-`PATH` that sends the TERM to the engine's group, failing in the tree before the change with the runner's frames);
-`compare --git` within its limits; `fails-before.mjs` exit 1 as for every change of tests only; the gate exit 0,
-4655/4655, tools 874/874; review PASS in round 1, two notes, no action; R-273 `done` (`dd1645f6`, pushed). The run
-on GitHub's runner for `dd1645f6`, `50653915682`: `success`, `npm run check` 38 min 42 s (tests 4655, pass 4646,
-fail 0, skipped 9: the tests that need the vendor copy of Pi, which a fresh clone lacks), so D-290's condition before
-`main` moves holds, and R-269's limit of 120 minutes has its first full run on the runner (M-10 there: 38.7 min, against
-the forecast's 26.6–32.8 minutes on 12 cores). The closing gate at `dd1645f6` (`gate-time.mjs`, the repository
-untouched, while the runner ran): exit 0, 4655/4655, tools 874/874, M-10 1753.0 s (`evidence/gate-time-a1.0.1.md`, the
-run at `0135af04` replaced), no test file's process over 25 minutes; M-01 at the same commit as at a1.0.0
-(`evidence/context-size-a1.0.1.md`). `Stage 9: close (a1.0.1)` = `658fa45a`, pushed; the local tag `a1.0.1` =
-`658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`. D-290's `Tools:` change (`evidence/main-release-push-a1.0.1/`): the
-`pre-push` hook lets `refs/heads/main` move only to that SHA, by fast-forward, and no longer to `a1.0.0`; test first
-(exit 1 against the old hook, the guard line and the refusal of `a1.0.0` failing; 20 of 20 after, also on the installed
-copy), the hook installed again, review PASS in round 1, two notes (one fixed in `outcome.md`, one no action) (`8fba8a41`).
-The push of `main` by D-290: `git push origin 658fa45a…:refs/heads/main` → `617b2a0d..658fa45a`; the check
-`git ls-remote origin refs/heads/main` = `git rev-parse 'a1.0.1^{commit}'` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`.
-The runbook `.night/seat-a1.0.1-runbook.md` is the a1.0.0 one with the SHA and the tag's name replaced and a note on
-what a1.0.1 adds (a1.0.0 never reached the seat).
+and its `claude` process); `log-previous` moved its entry. The runs of the check on GitHub's runner, in order: before
+R-272's change `50631257302` (`4e102f44`), `50633443691` (`ef58c408`), `50636866608` (`380246ca`) and
+`50637076909` (`3cc6c4a6`), each `failure` for A-123's causes; `50642560459` (`0135af04`, R-272), the first run
+of the whole suite, `failure` on one test (A-124); `50653915682` (`dd1645f6`, R-273), the first green one. R-272 by
+the protocol: the implementer's `DONE` (a step after `actions/setup-node` that takes the group's and others' write
+right from the Node it installed, found from `node`'s real path; the doctor's sudo policy read through `checkRead`; the
+three `EISDIR` assertions for Node 24 and 26); `compare --git` within its limits; `fails-before.mjs` exit 0 (the 3 new
+tests fail at `3cc6c4a6`); the gate exit 0, 4654/4654, tools 874/874; review PASS in round 1, four notes (one fixed in
+`outcome.md`, one rejected with its reason, two no action); R-272 `done` (`0135af04`). A closing gate at `0135af04`
+(exit 0, 4654/4654, M-10 1646.6 s; `git show 3c29d010:adrian-rebuild/evidence/gate-time-a1.0.1.md`) was overtaken:
+`50642560459` failed after 37 min 18 s (tests 4654, pass 4644, fail 1, skipped 9) in T-05's ask test, which lost its
+`sigterm` when the wrapper's TERM to the engine's group killed the fake engine's `mkfifo` in `block`; R-272's three
+causes were gone. That was the second failure of D-290's step, a green run before `main` moves (the first was
+`50631257302`), settled under D-227 (3) as D-287 and D-288 were (D-291): finding A-124 (medium, `fix`), the mechanism
+shown in the log, the code and a probe, the test alone 20 of 20 green on the laptop; R-273 before the tag. R-273 by the
+protocol: the implementer's `DONE` (`block`'s `mkfifo` in a process group of its own, awaited; its test, a `mkfifo` on
+the engine's `PATH` that sends the TERM to the engine's group, failing in the tree before the change with the runner's
+frames); `compare --git` within its limits; `fails-before.mjs` exit 1 as for every change of tests only; the gate exit
+0, 4655/4655, tools 874/874; review PASS in round 1, two notes, no action; R-273 `done` (`dd1645f6`). `50653915682`:
+`success`, `npm run check` 38 min 42 s (tests 4655, pass 4646, fail 0, skipped 9: the tests that need the vendor copy
+of Pi, which a fresh clone lacks, from the run's log), so D-290's condition holds; M-10 on the runner is 38.7 min,
+within R-269's expectation of up to about three and a half times the laptop's 26.6–32.8 minutes on 12 cores. The
+closing gate at `dd1645f6` (`gate-time.mjs`, the repository untouched, while the runner ran): exit 0, 4655/4655,
+tools 874/874, M-10 1753.0 s (`evidence/gate-time-a1.0.1.md`), no test file's process over 25 minutes; M-01 at
+`dd1645f6` with every role's value as at a1.0.0 (`evidence/context-size-a1.0.1.md`: coordinator 24 492 B, worker
+9568 B). `Stage 9: close (a1.0.1)` = `658fa45a` (plan and evidence only, so the gate at `dd1645f6` is the closing
+commit's, as `6472473e`'s was `617b2a0d`'s); the local tag `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`.
+D-290's `Tools:` change (`evidence/main-release-push-a1.0.1/`, `8fba8a41`): the `pre-push` hook lets
+`refs/heads/main` move only to that SHA, by fast-forward, and no longer to `a1.0.0`; test first (exit 1 against the
+old hook; 20 of 20 after, also on the installed copy), review PASS in round 1. The push of `main` by D-290: `git push
+origin 658fa45a…:refs/heads/main` → `617b2a0d..658fa45a`; `git ls-remote origin refs/heads/main` = `git rev-parse
+'a1.0.1^{commit}'` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`. The runbook `.night/seat-a1.0.1-runbook.md` is the
+a1.0.0 one with the SHA and the tag's name replaced and a note on what a1.0.1 adds (a1.0.0 never reached the seat).
+For gate 5.9's question Q-197 (the sheet `.night/sheets/Q-197.md`, version 2 after one D-250 (4) (b) check) the
+session completed two conditions of the rebuild prompt's stage 6 at a1.0.1: `## Deployment` → After stage 9 names
+a1.0.1, its SHA, 9.0's command and its runbook; and a cold read of the parts written after D-285 (1)'s (D-287–D-291,
+`## Deployment` → After stage 9, `## State`, `changes.md`'s preamble and R-268–R-273), whose remarks are fixed in the
+files or recorded in D-292.
 
-Next (for `limen-rebuild-134`, the handover of `limen-rebuild-133` on 2026-12-20, by day; every ticket of stages 1–9 `done`, R-268–R-271 included;
-`course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
-`Stage 9: close`):
-0. First read `## Vision` (D-259 (1)), then D-285–D-290 and `R-272-ci-passes-on-github-runner/ticket.md`.
-1. D-290, D-291: R-272 (`0135af04`) and R-273 (`dd1645f6`) done; the run on GitHub's runner for `dd1645f6` ended
-   `success`; the closing gate at `dd1645f6` green; `Stage 9: close (a1.0.1)` and the local tag `a1.0.1` on it; the `Tools:` change of the `pre-push`
-   hook's `release_sha` to `a1.0.1`'s with its test and review done; `main` pushed by fast-forward from
-   `a1.0.0` to `a1.0.1` and checked; the runbook with that SHA is `.night/seat-a1.0.1-runbook.md`. The hook now refuses
-   every push of `main`. Before
-   work on a new branch the clone's `pre-push` hook needs a change: it lets through only `adrian-rebuild` (Adrian's to
-   decide with that work).
-2. Done: D-286 (1)'s `Tools:` change (`8bb3cb67`) and the push of `main` to `a1.0.0`, checked. From here on the hook
-   refuses every push of `main`; work after a1.0.0 goes on new branches (D-282 (3)).
-3. Gate 5.9's summary to Adrian (`## Stages` → Closing a stage, step 5), with R-268–R-273, A-119–A-124 and the
-   tags a1.0.0 and a1.0.1; then the deployment of a1.0.1 with Adrian by `.night/seat-a1.0.1-runbook.md`, each step read
-   before it is sent (D-234); its `TODO(sesja)` items are settled with the seat's readings.
+Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
+`course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
+`617b2a0d`, never deployed; `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`,
+GitHub's `main` at it):
+0. First read `## Vision` (D-259 (1)), then D-285–D-292 and `.night/sheets/Q-197.md`.
+1. Q-197, gate 5.9's decision, to Adrian with gate 5.9's summary (`## Stages` → Closing a stage, step 5): R-268–R-273,
+   A-119–A-124, the tags a1.0.0 and a1.0.1, M-01 a0.8.0 → a1.0.1, the unmeasured changes. On (a) the rebuild is closed
+   (D-285 (6)), and the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md` is Adrian's window at the seat, each
+   step read before it is sent (D-106, D-147); its 5 `TODO(sesja)` items are settled with the seat's readings.
+2. The `pre-push` hook lets through only `adrian-rebuild` and `main` at `a1.0.1`'s SHA: any further push of `main`,
+   and work on a new branch after the rebuild (D-282 (3), D-285 (8)), needs a `Tools:` change of it first, Adrian's to
+   decide with that work.
+3. Done: D-286 (1)'s push of `main` to `a1.0.0` (`8bb3cb67`) and D-290's to `a1.0.1` (`8fba8a41`), each checked.
 4. Stray: `/tmp/claude-1000/s/477655226408/scratchpad/head-copy` (`limen-rebuild-132`'s scratchpad, which a reboot
    clears).
 5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor

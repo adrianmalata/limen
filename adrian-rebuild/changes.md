@@ -2,7 +2,7 @@
 z plikami, źródłami (A-NNN, T-NN), dowodem, stanem pomiaru, commitem (po temacie „R-NNN:”, D-009) i wycofaniem. Wstęp
 mówi, jak czytać wpisy: wyjątki od jednego commitu, pełne wycofanie w `ticket.md` i snapshot 0.1 przy zmianie formatu,
 znaczenie `measured` i miejsce dowodów. Stan na 20.12.2026: 273 wpisy, od R-008 do R-273, wszystkie tickety etapów 1–9
-zamknięte; trwa poprawka a1.0.1 (zielony przebieg CI, tag i push `main`). -->
+zamknięte; poprawka a1.0.1 zrobiona (zielony przebieg CI, tag a1.0.1, `main` na nim). -->
 
 # Changes
 
@@ -23,7 +23,7 @@ Append-only log of the rebuild, newest entry last. One entry per closed ticket, 
 computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 
 Reading the entries (written at the close, 2026-12-19, after the cold read of `evidence/cold-read-5.9.md`; the
-entries above the first stay as they were committed):
+entries below stay as they were committed):
 - **Exceptions to one commit.** R-130 has two `R-130:` commits, and its Rollback reverts both (D-192). R-045's and
   R-105's Rollbacks select their commit with `awk`, since a `State:` and a `D-NNN` commit also hold a line starting
   `R-045:` and `R-105:` (D-138).
