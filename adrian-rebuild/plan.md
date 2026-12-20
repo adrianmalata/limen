@@ -7000,7 +7000,12 @@ their stubs (D-285 (5)); GitHub still lists no workflow and no run at 12:10, so 
 stays `unmeasured` (Q-195). This entry's commit is `Stage 9: close`; the local tag `a1.0.0` goes on it. The a1.0.0
 runbook's draft by a subagent (25 steps; its `TODO(sesja)` items: the worker of 9.2, E2 and 9.1's same-task values)
 goes to `.night/seat-a1.0.0-runbook.md` with the tag's SHA; two of its findings, checked in the code, became D-288
-(5)'s record corrections of 9.1 and 9.2.
+(5)'s record corrections of 9.1 and 9.2. `Stage 9: close` = `617b2a0d`, pushed; the local tag `a1.0.0` =
+`617b2a0d4cb1b130e5a2eacb50f7004b88802be1`; the runbook written with that SHA. D-286 (1)'s `Tools:` change
+(`evidence/main-release-push/`): the `pre-push` hook lets `refs/heads/main` move only to that SHA, by fast-forward;
+test first (exit 1 before, the two exit-0 cases failing against the old hook with only the SHA line; 18 of 18 after,
+also on the installed copy), the hook installed again, review PASS in round 1, five notes, none to fix. The push of
+`main` follows this entry's commit.
 
 Next (for `limen-rebuild-133` itself, then its successor; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on

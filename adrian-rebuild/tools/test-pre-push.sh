@@ -1,7 +1,8 @@
 #!/bin/sh
 # PL: Test hooka pre-push bez sieci: buduje tymczasowe repo z trzema commitami i podaje hookowi na stdin linie
 # PL: dla każdego przypadku, sprawdzając kod wyjścia. Obejmuje cztery przypadki z promptu (push main, usunięcie
-# PL: gałęzi, push nie fast-forward, poprawny push adrian-rebuild) i kilka dodatkowych (tag, nowa gałąź, obcy URL).
+# PL: gałęzi, push nie fast-forward, poprawny push adrian-rebuild) i kilka dodatkowych (tag, nowa gałąź, obcy URL),
+# PL: a także jednorazowy wyjątek main dla SHA a1.0.0 (D-286 (1)): SHA czyta z hooka, a obiekty pożycza z repo.
 # PL: Domyślnie testuje źródło tools/pre-push; ścieżka w argumencie pozwala sprawdzić zainstalowaną kopię.
 set -eu
 GIT_CONFIG_GLOBAL=/dev/null
@@ -56,5 +57,26 @@ check nonzero "remote tip unknown locally" "$ok_url" "$branch $next $branch $unk
 check nonzero "valid line plus main" "$ok_url" "$branch $next $branch $base
 refs/heads/main $next refs/heads/main $base"
 check nonzero "malformed line" "$ok_url" "$branch $next $branch"
+
+# The one-time exception of D-282 (3) and D-286 (1): main may move only to the hook's release SHA, by fast-forward.
+# The temporary repository borrows the real one's objects, so the hook's merge-base sees the release and its parent.
+release=$(sed -n 's/^release_sha=//p' "$hook")
+root=$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)
+echo "$root/objects" >"$work/.git/objects/info/alternates"
+if ! is_release=$(g rev-parse --verify --quiet "$release^{commit}") || [ "$is_release" != "$release" ]; then
+	echo "FAIL release sha '$release' of the hook is not a commit of this repository"
+	exit 1
+fi
+parent=$(g rev-parse "$release^")
+grandparent=$(g rev-parse "$release^^")
+main=refs/heads/main
+check 0 "main to the release by fast-forward" "$ok_url" "$main $release $main $parent"
+check 0 "release sha to main" "$ok_url" "$release $release $main $parent"
+check nonzero "main to the release from an unrelated tip" "$ok_url" "$main $release $main $side"
+check nonzero "main to the release's parent by fast-forward" "$ok_url" "$main $parent $main $grandparent"
+check nonzero "delete main" "$ok_url" "(delete) $zero $main $parent"
+check nonzero "main to the release over the upstream URL" "https://github.com/overment/limen.git" \
+	"$main $release $main $parent"
+check nonzero "release tag" "$ok_url" "refs/tags/a1.0.0 $release refs/tags/a1.0.0 $zero"
 
 exit "$failed"

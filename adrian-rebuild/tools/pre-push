@@ -1,6 +1,7 @@
 #!/bin/sh
 # PL: Hook pre-push pilnujący pracy nad przebudową: przepuszcza wyłącznie fast-forward gałęzi adrian-rebuild
-# PL: do repo adrianmalata/limen. Odrzuca każdą inną gałąź i każdy tag, usunięcie gałęzi, force push oraz push
+# PL: do repo adrianmalata/limen oraz jednorazowo (D-282 (3), D-286 (1)) fast-forward main na pełny SHA tagu a1.0.0.
+# PL: Odrzuca każdą inną gałąź, każdy inny SHA dla main i każdy tag, usunięcie gałęzi, force push oraz push
 # PL: na inny adres (np. upstream overment/limen). Źródło jest śledzone tutaj; install-hooks.sh kopiuje je do
 # PL: .git/hooks/pre-push, a test-pre-push.sh sprawdza je bez sieci.
 #
@@ -9,6 +10,9 @@
 # One refused line refuses the whole push. Bypassing this hook with --no-verify is forbidden by the rebuild prompt.
 
 allowed_ref=refs/heads/adrian-rebuild
+# The one-time exception of D-282 (3) and D-286 (1): main may move, by fast-forward, only to this commit, a1.0.0.
+release_ref=refs/heads/main
+release_sha=617b2a0d4cb1b130e5a2eacb50f7004b88802be1
 url=$2
 
 refuse() {
@@ -39,7 +43,11 @@ ssh://git@github.com/adrianmalata/limen | ssh://git@github.com/adrianmalata/lime
 esac
 
 while read -r _local_ref local_sha remote_ref remote_sha; do
-	[ "$remote_ref" = "$allowed_ref" ] || refuse "'$remote_ref': only $allowed_ref may be pushed"
+	if [ "$remote_ref" = "$release_ref" ]; then
+		[ "$local_sha" = "$release_sha" ] || refuse "'$remote_ref': only $release_sha (a1.0.0) may be pushed to it"
+	else
+		[ "$remote_ref" = "$allowed_ref" ] || refuse "'$remote_ref': only $allowed_ref may be pushed"
+	fi
 	is_sha "$local_sha" && is_sha "$remote_sha" || refuse "'$remote_ref': malformed ref line"
 	! is_zero "$local_sha" || refuse "'$remote_ref': deleting the branch is not allowed"
 	is_zero "$remote_sha" && continue
