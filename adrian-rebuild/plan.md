@@ -7151,7 +7151,26 @@ older token only). Recommendations: Q-198 (b), Q-199 (a); asked about 21:15 with
 session summed up the review's verdict (report → Verdict) and the difference between the original Limen and a1.0.x.
 Adrian, about 21:35: "Q-198 b, Q-199 a" (D-295): the token's narrowing is step 9.6 of `## Deployment`, after the
 runbook's step 20; A-125 (high) in `audit.md`, `accepted-risk`; A-004's Note names the remainder's disposition;
-the texts of both go into the first fix of stage 9 or work after the rebuild, with N-1–N-4.
+the texts of both go into the first fix of stage 9 or work after the rebuild, with N-1–N-4. The deployment of
+a1.0.1, from about 21:50 CET (the seat's times UTC): the laptop's check before step 1 (`main` on GitHub = a1.0.1 =
+`658fa45a…`, an ancestor of the pushed `origin/adrian-rebuild`). Step 1: as expected (no unit runs, no `group-leads`,
+the one group `f23dcd3b…` closed and stopped; `/opt/limen` clean at `3eca6de4…` with `deployed-2026-12-13-214941`;
+Node v26.15.0; seat up since 2026-12-13 22:05; research timers active, runner inactive; Claude Code 2.1.346; seven
+state folders, `/var/lib/limen-alerts` among them; four projects in the register). Step 2: the runner's timer stopped,
+the service inactive. Step 3: snapshots `20261220T210127Z.tgz` (203 MB) and `state-20261220T210205Z.tgz` (15 MB; the
+session chose 0.1's folders: `limen-owner-channel`, `limen/published`, `limen-research`, `limen-research-run`,
+`limen-research-auth`; not `limen-alerts`, which 0.1 does not name, nor `limen-engine-auth`, the agents' Claude login
+store, which a rollback does not restore); the agents' account cannot write the folder (exit 1); `deployed
+658fa45a… (previous 3eca6de4…), tag deployed-2026-12-20-210213`, `deploy exit 0`, the timer `active` again; blocks
+`deploy` 14/0/1, `before` 9/0/1 (5.22 and 5.1 for the four projects; its `git ls-remote` as the agents' account about
+21:02 UTC, so 9.6's journal read expects `allowed github.com` lines then), `engine` 15/0/1. Step 4: Adrian started the
+coordinators, then quit them all on finding the seat's Claude login at its weekly limit until 2026-12-21 17:00, so no
+model turn runs before then; whether each tab printed `7` was not read. Step 5 as the agents' account: `env | grep -ci
+proxy` → 7; no `limen-coordinator-*` unit (they were quit); `limen migrate --dry-run` exit 0 in the three projects
+(78, 86 and 8 records, the seven `acceptance:` lines of a0.8.0, no map or `removed name:` line, markers none to write
+and no abandon branch lacking its tip, `modules: none in use`). Step 6: `limen migrate` exit 0 in the three, nothing
+written, the same commit before and after. Step 20 (9.5): `gh api repos/adrianmalata/limen/private-vulnerability-reporting`
+→ `{"enabled":true}`, done before the window.
 
 Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
@@ -7161,7 +7180,11 @@ GitHub's `main` at it):
 1. D-294 and D-295 done. The texts D-295 owes (`SECURITY.md`: the narrowed gh token and A-125 among the accepted
    risks, G2's reason as it holds; `seat-check.mjs`'s `githubMain` with the watch's read-only key and its test;
    `docs/seat/agent-setup.md`) and N-1–N-4 of the report go into the first fix of stage 9 if the deployment yields one,
-   else into work after the rebuild. The deployment, D-293:
+   else into work after the rebuild. The deployment, D-293, is under way: a1.0.1 is deployed, steps 1–3, 5, 6 and 20
+   done (the entry above). The seat's Claude login is at its weekly limit until 2026-12-21 17:00 CET, so the window
+   goes on after that: step 4 again in full (`7` in each tab, the four starts, each coordinator's one-sentence answer),
+   then steps 7–19, then 20a (9.6), and step 21 (`reboot`) once each project's daily steps ran since step 3. The
+   runbook's own text follows, as it stood:
    the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
    sends step 1 when he writes that he is there, then one step at a time, each read in full before it is sent, and reads
    his results (D-106, D-147); its 5 `TODO(sesja)` items: E2 and 9.2's worker with Adrian (the worker before 9.2), 9.1's
