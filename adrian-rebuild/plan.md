@@ -5,7 +5,8 @@ sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis 
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
 Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zrobione; bramka zamykająca padła na
 wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; bramka przy 6472473e zielona, commit `Stage 9:
-close` i tag a1.0.0; zostało: runbook, wyjątek hooka `pre-push`, push `main` i podsumowanie bramki 5.9;
+close` i tag a1.0.0 (617b2a0d), runbook, wyjątek hooka `pre-push` i push `main` na a1.0.0 zrobione; zostało
+wdrożenie na seacie z Adrianem;
 Q-195 o włączeniu workflow GitHub Actions czeka na Adriana). -->
 
 
@@ -7004,10 +7005,14 @@ goes to `.night/seat-a1.0.0-runbook.md` with the tag's SHA; two of its findings,
 `617b2a0d4cb1b130e5a2eacb50f7004b88802be1`; the runbook written with that SHA. D-286 (1)'s `Tools:` change
 (`evidence/main-release-push/`): the `pre-push` hook lets `refs/heads/main` move only to that SHA, by fast-forward;
 test first (exit 1 before, the two exit-0 cases failing against the old hook with only the SHA line; 18 of 18 after,
-also on the installed copy), the hook installed again, review PASS in round 1, five notes, none to fix. The push of
-`main` follows this entry's commit.
+also on the installed copy), the hook installed again, review PASS in round 1, five notes, none to fix (`8bb3cb67`).
+The push of `main` by D-286 (1): `git push origin 617b2a0d…:refs/heads/main` → `3b5edd7c..617b2a0d`; D-286's check
+`git ls-remote origin refs/heads/main` = `git rev-parse 'a1.0.0^{commit}'` = `617b2a0d4cb1b130e5a2eacb50f7004b88802be1`.
+After it GitHub lists the workflow `check` (`active`, made at 12:17:56, the push's minute), still no run at 12:20, and
+Actions are on (`actions/permissions`); so R-269's first run on GitHub's runner stays `unmeasured`, and Q-195 stays
+Adrian's. Private vulnerability reporting is still off (9.5, `{"enabled":false}`).
 
-Next (for `limen-rebuild-133` itself, then its successor; every ticket of stages 1–9 `done`, R-268–R-271 included;
+Next (for `limen-rebuild-133`'s successor, or itself while its context allows; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
 `Stage 9: close`):
 0. First read `## Vision` (D-259 (1)), then D-285–D-288.
@@ -7016,10 +7021,8 @@ Next (for `limen-rebuild-133` itself, then its successor; every ticket of stages
    `unmeasured`, (c) after a1.0.0. His answer goes to a new D-NNN. It blocks nothing: once the workflows are on, read
    the first run of a push with `gh run list --repo adrianmalata/limen` and `gh run view <id>` and record its time and
    conclusion; a failure that is not the time limit is a finding for Adrian (R-269 `ticket.md` → Out of scope).
-2. By D-286 (1), after the tag and its green gate: a `Tools:` commit with the `pre-push` hook's one-time exception for
-   `a1.0.0`'s SHA and its test (`evidence/main-release-push/`, test first, a `rebuild-reviewer` review), the hook
-   installed again (`sh adrian-rebuild/tools/install-hooks.sh`), the push of `main` as `## Commands` says, then the
-   check of D-286: `git ls-remote origin refs/heads/main` against `git rev-parse a1.0.0^{commit}`.
+2. Done: D-286 (1)'s `Tools:` change (`8bb3cb67`) and the push of `main` to `a1.0.0`, checked. From here on the hook
+   refuses every push of `main`; work after a1.0.0 goes on new branches (D-282 (3)).
 3. Gate 5.9's summary to Adrian (`## Stages` → Closing a stage, step 5), with R-268–R-271, A-119–A-122 and the
    unmeasured first CI run; then the deployment with Adrian by `.night/seat-a1.0.0-runbook.md`, each step read before
    it is sent (D-234), `SHA_A100` already replaced; its `TODO(sesja)` items are settled with the seat's readings.
