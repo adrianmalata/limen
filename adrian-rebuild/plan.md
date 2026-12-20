@@ -1,13 +1,14 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-290, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 272 ticketów
+(D-001–D-291, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 272 z 272
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 272 z 273
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
 Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zrobione; bramka zamykająca padła na
 wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; bramka przy 6472473e zielona, commit `Stage 9:
 close` i tag a1.0.0 (617b2a0d), runbook, wyjątek hooka `pre-push` i push `main` na a1.0.0 zrobione; poprawka
-R-272 (pierwszy przebieg CI padł na runnerze, A-123, D-290) zrobiona na laptopie; zostało: zielony przebieg CI
-na jej commicie, tag a1.0.1, drugi push `main` i wdrożenie na seacie z Adrianem;
+R-272 (pierwszy przebieg CI padł na runnerze, A-123, D-290) zrobiona; jej przebieg CI padł na jednym teście z
+4654 (wyścig `mkfifo` w fake engine, A-124, D-291), więc przed tagiem R-273; zostało: R-273, zielony przebieg CI na
+jej commicie, bramka, tag a1.0.1, drugi push `main` i wdrożenie na seacie z Adrianem;
 Adrian włączył workflow GitHub Actions, D-289). -->
 
 
@@ -3933,6 +3934,29 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   D-289; (d) the fix on `adrian-rebuild` alone, with no PATCH tag, which leaves the seat and `main` without it. Cost:
   one more M ticket in stage 9 (61, 13 / 47 / 1), about 2–4 hours. Check: `audit.md` → A-123; `## Tickets` row R-272;
   `## Stages` → Stage 9 and the cost table; `gh run list --repo adrianmalata/limen`; `git rev-parse a1.0.1`.
+- 2026-12-20 D-291 (settled by `limen-rebuild-134` under D-183 and D-186 by D-133's method, as D-287 and D-288 were;
+  Adrian's to overturn; D-227 (3) for the second failure of R-272's step): the run of the check on GitHub's runner for
+  R-272's commit (`50642560459`, the push of `0135af04`) ended `failure` at `npm run check` after 37 min 18 s, under the
+  120-minute limit: tests 4654, pass 4644, fail 1, skipped 9; R-272's three causes are gone (its Node step passed, no
+  `ENGINE_UNSAFE`, `EISDIR` or doctor `EACCES` in the log). The one failure, "T-05: once a worker's limen ask has
+  returned, the job ends needs-decision while its next call is pending" (`test/cli/ask.test.ts`), lost its `sigterm`
+  event: the log shows the wrapper's "TERM sent to process group", then the fake engine's crash on `mkfifo` killed by
+  `SIGTERM` in `block`. Not rerun for a green result (D-029, z. 17): (1) measured: the test alone on the laptop, 20
+  runs, none failing; (2) finding A-124 (medium, `fix`), shown in the code and by a probe on Node 26.13.1: `block`
+  (`test/fake-engine.mjs`) makes its FIFO with a synchronous `mkfifo` in the engine's process group, so a TERM to that
+  group in the window kills the child, `execFileSync` throws and the engine ends before its handler records
+  `sigterm`; a child in a process group of its own, awaited, lets the handler run; Limen's code is not on the path, and
+  Pi's real next call spawns no child; (3) a new ticket R-273 (stage 9, S, `delegated`, `night`, `ready`): `block`'s
+  `mkfifo` runs in its own process group and is awaited, with a test that fails before the change, before `main` moves,
+  as D-290 placed A-123; (4) then the run of the check on GitHub's runner for R-273's commit must end `success` before
+  the PATCH close goes on (the closing gate already ran at `0135af04`: exit 0, 4654/4654, tools 874/874, M-10 1646.6 s,
+  `evidence/gate-time-a1.0.1.md`; it runs again at R-273's commit), and a failure of a test there goes to Adrian, as the
+  same step failed a third time (z. 1). Rejected: a retry of the test or of CI (z. 17, T-31); creating the FIFO at the
+  engine's start, which moves the window to the start, where a time-limit TERM can still meet it; R-272's runner
+  result taken as enough, which leaves a known flaky test in the gate CI runs on every push. Why: the failure is in the
+  tests' fake engine, unchanged in its `block` since R-246 (2026-12-17), and in no code of R-272. Cost: one more S
+  ticket in stage 9 (62, 14 / 47 / 1) and one more run on the runner, about 40 minutes. Check: `audit.md` → A-124;
+  `## Tickets` row R-273; `## Stages` → Stage 9 and the cost table; `gh run list --repo adrianmalata/limen`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4195,7 +4219,7 @@ R-101–R-103 (stage 3), R-124, R-136, R-137 and R-151 (stage 5) and R-163–R-1
 | 6 | a0.6.0 | 29: 10 / 13 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0, a1.0.1 | 61: 13 / 47 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
+| 9 | a1.0.0, a1.0.1 | 62: 14 / 47 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4324,7 +4348,8 @@ and command docs) and R-263 (the setup and seat docs), R-081 last; and R-267 (`s
 close: R-268 (test mode holds only outside a root-owned release, A-119) and R-269 (the CI check's time limit, A-120),
 both before the tag; from D-287, R-270 (the tests read a job's steer inbox by its numbered entries, A-121), before the
 tag too; from D-288, R-271 (the hook tests shut their session down before their folder goes, A-122), before the tag;
-from D-290, R-272 (CI passes on GitHub's runner, A-123), the fix of the PATCH tag a1.0.1.
+from D-290, R-272 (CI passes on GitHub's runner, A-123), the fix of the PATCH tag a1.0.1; from D-291, R-273 (the fake
+engine's block survives a TERM to its process group, A-124), in the same fix.
 
 ## Tickets
 
@@ -4626,6 +4651,7 @@ Columns:
 | R-270 | Tests read a job's steer inbox by its numbered entries | 9 | A-121, D-287 | — | S | delegated | night | — | — | — | done |
 | R-271 | Hook tests shut their session down before their folder is removed | 9 | A-122, D-288 | — | S | delegated | night | — | — | — | done |
 | R-272 | CI passes on GitHub's runner | 9 | A-123, D-290 | — | M | delegated | night | — | — | — | done |
+| R-273 | The fake engine's block survives a TERM to its process group | 9 | A-124, D-291 | — | S | delegated | night | — | — | — | ready |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -7021,15 +7047,24 @@ from the Node it installed, found from `node`'s real path; the doctor's sudo pol
 `EISDIR` assertions for Node 24 and 26); `compare --git` within its limits; `fails-before.mjs` exit 0 (the 3 new tests
 fail at `3cc6c4a6`); the gate exit 0, 4654/4654, tools 874/874, no test file's process over 25 minutes; review PASS in
 round 1, four notes (one fixed in `outcome.md`, one rejected with its reason, two no action); R-272 `done` (this
-commit). Its proof on GitHub's runner is the run that the push of this commit starts.
+commit `0135af04`, pushed). The closing gate at `0135af04` (`gate-time.mjs`, the repository untouched, while the
+runner ran): exit 0, 4654/4654, tools 874/874, M-10 1646.6 s (`evidence/gate-time-a1.0.1.md`), no test file's process
+over 25 minutes; M-01 at the same commit as at a1.0.0 (`evidence/context-size-a1.0.1.md`: coordinator 24 492 B, worker
+9568 B). The runner's run for `0135af04`, `50642560459`: R-272's step passed and none of A-123's causes is left, but
+`npm run check` ended `failure` after 37 min 18 s (tests 4654, pass 4644, fail 1, skipped 9; under the 120-minute
+limit, R-269's first full time on the runner): T-05's ask test lost its `sigterm` when the wrapper's TERM to the
+engine's group killed the fake engine's `mkfifo` in `block`. Settled under D-227 (3) as D-287 and D-288 were (D-291):
+finding A-124 (medium, `fix`), the mechanism shown in the log, the code and a probe, the test alone 20 of 20 green on
+the laptop; R-273 (`ready`) before the tag. No tag yet, and `main` stays at `a1.0.0`.
 
 Next (for `limen-rebuild-134`, the handover of `limen-rebuild-133` on 2026-12-20, by day; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
 `Stage 9: close`):
 0. First read `## Vision` (D-259 (1)), then D-285–D-290 and `R-272-ci-passes-on-github-runner/ticket.md`.
-1. D-290: R-272 done by the protocol of `## Agents`; next the run of the check on GitHub's runner for R-272's commit,
-   read with `gh run list --repo adrianmalata/limen` and `gh run view <id>`, must end `success` before `main` moves
-   (a second failure goes to Adrian, z. 1); then the PATCH close: the gate at the closing commit (`gate-time.mjs`,
+1. D-290, D-291: R-272 done (`0135af04`), its run on GitHub's runner failed on one test (A-124); next R-273 by the
+   protocol of `## Agents`; then the run of the check on GitHub's runner for R-273's commit, read with `gh run list
+   --repo adrianmalata/limen` and `gh run view <id>`, must end `success` before `main` moves (a failure of a test there
+   goes to Adrian, the same step failing a third time, z. 1); then the PATCH close: the gate at the closing commit (`gate-time.mjs`,
    M-10), the local tag `a1.0.1`, a `Tools:` change of the `pre-push` hook's `release_sha` to `a1.0.1`'s with its test
    and review, the push of `main` by fast-forward from `a1.0.0` to `a1.0.1`, and the runbook's SHA replaced. Before
    work on a new branch the clone's `pre-push` hook needs a change: it lets through only `adrian-rebuild` (Adrian's to

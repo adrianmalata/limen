@@ -36,7 +36,8 @@ padł przy sprzątaniu, bo hook po zamknięciu zapisał plik odmowy w usuwanym f
 zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-269), A-121 (testy liczą plik
 tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
 sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288) oraz A-123 (pierwszy przebieg CI pada na runnerze
-GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290); razem fix 112,
+GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290) i A-124 (`block` fake engine'a gubi
+`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); razem fix 113,
 accepted-risk 1, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
@@ -2650,6 +2651,36 @@ intents: `evidence/audit-pass2/history.md`.
   Node that the runner's Node fails).
 - Note: Added by `limen-rebuild-133` from the run's log; Adrian's decision D-290 (Q-196 (c)).
 - Decision: fix — R-272 (D-290).
+
+### A-124 The fake engine's block loses its sigterm when a TERM to its process group meets its mkfifo
+- Area: cross-cutting
+- Severity: medium
+- Location: `test/fake-engine.mjs:108`
+- Evidence: on 2026-12-20 the run of the check on GitHub's runner for R-272's commit (`50642560459`, the push of
+  `0135af04`) ended `failure` at `npm run check` after 37 min 18 s: tests 4654, pass 4644, fail 1, skipped 9. The one
+  failure, "T-05: once a worker's limen ask has returned, the job ends needs-decision while its next call is pending"
+  (`test/cli/ask.test.ts` line 264), found no `sigterm` among the engine's events; its log (`gh run view 50642560459
+  --log-failed`) holds the wrapper's "question Q-001 asked; TERM sent to process group 7390", then the fake engine's
+  crash: "Error: Command failed: mkfifo …/fake-gate" with `signal: 'SIGTERM'`, at `block` (`test/fake-engine.mjs` line
+  838 at `0135af04`, line 108 at `rebuild-base`), on Node 24.24.0. `block` makes its FIFO with `execFileSync("mkfifo",
+  [gate])`, a child in the engine's process group, so a TERM to that group while it runs kills it, the call throws, and
+  the engine ends before its `SIGTERM` handler records `sigterm` and exits 143. A probe on Node 26.13.1: a process
+  with such a handler whose synchronous child meets a TERM to its group exits 1 with "Command failed" and no
+  `sigterm`; with the child in a group of its own and awaited, it prints `sigterm` and exits 143. Measured, not rerun
+  for a green result (D-029): the test alone on the laptop, 20 runs, none failing.
+- Rule: z. 17, z. 31
+- Verdict: non-compliant
+- Direction: `block` runs `mkfifo` in a process group of its own and awaits it, so a TERM to the engine's group reaches
+  only the engine, with a test that fails before the change; then a green run on GitHub's runner before `main` moves
+  (R-273, D-291).
+- Scenario: A gate that runs on a slower machine, such as GitHub's runner, fails now and then on a test whose code works,
+  so a red run says nothing about the change, and `main` waits on a retry that z. 17 forbids.
+- Candidates: none (found in rebuild stage 9, the second CI run, 2026-12-20)
+- Status: new
+- History: Related: A-123 (the first CI run's three causes, R-272, whose run found this) and A-121, A-122 (races of the
+  tests' own helpers, R-270, R-271).
+- Note: Added by `limen-rebuild-134` under D-183 and D-186 by D-133's method, as A-122 was (`plan.md` D-291).
+- Decision: fix — R-273 (D-291).
 
 ## Pass 2: hypotheses from the owner's analysis
 
