@@ -8,8 +8,8 @@ wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; bramka przy
 close` i tag a1.0.0 (617b2a0d), runbook, wyjątek hooka `pre-push` i push `main` na a1.0.0 zrobione; poprawka
 R-272 (pierwszy przebieg CI padł na runnerze, A-123, D-290) zrobiona; jej przebieg CI padł na jednym teście z
 4654 (wyścig `mkfifo` w fake engine, A-124, D-291), więc przed tagiem R-273, zrobiony; przebieg CI na jego commicie
-zielony, bramka zielona, commit `Stage 9: close (a1.0.1)` i tag a1.0.1; zostało: wyjątek hooka na a1.0.1, drugi push
-`main` i wdrożenie na seacie z Adrianem;
+zielony, bramka zielona, commit `Stage 9: close (a1.0.1)` i tag a1.0.1; wyjątek hooka na a1.0.1 i drugi push `main` zrobione;
+zostało wdrożenie a1.0.1 na seacie z Adrianem;
 Adrian włączył workflow GitHub Actions, D-289). -->
 
 
@@ -7071,8 +7071,11 @@ run at `0135af04` replaced), no test file's process over 25 minutes; M-01 at the
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`. D-290's `Tools:` change (`evidence/main-release-push-a1.0.1/`): the
 `pre-push` hook lets `refs/heads/main` move only to that SHA, by fast-forward, and no longer to `a1.0.0`; test first
 (exit 1 against the old hook, the guard line and the refusal of `a1.0.0` failing; 20 of 20 after, also on the installed
-copy), the hook installed again, review PASS in round 1, two notes (one fixed in `outcome.md`, one no action) (this
-commit).
+copy), the hook installed again, review PASS in round 1, two notes (one fixed in `outcome.md`, one no action) (`8fba8a41`).
+The push of `main` by D-290: `git push origin 658fa45a…:refs/heads/main` → `617b2a0d..658fa45a`; the check
+`git ls-remote origin refs/heads/main` = `git rev-parse 'a1.0.1^{commit}'` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`.
+The runbook `.night/seat-a1.0.1-runbook.md` is the a1.0.0 one with the SHA and the tag's name replaced and a note on
+what a1.0.1 adds (a1.0.0 never reached the seat).
 
 Next (for `limen-rebuild-134`, the handover of `limen-rebuild-133` on 2026-12-20, by day; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
@@ -7080,16 +7083,16 @@ Next (for `limen-rebuild-134`, the handover of `limen-rebuild-133` on 2026-12-20
 0. First read `## Vision` (D-259 (1)), then D-285–D-290 and `R-272-ci-passes-on-github-runner/ticket.md`.
 1. D-290, D-291: R-272 (`0135af04`) and R-273 (`dd1645f6`) done; the run on GitHub's runner for `dd1645f6` ended
    `success`; the closing gate at `dd1645f6` green; `Stage 9: close (a1.0.1)` and the local tag `a1.0.1` on it; the `Tools:` change of the `pre-push`
-   hook's `release_sha` to `a1.0.1`'s with its test and review done; next the push of `main` by fast-forward from
-   `a1.0.0` to `a1.0.1` (D-290; check `git ls-remote origin refs/heads/main` = `git rev-parse 'a1.0.1^{commit}'`), and
-   the runbook with that SHA (`.night/seat-a1.0.1-runbook.md`). Before
+   hook's `release_sha` to `a1.0.1`'s with its test and review done; `main` pushed by fast-forward from
+   `a1.0.0` to `a1.0.1` and checked; the runbook with that SHA is `.night/seat-a1.0.1-runbook.md`. The hook now refuses
+   every push of `main`. Before
    work on a new branch the clone's `pre-push` hook needs a change: it lets through only `adrian-rebuild` (Adrian's to
    decide with that work).
 2. Done: D-286 (1)'s `Tools:` change (`8bb3cb67`) and the push of `main` to `a1.0.0`, checked. From here on the hook
    refuses every push of `main`; work after a1.0.0 goes on new branches (D-282 (3)).
-3. Gate 5.9's summary to Adrian (`## Stages` → Closing a stage, step 5), with R-268–R-271, A-119–A-122 and the
-   unmeasured first CI run; then the deployment with Adrian by `.night/seat-a1.0.0-runbook.md`, each step read before
-   it is sent (D-234), `SHA_A100` already replaced; its `TODO(sesja)` items are settled with the seat's readings.
+3. Gate 5.9's summary to Adrian (`## Stages` → Closing a stage, step 5), with R-268–R-273, A-119–A-124 and the
+   tags a1.0.0 and a1.0.1; then the deployment of a1.0.1 with Adrian by `.night/seat-a1.0.1-runbook.md`, each step read
+   before it is sent (D-234); its `TODO(sesja)` items are settled with the seat's readings.
 4. Stray: `/tmp/claude-1000/s/477655226408/scratchpad/head-copy` (`limen-rebuild-132`'s scratchpad, which a reboot
    clears).
 5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
