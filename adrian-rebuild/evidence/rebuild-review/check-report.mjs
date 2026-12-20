@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const TAG = "a1.0.1";
-const LAST_AUDIT_ID = 87;
+const LAST_AUDIT_ID = 86;
 const STATES = new Set(["resolved", "partly", "open", "accepted-risk", "rejected"]);
 const FIX_STATES = new Set(["resolved", "partly", "open"]);
 const REF = /`?([A-Za-z0-9_.][A-Za-z0-9_./-]*\/?[A-Za-z0-9_.-]+\.[A-Za-z0-9]+|bin\/limen):(\d+)(?:[-–](\d+))?`?/g;

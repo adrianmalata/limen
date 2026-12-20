@@ -1,8 +1,8 @@
 <!-- PL: Specyfikacja raportu z całej przebudowy (prośba Adriana z 20.12, przed wdrożeniem a1.0.1, D-294): porównanie
-Limena przy a1.0.1 z pierwotnym audytem (A-001–A-087 z bramki 2) i ze znaleziskami z przebudowy (A-088–A-124),
+Limena przy a1.0.1 z pierwotnym audytem (A-001–A-086 z bramki 2) i ze znaleziskami z przebudowy (A-087–A-124),
 sprawdzone w kodzie, a nie w statusach ticketów, oraz przebieg przebudowy od etapu 0 i pomiary przed i po. Kryteria
 akceptacji ustaliła sesja przed analizą; sprawdzają je skrypt `check-report.mjs`, niezależna kontrola próbki werdyktów
-i cold read. Stan: kryteria ustalone, raport w toku. -->
+i cold read. Stan: zrobione 20.12; raport w `report.md`, sprawdzenia w `review.md`, notatki czytelników w `sources/`. -->
 
 # Review of the whole rebuild against the original audit (D-294)
 
@@ -11,8 +11,8 @@ i cold read. Stan: kryteria ustalone, raport w toku. -->
 - Adrian, 2026-12-20, before the deployment of a1.0.1: "chciałbym, żebyś przeprowadził szczegółową analizę obecnej
   wersji limen w porównaniu z pierwotnym audytem. ustal kryteria akceptacji tego raportu, chcę dowiedzieć się jak poszła
   cała przebudowa od początku".
-- The original audit is `audit.md` as closed at gate 2 (`476ba2de`, 2026-11-17): 87 findings, A-001–A-087, with
-  references at `rebuild-base` (`3b5edd7c`). A-088–A-124 were found during the rebuild. Every fix finding is closed by
+- The original audit is `audit.md` as closed at gate 2 (`476ba2de`, 2026-11-17): 86 findings, A-001–A-086, with
+  references at `rebuild-base` (`3b5edd7c`). A-087–A-124 were found during the rebuild (A-087 on 2026-11-18, D-029). Every fix finding is closed by
   its ticket's status (`tools/course.mjs`), but no record yet checks, finding by finding, that the code at a1.0.1 no
   longer has the problem.
 - The rebuild prompt's priorities: 1 reliability and security, 2 determinism (code, not prose), 3 autonomy, 4 cost.
@@ -32,7 +32,7 @@ i cold read. Stan: kryteria ustalone, raport w toku. -->
 ## Acceptance
 
 - AC-1 (coverage): the report's findings table has exactly one row for each finding of `audit.md` (A-001–A-124),
-  with its origin (`audit` for A-001–A-087, `stage N` for the others), severity, decision, tickets, state at a1.0.1
+  with its origin (`audit` for A-001–A-086, `stage N` for the others), severity, decision, tickets, state at a1.0.1
   (`resolved`, `partly`, `open`, `accepted-risk` or `rejected`) and evidence; the state of a `fix` finding is never
   `accepted-risk` or `rejected`. `node adrian-rebuild/evidence/rebuild-review/check-report.mjs` → exit 0.
 - AC-2 (evidence at a1.0.1): every `path:line` the evidence column cites exists at the tag `a1.0.1` (the file is there

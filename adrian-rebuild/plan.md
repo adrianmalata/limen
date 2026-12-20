@@ -7136,15 +7136,26 @@ a1.0.1, its SHA, 9.0's command and its runbook; and a cold read of the parts wri
 files or recorded in D-292. Adrian, about 19:20: "zgodnie z rekomendacjami" (D-293, Q-197 (a)): the rebuild closes after
 the seat checks of a1.0.1's deployment (9.0, 9.2, 9.3), and a finding of it is a fix of stage 9. Adrian, about 19:30,
 asked first for a review of the whole rebuild against the original audit (D-294): its acceptance criteria and their
-check script are in `evidence/rebuild-review/`, the report in work.
+check script are in `evidence/rebuild-review/`. The report (`report.md`, 1 100 lines; the readers' notes in `sources/`):
+six readers verified the 124 findings in the code at a1.0.1 (111 resolved, 3 partly: A-004, A-073, A-100; 9 rejected; 1
+accepted risk; 0 open), one more re-verified 18 of them (18 agree, 5 citations corrected), three gathered the gate-2
+intents, the measures before and after and the rebuild's history and cost, one wrote the report; `check-report.mjs` →
+124 rows, 0 problems; a cold read's 36 remarks all fixed (`review.md`). Found by the review, low, settled under D-183
+(report §2.5): `docs/setup.md` says a branch changing `spec/build.md` lands while land refuses it, a stale comment in
+`src/runtime/context-message.ts`, `seat/deploy.ts`'s pointers at the rebuild plan (R-267 OP 1) and one T-18 word in
+`src/registry.ts`, each carried into the first fix of stage 9 if the deployment yields one, else work after the rebuild.
+Adrian's to decide: A-004's remainder that no record accepts (a job can read the agents' read-only gh token file; gh
+would reach a login kept in a keyring through the user bus, a path step 3.10 found unused on the seat).
 
 Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
 `617b2a0d`, never deployed; `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`,
 GitHub's `main` at it):
 0. First read `## Vision` (D-259 (1)), then D-285–D-294.
-1. D-294 first: the review `evidence/rebuild-review/report.md` against `ticket.md`'s AC-1–AC-11, then to Adrian.
-   Then D-293: the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
+1. D-294 done (the report's summary went to Adrian from `limen-rebuild-134`). Q-198 to prepare by D-250 (sheet,
+   independent check, push): A-004's remainder that no record accepts (report §2.3): accept it as a risk in `SECURITY.md`
+   (its text carried into the first fix of stage 9 or work after the rebuild) or another way Adrian names. Then D-293:
+   the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
    sends step 1 when he writes that he is there, then one step at a time, each read in full before it is sent, and reads
    his results (D-106, D-147); its 5 `TODO(sesja)` items: E2 and 9.2's worker with Adrian (the worker before 9.2), 9.1's
    same-task values and M-02's project from the seat's readings, the restore of `.limen/picture/` before any rollback.
