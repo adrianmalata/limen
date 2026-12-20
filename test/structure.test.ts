@@ -1,7 +1,19 @@
 // The repository as a whole: the scans of its code, its texts, its tests and its layout below its top folders.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	lstat,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -132,8 +144,9 @@ test("A-120: the CI workflow's job runs npm ci and then npm run check, a script 
 	const scripts = checkedJson("package.json", text, (value, field) =>
 		stringsByName(object()(value, field).get("scripts"), "scripts"),
 	);
+	// The step that makes the installed Node its owner's alone runs no npm command (A-123).
 	assert.deepEqual(
-		{ runs, check: Object.hasOwn(scripts, "check") },
+		{ runs: runs.filter((run) => run.startsWith("npm ")), check: Object.hasOwn(scripts, "check") },
 		{ runs: ["npm ci", "npm run check"], check: true },
 	);
 });
@@ -151,6 +164,86 @@ test("A-120: the CI workflow's job may run for at least 120 minutes", async () =
 	const workflow = await readFile(join(root, CI_WORKFLOW), "utf8");
 	const limit = yamlKey(workflow, ["jobs", "check", "timeout-minutes"])?.value;
 	assert.ok(Number(limit) >= 120, `timeout-minutes is ${limit}`);
+});
+
+/** The name of the CI workflow's step that takes the write right of group and others from the installed Node. */
+const NODE_STEP = "Make the installed Node writable by its owner alone";
+
+/**
+ * The steps of the CI workflow's job in their order, each a YAML mapping of its own that the workflow reader reads: the
+ * lines of its item in the list of steps, with the item's dash made a space.
+ */
+function workflowSteps(workflow: string): string[] {
+	const lines = yamlKey(workflow, ["jobs", "check", "steps"])?.lines ?? [];
+	const level = Math.min(...lines.map(indentOf));
+	const steps: string[][] = [];
+	for (const line of lines) {
+		if (indentOf(line) === level && line.trimStart().startsWith("- ")) {
+			steps.push([line.replace("- ", "  ")]);
+		} else {
+			steps.at(-1)?.push(line);
+		}
+	}
+	return steps.map((step) => step.join("\n"));
+}
+
+/** The index in `steps` of the first step whose key `key` has a value that `holds` accepts, or -1 when none has. */
+function stepIndex(steps: readonly string[], key: string, holds: (value: string) => boolean): number {
+	return steps.findIndex((step) => {
+		const value = yamlKey(step, [key])?.value;
+		return value !== undefined && holds(value);
+	});
+}
+
+// A-025 refuses a Node that its group or others can write, and the Node that setup-node installs on GitHub's runner is
+// mode 777, so every test that runs a Limen process failed there with ENGINE_UNSAFE (A-123).
+test("A-123: the CI workflow makes the installed Node writable by its owner alone after setup-node and before npm run check", async () => {
+	const steps = workflowSteps(await readFile(join(root, CI_WORKFLOW), "utf8"));
+	const setup = stepIndex(steps, "uses", (value) => value.startsWith("actions/setup-node@"));
+	const node = stepIndex(steps, "name", (value) => value === NODE_STEP);
+	const check = stepIndex(steps, "run", (value) => value === "npm run check");
+	assert.deepEqual([setup >= 0, setup < node, node < check], [true, true, true], `steps ${setup}, ${node}, ${check}`);
+});
+
+/** The mode bits of every entry below `folder`, by its path relative to `folder`, as octal text. */
+async function modesBelow(folder: string): Promise<Record<string, string>> {
+	const paths = (await readdir(folder, { recursive: true })).toSorted();
+	const modes = paths.map(
+		async (path) => [path, ((await lstat(join(folder, path))).mode & 0o777).toString(8)] as const,
+	);
+	return Object.fromEntries(await Promise.all(modes));
+}
+
+// A-123: the step finds the installed Node from the real path of the node on PATH, not from a fixed folder, and takes
+// the right from that Node's folder alone, so it reaches no other file of the runner.
+test("A-123: the CI workflow's Node step takes the write right of group and others from the folder of the Node that node's real path names, and from nothing outside it", async (t) => {
+	const steps = workflowSteps(await readFile(join(root, CI_WORKFLOW), "utf8"));
+	const step = steps[stepIndex(steps, "name", (value) => value === NODE_STEP)] ?? "";
+	const block = yamlKey(step, ["run"])?.lines ?? [];
+	const script = block.map((line) => line.slice(Math.min(...block.map(indentOf)))).join("\n");
+	const top = await realpath(await mkdtemp(join(tmpdir(), "limen-structure-node-")));
+	t.after(() => rm(top, { recursive: true, force: true }));
+	for (const folder of ["cache", "cache/node", "cache/node/24", "cache/node/24/x64", "cache/node/24/x64/bin", "path"]) {
+		await mkdir(join(top, folder));
+		await chmod(join(top, folder), 0o777);
+	}
+	for (const file of ["cache/node/24/x64/bin/node", "cache/node/24/notes"]) {
+		await writeFile(join(top, file), "");
+		await chmod(join(top, file), 0o777);
+	}
+	await symlink(join(top, "cache/node/24/x64/bin/node"), join(top, "path/node"));
+	execFileSync("bash", ["-e", "-c", script], { cwd: top, env: { PATH: `${join(top, "path")}:/usr/bin:/bin` } });
+	assert.deepEqual(await modesBelow(top), {
+		cache: "777",
+		"cache/node": "777",
+		"cache/node/24": "777",
+		"cache/node/24/notes": "777",
+		"cache/node/24/x64": "755",
+		"cache/node/24/x64/bin": "755",
+		"cache/node/24/x64/bin/node": "755",
+		path: "777",
+		"path/node": "777",
+	});
 });
 
 /** A new git repository in the OS temporary folder, removed after the test, with `files` written into it. */

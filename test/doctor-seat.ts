@@ -16,7 +16,7 @@ const SEAT_RELEASE = "opt/limen";
 const SEAT_CLI = "usr/local/bin/limen";
 const SEAT_HERDR = "usr/local/bin/herdr";
 const SEAT_SERVICE = "etc/systemd/system/limen-github.service";
-const SEAT_SUDOERS = "etc/sudoers.d/limen-github";
+export const SEAT_SUDOERS = "etc/sudoers.d/limen-github";
 
 /** Makes each folder of `folders` below `top`, in order, with mode `mode`, as root's install leaves them. */
 async function seatFolders(top: string, folders: readonly string[], mode = 0o755): Promise<void> {

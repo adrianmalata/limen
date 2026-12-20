@@ -312,7 +312,8 @@ test("JOB_NOT_FOUND: show of a well-formed id that names no job exits 2 with lim
 
 test("SYSTEM_FAILED: a read of the file system that fails for another reason than its absence exits 4 with Node's message", async (t) => {
 	// The summary's read of a job's recorded Herdr tab, a folder here, fails with EISDIR, a system error no code of Limen
-	// names, so the environment's class keeps Node's words, which name the call and the path (R-082 Decision 1).
+	// names, so the environment's class keeps Node's words, which name the call, and the path on Node 26 but not on Node
+	// 24, the lowest Node that engines names (R-082 Decision 1, A-123).
 	const own = await testProject();
 	t.after(() => own.cleanup());
 	const dir = jobDir(own, "2026-12-16-tabbed-1a2b3c4d");
@@ -321,7 +322,7 @@ test("SYSTEM_FAILED: a read of the file system that fails for another reason tha
 	const run = limen(own, ["status"]);
 	assert.equal(run.status, 4, run.stderr);
 	assert.deepEqual(readChecked(run), { class: "environment", code: "SYSTEM_FAILED", next: null });
-	assert.match(textChecked(run), /^EISDIR: illegal operation on a directory, read '\S+\/herdr\/tab'\n$/);
+	assert.match(textChecked(run), /^EISDIR: illegal operation on a directory, read(?: '\S+\/herdr\/tab')?\n$/);
 });
 
 test("limen status ends its stdout with the success line", () => {

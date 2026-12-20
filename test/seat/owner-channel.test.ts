@@ -572,6 +572,15 @@ test("a registered project with no entry is named in the run's output and never 
 /** The lines of the output `text` that start with `start`. */
 const linesFrom = (text: string, start: string) => text.split("\n").filter((line) => line.startsWith(start));
 
+/** Node's words of a read of a folder: Node 24, the lowest Node that engines names, ends them at `read` (A-123). */
+const FOLDER_READ = "EISDIR: illegal operation on a directory, read";
+
+/**
+ * `text` with Node 26's words of a read of the folder `path`, which name the path after `read`, in Node 24's, which do
+ * not, so a line compares equal on every Node that engines names and on no other words (A-123).
+ */
+const inNode24Words = (text: string, path: string) => text.replace(`${FOLDER_READ} '${path}'`, FOLDER_READ);
+
 /**
  * A registered root of the fixture whose `.limen` is a link to itself, whose every stat fails with ELOOP, for every
  * account, root's included; its path.
@@ -590,14 +599,10 @@ test("a registry the owner channel's run cannot read is named in its output with
 	await rm(f.registry);
 	await mkdir(f.registry);
 	const ran = await run(f);
+	const lines = linesFrom(ran.stdout, `cannot read the registry ${f.registry}: `);
 	assert.deepEqual(
-		[ran.code, linesFrom(ran.stdout, `cannot read the registry ${f.registry}: `)],
-		[
-			0,
-			[
-				`cannot read the registry ${f.registry}: EISDIR: illegal operation on a directory, read '${f.registry}'; a project of it with no entry is not named`,
-			],
-		],
+		[ran.code, lines.map((line) => inNode24Words(line, f.registry))],
+		[0, [`cannot read the registry ${f.registry}: ${FOLDER_READ}; a project of it with no entry is not named`]],
 		ran.stderr,
 	);
 });
@@ -1045,14 +1050,10 @@ test("install names a registry it cannot read in its output with the read's reas
 	await rm(f.registry);
 	await mkdir(f.registry);
 	const ran = await install(f, fakeRunner().runner);
+	const lines = linesFrom(ran.stdout, `cannot read the registry ${f.registry}: `);
 	assert.deepEqual(
-		[ran.code, linesFrom(ran.stdout, `cannot read the registry ${f.registry}: `)],
-		[
-			0,
-			[
-				`cannot read the registry ${f.registry}: EISDIR: illegal operation on a directory, read '${f.registry}'; the account gets no read right on it`,
-			],
-		],
+		[ran.code, lines.map((line) => inNode24Words(line, f.registry))],
+		[0, [`cannot read the registry ${f.registry}: ${FOLDER_READ}; the account gets no read right on it`]],
 		ran.stderr,
 	);
 });

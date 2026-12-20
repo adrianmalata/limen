@@ -25,6 +25,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # Limen refuses to run on a Node that its group or others can write (A-025), and the Node that setup-node installs
+      # here is mode 777 (A-123). This takes that right from the folder of the Node it installed, found from the real
+      # path of the node on PATH, so the tests' Node passes the check as root's Node does on the seat; no check changes.
+      - name: Make the installed Node writable by its owner alone
+        run: |
+          bin=$(dirname "$(readlink -f "$(command -v node)")")
+          test "$(basename "$bin")" = bin
+          chmod -R go-w "$(dirname "$bin")"
       - run: npm ci
       - run: npm run check
         env:

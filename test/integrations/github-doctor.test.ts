@@ -24,8 +24,8 @@ import { failureOf } from "../../src/outcome.ts";
 import { NODE_MAJOR } from "../../src/platform/requirements.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { hasCode } from "../../src/system-error.ts";
-import { doctorSeat } from "../doctor-seat.ts";
-import { withEnvironment } from "../environment.ts";
+import { doctorSeat, SEAT_SUDOERS } from "../doctor-seat.ts";
+import { teardown, withEnvironment } from "../environment.ts";
 import { own, testProject } from "../test-project.ts";
 
 const REPO = "acme/widget";
@@ -595,8 +595,10 @@ test("T-03: github doctor reads its test seat's knobs in test mode alone, and ou
 	assert.deepEqual([outside, notOk(inside)], [unset, []]);
 });
 
+/** The label of the line of the poller's sudo policy. */
+const SUDO_ROW = "root-owned narrow sudo policy file";
 /** The labels of the lines of the poller's unit and of its sudo policy. */
-const UNIT_ROWS = ["safe poller service command and PATH", "root-owned narrow sudo policy file"];
+const UNIT_ROWS = ["safe poller service command and PATH", SUDO_ROW];
 
 // R-253 Change 2: the doctor asked uid 0 for the owner of the poller's unit and its sudo policy, where its other
 // checks of root's files ask the uid that stands for root's (R-228), so no seat a test builds passed those two.
@@ -611,5 +613,28 @@ test("the poller's unit and sudo policy lines take the files of LIMEN_ROOT_UID's
 	assert.deepEqual(
 		[testsUid, uidZero.map((line) => line.split(" ")[0])],
 		[UNIT_ROWS.map((row) => `OK ${row}`), ["FIX", "FIX"]],
+	);
+});
+
+// A-123 (T-01): the doctor read the sudo policy file outside `checkRead`, so on GitHub's runner, whose account cannot
+// search /etc/sudoers.d, the read's EACCES ended the doctor SYSTEM_FAILED before any check after it.
+test("the sudo policy line names the read's EACCES of a file below a folder the doctor's account cannot search, and the checks after it still report", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root searches a folder whatever its mode");
+		return;
+	}
+	const p = await testProject({ modules: ["github"] });
+	teardown(t, () => p.cleanup());
+	const env = await doctorSeat(p, REPO);
+	withEnvironment(t, env);
+	const sudoers = join(env.LIMEN_GITHUB_SEAT ?? "", SEAT_SUDOERS);
+	const healthy = await report(p.root, "passes");
+	await chmod(dirname(sudoers), 0o600);
+	teardown(t, () => chmod(dirname(sudoers), 0o755));
+	const closed = await report(p.root, "fails");
+	const unread = `FIX ${SUDO_ROW} — cannot read ${sudoers}: EACCES: permission denied, stat '${sudoers}'`;
+	assert.deepEqual(
+		closed,
+		healthy.map((line) => (line === `OK ${SUDO_ROW}` ? unread : line)),
 	);
 });

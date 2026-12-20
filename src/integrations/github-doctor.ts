@@ -392,11 +392,16 @@ async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean
 		"safe poller service command and PATH",
 		`as root run ${SETUP}, which writes limen-github.service from its typed definition with root's interpreter and no EnvironmentFile=`,
 	);
-	const sudoers = seat.sudoers ? await info(seat.sudoers) : undefined;
+	// An account that cannot search /etc/sudoers.d, as on GitHub's runner, fails the file's stat with EACCES, which the
+	// line names, and the doctor goes on with its other checks (T-01, A-123).
+	const policy = seat.sudoers;
+	const read = policy === undefined ? undefined : await checkRead(() => info(policy));
+	const sudoers = read?.read ? read.value : undefined;
+	const unread = read === undefined || read.read ? undefined : `cannot read ${policy}: ${failureWords(read.failure)}`;
 	report(
 		!!sudoers?.isFile() && sudoers.uid === rootOwnedUid() && (sudoers.mode & 0o777) === 0o440,
 		"root-owned narrow sudo policy file",
-		`as root run ${SETUP}, which writes the sudo policy and validates it with visudo -cf`,
+		unread ?? `as root run ${SETUP}, which writes the sudo policy and validates it with visudo -cf`,
 	);
 	if (releaseSafe) {
 		const installed = command("git", ["-c", `safe.directory=${seat.release}`, "-C", seat.release, "rev-parse", "HEAD"]);

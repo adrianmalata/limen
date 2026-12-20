@@ -12753,3 +12753,95 @@ R-268, R-269 and R-270 included; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733
    so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
    context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
    scratchpad.
+
+`limen-rebuild-133` (2026-12-20, from about 03:30 CET): `close-previous` closed `limen-rebuild-132` (its tmux session
+and its `claude` process); `log-previous` moved its entry. Q-195 has no answer yet; GitHub still lists no workflow
+and no run of the repository (`actions/workflows` and `actions/runs` → `total_count` 0 at 03:35). The closing gate at
+`9dd46fef` (`gate-time.mjs`, the repository untouched) failed in the cleanup of one steering test (`ENOTEMPTY`) and its
+file's process stayed open for about seven hours, until the session ended it at 10:40 (exit 1, 4648 of 4649, tools 874
+of 874); measured and shown in the code, D-288: finding A-122 (medium, `fix`), R-271 before the tag, the closing gate
+again after it. R-271 by the protocol: the implementer's `DONE` (one helper `teardown` of `test/environment.ts` whose
+steps run last added first, used by `inTemporaryProject` and the hook tests' sessions; its in-tree run of the order's
+test failing before the change, D-276 (4); the steering file 40 of 40 runs four at a time after it); `compare --git`
+within its limits; the gate exit 0, 4651/4651, tools 874/874; `fails-before.mjs` exit 1 as for every change of tests
+only; review PASS in round 1, three notes (two to Open points, one no action); R-271 `done` (`6472473e`). The
+closing gate again at `6472473e`, the repository untouched: exit 0, 4651/4651, tools 874/874, M-10 1713.4 s
+(`evidence/gate-time-a1.0.0.md`; a0.8.0 1437.5 s), watched this time for a test file's process alive over 25 minutes;
+M-01 at the same commit (`evidence/context-size-a1.0.0.md`): every role's context message as at `2a5a675d`,
+coordinator 24 492 B (a0.8.0 24 477 B), worker 9568 B (a0.8.0 9921 B); D-160 (2)'s seat tools ran in that gate on
+their stubs (D-285 (5)); GitHub still lists no workflow and no run at 12:10, so R-269's first run on GitHub's runner
+stays `unmeasured` (Q-195). This entry's commit is `Stage 9: close`; the local tag `a1.0.0` goes on it. The a1.0.0
+runbook's draft by a subagent (25 steps; its `TODO(sesja)` items: the worker of 9.2, E2 and 9.1's same-task values)
+goes to `.night/seat-a1.0.0-runbook.md` with the tag's SHA; two of its findings, checked in the code, became D-288
+(5)'s record corrections of 9.1 and 9.2. `Stage 9: close` = `617b2a0d`, pushed; the local tag `a1.0.0` =
+`617b2a0d4cb1b130e5a2eacb50f7004b88802be1`; the runbook written with that SHA. D-286 (1)'s `Tools:` change
+(`evidence/main-release-push/`): the `pre-push` hook lets `refs/heads/main` move only to that SHA, by fast-forward;
+test first (exit 1 before, the two exit-0 cases failing against the old hook with only the SHA line; 18 of 18 after,
+also on the installed copy), the hook installed again, review PASS in round 1, five notes, none to fix (`8bb3cb67`).
+The push of `main` by D-286 (1): `git push origin 617b2a0d…:refs/heads/main` → `3b5edd7c..617b2a0d`; D-286's check
+`git ls-remote origin refs/heads/main` = `git rev-parse 'a1.0.0^{commit}'` = `617b2a0d4cb1b130e5a2eacb50f7004b88802be1`.
+After it GitHub lists the workflow `check` (`active`, made at 12:17:56, the push's minute), still no run at 12:20, and
+Actions are on (`actions/permissions`). Private vulnerability reporting is still off (9.5, `{"enabled":false}`). Q-195
+asked again in the form of D-250 (the sheet `.night/sheets/Q-195.md`, version 2 after one independent check that
+found wrong times, a conditional pro of (a) and the hook that refuses new branches); Adrian, about 14:25: "Actions
+Enabled" (D-289, (a)); the push of `4e102f44` started the repository's first run, `50631257302` (14:28 CET):
+`conclusion` `failure` in 18 min 20 s, at `npm run check` (exit 1), not the time limit: tests 4651, pass 4117, fail
+518, cancelled 7; the 18 minutes do not measure the whole suite, since the refused tests ended in about 2 s each. Of the
+527 `test at` entries of the log 505 end with `ENGINE_UNSAFE`: "the Node that runs Limen,
+/opt/hostedtoolcache/node/24.24.0/x64/bin/node, is not root's alone: … writable by its group or by others (mode 777)",
+the Node that `actions/setup-node` installs; of the rest, 3 are Node 24's `EISDIR` message without the path (CI runs
+Node 24, the laptop and the seat 26), 3 are `EACCES` on `/etc/sudoers.d/limen-github`, which the runner's account
+cannot read (the GitHub doctor then ends `SYSTEM_FAILED`; the module is not connected on the seat, 5.17), and the 6
+of `test/seat/coordinator.test.ts`, 2 of `test/cli/group.test.ts` and the 7 cancelled (5 of
+`test/hook/fixed-text.test.ts`, 2 of `test/cli/group.test.ts`) most likely follow the same refusal, not verified. The
+code the seat runs is not changed by any of it; by R-269's Out of scope the failure is a finding for Adrian (Q-196,
+the sheet `.night/sheets/Q-196.md`, version 3 after two independent checks, which found wrong counts, an unproven
+suite time, the doctor's T-01 gap and an argument from A-120 the wrong way round). Adrian, about 15:05: "zgodnie z
+rekomendacją" (D-290, (c)): A-123 (medium, `fix`), R-272 (`ready`, `380246ca`), then the PATCH close with the tag
+`a1.0.1`. Handover to `limen-rebuild-134` at about 41 % of context, before R-272 (D-167). Adrian turned on private vulnerability reporting (about 14:38; 9.5's check →
+`{"enabled":true}`).
+
+Next (for `limen-rebuild-134`, the handover of `limen-rebuild-133` on 2026-12-20, by day; every ticket of stages 1–9 `done`, R-268–R-271 included;
+`course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
+`Stage 9: close`):
+0. First read `## Vision` (D-259 (1)), then D-285–D-290 and `R-272-ci-passes-on-github-runner/ticket.md`.
+1. D-290: R-272 by the protocol of `## Agents`; then the run of the check on GitHub's runner for R-272's commit,
+   read with `gh run list --repo adrianmalata/limen` and `gh run view <id>`, must end `success` before `main` moves
+   (a second failure goes to Adrian, z. 1); then the PATCH close: the gate at the closing commit (`gate-time.mjs`,
+   M-10), the local tag `a1.0.1`, a `Tools:` change of the `pre-push` hook's `release_sha` to `a1.0.1`'s with its test
+   and review, the push of `main` by fast-forward from `a1.0.0` to `a1.0.1`, and the runbook's SHA replaced. Before
+   work on a new branch the clone's `pre-push` hook needs a change: it lets through only `adrian-rebuild` (Adrian's to
+   decide with that work).
+2. Done: D-286 (1)'s `Tools:` change (`8bb3cb67`) and the push of `main` to `a1.0.0`, checked. From here on the hook
+   refuses every push of `main`; work after a1.0.0 goes on new branches (D-282 (3)).
+3. Gate 5.9's summary to Adrian (`## Stages` → Closing a stage, step 5), with R-268–R-271, A-119–A-122 and the
+   unmeasured first CI run; then the deployment with Adrian by `.night/seat-a1.0.0-runbook.md`, each step read before
+   it is sent (D-234), `SHA_A100` already replaced; its `TODO(sesja)` items are settled with the seat's readings.
+4. Stray: `/tmp/claude-1000/s/477655226408/scratchpad/head-copy` (`limen-rebuild-132`'s scratchpad, which a reboot
+   clears).
+5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
+   on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
+   limit; in 9.2 R-204, R-207 and R-213, R-220 unless a compaction happens (D-288 (5)), in 9.3 R-223's real no-login
+   end. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran
+   after a deployment: its three 5.0 lines failed on 2026-12-13 only because they had not run yet.
+6. Stray files for Adrian (`rm` and `mv` are denied to the sessions): `~/.cache/limen-rebuild-gate/r264-before-01GQPp`
+   (55 MB; `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`), `/tmp/r214-round2-fails-before.txt` and
+   `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); the
+   files of `node_modules/.rebuild-review/` are ignored and harmless.
+7. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption); synchronizer's F026 docs change by a ticket and its Q-001's close (the coordinator's;
+   `state-log.md`, 2026-12-07); the open review notes of R-261 (2, 3, 5), R-262 (4), R-263 (1), R-267 (1) and R-081 (1,
+   2), work after a1.0.0 by D-285 (8).
+8. Protocol: commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224),
+   the path list from `git status --porcelain -uall`, and no `git add` of a path staged as deleted; after every review
+   round `review-guard.mjs compare` and `review-verdict.mjs` before any edit; the main session's own `fails-before.mjs`
+   run goes into `outcome.md` → `## Fails before` before the review; a new `snapshot --git` after every change of a
+   reserved path, `ticket.md` and `plan.md` included, before a fresh or resumed implementer (D-035, D-240); a new file
+   enters the index only after a round's `compare --git` and leaves it before the next `snapshot --git` (D-271); a
+   reviewer's line 1 is `PASS` or `FAIL` alone, its prompt names the finding form and one line per criterion. A gate
+   and `fails-before.mjs` are awaited in one command, never chained after a script returns; no gate runs while the
+   session writes in the repository (D-105); a gate in the background is watched for a test file's process alive over
+   25 minutes, since nothing else bounds a file (A-122). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
+   context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
+   scratchpad.

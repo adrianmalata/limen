@@ -1,8 +1,8 @@
 <!-- PL: Dziennik zmian przebudowy Limena: jeden wpis na zamknięty ticket R-NNN, tylko dopisywany, najnowszy na dole,
 z plikami, źródłami (A-NNN, T-NN), dowodem, stanem pomiaru, commitem (po temacie „R-NNN:”, D-009) i wycofaniem. Wstęp
 mówi, jak czytać wpisy: wyjątki od jednego commitu, pełne wycofanie w `ticket.md` i snapshot 0.1 przy zmianie formatu,
-znaczenie `measured` i miejsce dowodów. Stan na 20.12.2026: 271 wpisów, od R-008 do R-271, wszystkie tickety etapów 1–9
-zamknięte; trwa zamknięcie przebudowy (tag a1.0.0). -->
+znaczenie `measured` i miejsce dowodów. Stan na 20.12.2026: 272 wpisy, od R-008 do R-272, wszystkie tickety etapów 1–9
+zamknięte; trwa poprawka a1.0.1 (zielony przebieg CI, tag i push `main`). -->
 
 # Changes
 
@@ -2219,3 +2219,11 @@ entries above the first stay as they were committed):
 - Measurement: measured
 - Commit: R-271
 - Rollback: git revert $(git log --format=%H --grep='^R-271:' adrian-rebuild --)
+
+## 2026-12-20 R-272 CI passes on GitHub's runner
+- What: `.github/workflows/check.yml` (a step after `actions/setup-node` that takes the group's and others' write right from the Node it installed, found from `node`'s real path), `src/integrations/github-doctor.ts` (the sudo policy file read through `checkRead`, a failed read named on its FIX line), `test/integrations/github-doctor.test.ts` and `test/doctor-seat.ts` (the doctor's EACCES test), `test/structure.test.ts` (the step's place and its effect on a fixture; the A-120 test compares the npm commands), `test/outcome.test.ts` and `test/seat/owner-channel.test.ts` (the `EISDIR` message of Node 24 and of Node 26)
+- Why: A-123, D-290
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-272.gate` → exit 0 (4654/4654, tools 874/874); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-272.fails` → exit 0 (the 3 new tests fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the run on GitHub's runner for this commit, which must end `success` before `main` moves, D-290)
+- Commit: R-272
+- Rollback: git revert $(git log --format=%H --grep='^R-272:' adrian-rebuild --)
