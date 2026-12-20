@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-293, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
+(D-001–D-294, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 273 z 273
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
@@ -3991,6 +3991,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   whose fix of a deployment finding waits for a rule of the hook for new branches that the plan lacks; (c) a fix before
   the deployment, with nothing named that needs one; (d) the open points of D-285 (8) first, which overturns it. Check:
   `## State`; `git tag -l 'a1.0.*'`; `git ls-remote origin refs/heads/main`.
+- 2026-12-20 D-294 (Adrian, about 19:30, to `limen-rebuild-134`, before the deployment of a1.0.1: "chciałbym, żebyś
+  przeprowadził szczegółową analizę obecnej wersji limen w porównaniu z pierwotnym audytem. ustal kryteria akceptacji
+  tego raportu, chcę dowiedzieć się jak poszła cała przebudowa od początku"): a review of the whole rebuild,
+  `evidence/rebuild-review/`, before step 1 of the deployment. The session set its acceptance criteria before the
+  analysis (`evidence/rebuild-review/ticket.md`, AC-1–AC-11): every finding A-001–A-124 with its state at a1.0.1 read in
+  the code, not from its ticket's status, and evidence at the tag (checked by `check-report.mjs`); critical and high
+  findings with the mechanism and its test; an independent spot check of at least 15 verdicts; the gate-2 decisions,
+  intents and hypotheses; measured numbers at `rebuild-base` and a1.0.1 with their sources; the rebuild's timeline,
+  decisions, failures and cost; what is left; a verdict of at most ten sentences; a cold read. A problem the review finds
+  is a finding for Adrian (a fix of stage 9 by D-293, or work after the rebuild), not a change made by the review.
+  Check: `node adrian-rebuild/evidence/rebuild-review/check-report.mjs`; `evidence/rebuild-review/review.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7123,14 +7134,17 @@ session completed two conditions of the rebuild prompt's stage 6 at a1.0.1: `## 
 a1.0.1, its SHA, 9.0's command and its runbook; and a cold read of the parts written after D-285 (1)'s (D-287–D-291,
 `## Deployment` → After stage 9, `## State`, `changes.md`'s preamble and R-268–R-273), whose remarks are fixed in the
 files or recorded in D-292. Adrian, about 19:20: "zgodnie z rekomendacjami" (D-293, Q-197 (a)): the rebuild closes after
-the seat checks of a1.0.1's deployment (9.0, 9.2, 9.3), and a finding of it is a fix of stage 9.
+the seat checks of a1.0.1's deployment (9.0, 9.2, 9.3), and a finding of it is a fix of stage 9. Adrian, about 19:30,
+asked first for a review of the whole rebuild against the original audit (D-294): its acceptance criteria and their
+check script are in `evidence/rebuild-review/`, the report in work.
 
 Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
 `617b2a0d`, never deployed; `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`,
 GitHub's `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-293.
-1. D-293: the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
+0. First read `## Vision` (D-259 (1)), then D-285–D-294.
+1. D-294 first: the review `evidence/rebuild-review/report.md` against `ticket.md`'s AC-1–AC-11, then to Adrian.
+   Then D-293: the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
    sends step 1 when he writes that he is there, then one step at a time, each read in full before it is sent, and reads
    his results (D-106, D-147); its 5 `TODO(sesja)` items: E2 and 9.2's worker with Adrian (the worker before 9.2), 9.1's
    same-task values and M-02's project from the seat's readings, the restore of `.limen/picture/` before any rollback.
