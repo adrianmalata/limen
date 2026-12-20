@@ -48,6 +48,7 @@ import {
 	HELD,
 	type HerdrFake,
 	herdrFake,
+	inboxSteers,
 	installedAs,
 	installHook,
 	jobDir,
@@ -143,17 +144,14 @@ test("a spawn from an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job 
 	// moves; the steer that comes, or the job's end, ends the wait.
 	await until(dir, () => jobFile(p, id, "log").includes("] worker started"), t.signal);
 	await advanceClock(p, PAST_LEAK_MS);
-	const inbox = join(dir, "steer", "inbox");
-	const steers = () =>
-		existsSync(inbox) ? readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")) : [];
-	await until(dir, () => isTerminal(jobState(p, id)) || steers().length > 0, t.signal);
+	await until(dir, () => isTerminal(jobState(p, id)) || inboxSteers(p, id).length > 0, t.signal);
 	const log = jobFile(p, id, "log");
 	assert.deepEqual(
 		[
 			jobState(p, id),
 			log.match(/timeout after \d+ms/)?.[0],
 			log.match(/worker started, time limit (\S+)/)?.[1],
-			steers().map((steer) => steer.includes('"text":"18 min left before the timeout: ')),
+			inboxSteers(p, id).map((steer) => steer.includes('"text":"18 min left before the timeout: ')),
 		],
 		["running", undefined, "1h30m", [true]],
 	);

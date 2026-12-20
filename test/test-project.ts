@@ -19,8 +19,9 @@
 // (`runCoordinator`), which the tests of what a model sees read (R-243), and the group packet of the project's ticket,
 // a group of it run to its finish, and a feature of a group test beside the project's own (`commitGroupPacket`,
 // `ranGroup`, `commitFeature`, R-244), and the files an old hosted job had beside a job's own (`HOSTED_FILES`,
-// `addHostedFiles`, R-245). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
-// process's exit, which raises no file event, is read again on a short interval (`waitJob` and `exitedWithin`, R-246).
+// `addHostedFiles`, R-245), and the texts of a job's steer inbox as the steering hook takes its entries (`inboxSteers`,
+// R-270). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file
+// event, is read again on a short interval (`waitJob` and `exitedWithin`, R-246).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -1676,6 +1677,23 @@ export function jobDir(project: TestProject, id: string): string {
 export function jobFile(project: TestProject, id: string, name: string): string {
 	const path = join(jobDir(project, id), name);
 	return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+}
+
+/**
+ * The texts of the entries in the steer inbox of the job `id`, in the order of their numbers; none while it has no
+ * inbox. An entry is a name of digits, as the steering hook takes it (hook/steering.ts): atomicWrite's exclusive write
+ * links its temp onto the entry and only then removes the temp (src/atomic-write.ts), so a listing of every name can
+ * hold one steer twice, or its temp alone (A-121).
+ */
+export function inboxSteers(project: TestProject, id: string): string[] {
+	const inbox = join(jobDir(project, id), "steer", "inbox");
+	if (!existsSync(inbox)) {
+		return [];
+	}
+	return readdirSync(inbox)
+		.filter((name) => /^\d+$/.test(name))
+		.sort((left, right) => Number(left) - Number(right))
+		.map((name) => readFileSync(join(inbox, name), "utf8"));
 }
 
 /**

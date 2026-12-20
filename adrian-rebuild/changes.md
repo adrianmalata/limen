@@ -2195,3 +2195,11 @@ entries above the first stay as they were committed):
 - Measurement: measured
 - Commit: R-268
 - Rollback: git revert $(git log --format=%H --grep='^R-268:' adrian-rebuild --)
+
+## 2026-12-20 R-270 Tests read a job's steer inbox by its numbered entries
+- What: `test/test-project.ts` (`inboxSteers`: the texts of a job's inbox entries, the names of digits in their numeric order, as the steering hook takes them), `test/test-project.test.ts` (the helper's tests: an entry's temp and another name are no entry; the order by number), `test/cli/spawn.test.ts`, `test/runtime/wrapper.test.ts`, `test/hook/wake.test.ts` (their waits and assertions read through the helper)
+- Why: A-121, D-287
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-270.gate` → exit 0 (4645/4645, tools 873/873); the implementer's in-tree run of the helper's tests before the helper → exit 1 (D-276 (4)); review PASS in round 1
+- Measurement: measured
+- Commit: R-270
+- Rollback: git revert $(git log --format=%H --grep='^R-270:' adrian-rebuild --)

@@ -45,6 +45,7 @@ import {
 	git,
 	HELD,
 	herdrFake,
+	inboxSteers,
 	jobDir,
 	jobEnded,
 	jobFile,
@@ -2043,9 +2044,8 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 	await advanceClock(p, WINDOW_MS);
 	await jobEnded(p, ids.stall, t.signal);
 	// The reviewer's limits were armed before the first move, so its steer is due once the clock passed STEER_MS.
-	const inbox = join(jobDir(p, ids.timeout), "steer", "inbox");
 	await advanceClock(p, STEER_MS - PREPARE_MS - WINDOW_MS);
-	await until(jobDir(p, ids.timeout), () => existsSync(inbox) && readdirSync(inbox).length > 0, t.signal);
+	await until(jobDir(p, ids.timeout), () => inboxSteers(p, ids.timeout).length > 0, t.signal);
 	const steered = jobState(p, ids.timeout);
 	await advanceClock(p, TIMEOUT_MS - STEER_MS);
 	const states = Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, waitJob(p, id)]));
@@ -2061,10 +2061,7 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 	// dropped the role fails here. The fake's job makes no tool call before its timeout, and the hook delivers an entry
 	// only at a tool result or a turn's end (R-149), so the notice stays in the job's inbox, once.
 	const text = `${Math.round((TIMEOUT_MS - STEER_MS) / 60_000)} min left before the timeout: write your verdict and the judgments now.`;
-	assert.deepEqual(
-		readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")),
-		[`${JSON.stringify({ from: "limen-deadline", text })}\n`],
-	);
+	assert.deepEqual(inboxSteers(p, ids.timeout), [`${JSON.stringify({ from: "limen-deadline", text })}\n`]);
 	assert.match(
 		jobFile(p, ids.stall, "log"),
 		/limits: ignored \.agents\/limen\/limits\.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions, maxReviewRounds, gateCommand, qualityLandings or modules, got "2h"\n.*timed out after 300 s.*stalled tool bash sleep 600: scope CPU idle and no tool progress for 180s/s,

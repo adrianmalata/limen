@@ -1,16 +1,7 @@
 // src/runtime/wrapper.ts: a job's wrapper from its queue and setup to its engine's end, its limits and its scope.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,6 +35,7 @@ import {
 	exitedWithin,
 	fakeSystemd,
 	git,
+	inboxSteers,
 	jobDir,
 	jobEnded,
 	jobFile,
@@ -106,12 +98,6 @@ async function logged(p: TestProject, id: string, text: string, signal: AbortSig
 /** Waits until the job `id` has armed its time limit and its steer: the wrapper logs "worker started" after them. */
 function limitsArmed(p: TestProject, id: string, signal: AbortSignal): Promise<void> {
 	return logged(p, id, "] worker started, time limit ", signal);
-}
-
-/** The texts of the steers in the inbox of the job `id`, which a job with no tool result keeps there (R-149). */
-function inboxSteers(p: TestProject, id: string): string[] {
-	const inbox = join(jobDir(p, id), "steer", "inbox");
-	return existsSync(inbox) ? readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")) : [];
 }
 
 /** Whether the job `id` of `p` ends within `END_BOUND_MS`. */

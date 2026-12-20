@@ -2,7 +2,7 @@
 numerowanych wpisów, tak jak hook, a nie każdy plik folderu, bo zapis `atomicWrite` z `exclusive` zostawia na chwilę plik
 tymczasowy obok wpisu (znalezisko A-121, medium). Jeden pomocnik testów dla trzech miejsc (`test/cli/spawn.test.ts`,
 `test/runtime/wrapper.test.ts`, `test/hook/wake.test.ts`) i test, który pada przed zmianą. Stan: napisany 20.12 przez
-`limen-rebuild-132`, `ready`. -->
+`limen-rebuild-132`, zamknięty. -->
 
 # R-270 Tests read a job's steer inbox by its numbered entries
 Vision: V-9

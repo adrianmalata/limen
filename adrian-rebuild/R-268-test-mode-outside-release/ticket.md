@@ -2,7 +2,7 @@
 pakiet Limena nie leży w folderze roota, więc wydanie w `/opt/limen` ignoruje `LIMEN_TEST_MODE` i każdy knob testowy
 (znalezisko A-119, high). Zmiana w `src/config.ts` (jeden predykat trybu testowego, czytany przez `testKnob` i
 `wrapperEnvironment`), test, który pada przed zmianą, oraz zdanie w `SECURITY.md` i `docs/jobs.md`. Stan: napisany
-19.12 przez `limen-rebuild-132`, `active`. -->
+19.12 przez `limen-rebuild-132`, zamknięty 20.12. -->
 
 # R-268 Test mode holds only outside a root-owned release
 Vision: V-5

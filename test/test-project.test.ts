@@ -1,12 +1,23 @@
 // test/test-project.ts: the shared helpers' waits, hand-written records, git, cleanup, fake Herdr readers, landable
-// jobs and the project's clock.
+// jobs, the project's clock and a job's steer inbox.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	linkSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { temporaryPath } from "../src/atomic-write.ts";
 import { TERMINAL_STATES } from "../src/job/job.ts";
 import { emptyRecord, type Identity, startOrder } from "../src/job/record.ts";
 import { lockPath } from "../src/lock.ts";
@@ -19,6 +30,7 @@ import {
 	git,
 	HELD,
 	herdrFake,
+	inboxSteers,
 	jobDir,
 	jobRecord,
 	jobWait,
@@ -160,6 +172,58 @@ test("a reader running while the project writes record.json reads only whole rec
 	const report = JSON.parse(output.trim().split("\n").at(-1) ?? "");
 	assert.ok(report.reads > 0, output);
 	assert.deepEqual(report.failed.slice(0, 3), [], `${report.failed.length} of ${report.reads} reads failed`);
+});
+
+/** A project of the folder `root` for a helper that reads only its job folders; no other field is used. */
+function folderProject(root: string): TestProject {
+	return { parent: root, root, bin: root, pi: root, env: {}, cleanup: async () => {} };
+}
+
+/** The inbox of the job JOB of `project`, made empty, as the steering hook makes it (hook/steering.ts). */
+function emptyInbox(project: TestProject): string {
+	const inbox = join(jobDir(project, JOB), "steer", "inbox");
+	mkdirSync(inbox, { recursive: true });
+	return inbox;
+}
+
+/** The text of an inbox entry of Limen's deadline notice that says `text` (src/job/steer-inbox.ts). */
+function deadlineEnvelope(text: string): string {
+	return `${JSON.stringify({ from: "limen-deadline", text })}\n`;
+}
+
+// A-121: a test that listed every file of the inbox met an entry under two names, since atomicWrite's exclusive write
+// links its temp onto the entry before it removes the temp (src/atomic-write.ts), and counted that steer twice.
+test("A-121: inboxSteers gives each numbered entry of a job's inbox once, and neither the temp of its write nor another name", (t) => {
+	const root = mkdtempSync(join(tmpdir(), "limen-inbox-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const project = folderProject(root);
+	const inbox = emptyInbox(project);
+	const entry = join(inbox, "0001");
+	writeFileSync(entry, deadlineEnvelope("18 min left before the timeout."));
+	// The inbox between the link and the removal: the temp is a second name of the entry's file.
+	linkSync(entry, temporaryPath(entry));
+	writeFileSync(join(inbox, "ready"), "1\n");
+	assert.deepEqual(
+		[readdirSync(inbox).length, inboxSteers(project, JOB)],
+		[3, [deadlineEnvelope("18 min left before the timeout.")]],
+	);
+});
+
+// The steering hook takes every name of digits and sorts the names by their numbers (hook/steering.ts). Limen writes
+// four digits, whose order as text is the same, so names of other widths tell the hook's order from a listing's, which
+// Node sorts as text.
+test("inboxSteers gives the entries of a job's inbox in the order of their numbers", (t) => {
+	const root = mkdtempSync(join(tmpdir(), "limen-inbox-order-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const project = folderProject(root);
+	const inbox = emptyInbox(project);
+	for (const name of ["10", "9", "0002"]) {
+		writeFileSync(join(inbox, name), deadlineEnvelope(`steer ${name}`));
+	}
+	assert.deepEqual(
+		inboxSteers(project, JOB),
+		["0002", "9", "10"].map((name) => deadlineEnvelope(`steer ${name}`)),
+	);
 });
 
 // R-242 Decision 3: `within` reads its check again on each file event, so a check of the fake Herdr's calls met the
