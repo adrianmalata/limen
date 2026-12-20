@@ -7145,7 +7145,8 @@ intents, the measures before and after and the rebuild's history and cost, one w
 `src/runtime/context-message.ts`, `seat/deploy.ts`'s pointers at the rebuild plan (R-267 OP 1) and one T-18 word in
 `src/registry.ts`, each carried into the first fix of stage 9 if the deployment yields one, else work after the rebuild.
 Adrian's to decide: A-004's remainder that no record accepts (a job can read the agents' read-only gh token file; gh
-would reach a login kept in a keyring through the user bus, a path step 3.10 found unused on the seat).
+would reach a login kept in a keyring through the user bus, a path step 3.10 found unused on the seat). The report
+is `1cc63376`. Handover to `limen-rebuild-135` at about 48 % of context, after the report (D-167).
 
 Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
