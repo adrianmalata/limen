@@ -6947,29 +6947,10 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-132` (2026-12-19, from about 23:30 CET): `close-previous` closed `limen-rebuild-131`; `log-previous`
-moved its entry. Wrote `ticket.md` of R-268 (Decision 1: the package folder's owner alone, uid 0, fails closed) and
-R-269 (Decisions 1 and 2: a limit of 120 minutes with its basis; the check on every pushed branch, so R-269's own push
-is its first run on GitHub's runner before `main` moves), R-269 `ready`. R-268, `delegated`: the implementer's `DONE`,
-`compare --git` clean, `fails-before.mjs` 2 of 34 failing at HEAD; the first gate failed 4642 of 4643 on a race of
-`test/cli/spawn.test.ts` that is at `6f365115` too (3 of 20 runs of the test alone there, 1 of 20 on R-268's tree), so
-D-287 (finding A-121, medium, `fix`; R-270 `ready`, before the tag) and the gate once more: exit 0, 4643/4643, tools
-873/873; review PASS in round 1, three notes to `outcome.md` or no action; R-268 `done` (`84aa53d8`). R-270 before
-R-269, so that the first CI run on GitHub's runner meets no race of A-121: the implementer's `DONE`, its in-tree run of
-the helper's tests failing before the helper (D-276 (4)), the gate exit 0, 4645/4645, tools 873/873; review PASS in
-round 1, the home path of note 1 trimmed from `outcome.md`; R-270 `done` (`e382d50b`). R-269: the implementer's
-`BLOCKED` (T-29's placement scan, `CONTRIBUTING.md:11`), settled as Decision 3 (the tests in `test/structure.test.ts`,
-the sentence changed) and resumed; `DONE`; `fails-before.mjs` 2 of 138 failing at HEAD; the gate exit 0, 4649/4649,
-tools 873/873; review PASS in round 1, four notes; R-269 `done`, its first run on GitHub's runner read after the push.
-No run came: GitHub lists no workflow of the repository (`gh api repos/adrianmalata/limen/actions/workflows` →
-`total_count` 0) and no run (`actions/runs` → 0) six minutes after the push of `3552ebad`, though Actions are enabled
-(`actions/permissions` → `"enabled":true`) and `main` has held `.github/workflows/check.yml` since 2026-11-16; the
-likely cause is the state of a repository made as a fork, whose workflows stay off until the owner turns them on in
-the Actions tab, a GitHub setting the rebuild may not touch, so Q-195 asks Adrian. D-196 (3)'s `Tools:` change, by
-the main session, test first (76 of 78 before, 78 of 78 after): the same-task runner passes Pi the `--limen`
-package's `coordinatorHooks()` as `--extension` and sets no removed name, refusing a package without them
-(`evidence/same-task-hooks/`, review PASS in round 1, three notes, none to fix). Handover to `limen-rebuild-133`
-at a safe point (D-167).
+`limen-rebuild-133` (2026-12-20, from about 03:30 CET): `close-previous` closed `limen-rebuild-132` (its tmux session
+and its `claude` process); `log-previous` moved its entry. Q-195 has no answer yet; GitHub still lists no workflow
+and no run of the repository (`actions/workflows` and `actions/runs` → `total_count` 0 at 03:35). The close of stage 9
+starts: this entry's commit is the closing gate's, run by `gate-time.mjs` with the repository untouched.
 
 Next (for `limen-rebuild-133`, the handover of `limen-rebuild-132` on 2026-12-20; every ticket of stages 1–9 `done`,
 R-268, R-269 and R-270 included; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no `a1.0.0` yet;
