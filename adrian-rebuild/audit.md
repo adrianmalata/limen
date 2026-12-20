@@ -35,8 +35,9 @@ joba pokazuje `fatal` gita po usunięciu gałęzi, low, R-224), wszystkie po D-2
 padł przy sprzątaniu, bo hook po zamknięciu zapisał plik odmowy w usuwanym folderze; fix w R-252 po D-276); przy
 zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-269), A-121 (testy liczą plik
 tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
-sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288); razem fix 111, accepted-risk 1, rejected 9,
-rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
+sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288) oraz A-123 (pierwszy przebieg CI pada na runnerze
+GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290); razem fix 112,
+accepted-risk 1, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -2613,6 +2614,42 @@ intents: `evidence/audit-pass2/history.md`.
   A-098 (a file whose wait never settles keeps its process open).
 - Note: Added by `limen-rebuild-133` under D-183 and D-186 by D-133's method, as A-121 was (`plan.md` D-288).
 - Decision: fix — R-271 (D-288).
+
+### A-123 The first CI run on GitHub's runner fails: the runner's Node, Node 24's messages and the doctor's sudo read
+- Area: cross-cutting
+- Severity: medium
+- Location: `package.json:27`
+- Evidence: on 2026-12-20, after Adrian turned the repository's workflows on (D-289), the first run of
+  `.github/workflows/check.yml` (`50631257302`, the push of `4e102f44`) ended `failure` in 18 min 20 s at `npm run check`,
+  not on the time limit: tests 4651, pass 4117, fail 518, cancelled 7. Three causes in its log (`gh run view 50631257302
+  --log-failed`): (1) 505 of the 527 `test at` entries, among them `test/runtime/engine.test.ts` line 146 and the parents
+  of the 7 cancelled tests, end with `ENGINE_UNSAFE`: "the Node that runs Limen,
+  /opt/hostedtoolcache/node/24.24.0/x64/bin/node, is not root's alone: … writable by its group or by others (mode 777)"
+  (`nodeWriter`, `src/runtime/engine.ts`; `writer`, `src/platform/root-owned.ts`), the Node that `actions/setup-node`
+  installs; (2) three assertions (`test/outcome.test.ts` line 324, `test/seat/owner-channel.test.ts` lines 598 and 1053)
+  expect Node 26's `EISDIR` message, which names the path, while the runner's Node 24, which `package.json`'s `engines`
+  supports (`>=24`), gives `EISDIR: illegal operation on a directory, read` alone; (3) three tests of the GitHub doctor
+  (`test/cli/github.test.ts`, `test/integrations/github-doctor.test.ts`) meet `EACCES: permission denied, stat
+  '/etc/sudoers.d/limen-github'`, since `src/integrations/github-doctor.ts` line 395 reads the sudo policy file with
+  `info` (a `stat` that spares only `ENOENT`) outside the file's own T-01 rule (`checkRead`, lines 119–135), so an
+  account that cannot reach `/etc/sudoers.d` ends the doctor `SYSTEM_FAILED` instead of a FIX line; on the seat the
+  setup grants the worker `--x` on that folder (`seat/github-setup.ts`, `setfacl`), so it bites only before the setup,
+  and the GitHub module is not connected there (5.17). The laptop's gate is green, where `/etc/sudoers.d` is 755 and
+  Node is 26.13.1 in the user's own folder.
+- Rule: z. 31
+- Verdict: non-compliant
+- Direction: the workflow gives the tests a Node that its group and others cannot write; the three assertions hold for
+  the `EISDIR` message of every supported Node; the doctor reads the sudo policy file through `checkRead` and names a
+  failed read on its FIX line, with a test that fails before the change; then a green run on GitHub's runner before
+  `main` moves (R-272, D-290).
+- Scenario: Every push runs a check that fails on GitHub's runner whatever the change, so CI tells nothing, and a doctor
+  run by an account that cannot reach `/etc/sudoers.d` stops on one read instead of reporting every check.
+- Candidates: none (found in rebuild stage 9, the first CI run, 2026-12-20)
+- Status: new
+- History: Related: A-120 (CI's time limit, R-269, whose first run on the runner this is) and A-025 (the root-owned
+  Node that the runner's Node fails).
+- Note: Added by `limen-rebuild-133` from the run's log; Adrian's decision D-290 (Q-196 (c)).
+- Decision: fix — R-272 (D-290).
 
 ## Pass 2: hypotheses from the owner's analysis
 

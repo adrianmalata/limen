@@ -1,12 +1,13 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-289, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 271 ticketów
+(D-001–D-290, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 272 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 271 z 271
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 271 z 272
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
 Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zrobione; bramka zamykająca padła na
 wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; bramka przy 6472473e zielona, commit `Stage 9:
 close` i tag a1.0.0 (617b2a0d), runbook, wyjątek hooka `pre-push` i push `main` na a1.0.0 zrobione; zostało
-wdrożenie na seacie z Adrianem;
+poprawka R-272 (pierwszy przebieg CI padł na runnerze, A-123, D-290), tag a1.0.1, drugi push `main` i wdrożenie
+na seacie z Adrianem;
 Adrian włączył workflow GitHub Actions, D-289). -->
 
 
@@ -3914,6 +3915,24 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   in `## State` as R-269's proof (`changes.md` R-269's Measurement names M-10); a failure that is not the time limit is
   a finding for Adrian (R-269 `ticket.md` → Out of scope). Rejected: (b) CI off, which leaves R-269 without its proof
   for good; (c) after the deployment, which only moves the proof. Check: `gh run list --repo adrianmalata/limen`; `## State`.
+- 2026-12-20 D-290 (Adrian, about 15:05: "zgodnie z rekomendacją", to Q-196, asked by `limen-rebuild-133` in the form
+  of D-250, the sheet `.night/sheets/Q-196.md` version 3 after two D-250 (4) (b) checks): **Q-196 (c)**, a fix of
+  stage 9 (`## Stages` → Closing a stage: "A fix is a ticket in the same stage and a PATCH tag"). The repository's first
+  CI run (`50631257302`, push `4e102f44`) failed at `npm run check`, not on the time limit, for three causes: (1) 505 of
+  527 entries of its log refuse the Node of `actions/setup-node` (mode 777) with `ENGINE_UNSAFE` (`nodeWriter`, A-025);
+  (2) three assertions expect Node 26's `EISDIR` message, while CI runs Node 24, which `package.json` supports (`>=24`);
+  (3) the GitHub doctor reads its sudo policy file with `stat` outside its own T-01 rule (`checkRead`), so an account
+  that cannot reach `/etc/sudoers.d` ends it `SYSTEM_FAILED` (on the seat only before the setup grants `--x`; the
+  module is not connected there, 5.17). Finding A-123 (medium, `fix`); a new ticket R-272 (stage 9, M, `delegated`,
+  `night`, `ready`) fixes the three in R-269's order: its commit on `adrian-rebuild`, the laptop's gate and review, then
+  a green run of the check on GitHub's runner before `main` moves; then the PATCH close: the gate at the closing commit,
+  the local tag `a1.0.1`, a `Tools:` change of the `pre-push` hook's release SHA to `a1.0.1`'s with its test and
+  review, and the push of `main` by fast-forward from `a1.0.0` to `a1.0.1` (D-286 (1)'s form); the seat deploys
+  `a1.0.1` by the runbook with its SHA. Rejected: (a) a ticket after a1.0.0, which leaves three findings without a final
+  status against the rebuild prompt's stage 6, D-267 (5) and D-285 (2); (b) the same with CI off, which also reverses
+  D-289; (d) the fix on `adrian-rebuild` alone, with no PATCH tag, which leaves the seat and `main` without it. Cost:
+  one more M ticket in stage 9 (61, 13 / 47 / 1), about 2–4 hours. Check: `audit.md` → A-123; `## Tickets` row R-272;
+  `## Stages` → Stage 9 and the cost table; `gh run list --repo adrianmalata/limen`; `git rev-parse a1.0.1`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4176,7 +4195,7 @@ R-101–R-103 (stage 3), R-124, R-136, R-137 and R-151 (stage 5) and R-163–R-1
 | 6 | a0.6.0 | 29: 10 / 13 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 60: 13 / 46 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
+| 9 | a1.0.0, a1.0.1 | 61: 13 / 47 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4304,7 +4323,8 @@ them. From D-281, R-258's split: R-264 (the wrapper's limits), R-265 (the start 
 and command docs) and R-263 (the setup and seat docs), R-081 last; and R-267 (`seat/deploy.ts` deploys `main`). From D-285, at the
 close: R-268 (test mode holds only outside a root-owned release, A-119) and R-269 (the CI check's time limit, A-120),
 both before the tag; from D-287, R-270 (the tests read a job's steer inbox by its numbered entries, A-121), before the
-tag too; from D-288, R-271 (the hook tests shut their session down before their folder goes, A-122), before the tag.
+tag too; from D-288, R-271 (the hook tests shut their session down before their folder goes, A-122), before the tag;
+from D-290, R-272 (CI passes on GitHub's runner, A-123), the fix of the PATCH tag a1.0.1.
 
 ## Tickets
 
@@ -4605,6 +4625,7 @@ Columns:
 | R-269 | The CI check's time limit fits the gate | 9 | A-120, D-285 | — | S | delegated | night | — | — | — | done |
 | R-270 | Tests read a job's steer inbox by its numbered entries | 9 | A-121, D-287 | — | S | delegated | night | — | — | — | done |
 | R-271 | Hook tests shut their session down before their folder is removed | 9 | A-122, D-288 | — | S | delegated | night | — | — | — | done |
+| R-272 | CI passes on GitHub's runner | 9 | A-123, D-290 | — | M | delegated | night | — | — | — | ready |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -7023,25 +7044,31 @@ asked again in the form of D-250 (the sheet `.night/sheets/Q-195.md`, version 2 
 found wrong times, a conditional pro of (a) and the hook that refuses new branches); Adrian, about 14:25: "Actions
 Enabled" (D-289, (a)); the push of `4e102f44` started the repository's first run, `50631257302` (14:28 CET):
 `conclusion` `failure` in 18 min 20 s, at `npm run check` (exit 1), not the time limit: tests 4651, pass 4117, fail
-518, cancelled 7, so the whole suite ran in about 18 minutes on the 4-core runner, under R-269's 120. Of the 527 failing
-or cancelled tests at least 482 end with `ENGINE_UNSAFE`: "the Node that runs Limen,
+518, cancelled 7; the 18 minutes do not measure the whole suite, since the refused tests ended in about 2 s each. Of the
+527 `test at` entries of the log 505 end with `ENGINE_UNSAFE`: "the Node that runs Limen,
 /opt/hostedtoolcache/node/24.24.0/x64/bin/node, is not root's alone: … writable by its group or by others (mode 777)",
-the Node that `actions/setup-node` installs; about ten more in five files fail on the runner's host (`EACCES` on
-`/etc/sudoers.d/limen-github`, the owner channel's and the coordinator tool's assertions, an `EISDIR` message) and 7
-of `test/hook/fixed-text.test.ts` were cancelled, not yet sorted. The seat runs root's `/usr/bin/node`, and the
-laptop's gate is green, so a1.0.0's release is not touched; by R-269's Out of scope the failure is a finding for
-Adrian (Q-196). Adrian turned on private vulnerability reporting (about 14:38; 9.5's check →
+the Node that `actions/setup-node` installs; of the rest, 3 are Node 24's `EISDIR` message without the path (CI runs
+Node 24, the laptop and the seat 26), 3 are `EACCES` on `/etc/sudoers.d/limen-github`, which the runner's account
+cannot read (the GitHub doctor then ends `SYSTEM_FAILED`; the module is not connected on the seat, 5.17), and the 6
+of `test/seat/coordinator.test.ts`, 2 of `test/cli/group.test.ts` and the 7 cancelled (5 of
+`test/hook/fixed-text.test.ts`, 2 of `test/cli/group.test.ts`) most likely follow the same refusal, not verified. The
+code the seat runs is not changed by any of it; by R-269's Out of scope the failure is a finding for Adrian (Q-196,
+the sheet `.night/sheets/Q-196.md`, version 3 after two independent checks, which found wrong counts, an unproven
+suite time, the doctor's T-01 gap and an argument from A-120 the wrong way round). Adrian, about 15:05: "zgodnie z
+rekomendacją" (D-290, (c)): A-123 (medium, `fix`), R-272 (`ready`), then the PATCH close with the tag `a1.0.1`. Adrian turned on private vulnerability reporting (about 14:38; 9.5's check →
 `{"enabled":true}`).
 
 Next (for `limen-rebuild-133`'s successor, or itself while its context allows; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
 `Stage 9: close`):
 0. First read `## Vision` (D-259 (1)), then D-285–D-289.
-1. D-289: read the first run of the check on GitHub's runner (from this entry's push on) with `gh run list --repo
-   adrianmalata/limen` and `gh run view <id>`, and record its time and conclusion in `## State` (R-269's proof); a
-   failure that is not the time limit is a finding for Adrian (R-269 `ticket.md` → Out of scope). If no run starts,
-   tell Adrian what the API shows. Before work on a new branch the clone's `pre-push` hook needs a change: it lets
-   through only `adrian-rebuild` (Adrian's to decide with that work).
+1. D-290: R-272 by the protocol of `## Agents`; then the run of the check on GitHub's runner for R-272's commit,
+   read with `gh run list --repo adrianmalata/limen` and `gh run view <id>`, must end `success` before `main` moves
+   (a second failure goes to Adrian, z. 1); then the PATCH close: the gate at the closing commit (`gate-time.mjs`,
+   M-10), the local tag `a1.0.1`, a `Tools:` change of the `pre-push` hook's `release_sha` to `a1.0.1`'s with its test
+   and review, the push of `main` by fast-forward from `a1.0.0` to `a1.0.1`, and the runbook's SHA replaced. Before
+   work on a new branch the clone's `pre-push` hook needs a change: it lets through only `adrian-rebuild` (Adrian's to
+   decide with that work).
 2. Done: D-286 (1)'s `Tools:` change (`8bb3cb67`) and the push of `main` to `a1.0.0`, checked. From here on the hook
    refuses every push of `main`; work after a1.0.0 goes on new branches (D-282 (3)).
 3. Gate 5.9's summary to Adrian (`## Stages` → Closing a stage, step 5), with R-268–R-271, A-119–A-122 and the
