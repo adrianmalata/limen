@@ -1,9 +1,10 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
 (D-001–D-287, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 270 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 267 z 270
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 270 z 270
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
-Adriana na Q-192 i Q-194 w D-286; przed tagiem a1.0.0 zostały R-268, R-269, R-270 z D-287 i commit `Tools:` z D-196 (3)). -->
+Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zrobione; zostało zamknięcie: bramka, tag a1.0.0, runbook i push `main`;
+Q-195 o włączeniu workflow GitHub Actions czeka na Adriana). -->
 
 
 
@@ -6960,26 +6961,41 @@ round 1, the home path of note 1 trimmed from `outcome.md`; R-270 `done` (`e382d
 `BLOCKED` (T-29's placement scan, `CONTRIBUTING.md:11`), settled as Decision 3 (the tests in `test/structure.test.ts`,
 the sentence changed) and resumed; `DONE`; `fails-before.mjs` 2 of 138 failing at HEAD; the gate exit 0, 4649/4649,
 tools 873/873; review PASS in round 1, four notes; R-269 `done`, its first run on GitHub's runner read after the push.
+No run came: GitHub lists no workflow of the repository (`gh api repos/adrianmalata/limen/actions/workflows` →
+`total_count` 0) and no run (`actions/runs` → 0) six minutes after the push of `3552ebad`, though Actions are enabled
+(`actions/permissions` → `"enabled":true`) and `main` has held `.github/workflows/check.yml` since 2026-11-16; the
+likely cause is the state of a repository made as a fork, whose workflows stay off until the owner turns them on in
+the Actions tab, a GitHub setting the rebuild may not touch, so Q-195 asks Adrian. D-196 (3)'s `Tools:` change, by
+the main session, test first (76 of 78 before, 78 of 78 after): the same-task runner passes Pi the `--limen`
+package's `coordinatorHooks()` as `--extension` and sets no removed name, refusing a package without them
+(`evidence/same-task-hooks/`, review PASS in round 1, three notes, none to fix). Handover to `limen-rebuild-133`
+at a safe point (D-167).
 
-Next (for `limen-rebuild-132`, the handover of `limen-rebuild-131` at about 40 % of context, on 2026-12-20; every ticket of stages 1–9
-`done` but R-268 and R-269 (`planned`); tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no
-`a1.0.0` yet; `course:` shows A-119 and A-120 open until their tickets):
-0. First read `## Vision` (D-259 (1)), then D-285.
-1. Adrian answered Q-192 and Q-194 (D-286): nothing waits for him before the tag. A further night only on his word,
-   asked in the evening with the next Q number, Q-195 (D-024).
-2. Before the tag, each by the protocol of `## Agents`: `ticket.md` of R-268 and R-269 (`ready (D-285)`, `Vision:`
-   V-5 and V-9), then each ticket; D-196 (3)'s `Tools:` change of `adrian-rebuild/tools/same-task.mjs` (its
-   coordinator started with `coordinatorHooks()`, no `LIMEN_PACKAGE`) in D-105's form, with its test and a
-   `rebuild-reviewer` review.
-3. Then the close (`## Stages` → Closing a stage): with the repository untouched, the gate at the closing commit
-   (`gate-time.mjs` re-records M-10 and `context-size.mjs` M-01, since R-268 changes code; D-160 (2) is the gate's
-   own runs, D-285 (5)); `## State` and the commit `Stage 9: close`; the local tag `a1.0.0` on it; the runbook
+Next (for `limen-rebuild-133`, the handover of `limen-rebuild-132` on 2026-12-20; every ticket of stages 1–9 `done`,
+R-268, R-269 and R-270 included; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no `a1.0.0` yet;
+`course:` shows no open fix finding):
+0. First read `## Vision` (D-259 (1)), then D-285, D-286 and D-287.
+1. Q-195 waits for Adrian (asked by `limen-rebuild-132` with a push, about 03:40): whether he turns on the
+   repository's workflows in GitHub's Actions tab before the tag, (a) recommended, so that a push of `adrian-rebuild`
+   gives the check's first run before `main` moves; (b) CI stays off and R-269's proof stays `unmeasured`; (c) he
+   turns them on after a1.0.0. His answer goes to a new D-NNN. It does not block the close: on (a), read the run of
+   the next push of `adrian-rebuild` with `gh run list --repo adrianmalata/limen` and `gh run view <id>`, record its
+   time and conclusion in `## State` before the push of `main`, and a failure that is not the time limit is a
+   finding for Adrian before `main` moves (R-269 `ticket.md` → Out of scope).
+2. The close (`## Stages` → Closing a stage): with the repository untouched, the gate at the closing commit
+   (`gate-time.mjs` re-records M-10 and `context-size.mjs` M-01, since R-268 changed code; D-160 (2) is the gate's own
+   runs, D-285 (5)); `## State` and the commit `Stage 9: close`; the local tag `a1.0.0` on it; the runbook
    `.night/seat-a1.0.0-runbook.md` in the form of `.night/seat-a0.8.0-runbook.md`, with 9.0 (the research timer,
-   `limen migrate` in three projects), 9.2's and 9.3's paste-ready commands from R-220's, R-221's and R-223's
-   `ticket.md`, 9.5 and the reboot check of item 5; the gate summary of step 5 in the reply.
-4. By D-286 (1), after the tag and its green gate: a `Tools:` commit with the `pre-push` hook's one-time exception for
-   `a1.0.0`'s SHA and its test, the hook installed again (`sh adrian-rebuild/tools/install-hooks.sh`), the push of `main` as `## Commands`
-   says, then the first CI run on `main` read with `gh` (R-269's proof).
+   `limen migrate` in three projects), 9.1's same-task command (no hook after `--`: the runner adds the
+   `--limen` package's own, `evidence/same-task-hooks/review.md` note 2), 9.2's and 9.3's paste-ready commands from
+   R-220's, R-221's and R-223's `ticket.md`, 9.5 and the reboot check of item 5; the gate summary of step 5 in the
+   reply, with R-268–R-270, A-119–A-121 and the unmeasured first CI run.
+3. By D-286 (1), after the tag and its green gate: a `Tools:` commit with the `pre-push` hook's one-time exception for
+   `a1.0.0`'s SHA and its test, the hook installed again (`sh adrian-rebuild/tools/install-hooks.sh`), the push of
+   `main` as `## Commands` says, then, if Q-195's answer turned the workflows on, the first CI run on `main` read with
+   `gh` (R-269's proof).
+4. Stray: `/tmp/claude-1000/s/477655226408/scratchpad/head-copy` (a copy of `6f365115`'s tree for D-287's
+   measurement, in `limen-rebuild-132`'s scratchpad, which a reboot clears).
 5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
    on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
    limit; in 9.2 R-204, R-207 and R-213, in 9.3 R-223's real no-login end. Repeat

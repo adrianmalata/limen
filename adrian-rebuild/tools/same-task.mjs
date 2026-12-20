@@ -11,7 +11,9 @@
    podaje polecenie do wykonania (R-088); błąd protokołu z linią Pi trafia najpierw do protocol-error.json. `evaluate`
    kładzie ukryte testy na tip kandydata i uruchamia polecenia, `report` podaje definicję punktów styku i liczy pass^k
    (zalicza próbę zakończoną `finished` albo `first-land`). Zadanie czyta z record.json (Limen od R-021; tip
-   z pierwszego commita albo z bazy), a bez niego z plików pól, jak przy B.2. Stan: działa; test w
+   z pierwszego commita albo z bazy), a bez niego z plików pól, jak przy B.2. Koordynator dostaje hooki pakietu --limen
+   z jego `coordinatorHooks()`, jak od narzędzia startu, bez usuniętych nazw `LIMEN_COORDINATOR` i `LIMEN_PACKAGE`;
+   pakiet sprzed R-130 bez tej funkcji jest odrzucany (D-196 (3)). Stan: działa; test w
    tools/test-same-task.mjs. */
 // Usage:
 //   node adrian-rebuild/tools/same-task.mjs run --limen <dir> --project <repo> --commit <sha> --reference <sha>
@@ -25,6 +27,7 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { writeAtomic } from "./atomic-write.mjs";
 import { assistantReply, isExtensionError, PiError, promptAnswer, runEnded, runStarted, startPi } from "./pi-rpc.mjs";
 import { bashCommands, callsContaining, quotaLimits, readSession, replies, tokens } from "./same-task-session.mjs";
@@ -259,10 +262,31 @@ function checkRun(options, env) {
 	return { ...options, out, project, limen: resolve(options.limen), commit, reference, clone: join(out, "clone") };
 }
 
-/** The runner's environment for the coordinator (item 3.3). */
+/**
+ * The runner's environment for the coordinator (item 3.3): the --limen package's `bin` first on PATH and no Herdr name.
+ * It sets neither `LIMEN_COORDINATOR` nor `LIMEN_PACKAGE`, names Limen no longer reads (src/config.ts), so the
+ * coordinator's hooks come only from `coordinatorHooks` below (D-196 (3)).
+ */
 function coordinatorEnv(base, limen) {
 	const env = Object.fromEntries(Object.entries(base).filter(([name]) => !HERDR.includes(name)));
-	return { ...env, LIMEN_COORDINATOR: "1", LIMEN_PACKAGE: limen, PATH: `${join(limen, "bin")}:${base.PATH ?? ""}` };
+	return { ...env, PATH: `${join(limen, "bin")}:${base.PATH ?? ""}` };
+}
+
+/**
+ * The entries of every hook a coordinator of the Limen package at `limen` holds, by their absolute paths, from that
+ * package's own `coordinatorHooks()`, as its start tool passes them to Pi (D-196 (3), R-130). A package before R-130 has
+ * no such function, and its coordinator would load no hook of Limen's, so the attempt is refused before it creates
+ * anything.
+ */
+async function coordinatorHooks(limen) {
+	const module = join(limen, "src", "runtime", "coordinator-session.ts");
+	const exported = existsSync(module) ? (await import(pathToFileURL(module).href)).coordinatorHooks : undefined;
+	if (typeof exported !== "function") {
+		throw new Refusal(
+			`--limen ${limen} names no coordinator hooks (coordinatorHooks of ${module}); measure a Limen from R-130 on`,
+		);
+	}
+	return exported();
 }
 
 /** What counts as progress (item 3.5): the job directories and the clone's `main`. */
@@ -669,6 +693,7 @@ async function attemptOnce(options, deps) {
 	const { env = process.env, now = Date.now, err = console.error, out: print = console.log } = deps;
 	const timing = { ...TIMING, ...deps.timing };
 	const checked = checkRun(options, env);
+	const hooks = await coordinatorHooks(checked.limen);
 	mkdirSync(checked.out);
 	try {
 		makeClone({ ...checked, env });
@@ -684,7 +709,7 @@ async function attemptOnce(options, deps) {
 	const pi = startPi({
 		pi: options.pi ?? "pi",
 		sessionDir,
-		args: options.engineArgs,
+		args: [...options.engineArgs, ...hooks.flatMap((hook) => ["--extension", hook])],
 		cwd: checked.clone,
 		env: coordinator,
 		responseMs: timing.responseMs,

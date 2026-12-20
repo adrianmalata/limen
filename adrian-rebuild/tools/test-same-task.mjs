@@ -15,7 +15,9 @@
    (`first-land` także przy działającym zadaniu, Pi zatrzymane przed nim, stop z powodem `same-task first land`,
    wylądowany worker jako kandydat, ostatnia tura bez odpowiedzi, brak stałej odpowiedzi po landzie; brak landu przy
    własnym commicie koordynatora i przy workerze bez własnego commita) i `report`, który zalicza `first-land`. Próby,
-   w których worker ląduje, kończą się teraz `first-land`. Stan: działa. */
+   w których worker ląduje, kończą się teraz `first-land`. Od D-196 (3) start Pi z hookami koordynatora pakietu
+   --limen (`coordinatorHooks()`) bez usuniętych nazw `LIMEN_COORDINATOR` i `LIMEN_PACKAGE` oraz odmowa pakietu bez
+   tych hooków. Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-same-task.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -115,11 +117,22 @@ let attempts = 0;
  * recorded the close of its stdin (`piClosed`), then exits with `exit`. With `late`, `stop` acts as at `rebuild-base`
  * for a job that finishes setting up just after the stop: a job without its `state` or its `pid` file makes the stop
  * fail, and the job then gets the missing ones (`running`, a pid), as `spawn` and the wrapper write them; a stop of a
- * job with both writes `stopped`.
+ * job with both writes `stopped`. With `hooks`, its src/runtime/coordinator-session.ts names two hook entries of the
+ * package as `coordinatorHooks()` does (D-196 (3)); without, the package has no such module, as before R-130.
  */
-function fakeLimen(base, { exit = 0, late = false, record }) {
+function fakeLimen(base, { exit = 0, late = false, record, hooks = true }) {
 	const limen = join(base, "limen");
 	mkdirSync(join(limen, "bin"), { recursive: true });
+	const entries = hooks
+		? [join(limen, "hook", "entry", "wake-entry.ts"), join(limen, "hook", "entry", "handoff-entry.ts")]
+		: [];
+	if (hooks) {
+		mkdirSync(join(limen, "src", "runtime"), { recursive: true });
+		writeFileSync(
+			join(limen, "src", "runtime", "coordinator-session.ts"),
+			`export function coordinatorHooks() {\n\treturn ${JSON.stringify(entries)};\n}\n`,
+		);
+	}
 	const log = join(base, "limen-calls.jsonl");
 	const closed = `existsSync(${JSON.stringify(record)}) && readFileSync(${JSON.stringify(record)}, "utf8").includes('"closed":true')`;
 	const call = `JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), piClosed: ${closed} })`;
@@ -143,7 +156,7 @@ function fakeLimen(base, { exit = 0, late = false, record }) {
 		`process.exitCode = ${exit};`,
 	];
 	executable(join(limen, "bin", "limen"), `${script.join("\n")}\n`);
-	return { limen, log };
+	return { limen, log, hooks: entries };
 }
 
 /**
@@ -156,7 +169,12 @@ async function attempt(runs, setup = {}) {
 	const base = join(work, `attempt-${attempts}`);
 	mkdirSync(base);
 	const record = join(base, "pi-record.jsonl");
-	const { limen, log } = fakeLimen(base, { exit: setup.limenExit ?? 0, late: setup.late === true, record });
+	const { limen, log, hooks } = fakeLimen(base, {
+		exit: setup.limenExit ?? 0,
+		late: setup.late === true,
+		record,
+		hooks: setup.hooks !== false,
+	});
 	const scenario = join(base, "scenario.json");
 	const out = join(base, outName);
 	writeFileSync(scenario, JSON.stringify({ record, runs: typeof runs === "function" ? runs(out) : runs }));
@@ -182,6 +200,7 @@ async function attempt(runs, setup = {}) {
 		base,
 		out,
 		limen,
+		hooks,
 		result: readJson(join(out, "result.json")),
 		start: seen[0],
 		commands: seen
@@ -212,6 +231,14 @@ test("a reference that is reachable from the commit is refused with exit 1 and l
 	const run = await attempt([NOTHING_MORE], { reference: project.base });
 	assert.equal(run.code, 1, run.printed);
 	assert.match(run.printed, /reference .* in the agents' reach/);
+	assert.equal(existsSync(run.out), false);
+	assert.equal(run.start, undefined, "Pi was started");
+});
+
+test("D-196 (3): a --limen package with no coordinator hooks is refused with exit 1, starts no Pi and leaves no output", async () => {
+	const run = await attempt([NOTHING_MORE], { hooks: false });
+	assert.equal(run.code, 1, run.printed);
+	assert.match(run.printed, /--limen .* names no coordinator hooks/);
 	assert.equal(existsSync(run.out), false);
 	assert.equal(run.start, undefined, "Pi was started");
 });
@@ -271,13 +298,17 @@ describe("an attempt that spawns, reviews, asks to land, lands and stops", () =>
 		assert.equal(run.code, 0, run.printed);
 	});
 
-	test("Pi starts in the clone with the RPC flags, the session directory, the engine args and no Herdr names", () => {
+	test("Pi starts in the clone with the RPC flags, the session directory, the engine args, the --limen package's coordinator hooks and no Herdr or removed names", () => {
 		const { argv, cwd, env } = run.start;
 		assert.deepEqual(argv.slice(0, 4), ["--mode", "rpc", "--session-dir", join(run.out, "session")]);
 		assert.deepEqual(argv.slice(4, 5), ["--scenario"]);
+		// D-196 (3): the hooks come from the --limen package as the start tool passes them, not through a removed name.
+		assert.deepEqual(
+			argv.slice(6),
+			run.hooks.flatMap((hook) => ["--extension", hook]),
+		);
 		assert.equal(cwd, realpathSync(join(run.out, "clone")));
-		assert.equal(env.LIMEN_COORDINATOR, "1");
-		assert.equal(env.LIMEN_PACKAGE, run.limen);
+		assert.deepEqual([env.LIMEN_COORDINATOR, env.LIMEN_PACKAGE], [undefined, undefined]);
 		assert.ok(env.PATH.startsWith(`${join(run.limen, "bin")}:`), env.PATH);
 		assert.deepEqual([env.HERDR_ENV, env.HERDR_PANE_ID, env.HERDR_TAB_ID], [undefined, undefined, undefined]);
 	});
