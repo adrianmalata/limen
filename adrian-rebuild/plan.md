@@ -7021,7 +7021,17 @@ After it GitHub lists the workflow `check` (`active`, made at 12:17:56, the push
 Actions are on (`actions/permissions`). Private vulnerability reporting is still off (9.5, `{"enabled":false}`). Q-195
 asked again in the form of D-250 (the sheet `.night/sheets/Q-195.md`, version 2 after one independent check that
 found wrong times, a conditional pro of (a) and the hook that refuses new branches); Adrian, about 14:25: "Actions
-Enabled" (D-289, (a)); no run yet at 14:26, so this entry's push is the first trial of the check on GitHub's runner.
+Enabled" (D-289, (a)); the push of `4e102f44` started the repository's first run, `50631257302` (14:28 CET):
+`conclusion` `failure` in 18 min 20 s, at `npm run check` (exit 1), not the time limit: tests 4651, pass 4117, fail
+518, cancelled 7, so the whole suite ran in about 18 minutes on the 4-core runner, under R-269's 120. Of the 527 failing
+or cancelled tests at least 482 end with `ENGINE_UNSAFE`: "the Node that runs Limen,
+/opt/hostedtoolcache/node/24.24.0/x64/bin/node, is not root's alone: … writable by its group or by others (mode 777)",
+the Node that `actions/setup-node` installs; about ten more in five files fail on the runner's host (`EACCES` on
+`/etc/sudoers.d/limen-github`, the owner channel's and the coordinator tool's assertions, an `EISDIR` message) and 7
+of `test/hook/fixed-text.test.ts` were cancelled, not yet sorted. The seat runs root's `/usr/bin/node`, and the
+laptop's gate is green, so a1.0.0's release is not touched; by R-269's Out of scope the failure is a finding for
+Adrian (Q-196). Adrian turned on private vulnerability reporting (about 14:38; 9.5's check →
+`{"enabled":true}`).
 
 Next (for `limen-rebuild-133`'s successor, or itself while its context allows; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
