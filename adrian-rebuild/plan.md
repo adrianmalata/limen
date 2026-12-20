@@ -7,8 +7,9 @@ Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zr
 wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; bramka przy 6472473e zielona, commit `Stage 9:
 close` i tag a1.0.0 (617b2a0d), runbook, wyjątek hooka `pre-push` i push `main` na a1.0.0 zrobione; poprawka
 R-272 (pierwszy przebieg CI padł na runnerze, A-123, D-290) zrobiona; jej przebieg CI padł na jednym teście z
-4654 (wyścig `mkfifo` w fake engine, A-124, D-291), więc przed tagiem R-273, zrobiony; zostało: zielony przebieg CI
-na jego commicie, bramka, tag a1.0.1, drugi push `main` i wdrożenie na seacie z Adrianem;
+4654 (wyścig `mkfifo` w fake engine, A-124, D-291), więc przed tagiem R-273, zrobiony; przebieg CI na jego commicie
+zielony, bramka zielona, commit `Stage 9: close (a1.0.1)` i tag a1.0.1; zostało: wyjątek hooka na a1.0.1, drugi push
+`main` i wdrożenie na seacie z Adrianem;
 Adrian włączył workflow GitHub Actions, D-289). -->
 
 
@@ -7059,17 +7060,22 @@ the laptop; R-273 (`ready`) before the tag. No tag yet, and `main` stays at `a1.
 implementer's `DONE` (`block`'s `mkfifo` in a process group of its own, awaited; its test, a `mkfifo` on the engine's
 `PATH` that sends the TERM to the engine's group, failing in the tree before the change with the runner's frames);
 `compare --git` within its limits; `fails-before.mjs` exit 1 as for every change of tests only; the gate exit 0,
-4655/4655, tools 874/874; review PASS in round 1, two notes, no action; R-273 `done` (this commit).
+4655/4655, tools 874/874; review PASS in round 1, two notes, no action; R-273 `done` (`dd1645f6`, pushed). The run
+on GitHub's runner for `dd1645f6`, `50653915682`: `success`, `npm run check` 38 min 42 s (tests 4655, pass 4646,
+fail 0, skipped 9: the tests that need the vendor copy of Pi, which a fresh clone lacks), so D-290's condition before
+`main` moves holds, and R-269's limit of 120 minutes has its first full run on the runner (M-10 there: 38.7 min, against
+the forecast's 26.6–32.8 minutes on 12 cores). The closing gate at `dd1645f6` (`gate-time.mjs`, the repository
+untouched, while the runner ran): exit 0, 4655/4655, tools 874/874, M-10 1753.0 s (`evidence/gate-time-a1.0.1.md`, the
+run at `0135af04` replaced), no test file's process over 25 minutes; M-01 at the same commit as at a1.0.0
+(`evidence/context-size-a1.0.1.md`). This entry's commit is `Stage 9: close (a1.0.1)`; the local tag `a1.0.1` goes on
+it.
 
 Next (for `limen-rebuild-134`, the handover of `limen-rebuild-133` on 2026-12-20, by day; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
 `Stage 9: close`):
 0. First read `## Vision` (D-259 (1)), then D-285–D-290 and `R-272-ci-passes-on-github-runner/ticket.md`.
-1. D-290, D-291: R-272 done (`0135af04`), its run on GitHub's runner failed on one test (A-124); R-273 done by the
-   protocol of `## Agents`; next the run of the check on GitHub's runner for R-273's commit, read with `gh run list
-   --repo adrianmalata/limen` and `gh run view <id>`, must end `success` before `main` moves (a failure of a test there
-   goes to Adrian, the same step failing a third time, z. 1); then the PATCH close: the gate at the closing commit (`gate-time.mjs`,
-   M-10), the local tag `a1.0.1`, a `Tools:` change of the `pre-push` hook's `release_sha` to `a1.0.1`'s with its test
+1. D-290, D-291: R-272 (`0135af04`) and R-273 (`dd1645f6`) done; the run on GitHub's runner for `dd1645f6` ended
+   `success`; the closing gate at `dd1645f6` green; `Stage 9: close (a1.0.1)` and the local tag `a1.0.1` on it; next a `Tools:` change of the `pre-push` hook's `release_sha` to `a1.0.1`'s with its test
    and review, the push of `main` by fast-forward from `a1.0.0` to `a1.0.1`, and the runbook's SHA replaced. Before
    work on a new branch the clone's `pre-push` hook needs a change: it lets through only `adrian-rebuild` (Adrian's to
    decide with that work).
