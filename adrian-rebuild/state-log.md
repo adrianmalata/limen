@@ -12845,3 +12845,106 @@ Next (for `limen-rebuild-134`, the handover of `limen-rebuild-133` on 2026-12-20
    so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
    context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
    scratchpad.
+
+`limen-rebuild-134` (2026-12-20, from about 15:25 CET): `close-previous` closed `limen-rebuild-133` (its tmux session
+and its `claude` process); `log-previous` moved its entry. The runs of the check on GitHub's runner, in order: before
+R-272's change `50631257302` (`4e102f44`), `50633443691` (`ef58c408`), `50636866608` (`380246ca`) and
+`50637076909` (`3cc6c4a6`), each `failure` for A-123's causes; `50642560459` (`0135af04`, R-272), the first run
+of the whole suite, `failure` on one test (A-124); `50653915682` (`dd1645f6`, R-273), the first green one. R-272 by
+the protocol: the implementer's `DONE` (a step after `actions/setup-node` that takes the group's and others' write
+right from the Node it installed, found from `node`'s real path; the doctor's sudo policy read through `checkRead`; the
+three `EISDIR` assertions for Node 24 and 26); `compare --git` within its limits; `fails-before.mjs` exit 0 (the 3 new
+tests fail at `3cc6c4a6`); the gate exit 0, 4654/4654, tools 874/874; review PASS in round 1, four notes (one fixed in
+`outcome.md`, one rejected with its reason, two no action); R-272 `done` (`0135af04`). A closing gate at `0135af04`
+(exit 0, 4654/4654, M-10 1646.6 s; `git show 3c29d010:adrian-rebuild/evidence/gate-time-a1.0.1.md`) was overtaken:
+`50642560459` failed after 37 min 18 s (tests 4654, pass 4644, fail 1, skipped 9) in T-05's ask test, which lost its
+`sigterm` when the wrapper's TERM to the engine's group killed the fake engine's `mkfifo` in `block`; R-272's three
+causes were gone. That was the second failure of D-290's step, a green run before `main` moves (the first was
+`50631257302`), settled under D-227 (3) as D-287 and D-288 were (D-291): finding A-124 (medium, `fix`), the mechanism
+shown in the log, the code and a probe, the test alone 20 of 20 green on the laptop; R-273 before the tag. R-273 by the
+protocol: the implementer's `DONE` (`block`'s `mkfifo` in a process group of its own, awaited; its test, a `mkfifo` on
+the engine's `PATH` that sends the TERM to the engine's group, failing in the tree before the change with the runner's
+frames); `compare --git` within its limits; `fails-before.mjs` exit 1 as for every change of tests only; the gate exit
+0, 4655/4655, tools 874/874; review PASS in round 1, two notes, no action; R-273 `done` (`dd1645f6`). `50653915682`:
+`success`, `npm run check` 38 min 42 s (tests 4655, pass 4646, fail 0, skipped 9: the tests that need the vendor copy
+of Pi, which a fresh clone lacks, from the run's log), so D-290's condition holds; M-10 on the runner is 38.7 min,
+within R-269's expectation of up to about three and a half times the laptop's 26.6–32.8 minutes on 12 cores. The
+closing gate at `dd1645f6` (`gate-time.mjs`, the repository untouched, while the runner ran): exit 0, 4655/4655,
+tools 874/874, M-10 1753.0 s (`evidence/gate-time-a1.0.1.md`), no test file's process over 25 minutes; M-01 at
+`dd1645f6` with every role's value as at a1.0.0 (`evidence/context-size-a1.0.1.md`: coordinator 24 492 B, worker
+9568 B). `Stage 9: close (a1.0.1)` = `658fa45a` (plan and evidence only, so the gate at `dd1645f6` is the closing
+commit's, as `6472473e`'s was `617b2a0d`'s); the local tag `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`.
+D-290's `Tools:` change (`evidence/main-release-push-a1.0.1/`, `8fba8a41`): the `pre-push` hook lets
+`refs/heads/main` move only to that SHA, by fast-forward, and no longer to `a1.0.0`; test first (exit 1 against the
+old hook; 20 of 20 after, also on the installed copy), review PASS in round 1. The push of `main` by D-290: `git push
+origin 658fa45a…:refs/heads/main` → `617b2a0d..658fa45a`; `git ls-remote origin refs/heads/main` = `git rev-parse
+'a1.0.1^{commit}'` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`. The runbook `.night/seat-a1.0.1-runbook.md` is the
+a1.0.0 one with the SHA and the tag's name replaced and a note on what a1.0.1 adds (a1.0.0 never reached the seat).
+For gate 5.9's question Q-197 (the sheet `.night/sheets/Q-197.md`, version 3 after two D-250 (4) (b) checks; the
+second found the option to close the rebuild after the seat checks of the deployment, D-260 (3)'s wording, under which a
+finding of the deployment is a fix of stage 9, and the recommendation moved to it; asked about 20:00 with a push) the
+session completed two conditions of the rebuild prompt's stage 6 at a1.0.1: `## Deployment` → After stage 9 names
+a1.0.1, its SHA, 9.0's command and its runbook; and a cold read of the parts written after D-285 (1)'s (D-287–D-291,
+`## Deployment` → After stage 9, `## State`, `changes.md`'s preamble and R-268–R-273), whose remarks are fixed in the
+files or recorded in D-292. Adrian, about 19:20: "zgodnie z rekomendacjami" (D-293, Q-197 (a)): the rebuild closes after
+the seat checks of a1.0.1's deployment (9.0, 9.2, 9.3), and a finding of it is a fix of stage 9. Adrian, about 19:30,
+asked first for a review of the whole rebuild against the original audit (D-294): its acceptance criteria and their
+check script are in `evidence/rebuild-review/`. The report (`report.md`, 1 100 lines; the readers' notes in `sources/`):
+six readers verified the 124 findings in the code at a1.0.1 (111 resolved, 3 partly: A-004, A-073, A-100; 9 rejected; 1
+accepted risk; 0 open), one more re-verified 18 of them (18 agree, 5 citations corrected), three gathered the gate-2
+intents, the measures before and after and the rebuild's history and cost, one wrote the report; `check-report.mjs` →
+124 rows, 0 problems; a cold read's 36 remarks all fixed (`review.md`). Found by the review, low, settled under D-183
+(report §2.5): `docs/setup.md` says a branch changing `spec/build.md` lands while land refuses it, a stale comment in
+`src/runtime/context-message.ts`, `seat/deploy.ts`'s pointers at the rebuild plan (R-267 OP 1) and one T-18 word in
+`src/registry.ts`, each carried into the first fix of stage 9 if the deployment yields one, else work after the rebuild.
+Adrian's to decide: A-004's remainder that no record accepts (a job can read the agents' read-only gh token file; gh
+would reach a login kept in a keyring through the user bus, a path step 3.10 found unused on the seat). The report
+is `1cc63376`. Handover to `limen-rebuild-135` at about 48 % of context, after the report (D-167).
+
+Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
+`course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
+`617b2a0d`, never deployed; `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`,
+GitHub's `main` at it):
+0. First read `## Vision` (D-259 (1)), then D-285–D-294.
+1. D-294 done (the report's summary went to Adrian from `limen-rebuild-134`). Q-198 to prepare by D-250 (sheet,
+   independent check, push): A-004's remainder that no record accepts (report §2.3): accept it as a risk in `SECURITY.md`
+   (its text carried into the first fix of stage 9 or work after the rebuild) or another way Adrian names. Then D-293:
+   the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
+   sends step 1 when he writes that he is there, then one step at a time, each read in full before it is sent, and reads
+   his results (D-106, D-147); its 5 `TODO(sesja)` items: E2 and 9.2's worker with Adrian (the worker before 9.2), 9.1's
+   same-task values and M-02's project from the seat's readings, the restore of `.limen/picture/` before any rollback.
+   A failed seat step or a finding is a fix of stage 9 (D-293: ticket, gate, run on GitHub's runner, tag a1.0.2, hook's
+   `release_sha`, push of `main`) or the rollback of 0.7, Adrian's choice. Once 9.0's seat-check blocks, 9.2 and 9.3
+   pass, the session writes the close of the rebuild in `## State` and commits it.
+2. The `pre-push` hook lets through only `adrian-rebuild` and `main` at `a1.0.1`'s SHA: any further push of `main`,
+   and work on a new branch after the rebuild (D-282 (3), D-285 (8)), needs a `Tools:` change of it first, Adrian's to
+   decide with that work.
+3. Done: D-286 (1)'s push of `main` to `a1.0.0` (`8bb3cb67`) and D-290's to `a1.0.1` (`8fba8a41`), each checked.
+4. Stray: `/tmp/claude-1000/s/477655226408/scratchpad/head-copy` (`limen-rebuild-132`'s scratchpad, which a reboot
+   clears).
+5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
+   on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
+   limit; in 9.2 R-204, R-207 and R-213, R-220 unless a compaction happens (D-288 (5)), in 9.3 R-223's real no-login
+   end. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran
+   after a deployment: its three 5.0 lines failed on 2026-12-13 only because they had not run yet.
+6. Stray files for Adrian (`rm` and `mv` are denied to the sessions): `~/.cache/limen-rebuild-gate/r264-before-01GQPp`
+   (55 MB; `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`), `/tmp/r214-round2-fails-before.txt` and
+   `/tmp/limen-board-probe-T9rRJX` (`! rm -r /tmp/r214-round2-fails-before.txt /tmp/limen-board-probe-T9rRJX`); the
+   files of `node_modules/.rebuild-review/` are ignored and harmless.
+7. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption); synchronizer's F026 docs change by a ticket and its Q-001's close (the coordinator's;
+   `state-log.md`, 2026-12-07); the open review notes of R-261 (2, 3, 5), R-262 (4), R-263 (1), R-267 (1) and R-081 (1,
+   2), work after a1.0.0 by D-285 (8).
+8. Protocol: commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224),
+   the path list from `git status --porcelain -uall`, and no `git add` of a path staged as deleted; after every review
+   round `review-guard.mjs compare` and `review-verdict.mjs` before any edit; the main session's own `fails-before.mjs`
+   run goes into `outcome.md` → `## Fails before` before the review; a new `snapshot --git` after every change of a
+   reserved path, `ticket.md` and `plan.md` included, before a fresh or resumed implementer (D-035, D-240); a new file
+   enters the index only after a round's `compare --git` and leaves it before the next `snapshot --git` (D-271); a
+   reviewer's line 1 is `PASS` or `FAIL` alone, its prompt names the finding form and one line per criterion. A gate
+   and `fails-before.mjs` are awaited in one command, never chained after a script returns; no gate runs while the
+   session writes in the repository (D-105); a gate in the background is watched for a test file's process alive over
+   25 minutes, since nothing else bounds a file (A-122). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
+   context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
+   scratchpad.
