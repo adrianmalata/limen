@@ -7055,13 +7055,14 @@ of `test/seat/coordinator.test.ts`, 2 of `test/cli/group.test.ts` and the 7 canc
 code the seat runs is not changed by any of it; by R-269's Out of scope the failure is a finding for Adrian (Q-196,
 the sheet `.night/sheets/Q-196.md`, version 3 after two independent checks, which found wrong counts, an unproven
 suite time, the doctor's T-01 gap and an argument from A-120 the wrong way round). Adrian, about 15:05: "zgodnie z
-rekomendacją" (D-290, (c)): A-123 (medium, `fix`), R-272 (`ready`), then the PATCH close with the tag `a1.0.1`. Adrian turned on private vulnerability reporting (about 14:38; 9.5's check →
+rekomendacją" (D-290, (c)): A-123 (medium, `fix`), R-272 (`ready`, `380246ca`), then the PATCH close with the tag
+`a1.0.1`. Handover to `limen-rebuild-134` at about 41 % of context, before R-272 (D-167). Adrian turned on private vulnerability reporting (about 14:38; 9.5's check →
 `{"enabled":true}`).
 
-Next (for `limen-rebuild-133`'s successor, or itself while its context allows; every ticket of stages 1–9 `done`, R-268–R-271 included;
+Next (for `limen-rebuild-134`, the handover of `limen-rebuild-133` on 2026-12-20, by day; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
 `Stage 9: close`):
-0. First read `## Vision` (D-259 (1)), then D-285–D-289.
+0. First read `## Vision` (D-259 (1)), then D-285–D-290 and `R-272-ci-passes-on-github-runner/ticket.md`.
 1. D-290: R-272 by the protocol of `## Agents`; then the run of the check on GitHub's runner for R-272's commit,
    read with `gh run list --repo adrianmalata/limen` and `gh run view <id>`, must end `success` before `main` moves
    (a second failure goes to Adrian, z. 1); then the PATCH close: the gate at the closing commit (`gate-time.mjs`,
