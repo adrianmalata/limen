@@ -2187,3 +2187,11 @@ entries above the first stay as they were committed):
 - Measurement: measured
 - Commit: R-081
 - Rollback: git revert $(git log --format=%H --grep='^R-081:' adrian-rebuild --)
+
+## 2026-12-20 R-268 Test mode holds only outside a root-owned release
+- What: `src/config.ts` (one predicate of test mode: `LIMEN_TEST_MODE=1` and Limen's own package folder, by the module's location, not owned by uid 0; `testKnob` and `wrapperEnvironment` ask it), `test/config.test.ts` (two A-119 tests, a folder of the account's and one of root's), `SECURITY.md` (Root-owned code: root's release ignores the marker and every knob), `docs/jobs.md` (Test mode: the condition, and the tests' need of a checkout root does not own)
+- Why: A-119, T-03, D-285
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-268.gate2` → exit 0 (4643/4643, tools 873/873; the first run's one failure is A-121, D-287); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-268.fails` → exit 0 (2 of 34 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-268
+- Rollback: git revert $(git log --format=%H --grep='^R-268:' adrian-rebuild --)

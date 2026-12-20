@@ -1,9 +1,9 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-286, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 269 ticketów
+(D-001–D-287, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 270 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 19.12.2026: 267 z 269
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 267 z 270
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
-Adriana na Q-192 i Q-194 w D-286; przed tagiem a1.0.0 zostały R-268, R-269 i commit `Tools:` z D-196 (3)). -->
+Adriana na Q-192 i Q-194 w D-286; przed tagiem a1.0.0 zostały R-268, R-269, R-270 z D-287 i commit `Tools:` z D-196 (3)). -->
 
 
 
@@ -3859,6 +3859,21 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `evidence/gate-5.9-inventory.md` §1–§2, D-267 (7), D-268–D-271, D-275–D-278, D-280, D-281, D-284, the session parts
   of D-279 and D-282 (1), (2), and D-285 (1)–(11). Check: `## State` → Next; after the close, `git log --grep='^Tools:'`
   and `git ls-remote origin refs/heads/main` against `git rev-parse a1.0.0^{commit}`.
+- 2026-12-20 D-287 (settled by `limen-rebuild-132` under D-183 and D-186 by D-133's method, as D-276 was; Adrian's to
+  overturn): R-268's gate (`node_modules/.rebuild-review/R-268.gate`, 4642 of 4643, tools 873 of 873) failed "a spawn
+  from an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job on its route's time limit, which outlives 1 s"
+  (`test/cli/spawn.test.ts`), the deadline steer counted twice. Not rerun for a green result (D-029, z. 17): (1)
+  measured: the file alone on R-268's tree, 2 of 10 runs with one failure; the test alone, 1 of 20 on R-268's tree and
+  3 of 20 on a copy of `6f365115`'s tree without R-268 (R-268 `ticket.md` → Decision 2); (2) finding A-121 (medium,
+  `fix`), shown in the code: the test lists every file of the job's steer inbox, and `atomicWrite`'s `exclusive` links
+  its temp onto the entry before it removes it, so a listing between them holds the envelope twice, while the hook
+  delivers only the numbered entries; `test/runtime/wrapper.test.ts` and `test/hook/wake.test.ts` list the inbox the
+  same way; (3) a new ticket R-270 (stage 9, S, `delegated`, `night`, `ready`): one helper of the tests reads the
+  numbered entries, with a test that fails before it, before the tag by stage 6's condition that every finding has a
+  final status, as D-285 (2) placed A-119; (4) R-268's gate runs once more, and a failure of this test in it is again a
+  D-029 finding, which goes to Adrian as the same step failed twice (z. 1). Why: the failure is at `6f365115` without
+  R-268's change, and R-268's code is not on the path of the race. Cost: one more S ticket in stage 9 (59, 12 / 46 /
+  1). Check: `audit.md` → A-121; `## Tickets` row R-270; R-268's Decision 2; `## Stages` → Stage 9 and the cost table.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4121,7 +4136,7 @@ R-101–R-103 (stage 3), R-124, R-136, R-137 and R-151 (stage 5) and R-163–R-1
 | 6 | a0.6.0 | 29: 10 / 13 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
 | 8 | a0.8.0 | 32: 14 / 18 / 0 | 3: R-195 (night), R-077 and R-078 (night, each `ticket.md` dated 2026-12-12, D-054 (3)) | 4: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195); the group and research prompt texts (R-077, R-078) | 6 (8.0–8.5) |
-| 9 | a1.0.0 | 58: 11 / 46 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
+| 9 | a1.0.0 | 59: 12 / 46 / 1 | 2: R-081 and R-085 (night, D-054 (3)) | 4: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085); V-6's new wording (D-267 (3)) | 6 (9.0–9.5) |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -4248,7 +4263,8 @@ them. From D-281, R-258's split: R-264 (the wrapper's limits), R-265 (the start 
 (the other limits and the scan of the class). From D-282, R-081's split: R-261 (generated sections), R-262 (the job
 and command docs) and R-263 (the setup and seat docs), R-081 last; and R-267 (`seat/deploy.ts` deploys `main`). From D-285, at the
 close: R-268 (test mode holds only outside a root-owned release, A-119) and R-269 (the CI check's time limit, A-120),
-both before the tag.
+both before the tag; from D-287, R-270 (the tests read a job's steer inbox by its numbered entries, A-121), before the
+tag too.
 
 ## Tickets
 
@@ -4545,8 +4561,9 @@ Columns:
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | done |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279, D-280 | R-080, R-219, R-259, R-260 | M | pair | night | yes | — | — | done |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | done |
-| R-268 | Test mode holds only outside a root-owned release | 9 | A-119, T-03, D-285 | — | S | delegated | night | — | — | — | planned |
-| R-269 | The CI check's time limit fits the gate | 9 | A-120, D-285 | — | S | delegated | night | — | — | — | planned |
+| R-268 | Test mode holds only outside a root-owned release | 9 | A-119, T-03, D-285 | — | S | delegated | night | — | — | — | done |
+| R-269 | The CI check's time limit fits the gate | 9 | A-120, D-285 | — | S | delegated | night | — | — | — | ready |
+| R-270 | Tests read a job's steer inbox by its numbered entries | 9 | A-121, D-287 | — | S | delegated | night | — | — | — | ready |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -6929,22 +6946,14 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-131` (2026-12-19, from about 22:38 CET): `close-previous` closed `limen-rebuild-130` (its tmux session
-and its `claude` process); `log-previous` moved its entry. The cold read of the prompt's stage 6: seven fresh
-read-only readers at `2341fba8`, one part of `plan.md` or `changes.md` each, 32 blocking and 53 minor remarks, each
-fixed or settled (`evidence/cold-read-5.9.md`); the fixes: `## Terms` (the stage reading, `path:line`, old `## State`
-references, questions and local files, the four sources, ticket-note IDs, project IDs, seat-check blocks), the cost
-table recounted, the stage sections' tickets, the notes of `## Tickets` read as history, `## Commands` (the one push of
-`main`, `log-previous`), the gate-2 copy's amendments, `## Engine facts`, B.3 and B.4, the resumption paragraph,
-`## Deployment` 0.1, 0.2, 0.4, 9.0 (`limen migrate`, the rollback, the timer), 9.1 (E2), 9.2, 9.3, 9.4, both
-files' `PL:` blocks, and `changes.md`'s reading preamble; T-01's `Check` (`taste.md`, the digest regenerated). D-285
-settles the rest: A-119 (test mode, high) and A-120 (CI's 20-minute limit, medium) with R-268 and R-269 before the
-tag, D-196 (3)'s `Tools:` change before the tag, D-160 (2), what ends the rebuild, the course check's dispositions, the
-open points as work after a1.0.0, and record corrections. Questions Q-192 (when and to which tag `main` moves) and
-Q-194 (the bulk confirmation of stage 9's settlements and of D-285), sheet
-`.night/sheets/Q-192.md` version 3 after two D-250 checks. Adrian answered both at about 23:25, "zgodnie z
-rekomendacjami" (D-286): `main` moves to `a1.0.0` at the closing gate, and stage 9's settlements and D-285 stand.
-Handover to `limen-rebuild-132` at about 40 % of context (D-167).
+`limen-rebuild-132` (2026-12-19, from about 23:30 CET): `close-previous` closed `limen-rebuild-131`; `log-previous`
+moved its entry. Wrote `ticket.md` of R-268 (Decision 1: the package folder's owner alone, uid 0, fails closed) and
+R-269 (Decisions 1 and 2: a limit of 120 minutes with its basis; the check on every pushed branch, so R-269's own push
+is its first run on GitHub's runner before `main` moves), R-269 `ready`. R-268, `delegated`: the implementer's `DONE`,
+`compare --git` clean, `fails-before.mjs` 2 of 34 failing at HEAD; the first gate failed 4642 of 4643 on a race of
+`test/cli/spawn.test.ts` that is at `6f365115` too (3 of 20 runs of the test alone there, 1 of 20 on R-268's tree), so
+D-287 (finding A-121, medium, `fix`; R-270 `ready`, before the tag) and the gate once more: exit 0, 4643/4643, tools
+873/873; review PASS in round 1, three notes to `outcome.md` or no action; R-268 `done`.
 
 Next (for `limen-rebuild-132`, the handover of `limen-rebuild-131` at about 40 % of context, on 2026-12-20; every ticket of stages 1–9
 `done` but R-268 and R-269 (`planned`); tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no

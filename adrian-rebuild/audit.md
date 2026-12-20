@@ -2544,6 +2544,34 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added by `limen-rebuild-131` under D-183 and D-186 (`plan.md` D-285).
 - Decision: fix — R-269 (D-285).
 
+### A-121 Three tests list every file of a job's steer inbox, an entry's temp included, and count a steer twice
+- Area: cross-cutting
+- Severity: medium
+- Location: `package.json:27`
+- Evidence: on 2026-12-20 R-268's gate (`node_modules/.rebuild-review/R-268.gate`, 4642 of 4643) failed "a spawn from
+  an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job on its route's time limit, which outlives 1 s"
+  (`test/cli/spawn.test.ts` line 137 at `6f365115`): the job's inbox gave the deadline steer twice, `[ true, true ]`
+  for `[ true ]`. The test lists every file of `steer/inbox` and reads each (lines 146–148), and so do `inboxSteers` of
+  `test/runtime/wrapper.test.ts` (lines 111–115) and the wait and the final read of `test/hook/wake.test.ts` (lines
+  2046–2066). `enqueueSteer` writes an entry with `atomicWrite`'s `exclusive` (`src/job/steer-inbox.ts` line 57), which
+  writes the temp `<target>.<pid>.<hex>.tmp` in the same folder, links it onto the target and only then removes it
+  (`src/atomic-write.ts` lines 78 and 107–109), so a listing between the link and the removal holds the envelope under
+  two names. Limen delivers it once: the steering hook takes only the names `/^\d+$/` (`hook/steering.ts` line 593).
+  Measured, not rerun for a green result (D-029): the file alone on R-268's tree, 10 runs, 2 with one failure; the one
+  test alone, 20 runs on R-268's tree, 1 failure (`[ true, true ]`), and 20 on a copy of `6f365115`'s tree, without
+  R-268, 3 failures (two `[ true, true ]`, one whose assertion the measurement did not keep).
+- Rule: z. 17, z. 31
+- Verdict: non-compliant
+- Direction: the tests read an inbox only by its numbered entries, as the hook does, through one helper of the tests,
+  with a test of the helper that fails before the change (R-270, D-287).
+- Scenario: A ticket's gate fails now and then on a test it does not touch, about one run in ten of that test alone,
+  and each failure stops the ticket for a measurement (D-029).
+- Candidates: none (found in rebuild stage 9, R-268's gate, 2026-12-20)
+- Status: new
+- History: Related: A-092 and A-118 (the same class: a test's reading of a folder that Limen still writes).
+- Note: Added by `limen-rebuild-132` under D-183 and D-186 by D-133's method, as A-118 was (`plan.md` D-287).
+- Decision: fix — R-270 (D-287).
+
 ## Pass 2: hypotheses from the owner's analysis
 
 Dispositions at gate 2: `## Gate 2: decisions` → §4.

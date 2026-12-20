@@ -3,8 +3,9 @@
  * `.agents/limen/limits.json` and `.agents/limen/routes.json` of the project's published copy, never its checkout
  * (R-137, R-152), and the seat's `start-gate.json`; no variable overrides them. What the environment still carries has
  * a kind here: `transport` (set by Limen between its own processes, a location hint and never a permission) or `test`
- * (a knob of the tests and of manual checks, read only in test mode, `LIMEN_TEST_MODE=1`). A `removed` name is no
- * longer read; `limen status` names it with what replaces it, so an environment that still sets it is found (R-015).
+ * (a knob of the tests and of manual checks, read only in test mode: `LIMEN_TEST_MODE=1` where Limen's own package
+ * folder is not root's, so root's release ignores the marker and every knob, A-119). A `removed` name is no longer
+ * read; `limen status` names it with what replaces it, so an environment that still sets it is found (R-015).
  * Two transport names serve the hook on `main`, a mistake guard and no boundary (A-029, D-224): `LIMEN_SESSION`, which
  * the coordinator's and every job's environment carry, and `LIMEN_MAIN_BY`, which only the git call that moves `main`
  * gets (`mainMoveEnvironment`).
@@ -15,8 +16,11 @@
  * agents' profile, which pass into a job, into the coordinator and into the seat sweep's and usage poll's user units
  * (R-056), and which the coordinator's start requires while the egress rule is installed (A-106).
  */
+import { realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { LimenError } from "./outcome.ts";
+import { unlessMissing } from "./system-error.ts";
 
 type Transport = {
 	readonly kind: "transport";
@@ -188,7 +192,8 @@ export const ENVIRONMENT = {
 	},
 	LIMEN_TEST_MODE: {
 		kind: "test",
-		carries: "1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job",
+		carries:
+			"1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job, and only where Limen's package folder is not root's, so root's release ignores it",
 	},
 	// T-03 calls what affects limits a setting; this knob stays a test knob because test mode alone reads it: on the seat
 	// a process whose environment holds it runs on the machine's clock (src/clock.ts, R-258).
@@ -354,25 +359,56 @@ export function transport(name: TransportName): string | undefined {
 	return read(name, "transport");
 }
 
-/** Whether `environment`, a process's own, is in test mode: its `LIMEN_TEST_MODE` is 1 (T-03, R-087). */
-function testMode(environment: NodeJS.ProcessEnv): boolean {
-	return environment.LIMEN_TEST_MODE === "1";
-}
-
 /**
- * A knob that the tests and manual checks set, read only in this process's test mode (T-03): outside it every knob is
- * undefined, so on the seat a spawner's environment that holds one changes nothing, and a job's environment carries
- * the knobs only from a spawner in test mode (`wrapperEnvironment`); the coordinator's environment carries none, even
- * from a shell in test mode (`coordinatorEnvironment`).
+ * Limen's own package folder, two levels up from this module's own location: never `packageRoot()`, which a knob
+ * moves, nor any variable, since test mode depends on it (R-268).
  */
-export function testKnob(name: TestKnob): string | undefined {
-	const value = read(name, "test");
-	return testMode(process.env) ? value : undefined;
+const PACKAGE_FOLDER = fileURLToPath(new URL("..", import.meta.url));
+/** Root's uid, written out: the check of test mode reads no knob, so never `rootOwnedUid()`'s (R-268). */
+const ROOT_UID = 0;
+/** Whether each package folder asked about lies outside root's, by the path asked; each read once per process. */
+const OUTSIDE_ROOT = new Map<string, boolean>();
+
+/**
+ * Whether the Limen package in `folder` lies outside root's: root does not own its real path. A folder that is not
+ * there answers no, and any other failure of the read is thrown on (T-01), so neither turns test mode on (R-268
+ * Decision 1). The owner alone decides, not a walk of root ownership: a release with a part that a group can write
+ * would then turn test mode back on.
+ */
+function outsideRoot(folder: string): boolean {
+	let outside = OUTSIDE_ROOT.get(folder);
+	if (outside === undefined) {
+		const stats = unlessMissing(() => statSync(realpathSync(folder)));
+		outside = stats !== undefined && stats.uid !== ROOT_UID;
+		OUTSIDE_ROOT.set(folder, outside);
+	}
+	return outside;
 }
 
 /**
- * Sets a test knob for this process and the processes it starts, and turns test mode on for them, as a fixture that
- * runs Limen in-process does.
+ * Whether `environment`, a process's own, is in test mode, which every reader of it asks here (T-03, R-087): its
+ * `LIMEN_TEST_MODE` is 1 and Limen's package in `packageFolder` lies outside root's, so root's release ignores the
+ * marker and every knob, whoever sets it (A-119).
+ */
+function testMode(environment: NodeJS.ProcessEnv, packageFolder: string): boolean {
+	return environment.LIMEN_TEST_MODE === "1" && outsideRoot(packageFolder);
+}
+
+/**
+ * A knob that the tests and manual checks set, read only in this process's test mode (T-03), which holds only where
+ * Limen's package is not root's: outside it every knob is undefined, so in root's release a caller's environment that
+ * holds one changes nothing, and a job's environment carries the knobs only from a spawner in test mode
+ * (`wrapperEnvironment`); the coordinator's environment carries none, even from a shell in test mode
+ * (`coordinatorEnvironment`). `packageFolder` is Limen's own unless a test gives another.
+ */
+export function testKnob(name: TestKnob, packageFolder = PACKAGE_FOLDER): string | undefined {
+	const value = read(name, "test");
+	return testMode(process.env, packageFolder) ? value : undefined;
+}
+
+/**
+ * Sets a test knob for this process and the processes it starts, and the marker that turns test mode on for them where
+ * Limen's package is not root's, as a fixture that runs Limen in-process does.
  */
 export function setTestKnob(name: TestKnob, value: string): void {
 	read(name, "test");
@@ -839,14 +875,16 @@ export type JobEnvironment = { readonly environment: NodeJS.ProcessEnv; readonly
  * Limen's own `JOB_SETS` for the job's folder and its engine's side `engine`, and the transport values the spawner
  * passes. Every process of the job's scope descends from the wrapper, so the list applies to all of them; a job's own
  * spawn goes through it again. `dropped` names each name of `spawner` that the environment does not hold, never a
- * value.
+ * value. The spawner's test mode is `testMode`'s for `spawner` and `packageFolder`, Limen's own package unless a test
+ * gives another, so a spawner of root's release passes no knob (A-119).
  */
 export function wrapperEnvironment(
 	values: Readonly<WrapperValues>,
 	engine: JobEngine,
 	spawner: NodeJS.ProcessEnv = process.env,
+	packageFolder = PACKAGE_FOLDER,
 ): JobEnvironment {
-	const test = testMode(spawner);
+	const test = testMode(spawner, packageFolder);
 	const environment: NodeJS.ProcessEnv = {};
 	for (const [name, value] of Object.entries(spawner)) {
 		if (value !== undefined && passes(name, test)) {

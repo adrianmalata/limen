@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import {
 	coordinatorEnvironment,
 	ENVIRONMENT,
@@ -326,6 +326,22 @@ test("setTestKnob turns test mode on for its process, so the knob it sets is rea
 	assert.deepEqual([before, testKnob("LIMEN_HOME"), process.env.LIMEN_TEST_MODE], [undefined, "/fixture", "1"]);
 });
 
+/** A folder below the OS temporary folder that is not there, whose parent goes after the test `t`. */
+async function missingFolder(t: TestContext): Promise<string> {
+	const parent = await mkdtemp(join(tmpdir(), "limen-config-"));
+	t.after(() => rm(parent, { recursive: true, force: true }));
+	return join(parent, "missing");
+}
+
+// A-119, R-268: root's release ignores LIMEN_TEST_MODE, so a caller that sets it for one limen command relaxes no walk
+// of root ownership and moves no clock of Limen's limits; a package folder that is missing turns test mode off too.
+test("A-119: testKnob reads every knob in test mode under a package folder its own account owns, and none under one root owns or one that is missing", async (t) => {
+	const knobs = namesOf("test").filter((name) => name !== "LIMEN_TEST_MODE");
+	withEnvironment(t, Object.fromEntries(knobs.map((name) => [name, `set ${name}`])));
+	const read = (folder: string) => knobs.filter((name) => testKnob(name, folder) === `set ${name}`).length;
+	assert.deepEqual([root, "/", await missingFolder(t)].map(read), [knobs.length, 0, 0]);
+});
+
 // T-02: a name of another kind, which the types refuse, can reach a reader only by a defect of Limen's code, so its
 // refusal is an internal error (exit 5) with no next, where it was an untyped refusal (exit 1).
 test("CONFIG_NAME_UNKNOWN: each reader returns the value of a name of its kind and refuses a name of another kind or an unknown name as an internal error", (t) => {
@@ -504,6 +520,23 @@ test("A-004: in its spawner's test mode a job's wrapper gets the knobs, the mark
 			"SSH_AUTH_SOCK",
 		],
 	});
+});
+
+// A-119, R-268: a spawner of root's release passes no knob into a job, whatever its own environment holds.
+test("A-119: a spawner with LIMEN_TEST_MODE=1 gives a job every knob, the marker and the tests' Node and git names under a package folder its own account owns, and none under one root owns", () => {
+	const knobs = namesOf("test").filter((name) => name !== "LIMEN_TEST_MODE");
+	const tests = ["NODE_OPTIONS", "NODE_NO_WARNINGS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"];
+	const extra = [...knobs, ...tests, "LIMEN_TEST_MODE"].sort();
+	const spawner = {
+		...SPAWNER,
+		...Object.fromEntries(extra.map((name) => [name, `set ${name}`])),
+		LIMEN_TEST_MODE: "1",
+	};
+	const carried = (folder: string) =>
+		Object.keys(wrapperEnvironment(PASSED, UNISOLATED, spawner, folder).environment)
+			.filter((name) => extra.includes(name))
+			.sort();
+	assert.deepEqual([carried(root), carried("/")], [extra, []]);
 });
 
 test("A-004: a job's engine gets the wrapper's names without the wrapper's transport and Herdr names, in and out of test mode", () => {
