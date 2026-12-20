@@ -1,7 +1,7 @@
 <!-- PL: Dziennik zmian przebudowy Limena: jeden wpis na zamknięty ticket R-NNN, tylko dopisywany, najnowszy na dole,
 z plikami, źródłami (A-NNN, T-NN), dowodem, stanem pomiaru, commitem (po temacie „R-NNN:”, D-009) i wycofaniem. Wstęp
 mówi, jak czytać wpisy: wyjątki od jednego commitu, pełne wycofanie w `ticket.md` i snapshot 0.1 przy zmianie formatu,
-znaczenie `measured` i miejsce dowodów. Stan na 19.12.2026: 267 wpisów, od R-008 do R-081, wszystkie tickety etapów 1–9
+znaczenie `measured` i miejsce dowodów. Stan na 20.12.2026: 271 wpisów, od R-008 do R-271, wszystkie tickety etapów 1–9
 zamknięte; trwa zamknięcie przebudowy (tag a1.0.0). -->
 
 # Changes
@@ -2211,3 +2211,11 @@ entries above the first stay as they were committed):
 - Measurement: unmeasured (plan.md → Measurement: M-10, the first run on GitHub's runner after the push)
 - Commit: R-269
 - Rollback: git revert $(git log --format=%H --grep='^R-269:' adrian-rebuild --)
+
+## 2026-12-20 R-271 Hook tests shut their session down before their folder is removed
+- What: `test/environment.ts` (`teardown(t, step)`: one `after` hook per test whose steps run last added first, each also after an earlier step threw; `inTemporaryProject` adds its removal through it), `test/hook/steering.test.ts`, `test/hook/wake.test.ts` and `test/hook/statusline.test.ts` (the hook session's shutdown or the footer's dispose as a teardown step after the project's), `test/test-project.test.ts` (the A-122 order test in a child run and the test of `teardown`)
+- Why: A-122, D-288
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-271.gate` → exit 0 (4651/4651, tools 874/874); the implementer's in-tree run of the order's test before the change → exit 1 (D-276 (4)); review PASS in round 1
+- Measurement: measured
+- Commit: R-271
+- Rollback: git revert $(git log --format=%H --grep='^R-271:' adrian-rebuild --)

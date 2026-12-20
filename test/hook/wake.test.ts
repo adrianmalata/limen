@@ -31,7 +31,7 @@ import { registrationFile } from "../../src/runtime/coordinator-registration.ts"
 import { sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { deadlineSteer } from "../../src/runtime/wrapper.ts";
-import { inTemporaryProject, withEnvironment } from "../environment.ts";
+import { inTemporaryProject, teardown, withEnvironment } from "../environment.ts";
 import { manualClock } from "../manual-clock.ts";
 import {
 	addHostedFiles,
@@ -272,26 +272,21 @@ type HookProject = {
  * A project in a new folder in the OS temporary folder, in the environment of a coordinator outside Herdr, whose
  * registered coordinator is this process, so the hook this process starts there is the coordinator's (A-033); a test
  * of another session writes another registration over it. After the test, every coordinator started in it stops,
- * each shutdown awaited, before the folder goes, and the environment comes back last: the shutdown awaits the session
- * start's writes in the seat folder of the test's home (A-092), every fake Herdr call the hook started, and the sweep in
- * flight with the failures it writes below the folder (A-118), so none of them writes there once the folder goes.
+ * the last started first, each shutdown awaited and run also when another failed, before the folder goes, all steps of
+ * the test's teardown (A-122), and the environment comes back last: the shutdown awaits the session start's writes in
+ * the seat folder of the test's home (A-092), every fake Herdr call the hook started, and the sweep in flight with the
+ * failures it writes below the folder (A-118), so none of them writes there once the folder goes.
  */
 async function hookProject(t: TestContext, prefix: string): Promise<HookProject> {
 	const root = await mkdtemp(join(tmpdir(), prefix));
-	const started: Coordinator[] = [];
-	t.after(async () => {
-		for (const coordinator of started) {
-			await coordinator.shutdown();
-		}
-		await rm(root, { recursive: true, force: true });
-	});
+	teardown(t, () => rm(root, { recursive: true, force: true }));
 	const home = join(root, "home");
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_HOME: home, HOME: home, HERDR_TAB_ID: "", HERDR_PANE_ID: "" });
 	await mkdir(join(root, ".agents", "limen"), { recursive: true });
 	await registerCoordinatorOf(t, root, process.pid);
 	const startCoordinator = (session: string, clock?: Clock) => {
 		const coordinator = newCoordinator(root, session, clock);
-		started.push(coordinator);
+		teardown(t, () => coordinator.shutdown());
 		return coordinator;
 	};
 	return { root, jobs: join(root, ".limen", "jobs"), startCoordinator };

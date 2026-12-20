@@ -1,5 +1,5 @@
 // test/test-project.ts: the shared helpers' waits, hand-written records, git, cleanup, fake Herdr readers, landable
-// jobs, the project's clock and a job's steer inbox.
+// jobs, the project's clock and a job's steer inbox; test/environment.ts: the order of a test's teardown.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -23,6 +23,7 @@ import { emptyRecord, type Identity, startOrder } from "../src/job/record.ts";
 import { lockPath } from "../src/lock.ts";
 import { platform } from "../src/platform/platform.ts";
 import { TESTS_JUDGMENT } from "../src/spec/acceptance.ts";
+import { teardown } from "./environment.ts";
 import { outputText } from "./final-line.ts";
 import {
 	advanceClock,
@@ -354,6 +355,95 @@ test("A-098: a wait of until whose check never holds ends with its timed-out tes
 	assert.equal(run.status, 1, run.stdout + run.stderr);
 	assert.match(run.stdout, /^not ok 1 - a wait that never holds$/m);
 	assert.match(run.stdout, new RegExp(`test timed out after ${SHORT_TIMEOUT_MS}ms`));
+});
+
+/**
+ * The bound of the teardown's run below. Its file ends once its test's teardown has run; a hook session left running
+ * keeps the file's process open, as A-122's did, so the run is then still open at the bound and is killed there.
+ */
+const TEARDOWN_RUN_BOUND_MS = 30_000;
+const ENVIRONMENT_MODULE = new URL("./environment.ts", import.meta.url).href;
+
+/**
+ * The source of a test file whose one test makes a temporary project and then adds a session's shutdown to its
+ * teardown, as test/hook/steering.test.ts adds its hook's, while the project's removal fails with the ENOTEMPTY of
+ * A-122; each of the two steps appends its name to the file `steps` when it runs. The project's module imports `rm` by
+ * name, so it meets the failing one only once the named exports are synced.
+ */
+function failedRemovalSource(steps: string): string {
+	return [
+		'import { appendFileSync } from "node:fs";',
+		'import fsPromises from "node:fs/promises";',
+		'import { syncBuiltinESMExports } from "node:module";',
+		'import { test } from "node:test";',
+		`import { inTemporaryProject, teardown } from ${JSON.stringify(ENVIRONMENT_MODULE)};`,
+		`const steps = ${JSON.stringify(steps)};`,
+		'test("a hook session over a project whose removal fails", async (t) => {',
+		'\tawait inTemporaryProject(t, "limen-teardown-project-");',
+		'\tteardown(t, () => appendFileSync(steps, "shutdown\\n"));',
+		'\tt.mock.method(fsPromises, "rm", async () => {',
+		'\t\tappendFileSync(steps, "removal\\n");',
+		'\t\tthrow Object.assign(new Error("ENOTEMPTY: directory not empty, rmdir"), { code: "ENOTEMPTY" });',
+		"\t});",
+		"\tsyncBuiltinESMExports();",
+		"});",
+	].join("\n");
+}
+
+// A-122: the project's removal was an `after` hook added before the hook session's shutdown, and Node runs a test's
+// `after` hooks in the order they were added, the first that throws skipping the rest, so the folder went while the
+// hook still wrote in it, and a removal that failed left the hook running and the file's process open.
+test("A-122: a shutdown a test adds after making its temporary project runs before the project's removal, also when the removal throws", (t) => {
+	const folder = mkdtempSync(join(tmpdir(), "limen-teardown-"));
+	t.after(() => rmSync(folder, { recursive: true, force: true }));
+	const steps = join(folder, "steps");
+	const file = join(folder, "failed-removal.test.mts");
+	writeFileSync(file, `${failedRemovalSource(steps)}\n`);
+	// A parent `node --test` passes NODE_TEST_CONTEXT down, and an inner `node --test` that sees it runs no file. The
+	// project is made in this test's folder, which the failed removal leaves it in.
+	const inherited = Object.entries(process.env).filter(([name]) => name !== "NODE_TEST_CONTEXT");
+	const env = { ...Object.fromEntries(inherited), TMPDIR: folder };
+	// The file runs in the runner's own process, so the bound's SIGKILL ends the whole run.
+	const args = ["--test", "--test-isolation=none", "--test-reporter=tap", file];
+	const bound = { timeout: TEARDOWN_RUN_BOUND_MS, killSignal: "SIGKILL" } as const;
+	const run = spawnSync(process.execPath, args, { cwd: folder, env, encoding: "utf8", ...bound });
+	const output = `${run.stdout}${run.stderr}`;
+	assert.equal(run.error, undefined, `the run was still open after ${TEARDOWN_RUN_BOUND_MS} ms:\n${output}`);
+	const ran = existsSync(steps) ? readFileSync(steps, "utf8") : "";
+	assert.deepEqual([ran, run.status, run.stdout.includes("ENOTEMPTY")], ["shutdown\nremoval\n", 1, true], output);
+});
+
+// A shutdown and a removal can both fail, the removal because the session it races still writes, and the shutdown's
+// error is the cause, so the test reports every error of its teardown, not only the first.
+test("teardown runs a test's steps last added first, each also when another threw, and fails with every error", async () => {
+	const hooks: (() => unknown)[] = [];
+	const context = {
+		after: (hook: () => unknown) => {
+			hooks.push(hook);
+		},
+	};
+	const ran: string[] = [];
+	const step = (name: string, fails: boolean) => () => {
+		ran.push(name);
+		if (fails) {
+			throw new Error(`${name} failed`);
+		}
+	};
+	teardown(context, step("removal", true));
+	teardown(context, step("environment", false));
+	teardown(context, step("shutdown", true));
+	const errors = await Promise.resolve(hooks[0]?.()).then(
+		() => [],
+		(error: unknown) => (error instanceof AggregateError ? error.errors.map(String) : [String(error)]),
+	);
+	assert.deepEqual(
+		{ hooks: hooks.length, ran, errors },
+		{
+			hooks: 1,
+			ran: ["shutdown", "environment", "removal"],
+			errors: ["Error: shutdown failed", "Error: removal failed"],
+		},
+	);
 });
 
 /**

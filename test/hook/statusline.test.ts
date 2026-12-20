@@ -9,7 +9,7 @@ import test, { type TestContext } from "node:test";
 import limenStatusline, { USAGE_READ_MS } from "../../hook/statusline.ts";
 import { USAGE_FRESH_MS, type UsageReading, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
 import type { PiFooter, PiFooterFactory } from "../../src/runtime/pi-api.ts";
-import { inTemporaryProject, withEnvironment } from "../environment.ts";
+import { inTemporaryProject, teardown, withEnvironment } from "../environment.ts";
 import { republish, testCopyRoot } from "../test-project.ts";
 
 /** The time of every test: 21:00 UTC, 22:00 in Warsaw, whose winter time is UTC + 1. */
@@ -62,12 +62,13 @@ const UNKNOWN = "<dim>Opus 5.5 (xhigh), Czas: 47h 47min 29s, Sesja: 33% ██�
 /**
  * Mocks the clock and the intervals of `t` at NOW, and gives the test a seat folder of its own in a coordinator's
  * session, whose working directory is a published project of its own, since the hook's factory reads the group switch
- * of its copy (R-137), never the checkout the tests run from; the path of the seat's usage.json, not written yet.
+ * of its copy (R-137), never the checkout the tests run from; the path of the seat's usage.json, not written yet. Both
+ * folders go as steps of the test's teardown, after a footer the test starts has ended (`started`, A-122).
  */
 async function seat(t: TestContext): Promise<string> {
 	t.mock.timers.enable({ apis: ["Date", "setInterval"], now: NOW });
 	const home = await mkdtemp(join(tmpdir(), "limen-statusline-"));
-	t.after(() => rm(home, { recursive: true, force: true }));
+	teardown(t, () => rm(home, { recursive: true, force: true }));
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "", LIMEN_CONTEXT_ROOT: "", LIMEN_HOME: home });
 	await republish(await inTemporaryProject(t, "limen-statusline-project-"), await testCopyRoot(t));
 	return usageFile(join(home, ".limen"));
@@ -85,7 +86,7 @@ type Started = {
 
 /**
  * The footer that the hook sets when the tests' coordinator session starts, `statuses` being the status texts the
- * session's hooks set; the footer ends after `t`.
+ * session's hooks set; the footer ends after `t`, before the folders of `seat` go, as a step of the test's teardown.
  */
 async function started(t: TestContext, statuses: ReadonlyMap<string, string> = new Map()): Promise<Started> {
 	const handlers = new Map<string, unknown>();
@@ -118,7 +119,7 @@ async function started(t: TestContext, statuses: ReadonlyMap<string, string> = n
 	await start({ type: "session_start", reason: "startup" }, { ...SESSION, ui });
 	const [footer] = made;
 	assert.ok(footer, "the hook sets a footer");
-	t.after(() => footer.dispose());
+	teardown(t, () => footer.dispose());
 	return { footer, until: (text) => new Promise<void>((resolve) => (wait = { text, resolve })), warnings };
 }
 

@@ -9,7 +9,7 @@ import test, { type TestContext } from "node:test";
 import limenSteering from "../../hook/steering.ts";
 import { readRecordSync } from "../../src/job/record.ts";
 import { enqueueSteer } from "../../src/job/steer-inbox.ts";
-import { inTemporaryProject, withEnvironment } from "../environment.ts";
+import { inTemporaryProject, teardown, withEnvironment } from "../environment.ts";
 import { writeRecord } from "../test-project.ts";
 
 // R-044 Decision 19 F3: steering is in no coordinator's set whatever the switches say, so the start tool's hook list
@@ -83,7 +83,8 @@ type Session = {
 
 /**
  * Starts the steering hook of this process's job session on a fake `pi`: its session starts, so its first sweep runs
- * over the inbox, and it shuts down after `t`.
+ * over the inbox, and it shuts down after `t`, before the job's project is removed, as a step of the test's teardown
+ * (A-122), which a start that fails takes too.
  */
 async function session(t: TestContext): Promise<Session> {
 	const handlers = new Map<string, (event: unknown, context: unknown) => unknown>();
@@ -94,8 +95,8 @@ async function session(t: TestContext): Promise<Session> {
 			sent.push([content, options?.deliverAs]),
 	});
 	const fire = async (event: string, payload: object) => await handlers.get(event)?.({ type: event, ...payload }, {});
+	teardown(t, () => fire("session_shutdown", { reason: "quit" }));
 	await fire("session_start", { reason: "startup" });
-	t.after(() => fire("session_shutdown", { reason: "quit" }));
 	return {
 		sent,
 		toolResult: (content = NO_OUTPUT, toolName = "bash", structuredContent = undefined) =>

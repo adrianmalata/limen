@@ -1,10 +1,10 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
 (D-001–D-288, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 271 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 270 z 271
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 271 z 271
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
 Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zrobione; bramka zamykająca padła na
-wyścigu testów sterowania (A-122, D-288), więc przed tagiem R-271; potem bramka, tag a1.0.0, runbook i push `main`;
+wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; zostało: bramka, tag a1.0.0, runbook i push `main`;
 Q-195 o włączeniu workflow GitHub Actions czeka na Adriana). -->
 
 
@@ -4593,7 +4593,7 @@ Columns:
 | R-268 | Test mode holds only outside a root-owned release | 9 | A-119, T-03, D-285 | — | S | delegated | night | — | — | — | done |
 | R-269 | The CI check's time limit fits the gate | 9 | A-120, D-285 | — | S | delegated | night | — | — | — | done |
 | R-270 | Tests read a job's steer inbox by its numbered entries | 9 | A-121, D-287 | — | S | delegated | night | — | — | — | done |
-| R-271 | Hook tests shut their session down before their folder is removed | 9 | A-122, D-288 | — | S | delegated | night | — | — | — | ready |
+| R-271 | Hook tests shut their session down before their folder is removed | 9 | A-122, D-288 | — | S | delegated | night | — | — | — | done |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -6985,8 +6985,12 @@ and its `claude` process); `log-previous` moved its entry. Q-195 has no answer y
 and no run of the repository (`actions/workflows` and `actions/runs` → `total_count` 0 at 03:35). The closing gate at
 `9dd46fef` (`gate-time.mjs`, the repository untouched) failed in the cleanup of one steering test (`ENOTEMPTY`) and its
 file's process stayed open for about seven hours, until the session ended it at 10:40 (exit 1, 4648 of 4649, tools 874
-of 874); measured and shown in the code, D-288: finding A-122 (medium, `fix`), R-271 (`ready`) before the tag, the
-closing gate again after it. The a1.0.0 runbook's draft by a subagent lies in the session's scratchpad until the tag
+of 874); measured and shown in the code, D-288: finding A-122 (medium, `fix`), R-271 before the tag, the closing gate
+again after it. R-271 by the protocol: the implementer's `DONE` (one helper `teardown` of `test/environment.ts` whose
+steps run last added first, used by `inTemporaryProject` and the hook tests' sessions; its in-tree run of the order's
+test failing before the change, D-276 (4); the steering file 40 of 40 runs four at a time after it); `compare --git`
+within its limits; the gate exit 0, 4651/4651, tools 874/874; `fails-before.mjs` exit 1 as for every change of tests
+only; review PASS in round 1, three notes (two to Open points, one no action); R-271 `done`. The a1.0.0 runbook's draft by a subagent lies in the session's scratchpad until the tag
 (25 steps, its `TODO(sesja)` items: the worker of 9.2, E2 and 9.1's same-task values); two of its findings, checked in
 the code, became D-288 (5)'s record corrections of 9.1 and 9.2.
 
@@ -7001,7 +7005,7 @@ R-268, R-269 and R-270 included; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733
    the next push of `adrian-rebuild` with `gh run list --repo adrianmalata/limen` and `gh run view <id>`, record its
    time and conclusion in `## State` before the push of `main`, and a failure that is not the time limit is a
    finding for Adrian before `main` moves (R-269 `ticket.md` → Out of scope).
-2. R-271 by the protocol of `## Agents`, then the close (`## Stages` → Closing a stage): with the repository untouched, the gate at the closing commit
+2. The close (`## Stages` → Closing a stage): with the repository untouched, the gate at the closing commit
    (`gate-time.mjs` re-records M-10 and `context-size.mjs` M-01, since R-268 changed code; D-160 (2) is the gate's own
    runs, D-285 (5)); `## State` and the commit `Stage 9: close`; the local tag `a1.0.0` on it; the runbook
    `.night/seat-a1.0.0-runbook.md` in the form of `.night/seat-a0.8.0-runbook.md`, with 9.0 (the research timer,
