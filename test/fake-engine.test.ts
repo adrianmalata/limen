@@ -1,6 +1,7 @@
 // test/fake-engine.mjs: each Pi 1.5.1 behaviour it reproduces, its model's view, transcript and engine environment.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -593,6 +594,41 @@ test("the fake engine records the name of every variable of its environment in f
 		[JSON.parse(recorded), recorded.includes("dummy-not-a-secret")],
 		[["DEMO_API_TOKEN", "LIMEN_JOB", "PATH"], false],
 	);
+});
+
+// A-124: the wrapper's TERM to the engine's process group after a worker's `limen ask` met block's mkfifo on GitHub's
+// runner, and the engine ended on the failed call with no `sigterm`. The mkfifo first on the PATH here sends that TERM
+// itself and then makes the FIFO with the system's mkfifo, so the TERM meets block's mkfifo in every run, with no wait.
+test("A-124: a TERM to the engine's process group while block makes its FIFO reaches the engine, which records sigterm and exits 143", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "limen-fake-term-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const bin = join(dir, "bin");
+	await mkdir(bin);
+	// The engine leads a process group of its own, so its pid, this script's parent's, names that group; dropping the
+	// PATH's first entry, this folder, leaves the system's mkfifo to make the FIFO.
+	const term = `#!/bin/sh\nkill -s TERM -- "-$PPID"\nPATH="\${PATH#*:}" exec mkfifo "$@"\n`;
+	await writeFile(join(bin, "mkfifo"), term, { mode: 0o755 });
+	await writeFile(join(dir, "task.md"), "block\n");
+	const engine = spawn(
+		process.execPath,
+		[FAKE_ENGINE, "--session-dir", join(dir, "session"), `@${join(dir, "task.md")}`],
+		{
+			cwd: dir,
+			env: { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: dir, PI_CODING_AGENT_DIR: join(dir, AGENT_DIR) },
+			detached: true,
+			stdio: ["ignore", "ignore", "pipe"],
+			signal: t.signal,
+			killSignal: "SIGKILL",
+		},
+	);
+	let errors = "";
+	engine.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+		errors += chunk;
+	});
+	// mkfifo holds the engine's stderr, so the stream closes once the engine and the mkfifo here have both ended.
+	const [code] = await once(engine, "close");
+	const events = engineEvents(dir).map(({ event }) => event);
+	assert.deepEqual([code, events.includes("sigterm")], [143, true], errors);
 });
 
 /**

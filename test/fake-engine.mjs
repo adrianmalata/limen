@@ -58,6 +58,7 @@
 // runs), fake-view.jsonl, and the Pi-shaped transcript in --session-dir (test/fake-session.mjs).
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import {
 	appendFileSync,
 	constants,
@@ -835,7 +836,14 @@ let blocks = 0;
 async function block() {
 	const gate = join(dir, "fake-gate");
 	if (!existsSync(gate)) {
-		execFileSync("mkfifo", [gate]);
+		// A-124: `block` stands for the model's next call, which in Pi starts no child, so mkfifo runs in a process group
+		// of its own: a TERM to the engine's group, such as the wrapper's, then reaches only the engine, whose handler
+		// records `sigterm`. It gets the engine's stderr, where its own error goes.
+		const made = spawn("mkfifo", [gate], { detached: true, stdio: ["ignore", "ignore", "inherit"] });
+		const [status, signal] = await once(made, "exit");
+		if (status !== 0) {
+			throw new Error(`Command failed: mkfifo ${gate} (status ${status}, signal ${signal})`);
+		}
 	}
 	blocks += 1;
 	// Opened to read and write, the FIFO opens at once and no writer's close ends the read; a pipe handle reads it in the

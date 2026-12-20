@@ -1,7 +1,7 @@
 <!-- PL: Dziennik zmian przebudowy Limena: jeden wpis na zamknięty ticket R-NNN, tylko dopisywany, najnowszy na dole,
 z plikami, źródłami (A-NNN, T-NN), dowodem, stanem pomiaru, commitem (po temacie „R-NNN:”, D-009) i wycofaniem. Wstęp
 mówi, jak czytać wpisy: wyjątki od jednego commitu, pełne wycofanie w `ticket.md` i snapshot 0.1 przy zmianie formatu,
-znaczenie `measured` i miejsce dowodów. Stan na 20.12.2026: 272 wpisy, od R-008 do R-272, wszystkie tickety etapów 1–9
+znaczenie `measured` i miejsce dowodów. Stan na 20.12.2026: 273 wpisy, od R-008 do R-273, wszystkie tickety etapów 1–9
 zamknięte; trwa poprawka a1.0.1 (zielony przebieg CI, tag i push `main`). -->
 
 # Changes
@@ -2227,3 +2227,11 @@ entries above the first stay as they were committed):
 - Measurement: unmeasured (plan.md → Measurement: M-10, the run on GitHub's runner for this commit, which must end `success` before `main` moves, D-290)
 - Commit: R-272
 - Rollback: git revert $(git log --format=%H --grep='^R-272:' adrian-rebuild --)
+
+## 2026-12-20 R-273 The fake engine's block survives a TERM to its process group
+- What: `test/fake-engine.mjs` (`block` makes its FIFO with `mkfifo` in a process group of its own, awaited), `test/fake-engine.test.ts` (the A-124 test: a `mkfifo` on the engine's `PATH` that sends a TERM to the engine's group before it makes the FIFO)
+- Why: A-124, D-291
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-273.gate` → exit 0 (4655/4655, tools 874/874); the implementer's in-tree run of the new test before the change → exit 1 (D-276 (4)); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the run on GitHub's runner for this commit, which must end `success` before `main` moves, D-291)
+- Commit: R-273
+- Rollback: git revert $(git log --format=%H --grep='^R-273:' adrian-rebuild --)
