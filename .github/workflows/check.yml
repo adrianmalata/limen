@@ -1,8 +1,8 @@
 name: check
 
 on:
+  # No branch filter: a push of any branch runs the check, so its result on the runner is known before main moves.
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -12,7 +12,10 @@ jobs:
       matrix:
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # The tests took 26.6–32.8 minutes on 12 cores at --test-concurrency=4 (D-284), and the runner of a public
+    # repository has 4, so 120 minutes leaves room for about three and a half times as long. --test-timeout already
+    # ends a hung test, so this limit only catches a hung step (R-269, Decision 1).
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:

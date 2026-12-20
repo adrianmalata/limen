@@ -8,7 +8,7 @@ Limen guards in code what code can check, and keeps its package texts for the ru
 npm run check
 ```
 
-That is the typecheck (`tsc --noEmit`), Biome's format and lint check with `--error-on-warnings`, and the real-Git test suite, `node --test` over `test/**/*.test.ts`, four files at a time. Each test has a 180 s timeout (`--test-timeout=180000` in `package.json`), so a leaked watcher fails instead of hanging. CI runs `npm ci` and the same command on Linux for each push to `main` and each pull request (`.github/workflows/check.yml`).
+That is the typecheck (`tsc --noEmit`), Biome's format and lint check with `--error-on-warnings`, and the real-Git test suite, `node --test` over `test/**/*.test.ts`, four files at a time. Each test has a 180 s timeout (`--test-timeout=180000` in `package.json`), so a leaked watcher fails instead of hanging. CI runs `npm ci` and the same command on Linux for each push of any branch and each pull request, with a limit of 120 minutes for the job (`.github/workflows/check.yml`).
 
 Two scripts rewrite files that tests compare with the code. Neither runs in `npm run check`, which runs only `test/**/*.test.ts`. Run each after a change it names, then read what it wrote in `git diff`, and a new file in `git status`, before you commit it:
 

@@ -2,7 +2,7 @@
 uzasadnieniem zamiast 20 minut, poniżej długości bramki (znalezisko A-120, medium), i uruchamia się na każdym pushu,
 także `adrian-rebuild`, żeby czas i wynik runnera GitHuba były znane, zanim `main` się przesunie. Test sprawdza, że
 workflow uruchamia tę samą bramkę (`npm run check`, AU-228) na każdym pushu z tym limitem. Stan: napisany 19.12 przez
-`limen-rebuild-132`, `ready`. -->
+`limen-rebuild-132`, zamknięty 20.12. -->
 
 # R-269 The CI check's time limit fits the gate
 Vision: V-9
@@ -33,10 +33,12 @@ Vision: V-9
 2. The same file: the `push` trigger has no branch filter, so every pushed branch runs the check, `adrian-rebuild`
    included; the push of this ticket's own commit is the check's first run on GitHub's runner, before `main` moves
    (Decision 2). `pull_request` and the steps stay as they are.
-3. A new test file, `test/ci-workflow.test.ts`, written first and failing at `6f365115`: it reads
-   `.github/workflows/check.yml` as text, without a YAML dependency, and asserts that the workflow runs `npm ci` and
+3. Tests in `test/structure.test.ts` (Decision 3), written first and failing at the start commit: they read
+   `.github/workflows/check.yml` as text, without a YAML dependency, and assert that the workflow runs `npm ci` and
    then `npm run check`, the same gate as `package.json`'s `check` script (AU-228), that its `push` trigger names no
    branch filter, and that its `timeout-minutes` is at least 120.
+4. `CONTRIBUTING.md`, the sentence on CI (line 11): CI runs on each push of any branch and each pull request, within
+   the limit of Change 1 (Decision 3).
 
 ## Out of scope
 
@@ -47,12 +49,12 @@ Vision: V-9
 
 ## Acceptance
 
-- AC-1: `node --test test/ci-workflow.test.ts` → exit 0.
+- AC-1: `node --test test/structure.test.ts` → exit 0.
 - AC-2: `git grep -n -F 'timeout-minutes: 20' -- .github/workflows/check.yml` → exit 1 (no match).
 - AC-3: `npx tsc --noEmit` → exit 0.
-- AC-4: `npx biome check --error-on-warnings test/ci-workflow.test.ts` → exit 0.
+- AC-4: `npx biome check --error-on-warnings test/structure.test.ts` → exit 0.
 - AC-5 (judgment): the workflow's comment states the basis of Change 1; the trigger and the limit are its only changes;
-  the new test fails at `6f365115` (the main session's `fails-before.mjs` run in `outcome.md`) and reads the steps, the
+  `CONTRIBUTING.md` names the new trigger; the new tests fail at the start commit (the main session's `fails-before.mjs` run in `outcome.md`) and reads the steps, the
   trigger and the limit from the file, not from a copy.
 
 ## Migration
@@ -80,3 +82,13 @@ None: no on-disk format, command or hook of a project changes.
    the same effect before `main` moves, no branch name of the rebuild left in `main`'s workflow after it, and work on
    new branches after a1.0.0 (D-282 (3)) checked on its push. Rejected: `adrian-rebuild` by name (a dead name after the
    rebuild); `workflow_dispatch` (GitHub runs it only from the default branch's workflow, which still has the old one).
+3. (2026-12-20, the implementer's `BLOCKED`, settled by `limen-rebuild-132` under D-183 and D-186; Adrian's to
+   overturn) A new file `test/ci-workflow.test.ts` fails the placement scan of T-29 (1) (`test/structure.test.ts`, the
+   test "T-29: every test file sits at its subject, but the files that test the repository"): it names no module, and
+   `REPOSITORY_TESTS` is final by D-270 (2) (e), which lists `test/structure.test.ts` as the file that "scans the code
+   and the layout of the whole repository". A check of the CI workflow is a check of the repository's layout, so the
+   tests go there and no exception is added; D-270 (2) (c) allows no aspect file. Change 2 makes `CONTRIBUTING.md:11`
+   ("CI runs `npm ci` and the same command on Linux for each push to `main` and each pull request") untrue, so the
+   sentence changes with it (Change 4). Rejected: (a) a third entry of `REPOSITORY_TESTS` (a change of a final list
+   that the existing file makes needless); (c) the sentence left for later (a1.0.0 would state a trigger that no longer
+   exists).

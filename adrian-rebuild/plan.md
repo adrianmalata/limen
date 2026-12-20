@@ -4562,7 +4562,7 @@ Columns:
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146, D-279, D-280 | R-080, R-219, R-259, R-260 | M | pair | night | yes | — | — | done |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114, R-219, R-220 | S | delegated | night | — | — | — | done |
 | R-268 | Test mode holds only outside a root-owned release | 9 | A-119, T-03, D-285 | — | S | delegated | night | — | — | — | done |
-| R-269 | The CI check's time limit fits the gate | 9 | A-120, D-285 | — | S | delegated | night | — | — | — | ready |
+| R-269 | The CI check's time limit fits the gate | 9 | A-120, D-285 | — | S | delegated | night | — | — | — | done |
 | R-270 | Tests read a job's steer inbox by its numbered entries | 9 | A-121, D-287 | — | S | delegated | night | — | — | — | done |
 
 Taste rules with no ticket of their own:
@@ -6956,7 +6956,10 @@ D-287 (finding A-121, medium, `fix`; R-270 `ready`, before the tag) and the gate
 873/873; review PASS in round 1, three notes to `outcome.md` or no action; R-268 `done` (`84aa53d8`). R-270 before
 R-269, so that the first CI run on GitHub's runner meets no race of A-121: the implementer's `DONE`, its in-tree run of
 the helper's tests failing before the helper (D-276 (4)), the gate exit 0, 4645/4645, tools 873/873; review PASS in
-round 1, the home path of note 1 trimmed from `outcome.md`; R-270 `done`.
+round 1, the home path of note 1 trimmed from `outcome.md`; R-270 `done` (`e382d50b`). R-269: the implementer's
+`BLOCKED` (T-29's placement scan, `CONTRIBUTING.md:11`), settled as Decision 3 (the tests in `test/structure.test.ts`,
+the sentence changed) and resumed; `DONE`; `fails-before.mjs` 2 of 138 failing at HEAD; the gate exit 0, 4649/4649,
+tools 873/873; review PASS in round 1, four notes; R-269 `done`, its first run on GitHub's runner read after the push.
 
 Next (for `limen-rebuild-132`, the handover of `limen-rebuild-131` at about 40 % of context, on 2026-12-20; every ticket of stages 1–9
 `done` but R-268 and R-269 (`planned`); tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; no

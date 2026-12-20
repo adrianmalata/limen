@@ -14,7 +14,7 @@ import { SHARED_CODES, throughRunner } from "../src/operation.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import { hookSet } from "../src/runtime/hook-set.ts";
-import { checkedJson } from "./checked-json.ts";
+import { checkedJson, stringsByName } from "./checked-json.ts";
 import { testCases, thrownCodes } from "./coverage.ts";
 import { type Indexes, identifierPattern, type KindName, readIndexes, resolves } from "./identifiers.ts";
 import { importsOf } from "./imports.ts";
@@ -53,6 +53,104 @@ test("A-098: no node --test command among package.json's scripts carries --test-
 		(command) => command.startsWith("node --test") && command.includes("--test-force-exit"),
 	);
 	assert.deepEqual(forced, []);
+});
+
+/** The repository's CI workflow, which runs the gate on GitHub's runner (A-120). */
+const CI_WORKFLOW = ".github/workflows/check.yml";
+
+/** A key of a YAML text: the value on the key's own line, and the lines of the block below it. */
+type YamlKey = { readonly value: string; readonly lines: readonly string[] };
+
+/** The number of spaces that start `line`. */
+function indentOf(line: string): number {
+	return line.length - line.trimStart().length;
+}
+
+/**
+ * The key at `path` in the YAML text `text`, or undefined when a key of the path is not there. It reads a mapping in
+ * block form by indentation alone, past blank lines, comment lines and a value's trailing comment, which is the form
+ * of the CI workflow; one file of configuration needs no YAML parser (T-12).
+ */
+function yamlKey(text: string, path: readonly string[]): YamlKey | undefined {
+	let lines = text.split("\n").filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
+	let value = "";
+	for (const key of path) {
+		const level = Math.min(...lines.map(indentOf));
+		const at = lines.findIndex((line) => indentOf(line) === level && line.trimStart().startsWith(`${key}:`));
+		if (at === -1) {
+			return undefined;
+		}
+		const end = lines.findIndex((line, index) => index > at && indentOf(line) <= level);
+		value = (lines[at] ?? "")
+			.trimStart()
+			.slice(key.length + 1)
+			.replace(/\s#.*$/, "")
+			.trim();
+		lines = lines.slice(at + 1, end === -1 ? undefined : end);
+	}
+	return { value, lines };
+}
+
+test("the workflow reader gives a key's value and block by indentation, past comments, and no key of another block", () => {
+	const text = [
+		"on:",
+		"  # Which pushes run the check.",
+		"  push:",
+		"    branches: [main] # one branch",
+		"  pull_request:",
+		"",
+		"jobs:",
+		"  check:",
+		"    timeout-minutes: 30 # the job's limit",
+		"    steps:",
+		"      - run: npm ci",
+	].join("\n");
+	assert.deepEqual(
+		[
+			yamlKey(text, ["on", "push"]),
+			yamlKey(text, ["on", "pull_request"]),
+			yamlKey(text, ["jobs", "check", "timeout-minutes"]),
+			yamlKey(text, ["push"]),
+			yamlKey(text, ["jobs", "branches"]),
+		],
+		[
+			{ value: "", lines: ["    branches: [main] # one branch"] },
+			{ value: "", lines: [] },
+			{ value: "30", lines: [] },
+			undefined,
+			undefined,
+		],
+	);
+});
+
+// AU-228: a person, an agent and CI run one gate command, after an install from the lockfile alone.
+test("A-120: the CI workflow's job runs npm ci and then npm run check, a script of package.json", async () => {
+	const workflow = await readFile(join(root, CI_WORKFLOW), "utf8");
+	const steps = yamlKey(workflow, ["jobs", "check", "steps"])?.lines ?? [];
+	const runs = steps.flatMap((line) => /^\s*(?:-\s+)?run:\s*(.+)$/.exec(line)?.[1] ?? []);
+	const text = await readFile(join(root, "package.json"), "utf8");
+	const scripts = checkedJson("package.json", text, (value, field) =>
+		stringsByName(object()(value, field).get("scripts"), "scripts"),
+	);
+	assert.deepEqual(
+		{ runs, check: Object.hasOwn(scripts, "check") },
+		{ runs: ["npm ci", "npm run check"], check: true },
+	);
+});
+
+// D-285 (3): a push of any branch, the rebuild's included, runs the check, so the runner's time and result are known
+// before main moves, and a branch made after the rebuild is checked on its push (R-269, Decision 2).
+test("A-120: the CI workflow's push trigger has no filter, so a push of any branch runs the check", async () => {
+	const workflow = await readFile(join(root, CI_WORKFLOW), "utf8");
+	assert.deepEqual(yamlKey(workflow, ["on", "push"]), { value: "", lines: [] });
+});
+
+// D-284: the tests took up to 32.8 minutes on 12 cores, and the runner of a public repository has 4, so the job's
+// limit leaves room for about three and a half times as long (R-269, Decision 1).
+test("A-120: the CI workflow's job may run for at least 120 minutes", async () => {
+	const workflow = await readFile(join(root, CI_WORKFLOW), "utf8");
+	const limit = yamlKey(workflow, ["jobs", "check", "timeout-minutes"])?.value;
+	assert.ok(Number(limit) >= 120, `timeout-minutes is ${limit}`);
 });
 
 /** A new git repository in the OS temporary folder, removed after the test, with `files` written into it. */

@@ -2203,3 +2203,11 @@ entries above the first stay as they were committed):
 - Measurement: measured
 - Commit: R-270
 - Rollback: git revert $(git log --format=%H --grep='^R-270:' adrian-rebuild --)
+
+## 2026-12-20 R-269 The CI check's time limit fits the gate
+- What: `.github/workflows/check.yml` (`timeout-minutes: 120` with its basis; the `push` trigger with no branch filter), `test/structure.test.ts` (a block reader of the workflow and the A-120 tests: the steps run `npm ci` and `npm run check`, the trigger has no filter, the limit is at least 120 minutes), `CONTRIBUTING.md` (CI on each push of any branch and each pull request, with the limit)
+- Why: A-120, D-285
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-269.gate` → exit 0 (4649/4649, tools 873/873); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-269.fails` → exit 0 (2 of 138 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the first run on GitHub's runner after the push)
+- Commit: R-269
+- Rollback: git revert $(git log --format=%H --grep='^R-269:' adrian-rebuild --)
