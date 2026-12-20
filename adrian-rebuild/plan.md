@@ -7100,7 +7100,9 @@ old hook; 20 of 20 after, also on the installed copy), review PASS in round 1. T
 origin 658fa45a…:refs/heads/main` → `617b2a0d..658fa45a`; `git ls-remote origin refs/heads/main` = `git rev-parse
 'a1.0.1^{commit}'` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2`. The runbook `.night/seat-a1.0.1-runbook.md` is the
 a1.0.0 one with the SHA and the tag's name replaced and a note on what a1.0.1 adds (a1.0.0 never reached the seat).
-For gate 5.9's question Q-197 (the sheet `.night/sheets/Q-197.md`, version 2 after one D-250 (4) (b) check) the
+For gate 5.9's question Q-197 (the sheet `.night/sheets/Q-197.md`, version 3 after two D-250 (4) (b) checks; the
+second found the option to close the rebuild after the seat checks of the deployment, D-260 (3)'s wording, under which a
+finding of the deployment is a fix of stage 9, and the recommendation moved to it; asked about 20:00 with a push) the
 session completed two conditions of the rebuild prompt's stage 6 at a1.0.1: `## Deployment` → After stage 9 names
 a1.0.1, its SHA, 9.0's command and its runbook; and a cold read of the parts written after D-285 (1)'s (D-287–D-291,
 `## Deployment` → After stage 9, `## State`, `changes.md`'s preamble and R-268–R-273), whose remarks are fixed in the
