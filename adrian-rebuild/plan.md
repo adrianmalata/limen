@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-288, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 271 ticketów
+(D-001–D-289, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 271 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 271 z 271
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
@@ -7,7 +7,7 @@ Adriana na Q-192 i Q-194 w D-286; R-268–R-270 i zmiana `Tools:` z D-196 (3) zr
 wyścigu testów sterowania (A-122, D-288), naprawionym przez R-271; bramka przy 6472473e zielona, commit `Stage 9:
 close` i tag a1.0.0 (617b2a0d), runbook, wyjątek hooka `pre-push` i push `main` na a1.0.0 zrobione; zostało
 wdrożenie na seacie z Adrianem;
-Q-195 o włączeniu workflow GitHub Actions czeka na Adriana). -->
+Adrian włączył workflow GitHub Actions, D-289). -->
 
 
 
@@ -3905,6 +3905,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   failure is in tests unchanged since R-259 (2026-12-18) and in no code of R-268–R-270. Cost: one more S ticket in stage
   9 (60, 13 / 46 / 1). Check: `audit.md` → A-122; `## Tickets` row R-271; `## Stages` → Stage 9 and the cost table;
   `## Deployment` → 9.1 and 9.2.
+- 2026-12-20 D-289 (Adrian, about 14:25: "Actions Enabled", to Q-195, asked by `limen-rebuild-132` with a push and again
+  by `limen-rebuild-133` in the form of D-250, the sheet `.night/sheets/Q-195.md` version 2 after one D-250 (4) (b)
+  check): **Q-195 (a)**: he turned on the repository's workflows in GitHub's Actions tab, so a push runs
+  `.github/workflows/check.yml`. Before it no push or pull request had ever started a run, though GitHub listed the
+  workflow as `active` after the push of `main` (12:17) and Actions were on (`actions/permissions`). The session reads
+  the first run with `gh run list --repo adrianmalata/limen` and `gh run view <id>` and records its time and conclusion
+  in `## State` as R-269's proof (`changes.md` R-269's Measurement names M-10); a failure that is not the time limit is
+  a finding for Adrian (R-269 `ticket.md` → Out of scope). Rejected: (b) CI off, which leaves R-269 without its proof
+  for good; (c) after the deployment, which only moves the proof. Check: `gh run list --repo adrianmalata/limen`; `## State`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7009,18 +7018,20 @@ also on the installed copy), the hook installed again, review PASS in round 1, f
 The push of `main` by D-286 (1): `git push origin 617b2a0d…:refs/heads/main` → `3b5edd7c..617b2a0d`; D-286's check
 `git ls-remote origin refs/heads/main` = `git rev-parse 'a1.0.0^{commit}'` = `617b2a0d4cb1b130e5a2eacb50f7004b88802be1`.
 After it GitHub lists the workflow `check` (`active`, made at 12:17:56, the push's minute), still no run at 12:20, and
-Actions are on (`actions/permissions`); so R-269's first run on GitHub's runner stays `unmeasured`, and Q-195 stays
-Adrian's. Private vulnerability reporting is still off (9.5, `{"enabled":false}`).
+Actions are on (`actions/permissions`). Private vulnerability reporting is still off (9.5, `{"enabled":false}`). Q-195
+asked again in the form of D-250 (the sheet `.night/sheets/Q-195.md`, version 2 after one independent check that
+found wrong times, a conditional pro of (a) and the hook that refuses new branches); Adrian, about 14:25: "Actions
+Enabled" (D-289, (a)); no run yet at 14:26, so this entry's push is the first trial of the check on GitHub's runner.
 
 Next (for `limen-rebuild-133`'s successor, or itself while its context allows; every ticket of stages 1–9 `done`, R-268–R-271 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` on
 `Stage 9: close`):
-0. First read `## Vision` (D-259 (1)), then D-285–D-288.
-1. Q-195 waits for Adrian (asked by `limen-rebuild-132` with a push, about 03:40): whether he turns on the
-   repository's workflows in GitHub's Actions tab, (a) recommended, (b) CI stays off and R-269's proof stays
-   `unmeasured`, (c) after a1.0.0. His answer goes to a new D-NNN. It blocks nothing: once the workflows are on, read
-   the first run of a push with `gh run list --repo adrianmalata/limen` and `gh run view <id>` and record its time and
-   conclusion; a failure that is not the time limit is a finding for Adrian (R-269 `ticket.md` → Out of scope).
+0. First read `## Vision` (D-259 (1)), then D-285–D-289.
+1. D-289: read the first run of the check on GitHub's runner (from this entry's push on) with `gh run list --repo
+   adrianmalata/limen` and `gh run view <id>`, and record its time and conclusion in `## State` (R-269's proof); a
+   failure that is not the time limit is a finding for Adrian (R-269 `ticket.md` → Out of scope). If no run starts,
+   tell Adrian what the API shows. Before work on a new branch the clone's `pre-push` hook needs a change: it lets
+   through only `adrian-rebuild` (Adrian's to decide with that work).
 2. Done: D-286 (1)'s `Tools:` change (`8bb3cb67`) and the push of `main` to `a1.0.0`, checked. From here on the hook
    refuses every push of `main`; work after a1.0.0 goes on new branches (D-282 (3)).
 3. Gate 5.9's summary to Adrian (`## Stages` → Closing a stage, step 5), with R-268–R-271, A-119–A-122 and the
