@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-294, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
+(D-001–D-295, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 20.12.2026: 273 z 273
 ticketów zamkniętych, trwa zamknięcie etapu 9 i przebudowy (cold read planu i `changes.md` zrobiony, odpowiedzi
@@ -10,7 +10,8 @@ R-272 (pierwszy przebieg CI padł na runnerze, A-123, D-290) zrobiona; jej przeb
 4654 (wyścig `mkfifo` w fake engine, A-124, D-291), więc przed tagiem R-273, zrobiony; przebieg CI na jego commicie
 zielony, bramka zielona, commit `Stage 9: close (a1.0.1)` i tag a1.0.1; wyjątek hooka na a1.0.1 i drugi push `main` zrobione;
 bramka 5.9: Adrian wybrał zamknięcie przebudowy po kontrolach seata przy wdrożeniu
-a1.0.1 (D-293); zostało to wdrożenie z Adrianem, a znalezisko z niego to poprawka etapu 9;
+a1.0.1 (D-293); zostało to wdrożenie z Adrianem, a znalezisko z niego to poprawka etapu 9; przegląd przebudowy (D-294)
+zrobiony, a jego pytania Q-198 i Q-199 rozstrzygnięte w D-295 (token gh do zawężenia do Actions na końcu okna, A-125 przyjęte jako ryzyko);
 Adrian włączył workflow GitHub Actions, D-289). -->
 
 
@@ -4002,6 +4003,34 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   decisions, failures and cost; what is left; a verdict of at most ten sentences; a cold read. A problem the review finds
   is a finding for Adrian (a fix of stage 9 by D-293, or work after the rebuild), not a change made by the review.
   Check: `node adrian-rebuild/evidence/rebuild-review/check-report.mjs`; `evidence/rebuild-review/review.md`.
+- 2026-12-20 D-295 (Adrian, about 21:35: "Q-198 b, Q-199 a", to Q-198 and Q-199, asked by `limen-rebuild-135` with a
+  push; the sheet `.night/sheets/Q-198.md` version 3 after two D-250 (4) (b) checks): (1) **Q-198 (b)**, A-004's
+  remainder (report §2.3): the agents' read-only GitHub token is narrowed on GitHub to Actions read, with the Metadata
+  read GitHub requires, and without Contents, by Adrian at the end of a1.0.1's deployment window (`## Deployment` →
+  9.6). Limen's runtime reads only Actions with it (the sweep's check runs, `src/runtime/checks-step.ts`; the wake's
+  `gh api` commands, `src/project/project-wake.ts`); Contents serve only a new project's clone, `seat-check.mjs`'s
+  `githubMain` and the GitHub module, which is off on the seat. The rest, the narrowed token readable by a job in a file
+  or a keyring, is accepted as a risk. The texts go into the first fix of stage 9 or work after the rebuild: the entry
+  in `SECURITY.md` → Accepted risks; `githubMain` reading GitHub's `main` with the read-only key the watch of `main`
+  already uses; `docs/seat/agent-setup.md` (the clone before the narrowing, Contents back for the GitHub module, the
+  token's four repositories). Until then the lines of `seat-check.mjs` that call `githubMain` (5.22 in `before`, `owner`,
+  `publish`) fail when run, which is known and no finding. Settled by the session under D-183, Adrian's to overturn:
+  the sheet's removal of `limen-scratch` and `limen-group-proof` from the token waits until they leave the seat's
+  register, since the runbook still uses them (the trial route, 9.3) and the sweep reads each published project's
+  check runs with this token (`docs/seat/README.md` → the copy). Why: z. 14, and no job needs Contents, unlike the
+  Claude login that G2 accepted because every job runs on it. Rejected: (a) the risk accepted for good; (c) the
+  narrowing as a fix of stage 9 before the deployment, a cycle before the window for what (b) gives without it; (d) a
+  time limit on the token, which reads the code until it ends. (2) **Q-199 (a)**: finding A-125 (high), the egress proxy
+  admits by host name, is accepted as a risk; `SECURITY.md` names it among its accepted risks and states G2's reason as
+  it holds (traffic only to the listed hosts, with any credential), with its revisit condition, in the same fix or work
+  as (1). Rejected: (b) TLS interception of GitHub and npm, which leaves the model's API carrying the same data; (c)
+  interception of every host, which puts a CA of the seat and a copy of its login into every model call, untested with
+  Claude Code; (d) a byte count, which catches no token. (3) **Record corrections**: the agents' token reads four
+  repositories (synchronizer, ledger, `limen-scratch`, `limen-group-proof`), not the one `PROJECT_REPO` of
+  `docs/seat/agent-setup.md`; where the present token is stored is not recorded, since step 3.10 read the token that
+  a0.5.0's window replaced, so the review's "a path step 3.10 found unused on the seat" (report, Verdict 2 and §2.3)
+  holds for that older token only; the report stays as committed. Check: `audit.md` → A-004's Note, A-125;
+  `## Deployment` → 9.6; `## State`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -6841,6 +6870,16 @@ the seat only once the GitHub module is connected, which it is not (5.17).
   (Settings → Security → Private vulnerability reporting), since `SECURITY.md` offers contact only through a private
   GitHub report (T-21 (4)); it was off on 2026-12-18 (the sheet of Q-186, item 3). Check: `gh api
   repos/adrianmalata/limen/private-vulnerability-reporting` → `{"enabled":true}`.
+- **9.6** (D-295, Q-198 (b)) At the end of a1.0.1's deployment window, after the runbook's step 20 (9.5); no
+  seat-check block after step 3's `before`, the next day's `reboot` included, calls `githubMain`. (1) A seat read first: the egress proxy's journal for the days before the window, its lines `allowed github.com`. Limen's runtime
+  calls only `api.github.com` and the hosts of Actions' logs, and `seat-check.mjs`'s `before` block, the only one that
+  runs `git ls-remote` as the agents' account, last ran at a0.8.0's deployment. So such a line means that something else
+  on the account uses git or the web to `github.com`, and it goes back to Adrian before (2). (2) Adrian edits the
+  agents' fine-grained token on GitHub: Actions read and Metadata read only, Contents removed, its repositories kept while
+  they are registered projects. (3) Check, as the agents' account: `gh api` of a project's Actions runs exits 0, and
+  `git ls-remote origin` in a project fails; the sweep's next run reads the check runs as before. Until the first fix of
+  stage 9 or work after the rebuild changes `githubMain`, the lines of `seat-check.mjs` that call it (5.22 in `before`,
+  `owner`, `publish`) fail when run: known, no finding. The paste-ready commands are in the session's runbook of a1.0.1.
 
 ## Measurement
 
@@ -7108,24 +7147,25 @@ so it can follow the deployment window's last seat-check block, with `seat-check
 the first fix of stage 9 or after the rebuild. Record corrections found on the way: the agents' token reads four
 repositories (synchronizer, ledger, `limen-scratch`, `limen-group-proof`), not one; where the present token is stored is
 not recorded, since step 3.10 read the token before a0.5.0's (the report's §2.3 "found unused on the seat" holds for that
-older token only). Recommendations: Q-198 (b), Q-199 (a); asked about 21:15 with a push.
+older token only). Recommendations: Q-198 (b), Q-199 (a); asked about 21:15 with a push. At Adrian's request the
+session summed up the review's verdict (report → Verdict) and the difference between the original Limen and a1.0.x.
+Adrian, about 21:35: "Q-198 b, Q-199 a" (D-295): the token's narrowing is step 9.6 of `## Deployment`, after the
+runbook's step 20; A-125 (high) in `audit.md`, `accepted-risk`; A-004's Note names the remainder's disposition;
+the texts of both go into the first fix of stage 9 or work after the rebuild, with N-1–N-4.
 
 Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
 `617b2a0d`, never deployed; `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`,
 GitHub's `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-294.
-1. D-294 done (the report's summary went to Adrian from `limen-rebuild-134`). Q-198 (A-004's remainder: the agents'
-   read-only GitHub token readable by every job) and Q-199 (the egress proxy admits by host, so a foreign credential
-   carries data out) asked with the sheet `.night/sheets/Q-198.md` version 3: record the answers as D-295 (Q-199 as
-   finding A-125 in `audit.md`, with the record corrections of the entry above); under Q-198 (b) the narrowing is
-   Adrian's step after the runbook's `reboot` block, preceded by a seat read of `allowed github.com` lines in the
-   proxy's journal, and the texts (`SECURITY.md`, `seat-check.mjs`'s `githubMain`, `agent-setup.md`) go into the first
-   fix of stage 9 or work after the rebuild. Neither answer holds the deployment. Then D-293:
+0. First read `## Vision` (D-259 (1)), then D-285–D-295.
+1. D-294 and D-295 done. The texts D-295 owes (`SECURITY.md`: the narrowed gh token and A-125 among the accepted
+   risks, G2's reason as it holds; `seat-check.mjs`'s `githubMain` with the watch's read-only key and its test;
+   `docs/seat/agent-setup.md`) and N-1–N-4 of the report go into the first fix of stage 9 if the deployment yields one,
+   else into work after the rebuild. The deployment, D-293:
    the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
    sends step 1 when he writes that he is there, then one step at a time, each read in full before it is sent, and reads
    his results (D-106, D-147); its 5 `TODO(sesja)` items: E2 and 9.2's worker with Adrian (the worker before 9.2), 9.1's
-   same-task values and M-02's project from the seat's readings, the restore of `.limen/picture/` before any rollback.
+   same-task values and M-02's project from the seat's readings, the restore of `.limen/picture/` before any rollback; after its step 20, step 9.6 (D-295; the runbook's step 20a: the proxy journal read, then Adrian narrows the gh token).
    A failed seat step or a finding is a fix of stage 9 (D-293: ticket, gate, run on GitHub's runner, tag a1.0.2, hook's
    `release_sha`, push of `main`) or the rollback of 0.7, Adrian's choice. Once 9.0's seat-check blocks, 9.2 and 9.3
    pass, the session writes the close of the rebuild in `## State` and commits it.

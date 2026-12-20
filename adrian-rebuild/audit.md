@@ -37,8 +37,8 @@ zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-
 tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
 sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288) oraz A-123 (pierwszy przebieg CI pada na runnerze
 GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290) i A-124 (`block` fake engine'a gubi
-`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); razem fix 113,
-accepted-risk 1, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
+`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); razem fix 113,
+accepted-risk 2, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -555,7 +555,7 @@ intents: `evidence/audit-pass2/history.md`.
 - Candidates: S-02
 - Status: new
 - History: no source in the pass-2 set names this mechanism.
-- Note: Pi jobs get `--approve` (the Pi profile sets `projectTrust: true`, `src/runtime/engine.ts:38`); OMP jobs get `--auto-approve` (`src/runtime/engine.ts:50`). What `--approve` permits in Pi is To verify (Q6), so "approvals bypassed" is certain only for OMP. The seat keeps `gh auth login` on the worker account (`docs/seat/README.md:20`); whether a job can read that credential as a file is To verify (Q4).
+- Note: Pi jobs get `--approve` (the Pi profile sets `projectTrust: true`, `src/runtime/engine.ts:38`); OMP jobs get `--auto-approve` (`src/runtime/engine.ts:50`). What `--approve` permits in Pi is To verify (Q6), so "approvals bypassed" is certain only for OMP. The seat keeps `gh auth login` on the worker account (`docs/seat/README.md:20`); whether a job can read that credential as a file is To verify (Q4). After the rebuild (the review of D-294, report §2.3): a job can read the agents' read-only gh token, in a file or a keyring, and no record accepted it; Adrian's answer to Q-198 (b) narrows that token to Actions on GitHub at the end of a1.0.1's deployment window and accepts the rest (`plan.md` D-295).
 - Decision: fix — T1: the job environment is an allow-list, not a deny-list; no `LIMEN_COORDINATOR`; `gh` and git in a job have no logged-in credential helper. Limen supports B2c: the researcher role starts through an external launcher on another account; its result is accepted from a results directory as data. Seat side: G2.
 
 ### A-005 Reaper marks a job "process group gone" while its engine group still runs, then prune removes the live engine's worktree
@@ -2681,6 +2681,37 @@ intents: `evidence/audit-pass2/history.md`.
   tests' own helpers, R-270, R-271).
 - Note: Added by `limen-rebuild-134` under D-183 and D-186 by D-133's method, as A-122 was (`plan.md` D-291).
 - Decision: fix — R-273 (D-291).
+
+### A-125 The egress proxy admits by host name, so a job holding another account's credential for a listed service sends data out
+- Area: security
+- Severity: high
+- Location: `src/runtime/wrapper.ts:193-210`
+- Evidence: at a1.0.1 the agents' account reaches the network only through Limen's proxy (`seat/egress-proxy.ts`), which
+  accepts only `CONNECT <host>:443` for a listed name and then passes the bytes both ways without reading the TLS inside
+  (`docs/seat/README.md` → Egress; D-175). The list (`seat/egress.ts`, `EGRESS_HOSTS`) holds services that accept writes
+  made with a credential, among them Anthropic's API, GitHub (`github.com`, `api.github.com`) and npm's registry; Maven's
+  hosts and `codeload.github.com` only serve files. So on a listed service the proxy can tell neither a read from a write
+  nor whose credential a request carries. B2c names GitHub's entry "GitHub read", and the accepted-risk reason of G2
+  ("there is no push credential and no open network", in `SECURITY.md` at a1.0.1) holds for the account's own credentials
+  only. No record named this path before the review of D-294; the nearest are the README's line on fronting under
+  Egress and R-056's Out of scope ("Inspecting TLS … which B2c accepts"). At rebuild-base the job's process had an open
+  network and the spawner's whole environment (the Location, A-004).
+- Rule: z. 14
+- Verdict: partial
+- Direction: accepted, not changed (D-295): `SECURITY.md` names the risk among its accepted risks and states G2's reason
+  as it holds (traffic only to the listed hosts, with any credential), with the condition that brings it back; closing
+  it needs TLS interception of every host, the model's API included, with a CA of the seat and a copy of the seat's
+  login in the proxy.
+- Scenario: Text that a job's model follows, or a dependency's code that a job runs, brings a credential of another
+  account for a listed service and sends the checkouts, the job records or the readable credentials (the Claude login,
+  the gh token) off the seat through the proxy, past the research scanner that B2c puts on the one path it expected.
+- Candidates: none (found by the review of D-294, 2026-12-20, while the session checked the pros and cons of Q-198)
+- Status: new
+- History: Related: A-004 (the open network of a job), A-103 (data out through the resolver, which B2c meant to stop),
+  R-056 (the proxy), D-175 (its design), Q-198 (the gh token this path can carry).
+- Note: Added by `limen-rebuild-135`; the mechanism is named without a recipe (the rebuild prompt: the repository is
+  public). Adrian's answer to Q-199 (a) accepts it (`plan.md` D-295).
+- Decision: accepted-risk (Adrian, Q-199 option a, D-295) — Closing it needs TLS interception of every host, the model's API included, which puts a CA of the seat and a copy of the seat's login into every model call; a narrower interception of GitHub and npm leaves the model's API, through which the same data leaves, and a byte count catches no token; the text of `SECURITY.md` goes into the first fix of stage 9 or work after the rebuild. Revisit when: the agents' account holds data worth more than the projects' code.
 
 ## Pass 2: hypotheses from the owner's analysis
 
