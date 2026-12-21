@@ -7159,47 +7159,46 @@ repository not granted."), exit 128, after. limen-group-proof's line read nothin
 name from the copy's repository file (`/var/lib/limen/published/<id>.repository`, `src/runtime/checks-step.ts`), which
 the next read uses for every published project: its four lines, by the repository files, all `gh exit 0`
 (limen-scratch 34 runs, ledger 17, limen-group-proof 0, synchronizer 39). Step 20a done; D-295 (1)'s narrowing holds,
-and the `githubMain` lines of `seat-check.mjs` now fail when run, as D-295 says. Next: step 21 (`reboot`).
+and the `githubMain` lines of `seat-check.mjs` now fail when run, as D-295 says. Step 21 (`reboot`), as root, about
+19:00 UTC: 17 pass, 0 fail, 1 look (5.11's Herdr pane after a reboot; no reboot since the deployment, so nothing to
+look at); each of the four projects' daily steps ran since the deployment; the four coordinators registered in this
+boot, no wake owed at their starts; the owner channel's and the alerts' timers, the egress rules and both sweep timers
+active. **The close of the rebuild (D-293).** The seat checks of a1.0.1's deployment passed: 9.0 (blocks `deploy`
+14/0/1, `before` 9/0/1, `engine` 15/0/1, `coordinator` 62/9/17 and, with team-2's worker running, 65/6/17, each FAIL of
+a known kind; `limen migrate` in the three projects; the trial route F013 to its land; `reboot` 17/0/1), 9.3 (R-223
+measured on Pi 1.5.1) and 9.2 (the group on F003 with team-2's worker, landed and closed; R-221 measured); 9.5 and 9.6
+are done. Still `unmeasured`, with their causes: R-207 (team-2 waited for its worker inside one tool call and did not
+end its run, so no hold occurred), R-213 (the steer reached team-2 in that call's result, so the steer of a busy team
+job works and that of a held one is unread), R-204 (no tool with an `outputSchema` ran, so no `structuredContent` was
+there to keep) and R-220 (no compaction after the deployment). No seat step failed for a cause in Limen and the window
+gave no finding (9.2's first run and `TICKET_NOT_ACTIVE` were the runbook's order, as the entry before says), so there
+is no fix of stage 9 and no a1.0.2: D-295's texts and N-1–N-4 of the review's report go into work after the rebuild,
+with the window's two candidates (`group start --workers N` could say that unlanded work will refuse the workers;
+`group start` on a `planned/` ticket could refuse it or start it, as a worker spawn does). a1.0.1 is the rebuild's
+last tag, deployed and GitHub's `main`.
 
-Next (for `limen-rebuild-136`, by day, with Adrian at the seat; every ticket of stages 1–9 `done`, R-268–R-273 included;
-`course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
-`617b2a0d`, never deployed; `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`,
-GitHub's `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-295.
-1. D-294 and D-295 done. The texts D-295 owes (`SECURITY.md`: the narrowed gh token and A-125 among the accepted
-   risks, G2's reason as it holds; `seat-check.mjs`'s `githubMain` with the watch's read-only key and its test;
-   `docs/seat/agent-setup.md`) and N-1–N-4 of the report go into the first fix of stage 9 if the deployment yields one,
-   else into work after the rebuild. The deployment, D-293, is under way, with Adrian at the seat: a1.0.1 deployed;
-   steps 1–16 and 20 done, 9.3 passed, 9.2 run twice (the entry above holds every id and reading). Left, in order:
-   (a) Adrian pastes the coordinator's end of step 17 for F003 (review PASS of `…-review-r1-6d036414`, `limen land` of
-   `…-group-land-f09e5800`, `limen group close 221ef916-74de-4401-bce8-a24b66ad8c4d`) and the R-204 read the session
-   sent him (the lines of team-2's session `2026-12-21-f003-team-2-claude-opus-5-5-draf-c8055e5c` that hold
-   `structuredContent`, whether each holds the delivery header); R-204 is measured when a tool result with a delivery
-   keeps a `structuredContent` its tool gave, unmeasured when no such tool result occurred; (b) step 19 (R-220: Claude
-   Code session files with a compaction summary; none means R-220 stays `unmeasured`, D-288 (5)); (c) step 20a (9.6,
-   D-295: the proxy journal read, then Adrian narrows the gh token; `allowed github.com` lines of about 21:02 UTC on
-   2026-12-20 come from step 3's `before` block); (d) step 21 (`reboot`) once each project's daily steps ran since
-   2026-12-20 21:02 UTC. Then the close of the rebuild by D-293: 9.0's blocks, 9.2 and 9.3 passed, with R-207, R-213
-   (and R-204, R-220 if so) recorded as still unmeasured with their causes, and the window's two candidates for work
-   after the rebuild (group start and unlanded work; group start on a `planned/` ticket). The runbook's own text
-   follows, as it stood:
-   the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
-   sends step 1 when he writes that he is there, then one step at a time, each read in full before it is sent, and reads
-   his results (D-106, D-147); its 5 `TODO(sesja)` items: E2 and 9.2's worker with Adrian (the worker before 9.2), 9.1's
-   same-task values and M-02's project from the seat's readings, the restore of `.limen/picture/` before any rollback; after its step 20, step 9.6 (D-295; the runbook's step 20a: the proxy journal read, then Adrian narrows the gh token).
-   A failed seat step or a finding is a fix of stage 9 (D-293: ticket, gate, run on GitHub's runner, tag a1.0.2, hook's
-   `release_sha`, push of `main`) or the rollback of 0.7, Adrian's choice. Once 9.0's seat-check blocks, 9.2 and 9.3
-   pass, the session writes the close of the rebuild in `## State` and commits it.
+Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
+`658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
+0. First read `## Vision` (D-259 (1)), then D-285–D-295 and the close in the entry above.
+1. The rebuild is closed (D-293). What follows is work after the rebuild, Adrian's to start (D-282 (3), D-285 (8)).
+   Its material: D-295's texts (`SECURITY.md`: the narrowed gh token and A-125 among the accepted risks, G2's reason as
+   it holds; `seat-check.mjs`'s `githubMain` with the watch's read-only key and its test, since its lines fail since
+   9.6; `docs/seat/agent-setup.md`: the clone before the narrowing, Contents back for the GitHub module, the token's
+   four repositories); N-1–N-4 of the review's report (`evidence/rebuild-review/`); the window's two candidates (the
+   entry above); the 44 open points of class (a) and the 87 open review notes of `evidence/gate-5.9-inventory.md`
+   (D-285 (8)); Adrian's file of v1.x candidates (D-260 (3)).
 2. The `pre-push` hook lets through only `adrian-rebuild` and `main` at `a1.0.1`'s SHA: any further push of `main`,
-   and work on a new branch after the rebuild (D-282 (3), D-285 (8)), needs a `Tools:` change of it first, Adrian's to
-   decide with that work.
-3. Done: D-286 (1)'s push of `main` to `a1.0.0` (`8bb3cb67`) and D-290's to `a1.0.1` (`8fba8a41`), each checked.
+   and work on a new branch after the rebuild, needs a `Tools:` change of it first, Adrian's to decide with that work.
+3. 9.1's measurements on the projects' first work after the resumption, by the runbook's steps 22–25
+   (`.night/seat-a1.0.1-runbook.md`; E2 written with Adrian first, D-159 (2)), with its `TODO(sesja)` items: 9.1's
+   same-task values and M-02's project from the seat's readings; the restore of `.limen/picture/` before any rollback.
 4. Stray: `/tmp/claude-1000/s/477655226408/scratchpad/head-copy` (`limen-rebuild-132`'s scratchpad, which a reboot
    clears).
 5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
    on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
-   limit; in 9.2 R-204, R-207 and R-213, R-220 unless a compaction happens (D-288 (5)), in 9.3 R-223's real no-login
-   end. Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran
+   limit; from 9.2, R-204, R-207, R-213 and R-220, each with its cause in the entry above (R-223 was measured in 9.3).
+   Repeat `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot` (root) once each project's daily steps ran
    after a deployment: its three 5.0 lines failed on 2026-12-13 only because they had not run yet.
 6. Stray files for Adrian (`rm` and `mv` are denied to the sessions): `~/.cache/limen-rebuild-gate/r264-before-01GQPp`
    (55 MB; `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`), `/tmp/r214-round2-fails-before.txt` and
