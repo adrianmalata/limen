@@ -7195,7 +7195,26 @@ on Pi 1.5.1), and the alerts sent `limen-group-proof failed:launch <job>` to the
 owner change `26a93eb` (`maxJobs` 4, the worker's route for every team) by Adrian's `land-owner` at 17:58, brought into
 the agents' `main` by the sweep at 18:00:05 and published at 18:00:11. Settled by the session under D-183 for 9.2 (the
 runbook's `TODO(sesja)` of step 15): the coordinator asks the teams for their worker by `limen group share` right after
-`group start`, and the optional steer to the worker (a finding for R-221) is sent; F002 stays as committed.
+`group start`, and the optional steer to the worker (a finding for R-221) is sent; F002 stays as committed. 9.2's
+first run (group `9e6fcaf7-fc2f-46f8-a09b-726804d65c2f` on F002, 18:04–18:06 UTC) had no worker: every team's
+`limen spawn` of its worker was refused `UNLANDED_WORK` by the unlanded jobs of 9.3's group, closed in step 13 — the
+documented rule (`docs/commands.md` → Unlanded work first), so the runbook's order was the fault, not Limen's; the
+coordinator landed it by `group land` (land job `…-36f15fae`), review PASS round 1, `limen land` refused once
+`TICKET_NOT_ACTIVE` (the runbook started the group on a `planned/` ticket; `next` named `limen ticket start F002`),
+then exit 0 (merge `6d8f0e1`, close `3d93324`), group closed. Candidates for work after the rebuild: `group start` with
+`--workers N` could say that unlanded work will refuse the workers, and could refuse or start a `planned/` ticket as a
+worker spawn does. With Adrian's consent (his "no jak trzeba", about 18:11 UTC) the coordinator abandoned the four
+unlanded jobs of both F002 groups (`limen/abandon/…`), committed F003 ("lerp blends two numbers by a fraction") and
+started it in `active/` (`0c84a99`, published 18:13:26). 9.2 again: group `221ef916-74de-4401-bce8-a24b66ad8c4d` on F003,
+started 18:15:05; team-2's job `2026-12-21-f003-team-2-claude-opus-5-5-draf-c8055e5c` launched its worker
+`2026-12-21-write-test-lerp-test-ts-for-work-6fd19254` (running at 18:15:43, done at 18:16:21 after 37 s); steers at
+18:15:48 to the team job (while its worker ran) and 18:15:49 to the worker, both exit 0; the worker shared
+"Worker finding: …" (the group's events, `00000007-…json`). Block `coordinator` during the worker: 65/6/17, the four
+lines that need a running job now pass (5.9, 5.19's process form, 5.20's two job-scope variables); the 6 FAILs are the
+four probes not set up and the fixture's missing `CLAUDE.md` (5.4, 5.8); M-14 for the worker: 3.6 s from spawn to its
+first turn. Next in the window: step 17 for F003 (wake, `group land 221ef916…`, review, land, close), step 18 with these
+ids (`ID_GRUPY_92` = `221ef916-74de-4401-bce8-a24b66ad8c4d`, `ID_JOBU_ZESPOLU` = team-2's job above), step 19, step 20a,
+then step 21.
 
 Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
