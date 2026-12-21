@@ -7157,7 +7157,9 @@ off, Actions and Metadata read, its repositories kept). The agents' check before
 repository not granted."), exit 128, after. limen-group-proof's line read nothing either time: its checkout has no
 `origin`, so the session's loop asked for an empty repository name (404), a fault of the command; the sweep takes the
 name from the copy's repository file (`/var/lib/limen/published/<id>.repository`, `src/runtime/checks-step.ts`), which
-the next read uses for every published project.
+the next read uses for every published project: its four lines, by the repository files, all `gh exit 0`
+(limen-scratch 34 runs, ledger 17, limen-group-proof 0, synchronizer 39). Step 20a done; D-295 (1)'s narrowing holds,
+and the `githubMain` lines of `seat-check.mjs` now fail when run, as D-295 says. Next: step 21 (`reboot`).
 
 Next (for `limen-rebuild-136`, by day, with Adrian at the seat; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
