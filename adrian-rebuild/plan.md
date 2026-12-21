@@ -7134,8 +7134,16 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 
 `limen-rebuild-136` (2026-12-21, from about 19:20 CET): `close-previous` stopped `limen-rebuild-135`'s `claude`
 process; `log-previous` moved its entry. The session read `## Vision` and D-285–D-295, and the runbook's steps 17–21.
-It waits for Adrian's paste of the coordinator's end of step 17 for F003 (review, `limen land`, `group close`) and of
-the R-204 read `limen-rebuild-135` sent him at its handover (team-2's session lines that hold `structuredContent`).
+Step 17 for F003 ended before the takeover: the reviewer `…-review-r1-6d036414` gave `PASS`; `limen land
+2026-12-21-f003-lerp-blends-two-group-land-f09e5800` at 18:20:28 UTC, exit 0 (`main` from `b8df8c95` to the merge
+`a6cf5b7e`, F003 closed in `7153ff4`, the job branch deleted); `limen group close 221ef916-74de-4401-bce8-a24b66ad8c4d`
+at 18:20:30, exit 0; the board's Now and Next empty, `7153ff4abce4` published. R-204's read: no line of team-2's
+session holds `structuredContent`. Record correction of `limen-rebuild-135`'s entry: in step 18's output the five paths
+under the `grep -l` lines belong to the `Coordinator note:` search (two logs, three sessions), and `grep -l
+'structuredContent'` over every session of the group proof printed nothing, so no session there holds the key. In Pi
+1.5.1 only a tool with an `outputSchema` (an MCP or extension tool) sets `structuredContent` (`pi-agent-core`
+`dist/types.d.ts`, `AgentToolResult`), and the group's members ran none, so no tool result with a delivery had one to
+keep: R-204 stays `unmeasured` on the seat for that cause, its keeping shown only by its test. Next: step 19 (R-220).
 
 Next (for `limen-rebuild-136`, by day, with Adrian at the seat; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
