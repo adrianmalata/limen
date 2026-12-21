@@ -7229,7 +7229,7 @@ team-2's session file but in no entry with a delivery (their keys: role, toolCal
 durationMs, timestamp), so one more read places it. Handover to `limen-rebuild-136` at about 50 % of context, mid-window,
 after this read (D-167).
 
-Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
+Next (for `limen-rebuild-136`, by day, with Adrian at the seat; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
 `617b2a0d`, never deployed; `a1.0.1` = `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`,
 GitHub's `main` at it):
