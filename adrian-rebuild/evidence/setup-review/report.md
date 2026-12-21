@@ -2,15 +2,16 @@
 narzędziami i hookami w `adrian-rebuild/` i `.claude/`), jako setupu naprawczo-przebudowującego: czym jest, co w nim
 działało i ile kosztowało, które mechaniki mają dowód wartości, które Limen a1.0.1 już ma w kodzie i co z tego
 wynika dla trybu naprawy-przebudowy w `limen-adrian`. Powstała na prośbę Adriana z 21.12.2026 z czterech inwentarzy
-w `sources/`, poprawiona po dwóch niezależnych sprawdzeniach arkusza Q-200. Stan: gotowa; kolejność (najpierw Limen czy
-projekty) czeka na decyzję Adriana (Q-200). -->
+w `sources/`, poprawiona po dwóch niezależnych sprawdzeniach arkusza Q-200. Stan: gotowa; Adrian odpowiedział na Q-200 w
+D-297 (najpierw projekty; plan trybu teraz, budowa w późniejszej partii), co odwraca §5.1 (1). -->
 
 # The rebuild setup as a repair-rebuild setup
 
 2026-12-21, `limen-rebuild-136`, at `6b3b102a`. Adrian asked for an analysis of this setup (the WSL folder `limen`)
 as a repair-rebuild setup, because he is weighing building its best mechanics into `limen-adrian` (Limen after the
 rebuild, D-111) as a repair-rebuild mode. Revised after the independent check of the sheet Q-200 (D-250 (4) (b)),
-two checks by fresh readers, which corrected facts, added options and narrowed the question (§5).
+two checks by fresh readers, which corrected facts, added options and narrowed the question (§5). Adrian's answer is D-297 in `plan.md`: the projects first, and a comprehensive
+implementation plan of the mode now, built later in one batch, which overturns §5.1 (1).
 
 ## Verdict
 

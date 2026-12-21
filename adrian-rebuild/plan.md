@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-296, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
+(D-001–D-297, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 21.12.2026: 273 z 273
 ticketów zamkniętych; ostatni tag a1.0.1 (658fa45a) jest wdrożony na seacie i jest `main` na GitHubie; kontrole seata
@@ -4052,6 +4052,26 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   stray files that no longer exist leave it. (7) **The sweep's read** with the narrowed token (9.6 (3)): the session's
   `gh api` reads took the same repository files; the sweep's own read is recorded in `## State` when read. Check:
   `## State`; `## Deployment` → 9.6; `## Stages` → Stage 9.
+- 2026-12-21 D-297 (Adrian, about 21:40, to Q-200, asked by `limen-rebuild-136` with a push; the sheet
+  `.night/sheets/Q-200.md` version 3 after two D-250 (4) (b) checks; his words: "chciałbym żebyś przygotował
+  kompleksowy plan implementacji trybu naprawczo-przebudowującego do wcielenia do `limen-adrian`, ten plan będzie sobie
+  spokojnie czekał na swoją kolej, a ja teraz skupię się na projektach na seat, pozbieram uwagi z obecnej pracy z
+  `limen-adrian`, a potem zrobimy w jednym czasie: poprawki z uwag z pracy nad projektami, aktualne tematy zawarte w
+  pliku v1.x i ten plan. Chciałbym po prostu, żeby po wdrożeniu trybu, o którym mówię, setup na WSL nie był już używany
+  i potrzebny"): (1) **Q-200 (a)**: the projects first; he works on them on the seat and gathers remarks from that
+  work; step 9.1 runs on their first work, as D-260 (3) has it. (2) **One batch of Limen work, when he starts it**:
+  the fixes from the projects' remarks, the topics of his v1.x file and the repair-rebuild mode, together. The
+  ticket-level candidates (the flaky classification, a per-test fails-before) and the waiting work (D-295's texts, the
+  A-073 and A-100 remainders of D-296 (5), N-1–N-4) belong to that batch. (3) **A comprehensive implementation plan of
+  the mode is written now and waits** for the batch; nothing of it is implemented before. (4) **Its goal**: once the
+  mode is deployed, this WSL setup (the Claude Code main session on the laptop, `adrian-rebuild/tools/`,
+  `.claude/agents/`, its hooks and permissions) is no longer used or needed: every function it served, for the rebuild
+  and for Limen's own development, gets a home in Limen or is dropped with a reason. This overturns the setup review's
+  §5.1 (1) (the plan layer not built before a second repair-rebuild, z. 38): the plan layer is planned now and built in
+  the batch, by his decision. The session's reading of D-195 (2) under it: after the mode, Limen is developed through
+  Limen; how (for example Limen's repository as a registered project on the seat, its deployment as root his step) the
+  plan works out, asking him only what no source settles; the batch itself is the WSL setup's last work, since the mode
+  does not exist before it. Check: `## State` → Next; the plan's file once written; `evidence/setup-review/report.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7211,16 +7231,30 @@ the revisit signal "a second repair-rebuild is about to start"; optional pieces 
 as Q-200 (the sheet `.night/sheets/Q-200.md`, version 3 after two D-250 (4) (b) checks, which corrected the report
 and narrowed the question from the mode's shape to the order): the projects first, with the ticket-level candidates
 (flaky classification, per-test fails-before) and D-295's texts in his v1.x file and a revisit signal counted from
-the projects' records at 9.1 (recommended), both streams at once, or Limen first.
+the projects' records at 9.1 (recommended), both streams at once, or Limen first. Adrian, about 21:40 (D-297):
+the projects first; a comprehensive implementation plan of the mode is written now and waits for one batch, when he starts it,
+with the fixes from the projects' remarks and his v1.x topics; once the mode is deployed, this WSL setup is no
+longer needed. Handover to `limen-rebuild-137` at about 41 % of context, before the plan, a large new task (D-167).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
 0. First read `## Vision` (D-259 (1)), then D-285–D-296 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. The rebuild is closed (D-293). Q-200 waits for Adrian's answer (report `evidence/setup-review/report.md` §5.3): record
-   it as the next D-NNN with §5.1's settled points; under (b) or (c) the next question is D-195 (2). The projects may
-   resume now, when Adrian gives them work (D-260 (3), D-247 (2)).
+1. The rebuild is closed (D-293); Q-200 answered (D-297): the projects resume now, when Adrian gives them work. The
+   task now, by D-297 (3) and (4): write the comprehensive implementation plan of the repair-rebuild mode for
+   `limen-adrian`, which waits for the batch Adrian starts; implement nothing of it. Its standard: once the mode is deployed,
+   this WSL setup is no longer used or needed, so the plan gives every function the setup served (the rebuild's stages
+   0–6 of `input/prompt.md`: preflight, map, audit at a base, taste, plan, staged tickets with gates, tags and
+   deployments, close; the ticket protocol of `## Agents`; the tools of `adrian-rebuild/tools/`; decisions and questions;
+   night work; measurement; handover; Limen's own development, D-195 (2)) a home in Limen (core or the mode, off by
+   default, G1.10) or a reason to drop it, from the evidence of `evidence/setup-review/` (port what paid, redesign
+   what was weak, e.g. fails-before per test, drop the rest), within Limen's constraints (the coordinator commits no
+   files of its own, `maxJobs`, owner files only through the owner channel, no push credential, the shared Max window).
+   It names the bootstrap (the batch is the WSL setup's last work) and the criteria for retiring the setup, and puts to
+   Adrian only what no source settles, by D-250 sheets. Its form and place are the session's (a plan file under
+   `adrian-rebuild/`, with stages, tickets with sources, sizes and dependencies, and a cold read by fresh readers), and
+   the batch's other parts (the projects' remarks, his v1.x file) join it when he starts the batch.
    What follows is work after the rebuild, Adrian's to start (D-282 (3), D-285 (8)). Its material: D-295's texts
    (`SECURITY.md`: the narrowed gh token and A-125 among the accepted risks, G2's reason as it holds;
    `seat-check.mjs`'s `githubMain` with the watch's read-only key and its test, since its lines fail since 9.6;
