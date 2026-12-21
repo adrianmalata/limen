@@ -7148,7 +7148,10 @@ root: two session files of the agents' account hold Pi's compaction prefix, both
 from 2026-11-17 and 2026-11-29, before R-220 and the deployment; the research runs' newest session files are of
 2026-12-13 (23:37–23:43), none since and none compacted; no Pi session of the group proof or limen-scratch holds a
 `limen-fixed-text` message. No team job or research run compacted after the deployment, so R-220 stays `unmeasured`
-on the seat (D-288 (5)). Next: step 20a (9.6), its journal read first, the token's narrowing after it is read.
+on the seat (D-288 (5)). Step 20a (9.6), part 1, as root: since 2026-12-14 the proxy's journal holds one `allowed
+github.com` line, at 2026-12-20T21:02:23Z, step 3's `before` block (5.22); nothing else of the agents' account used
+git with GitHub, so the narrowing goes on. Next: part 2, Adrian narrows the agents' read-only token on GitHub, with the
+agents' check before and after it.
 
 Next (for `limen-rebuild-136`, by day, with Adrian at the seat; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
