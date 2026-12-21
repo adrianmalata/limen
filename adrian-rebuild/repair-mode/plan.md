@@ -202,10 +202,10 @@ questions that pass the threshold.
 
 ## 5. Limen developed through Limen
 
-- **Two repositories** (the split is this plan's proposal; what the public one shows is his, Q-A in §9). Development happens in a private repository, a registered project on the seat; the public
+- **Two repositories** (S-3 and Q-A in §9). Development happens in a private repository, a registered project on the seat; the public
   `adrianmalata/limen` gets releases only. This follows from F-3 and F-4: a land is published within a minute, and in a
   public repository that would make every commit of an agent a way out for data. A release
-  is, as recommended, one new commit on the public `main` that holds the private tree without `spec/`.
+  is one new commit on the public `main` that holds the private tree without `spec/`.
 - **Release.** A new owner-channel action, `release <project> <sha> <version>`. Its later timer runs do the rest: build the
   release commit, push it to a `candidate/` branch of the private repository, wait for the GitHub check there, scan its
   difference from the public `main` for secrets and for a list of words that root keeps on the seat (names that must not
@@ -304,7 +304,7 @@ message changes by a byte.
 | RM-54 | `seat/check.ts`, the frame: read-only allow-list, PASS, FAIL and LOOK, a report file that the agents' account can read | source D row 15, D-160 (3) | RM-50 | M | delegated |
 | RM-55 | The standing blocks of `seat-check.mjs` in it (before a deployment, after it, engine, coordinator, reboot); blocks of closed stages do not move | same | RM-54 | M | delegated |
 | RM-56 | The same-task runner as a root tool in `seat/`, on demand | D-195 (1), (3) | RM-50 | M | delegated |
-| RM-57 | Limen's project files: vision (V-1–V-9 with what Adrian changes), styleguide from the taste rules that still bind, limits, routes; drafted outside `spec/` and committed in RM-59's cutover, so none of it reaches the public repository | §5 | RM-50 | M | pair |
+| RM-57 | Limen's project files: vision (V-1–V-9 and the tenth sentence of Q-B), styleguide from the taste rules that still bind, limits, routes; drafted outside `spec/` and committed in RM-59's cutover, so none of it reaches the public repository | §5 | RM-50 | M | pair |
 | RM-58 | `docs/seat/`: Limen as a project, the private repository, release, deployment, return to an earlier release | §5 | RM-53, RM-55 | S | delegated |
 
 Stop rule: if RM-50 shows that the gate cannot run on the seat beside the projects, its result goes to Adrian with options
@@ -378,13 +378,13 @@ By D-183 and D-186, since a source settles each:
 - **S-5.** Hosted CI is a condition only for Limen's own releases.
 - **S-6.** The WSL setup builds B0 to B4; B5 is done on the seat (D-297 (4)).
 
-**For him at the batch's start, not before** (nothing waits for them until then; each goes out in the form of D-250):
+**Decided by Adrian** (2026-12-21, D-299: "obie domyślne opcje"): Q-A (1) and Q-B yes.
 
 - **Q-A. What the public repository shows of Limen's development.** (1) One commit per release, without `spec/`. Pro: no
   ticket, review or intermediate commit becomes public, and a scan hit never sits in published history. Con: outsiders see
   what changed, not why. (2) The whole history with tickets. Pro: the development stays as open as the rebuild was. Con:
   every remark from his projects that reaches a ticket is public for good, and one bad commit blocks every later release.
   (3) Only the private repository, with root deploying from it. Pro: one repository. Con: root needs a credential, and
-  "public and stays so" (`../input/prompt.md`) falls. Recommended after weighing these: (1). It turns on how much openness
-  is worth to him.
-- **Q-B.** Whether Limen's `spec/vision.md` gets a tenth sentence for G-2 (RM-57), since the vision is his.
+  "public and stays so" (`../input/prompt.md`) falls. Chosen: (1).
+- **Q-B. A tenth sentence of Limen's vision for G-2.** Chosen: yes; RM-57 writes it, in the sense "Limen is developed
+  through Limen itself, from ticket to release", and he lands it with the vision as an owner file.

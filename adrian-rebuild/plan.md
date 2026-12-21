@@ -4081,6 +4081,12 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   batch's start, not before: Q-A (what the public repository shows of Limen's development) and Q-B (a tenth vision
   sentence). Three fresh readers read it (one cold, one against the code and the decisions, one cold after the revision):
   11, 2 and 4 blocking remarks, all answered in the text. Check: `repair-mode/plan.md`; `## State` → Next.
+- 2026-12-21 D-299 (Adrian: "obie domyślne opcje", to Q-A and Q-B of `repair-mode/plan.md` §9, after he wrote that he did
+  not know what they meant and the session explained each with its default): (1) **Q-A (1)**: Limen's development history
+  stays in the private repository; the public one gets one commit per release, without `spec/`, after he confirms the
+  list of what goes out. Rejected: the whole history public; only a private repository. (2) **Q-B**: Limen's vision gets a
+  tenth sentence, that Limen is developed through Limen itself, from ticket to release; RM-57 writes it, and `## Vision` here
+  stays as it is. D-298's two open points are closed. Check: `repair-mode/plan.md` §5, §9, RM-53, RM-57.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7188,11 +7194,12 @@ its entry. The session wrote the plan of the repair-rebuild mode, `repair-mode/p
 of it. Three facts of the code shaped it: the gate's 30-minute limit is a constant, while Limen's own check took 38.7 min on
 GitHub's runner; the boundaries assume private project repositories, and Limen's is public; an unknown front matter key
 makes a ticket invalid for an earlier release. Not measured: Limen's gate on the seat (the plan's RM-50).
+Adrian answered the plan's two open questions with their defaults (D-299).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-298 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-299 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. The rebuild is closed (D-293); Q-200 answered (D-297): the projects resume now, when Adrian gives them work. The
    plan of the repair-rebuild mode is written (D-298, `repair-mode/plan.md`) and waits for the batch Adrian starts, which
