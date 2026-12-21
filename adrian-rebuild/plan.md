@@ -7214,7 +7214,20 @@ lines that need a running job now pass (5.9, 5.19's process form, 5.20's two job
 four probes not set up and the fixture's missing `CLAUDE.md` (5.4, 5.8); M-14 for the worker: 3.6 s from spawn to its
 first turn. Next in the window: step 17 for F003 (wake, `group land 221ef916…`, review, land, close), step 18 with these
 ids (`ID_GRUPY_92` = `221ef916-74de-4401-bce8-a24b66ad8c4d`, `ID_JOBU_ZESPOLU` = team-2's job above), step 19, step 20a,
-then step 21.
+then step 21. Step 17 for F003: the wake "0 open divergences"; `group land 221ef916…` → land job
+`2026-12-21-f003-lerp-blends-two-group-land-f09e5800` at `c7eaa07`; reviewer `…-review-r1-6d036414` spawned at
+18:19:37 (its PASS, `limen land` and `group close` still to read); every team's result says it read the checkpoint;
+team-1's and team-3's worker spawns were refused `MAX_JOBS` (4 of 4 slots: three teams and team-2's worker, as
+`maxJobs` 4 means); team-2's result says the steer reached it while its worker ran. Step 18 read: `workersPerTeam 1`,
+`fixed.md` beside every member, the worker's included; R-221 measured: "Worker finding:" reached team-2 only in a tool
+result (session entry 33, role `toolResult`, with the delivery header), and team-1's two sessions hold
+`findingsForToolResult` (the count at a turn's end); R-207 still unmeasured: team-2 did not end its run while its worker
+ran but waited in one tool call (entries 31→33, 18:15:43→18:16:16), so no hold occurred; R-213 still unmeasured: the
+steer of 18:15:48 reached team-2 at 18:16:16 (`steered:` in its log, line 27) in that tool call's result, not in a held
+run, so the steer of a busy team job works, the steer of a held one is unread; R-204 open: `structuredContent` occurs in
+team-2's session file but in no entry with a delivery (their keys: role, toolCallId, toolName, content, isError,
+durationMs, timestamp), so one more read places it. Handover to `limen-rebuild-136` at about 50 % of context, mid-window,
+after this read (D-167).
 
 Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
@@ -7224,11 +7237,20 @@ GitHub's `main` at it):
 1. D-294 and D-295 done. The texts D-295 owes (`SECURITY.md`: the narrowed gh token and A-125 among the accepted
    risks, G2's reason as it holds; `seat-check.mjs`'s `githubMain` with the watch's read-only key and its test;
    `docs/seat/agent-setup.md`) and N-1–N-4 of the report go into the first fix of stage 9 if the deployment yields one,
-   else into work after the rebuild. The deployment, D-293, is under way: a1.0.1 is deployed, steps 1–3, 5, 6 and 20
-   done (the entry above). The seat's Claude login is at its weekly limit until 2026-12-21 17:00 CET, so the window
-   goes on after that: step 4 again in full (`7` in each tab, the four starts, each coordinator's one-sentence answer),
-   then steps 7–19, then 20a (9.6), and step 21 (`reboot`) once each project's daily steps ran since step 3. The
-   runbook's own text follows, as it stood:
+   else into work after the rebuild. The deployment, D-293, is under way, with Adrian at the seat: a1.0.1 deployed;
+   steps 1–16 and 20 done, 9.3 passed, 9.2 run twice (the entry above holds every id and reading). Left, in order:
+   (a) Adrian pastes the coordinator's end of step 17 for F003 (review PASS of `…-review-r1-6d036414`, `limen land` of
+   `…-group-land-f09e5800`, `limen group close 221ef916-74de-4401-bce8-a24b66ad8c4d`) and the R-204 read the session
+   sent him (the lines of team-2's session `2026-12-21-f003-team-2-claude-opus-5-5-draf-c8055e5c` that hold
+   `structuredContent`, whether each holds the delivery header); R-204 is measured when a tool result with a delivery
+   keeps a `structuredContent` its tool gave, unmeasured when no such tool result occurred; (b) step 19 (R-220: Claude
+   Code session files with a compaction summary; none means R-220 stays `unmeasured`, D-288 (5)); (c) step 20a (9.6,
+   D-295: the proxy journal read, then Adrian narrows the gh token; `allowed github.com` lines of about 21:02 UTC on
+   2026-12-20 come from step 3's `before` block); (d) step 21 (`reboot`) once each project's daily steps ran since
+   2026-12-20 21:02 UTC. Then the close of the rebuild by D-293: 9.0's blocks, 9.2 and 9.3 passed, with R-207, R-213
+   (and R-204, R-220 if so) recorded as still unmeasured with their causes, and the window's two candidates for work
+   after the rebuild (group start and unlanded work; group start on a `planned/` ticket). The runbook's own text
+   follows, as it stood:
    the deployment of a1.0.1 by `.night/seat-a1.0.1-runbook.md`, in Adrian's window at the seat: the session
    sends step 1 when he writes that he is there, then one step at a time, each read in full before it is sent, and reads
    his results (D-106, D-147); its 5 `TODO(sesja)` items: E2 and 9.2's worker with Adrian (the worker before 9.2), 9.1's
