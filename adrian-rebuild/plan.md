@@ -4072,6 +4072,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   Limen; how (for example Limen's repository as a registered project on the seat, its deployment as root his step) the
   plan works out, asking him only what no source settles; the batch itself is the WSL setup's last work, since the mode
   does not exist before it. Check: `## State` → Next; the plan's file once written; `evidence/setup-review/report.md`.
+- 2026-12-21 D-298 (settled by `limen-rebuild-137` under D-183 and D-186; Adrian's to overturn): the plan D-297 (3) asked
+  for is `repair-mode/plan.md`: 44 tickets with provisional IDs `RM-NN` in six stages, B0 to B5, that get R-numbers and
+  rows here only when Adrian starts the batch. Its settled points are its §9, S-1 to S-6; the two that matter most: a stage
+  of the mode closes by code conditions with a summary to him (T-40), which replaces gate 5.N, and Limen is not developed in
+  its public repository, since `SECURITY.md`'s condition and G2 assume private project repositories, while releases still
+  reach it (this reads D-195 (2)). Rejected on the way: quiet hours for question alerts (D-228 (2)). Open for him at the
+  batch's start, not before: Q-A (what the public repository shows of Limen's development) and Q-B (a tenth vision
+  sentence). Three fresh readers read it (one cold, one against the code and the decisions, one cold after the revision):
+  11, 2 and 4 blocking remarks, all answered in the text. Check: `repair-mode/plan.md`; `## State` → Next.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7174,76 +7183,20 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-136` (2026-12-21, from about 19:20 CET): `close-previous` stopped `limen-rebuild-135`'s `claude`
-process; `log-previous` moved its entry. The session read `## Vision` and D-285–D-295, and the runbook's steps 17–21.
-Step 17 for F003 ended before the takeover: the reviewer `…-review-r1-6d036414` gave `PASS`; `limen land
-2026-12-21-f003-lerp-blends-two-group-land-f09e5800` at 18:20:28 UTC, exit 0 (`main` from `b8df8c95` to the merge
-`a6cf5b7e`, F003 closed in `7153ff4`, the job branch deleted); `limen group close 221ef916-74de-4401-bce8-a24b66ad8c4d`
-at 18:20:30, exit 0; the board's Now and Next empty, `7153ff4abce4` published. R-204's read: no line of team-2's
-session holds `structuredContent`. Record correction of `limen-rebuild-135`'s entry: in step 18's output the five paths
-under the `grep -l` lines belong to the `Coordinator note:` search (two logs, three sessions), and `grep -l
-'structuredContent'` over every session of the group proof printed nothing, so no session there holds the key. Pi 1.5.1's
-session record of a tool result carries no `structuredContent` (`pi-agent-core` `dist/agent-loop.js`,
-`createToolResultMessage`), though its `bash` and `read` set it, so no session read can show whether a delivery kept
-it: R-204 stays `unmeasured` on the seat for that cause, its keeping shown by its test (D-296 (1), which corrects this
-entry's first cause). Step 19 (R-220), as
-root: two session files of the agents' account hold Pi's compaction prefix, both in synchronizer's project folder and
-from 2026-11-17 and 2026-11-29, before R-220 and the deployment; the research runs' newest session files are of
-2026-12-13 (23:37–23:43), none since and none compacted; no Pi session of the group proof or limen-scratch holds a
-`limen-fixed-text` message. No team job or research run compacted after the deployment, so R-220 stays `unmeasured`
-on the seat (D-288 (5)). Step 20a (9.6), part 1, as root: since 2026-12-14 the proxy's journal holds one `allowed
-github.com` line, at 2026-12-20T21:02:23Z, step 3's `before` block (5.22); nothing else of the agents' account used
-git with GitHub, so the narrowing goes on. Part 2: Adrian narrowed the agents' read-only token on GitHub (Contents
-off, Actions and Metadata read, its repositories kept). The agents' check before and after it, with a login shell:
-`gh api repos/<repo>/actions/runs` exit 0 both times for synchronizer (39 runs), ledger (17) and limen-scratch (34);
-`git ls-remote` of synchronizer's `main` gave `48bc8c7f…`, exit 0, before, and GitHub's 403 ("Write access to
-repository not granted."), exit 128, after. limen-group-proof's line read nothing either time: its checkout has no
-`origin`, so the session's loop asked for an empty repository name (404), a fault of the command; the sweep takes the
-name from the copy's repository file (`/var/lib/limen/published/<id>.repository`, `src/runtime/checks-step.ts`), which
-the next read uses for every published project: its four lines, by the repository files, all `gh exit 0`
-(limen-scratch 34 runs, ledger 17, limen-group-proof 0, synchronizer 39). Step 20a done; D-295 (1)'s narrowing holds,
-and the `githubMain` lines of `seat-check.mjs` now fail when run, as D-295 says. Step 21 (`reboot`), as root, about 19:29 UTC: 17 pass, 0 fail, 1 look (5.11's Herdr pane after a reboot; no reboot since the deployment, so nothing to
-look at); each of the four projects' daily steps ran since the deployment; the four coordinators registered in this
-boot, no wake owed at their starts; the owner channel's and the alerts' timers, the egress rules and both sweep timers
-active. **The close of the rebuild (D-293).** The seat checks of a1.0.1's deployment passed: 9.0 (blocks `deploy`
-14/0/1, `before` 9/0/1, `engine` 15/0/1, `coordinator` 62/9/17 and, with team-2's worker running, 65/6/17, each FAIL of
-a known kind; `limen migrate` in the three projects; the trial route F013 to its land; `reboot` 17/0/1), 9.3 (R-223
-measured on Pi 1.5.1) and 9.2 (the group on F003 with team-2's worker, landed and closed; R-221 measured); 9.5 and 9.6
-are done. Still `unmeasured`, with their causes: R-207 (team-2 waited for its worker inside one tool call and did not
-end its run, so no hold occurred), R-213 (the steer reached team-2 in that call's result, so the steer of a busy team
-job works and that of a held one is unread), R-204 (no session read can show it, D-296 (1)) and R-220 (no compaction after the deployment). No seat step failed for a cause in Limen and the window
-gave no finding (9.2's first run and `TICKET_NOT_ACTIVE` were the runbook's order, as the entry before says), so there
-is no fix of stage 9 and no a1.0.2: D-295's texts and N-1–N-4 of the review's report go into work after the rebuild,
-with the window's two candidates (`group start --workers N` could say that unlanded work will refuse the workers;
-`group start` on a `planned/` ticket could refuse it or start it, as a worker spawn does). a1.0.1 is the rebuild's
-last tag, deployed and GitHub's `main`. After D-296's cold read, 9.6 (3)'s sweep read, as the agents' account at
-19:47 UTC: limen-group-proof's `.limen/checks/last-read` holds a read at 19:44:56 UTC, after the narrowing (between
-about 19:10 and 19:20 UTC), of `7153ff4a…`, unsettled (no check run, so the sweep reads it every 5 minutes), with
-`failures` null, so the sweep reads Actions with the narrowed token; the other three projects' commits were settled
-before the narrowing (synchronizer 2026-12-09, ledger 2026-12-06, limen-scratch 2026-12-21 17:34 UTC), with no failure.
-At Adrian's request (about 21:00 CET: an analysis of this setup as a repair-rebuild setup, since he weighs building its
-mechanics into `limen-adrian` as a repair-rebuild mode) the session wrote `evidence/setup-review/report.md` from four
-read-only inventories in `evidence/setup-review/sources/` (mechanisms in code, process rules, effect and cost, the
-mapping onto Limen a1.0.1). Settled in its §5.1 under D-183 and D-186, Adrian's to overturn: the plan layer (stage
-object, audit at a base commit, course check, owner steps per stage) is not built now (z. 38), a v1.x candidate with
-the revisit signal "a second repair-rebuild is about to start"; optional pieces off by default (G1.10); CI before
-`main` a separate decision (H-18); the setup's own guards, Polish summaries and hand-written state not ported. Asked
-as Q-200 (the sheet `.night/sheets/Q-200.md`, version 3 after two D-250 (4) (b) checks, which corrected the report
-and narrowed the question from the mode's shape to the order): the projects first, with the ticket-level candidates
-(flaky classification, per-test fails-before) and D-295's texts in his v1.x file and a revisit signal counted from
-the projects' records at 9.1 (recommended), both streams at once, or Limen first. Adrian, about 21:40 (D-297):
-the projects first; a comprehensive implementation plan of the mode is written now and waits for one batch, when he starts it,
-with the fixes from the projects' remarks and his v1.x topics; once the mode is deployed, this WSL setup is no
-longer needed. Handover to `limen-rebuild-137` at about 41 % of context, before the plan, a large new task (D-167).
+`limen-rebuild-137` (2026-12-21, from about 22:15 CET): `close-previous` closed `limen-rebuild-136`; `log-previous` moved
+its entry. The session wrote the plan of the repair-rebuild mode, `repair-mode/plan.md` (D-298), and implemented nothing
+of it. Three facts of the code shaped it: the gate's 30-minute limit is a constant, while Limen's own check took 38.7 min on
+GitHub's runner; the boundaries assume private project repositories, and Limen's is public; an unknown front matter key
+makes a ticket invalid for an earlier release. Not measured: Limen's gate on the seat (the plan's RM-50).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-296 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-298 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. The rebuild is closed (D-293); Q-200 answered (D-297): the projects resume now, when Adrian gives them work. The
-   task now, by D-297 (3) and (4): write the comprehensive implementation plan of the repair-rebuild mode for
-   `limen-adrian`, which waits for the batch Adrian starts; implement nothing of it. Its standard: once the mode is deployed,
+   plan of the repair-rebuild mode is written (D-298, `repair-mode/plan.md`) and waits for the batch Adrian starts, which
+   begins with its stage B0; until then nothing of it is implemented, and no session is needed for it. Its standard was: once the mode is deployed,
    this WSL setup is no longer used or needed, so the plan gives every function the setup served (the rebuild's stages
    0–6 of `input/prompt.md`: preflight, map, audit at a base, taste, plan, staged tickets with gates, tags and
    deployments, close; the ticket protocol of `## Agents`; the tools of `adrian-rebuild/tools/`; decisions and questions;
