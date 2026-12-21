@@ -7150,8 +7150,14 @@ from 2026-11-17 and 2026-11-29, before R-220 and the deployment; the research ru
 `limen-fixed-text` message. No team job or research run compacted after the deployment, so R-220 stays `unmeasured`
 on the seat (D-288 (5)). Step 20a (9.6), part 1, as root: since 2026-12-14 the proxy's journal holds one `allowed
 github.com` line, at 2026-12-20T21:02:23Z, step 3's `before` block (5.22); nothing else of the agents' account used
-git with GitHub, so the narrowing goes on. Next: part 2, Adrian narrows the agents' read-only token on GitHub, with the
-agents' check before and after it.
+git with GitHub, so the narrowing goes on. Part 2: Adrian narrowed the agents' read-only token on GitHub (Contents
+off, Actions and Metadata read, its repositories kept). The agents' check before and after it, with a login shell:
+`gh api repos/<repo>/actions/runs` exit 0 both times for synchronizer (39 runs), ledger (17) and limen-scratch (34);
+`git ls-remote` of synchronizer's `main` gave `48bc8c7f…`, exit 0, before, and GitHub's 403 ("Write access to
+repository not granted."), exit 128, after. limen-group-proof's line read nothing either time: its checkout has no
+`origin`, so the session's loop asked for an empty repository name (404), a fault of the command; the sweep takes the
+name from the copy's repository file (`/var/lib/limen/published/<id>.repository`, `src/runtime/checks-step.ts`), which
+the next read uses for every published project.
 
 Next (for `limen-rebuild-136`, by day, with Adrian at the seat; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
