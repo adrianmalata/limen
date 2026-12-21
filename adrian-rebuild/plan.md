@@ -7196,7 +7196,11 @@ gave no finding (9.2's first run and `TICKET_NOT_ACTIVE` were the runbook's orde
 is no fix of stage 9 and no a1.0.2: D-295's texts and N-1–N-4 of the review's report go into work after the rebuild,
 with the window's two candidates (`group start --workers N` could say that unlanded work will refuse the workers;
 `group start` on a `planned/` ticket could refuse it or start it, as a worker spawn does). a1.0.1 is the rebuild's
-last tag, deployed and GitHub's `main`.
+last tag, deployed and GitHub's `main`. After D-296's cold read, 9.6 (3)'s sweep read, as the agents' account at
+19:47 UTC: limen-group-proof's `.limen/checks/last-read` holds a read at 19:44:56 UTC, after the narrowing (between
+about 19:10 and 19:20 UTC), of `7153ff4a…`, unsettled (no check run, so the sweep reads it every 5 minutes), with
+`failures` null, so the sweep reads Actions with the narrowed token; the other three projects' commits were settled
+before the narrowing (synchronizer 2026-12-09, ledger 2026-12-06, limen-scratch 2026-12-21 17:34 UTC), with no failure.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
