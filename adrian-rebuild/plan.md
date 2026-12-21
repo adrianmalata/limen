@@ -7170,7 +7170,32 @@ proxy` → 7; no `limen-coordinator-*` unit (they were quit); `limen migrate --d
 (78, 86 and 8 records, the seven `acceptance:` lines of a0.8.0, no map or `removed name:` line, markers none to write
 and no abandon branch lacking its tip, `modules: none in use`). Step 6: `limen migrate` exit 0 in the three, nothing
 written, the same commit before and after. Step 20 (9.5): `gh api repos/adrianmalata/limen/private-vulnerability-reporting`
-→ `{"enabled":true}`, done before the window.
+→ `{"enabled":true}`, done before the window. 2026-12-21, from about 17:05 UTC, after the weekly limit's reset: the
+usage poll had failed from 05:04 to 17:05 UTC (`TOKEN_EXPIRED`: nothing ran Claude Code to renew the token while the
+coordinators were quit; R-059 Decision 2 keeps the poll from renewing it, and the same shows on 2026-12-13 before
+a0.8.0), and read again at 17:07:37 after the coordinators' first turns; no `seat login` alert, correctly, since the four
+coordinators started at 17:05:40–51 and Claude Code renewed the token within 2 minutes (the case of a start with no turn
+for over 5 minutes did not occur: open, no finding). Step 4: the four coordinators started and answered (each reported
+the known uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger). Step 7: limen-scratch's
+trial ticket F013, `ticket commit` refused once for too few Scope and Out of scope bullets, spawn refused once with
+`NO_SEAM`, then worker (18 s), review PASS in round 1, `limen land` exit 0 at 17:30:40 (merge `9e4f0cb`), 2 min 31 s
+from `ticket new` to land; the coordinator's suspicion that the reviewer's task lacks the ticket's criteria is a
+misreading: Checks are Limen's, the reviewer judges Judgments only (R-182 Decision (1), R-064 Decision 9), and F013 had
+none. Step 8, the `coordinator` block after the job ended: 62/9/17, every FAIL of a known kind (four probes not set up;
+four lines that need a running job: 5.9, 5.19's process form, 5.20's two job-scope variables, to repeat during the 9.2
+group; 5.4 "limen-group-proof has no CLAUDE.md in its copy", the fixture's, new to this block since the fixture came
+after its a0.8.0 run); 0.5's bridge contract passes for the four coordinators and the newest job; M-14 after:
+2.3–3.4 s from a coordinator's start to its context message (a0.8.0 2.6–5.9 s), hook steps 0.0–0.3 s, `process →
+wake` 1.1–1.4 s, `handoff → session start` 0.7–1.6 s; the reviewer's 38.4 s from spawn to process are the start
+queue's spacing. Step 9: AC-1 and AC-gate exit 0, `main` as expected. 9.3 (steps 10–14) passed: the copy routed
+`team-1` to `openai-codex`; F002 committed (`6ce59bd`) and published within about two minutes; the group
+`da158c69-10c0-4246-9ac8-ec09ee0f5cee` started its three teams; team-1 ended `failed`, kind `launch`, detail "the
+route's provider openai-codex has no login for the engine: No API key found for openai-codex." in 3 s (R-223 measured
+on Pi 1.5.1), and the alerts sent `limen-group-proof failed:launch <job>` to the phone; stop and close exit 0; the
+owner change `26a93eb` (`maxJobs` 4, the worker's route for every team) by Adrian's `land-owner` at 17:58, brought into
+the agents' `main` by the sweep at 18:00:05 and published at 18:00:11. Settled by the session under D-183 for 9.2 (the
+runbook's `TODO(sesja)` of step 15): the coordinator asks the teams for their worker by `limen group share` right after
+`group start`, and the optional steer to the worker (a finding for R-221) is sent; F002 stays as committed.
 
 Next (for `limen-rebuild-135` or this session, by day; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
