@@ -7201,13 +7201,26 @@ last tag, deployed and GitHub's `main`. After D-296's cold read, 9.6 (3)'s sweep
 about 19:10 and 19:20 UTC), of `7153ff4a…`, unsettled (no check run, so the sweep reads it every 5 minutes), with
 `failures` null, so the sweep reads Actions with the narrowed token; the other three projects' commits were settled
 before the narrowing (synchronizer 2026-12-09, ledger 2026-12-06, limen-scratch 2026-12-21 17:34 UTC), with no failure.
+At Adrian's request (about 21:00 CET: an analysis of this setup as a repair-rebuild setup, since he weighs building its
+mechanics into `limen-adrian` as a repair-rebuild mode) the session wrote `evidence/setup-review/report.md` from four
+read-only inventories in `evidence/setup-review/sources/` (mechanisms in code, process rules, effect and cost, the
+mapping onto Limen a1.0.1). Settled in its §5.1 under D-183 and D-186, Adrian's to overturn: the plan layer (stage
+object, audit at a base commit, course check, owner steps per stage) is not built now (z. 38), a v1.x candidate with
+the revisit signal "a second repair-rebuild is about to start"; optional pieces off by default (G1.10); CI before
+`main` a separate decision (H-18); the setup's own guards, Polish summaries and hand-written state not ported. Asked
+as Q-200 (the sheet `.night/sheets/Q-200.md`, version 3 after two D-250 (4) (b) checks, which corrected the report
+and narrowed the question from the mode's shape to the order): the projects first, with the ticket-level candidates
+(flaky classification, per-test fails-before) and D-295's texts in his v1.x file and a revisit signal counted from
+the projects' records at 9.1 (recommended), both streams at once, or Limen first.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
 0. First read `## Vision` (D-259 (1)), then D-285–D-296 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. The rebuild is closed (D-293). The projects may resume now, when Adrian gives them work (D-260 (3), D-247 (2)).
+1. The rebuild is closed (D-293). Q-200 waits for Adrian's answer (report `evidence/setup-review/report.md` §5.3): record
+   it as the next D-NNN with §5.1's settled points; under (b) or (c) the next question is D-195 (2). The projects may
+   resume now, when Adrian gives them work (D-260 (3), D-247 (2)).
    What follows is work after the rebuild, Adrian's to start (D-282 (3), D-285 (8)). Its material: D-295's texts
    (`SECURITY.md`: the narrowed gh token and A-125 among the accepted risks, G2's reason as it holds;
    `seat-check.mjs`'s `githubMain` with the watch's read-only key and its test, since its lines fail since 9.6;
