@@ -7143,7 +7143,12 @@ under the `grep -l` lines belong to the `Coordinator note:` search (two logs, th
 'structuredContent'` over every session of the group proof printed nothing, so no session there holds the key. In Pi
 1.5.1 only a tool with an `outputSchema` (an MCP or extension tool) sets `structuredContent` (`pi-agent-core`
 `dist/types.d.ts`, `AgentToolResult`), and the group's members ran none, so no tool result with a delivery had one to
-keep: R-204 stays `unmeasured` on the seat for that cause, its keeping shown only by its test. Next: step 19 (R-220).
+keep: R-204 stays `unmeasured` on the seat for that cause, its keeping shown only by its test. Step 19 (R-220), as
+root: two session files of the agents' account hold Pi's compaction prefix, both in synchronizer's project folder and
+from 2026-11-17 and 2026-11-29, before R-220 and the deployment; the research runs' newest session files are of
+2026-12-13 (23:37–23:43), none since and none compacted; no Pi session of the group proof or limen-scratch holds a
+`limen-fixed-text` message. No team job or research run compacted after the deployment, so R-220 stays `unmeasured`
+on the seat (D-288 (5)). Next: step 20a (9.6), its journal read first, the token's narrowing after it is read.
 
 Next (for `limen-rebuild-136`, by day, with Adrian at the seat; every ticket of stages 1–9 `done`, R-268–R-273 included;
 `course:` shows no open fix finding; tag `a0.8.0` = `3eca6de427df11b8552426fc0f6e733779b41bf6`, deployed; `a1.0.0` =
