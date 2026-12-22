@@ -264,25 +264,25 @@ const PROPOSED_LIMITS = [
 ].join("\n");
 
 /**
- * The routes file `limen init` proposes, written out (R-153 Change 1): three roles, each on pi-claude/claude-opus-5-5,
+ * The routes file `limen init` proposes, written out (R-153 Change 1): three roles, each on pi-claude/claude-opus-5-6,
  * and no route of the spec role, which R-165 cut.
  */
 const PROPOSED_ROUTES = [
 	"{",
 	'  "coordinator": {',
 	'    "provider": "pi-claude",',
-	'    "model": "claude-opus-5-5",',
+	'    "model": "claude-opus-5-6",',
 	'    "thinking": "high"',
 	"  },",
 	'  "worker": {',
 	'    "provider": "pi-claude",',
-	'    "model": "claude-opus-5-5",',
+	'    "model": "claude-opus-5-6",',
 	'    "thinking": "high",',
 	'    "timeout": "90m"',
 	"  },",
 	'  "reviewer": {',
 	'    "provider": "pi-claude",',
-	'    "model": "claude-opus-5-5",',
+	'    "model": "claude-opus-5-6",',
 	'    "thinking": "xhigh",',
 	'    "timeout": "60m"',
 	"  }",
@@ -293,7 +293,7 @@ const PROPOSED_ROUTES = [
 /** The line of each proposal that `limen init` writes, with the values it holds. */
 const CREATED_LIMITS = "created .agents/limen/limits.json (maxJobs 1, every module off)";
 const CREATED_ROUTES =
-	"created .agents/limen/routes.json (pi-claude/claude-opus-5-5: coordinator high, worker high 90m, reviewer xhigh 60m)";
+	"created .agents/limen/routes.json (pi-claude/claude-opus-5-6: coordinator high, worker high 90m, reviewer xhigh 60m)";
 
 /** The text of the owner settings files of the project at `root`: its limits file, then its routes file. */
 function ownerSettings(root: string): string[] {
@@ -358,7 +358,7 @@ test("the limits and routes files limen init writes, read from a published copy,
 	// processes do.
 	withEnvironment(t, { LIMEN_COPY_ROOT: join(p.parent, "published") });
 	await republish(fresh);
-	const route = (thinking: string) => ({ provider: "pi-claude", model: "claude-opus-5-5", thinking });
+	const route = (thinking: string) => ({ provider: "pi-claude", model: "claude-opus-5-6", thinking });
 	const minutes = (count: number) => count * 60_000;
 	assert.deepEqual(
 		{

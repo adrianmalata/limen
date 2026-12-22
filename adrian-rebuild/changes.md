@@ -2251,3 +2251,11 @@ entries below stay as they were committed):
 - Measurement: measured
 - Commit: R-275
 - Rollback: git revert $(git log --format=%H --grep='^R-275:' limen-a1.1.0 --)
+
+## 2026-12-22 R-276 `limen init` proposes Claude Opus 5.6
+- What: `src/project/setup.ts` (`PROPOSED_MODEL` is `claude-opus-5-6`, each reasoning level and time limit as before), the examples of `docs/setup.md`, `docs/groups.md`, `docs/commands.md`, `docs/seat/README.md`, `docs/seat/agent-setup.md`, `test/cli/init.test.ts`
+- Why: D-300
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-276.gate` → exit 0 (4672/4672, tools 876/876); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-276.fails` → exit 0; review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-05, the same-task run at 9.1; first the trial route of step 10.3)
+- Commit: R-276
+- Rollback: git revert $(git log --format=%H --grep='^R-276:' limen-a1.1.0 --)

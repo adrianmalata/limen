@@ -4816,7 +4816,7 @@ Columns:
 | R-273 | The fake engine's block survives a TERM to its process group | 9 | A-124, D-291 | — | S | delegated | night | — | — | — | done |
 | R-274 | Limen runs on Pi 1.11.0, and root's install can move Pi | 10 | T-32, D-300 | — | M | delegated | night | — | pi | 10.2 | done |
 | R-275 | `limen start <project folder>` starts a project's coordinator | 10 | T-18, D-300 | — | S | delegated | night | — | — | 10.3 | done |
-| R-276 | `limen init` proposes Claude Opus 5.6 | 10 | D-300 | R-274 | S | delegated | night | — | — | 10.1 | planned |
+| R-276 | `limen init` proposes Claude Opus 5.6 | 10 | D-300 | R-274 | S | delegated | night | — | — | 10.1 | done |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -6517,7 +6517,7 @@ The window, in order; each block is one run as root and one output that Adrian p
    precondition (`limen migrate --dry-run` in each project lists no owner file left); Adrian pastes its output.
 2. Block `deploy`, right after 0.2, with `before`, before any action of 5.1:
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs deploy`. It checks 0.2 (`/opt/limen` detached at the tag
-   with its `deployed-` tag, on `origin/adrian-rebuild` and clean, and both of the tag's verifications, which it runs
+   with its `deployed-` tag, on `origin/main` and clean, and both of the tag's verifications, which it runs
    itself; a `LOOK` line: `HEAD` is the gate's SHA, and the deployment's last lines) and 5.0's hold (no coordinator
    runs, no job runs or starts); Adrian pastes its output.
 3. Block `owner`, after all of 5.1: `node /opt/limen/adrian-rebuild/tools/seat-check.mjs owner`. It checks 5.1, 5.2

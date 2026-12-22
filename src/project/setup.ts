@@ -40,7 +40,7 @@ type ProjectFile =
 /** The limits file `limen init` proposes: one job at a time (A-014) and every module off (G1.10); no optional field. */
 const PROPOSED_LIMITS = { maxJobs: 1, modules: Object.fromEntries(MODULES.map((name) => [name, false])) };
 /** The provider and the model `limen init` proposes for every role it writes (D-214 (2)). */
-const PROPOSED_MODEL = { provider: "pi-claude", model: "claude-opus-5-5" } as const;
+const PROPOSED_MODEL = { provider: "pi-claude", model: "claude-opus-5-6" } as const;
 /**
  * The reasoning level of each role `limen init` writes a route for, and a job role's time limit (A-030), in the file's
  * order: the gate command and the round limit belong to the tickets that add them (D-214 (2)).
