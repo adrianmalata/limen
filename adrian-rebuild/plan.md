@@ -1,9 +1,9 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-297, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 9 etapów z kosztem i efektem, 273 ticketów
+(D-001–D-301, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 21.12.2026: 273 z 273
-ticketów zamkniętych; ostatni tag a1.0.1 (658fa45a) jest wdrożony na seacie i jest `main` na GitHubie; kontrole seata
-z tego wdrożenia (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
+ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0, przed wdrożeniem; na seacie
+działa a1.0.1 (658fa45a); kontrole seata z tego wdrożenia (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
 wznowieniu projektów i praca po przebudowie, którą zaczyna Adrian. -->
 
@@ -7251,7 +7251,15 @@ with a copy of `Next`, and keeps `Next`; the session then writes its entry above
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
 `limen-rebuild-138` (2026-12-22, from about 13:30 CET): `close-previous` closed `limen-rebuild-137`; `log-previous` moved
-its entry. Under way: the close of stage 10 (Next 1), from (a).
+its entry. **The close of stage 10 (a1.1.0)**, Next 1: (a) the gate at
+`b5119b08`, whose code is `85822ecf`'s (only the plan, the log and two reviews differ): 4672/4672, tools 876/876, M-10
+1688.4 s (`evidence/gate-time-a1.1.0.md`; a1.0.1 1753.0 s); M-01 at `85822ecf` unchanged for every role against a1.0.1
+(`evidence/context-size-a1.1.0.md`); (b) GitHub's run `51057015628` for `85822ecf`: `success`, 4663 pass, 0 fail, 9
+skipped without the vendor copy, `npm run check` 25 min 19 s; (c) this commit, `Stage 10: close (a1.1.0)`, with the local
+tag `a1.1.0`. (f) went ahead of (d): the runbook in five steps, read against the code by a fresh reader (2 blocking
+remarks, both in its rollback, and 10 notes; fixed). It departs from `## Deployment` twice, by the session's choice: the
+snapshot of 10.0 is taken after the coordinators' `/quit`, so after the routes, which a rollback may keep; and 10.5
+deploys a1.0.1 before the engine is renamed back, so the engine moves only under a release that accepts it.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
