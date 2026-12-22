@@ -2,8 +2,8 @@
 (D-001–D-301, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
-ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0, przed wdrożeniem; na seacie
-działa a1.0.1 (658fa45a); kontrole seata z tego wdrożenia (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
+ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
+działa a1.1.0 (44dfc5dd), wdrożony 22.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
 wznowieniu projektów i praca po przebudowie, którą zaczyna Adrian. -->
 
@@ -7270,27 +7270,27 @@ limen-group-proof `53efd079`, none blocked. Step 3 (10.2): snapshots `20261222T1
 `state-20261222T131204Z.tgz`; `deployed 44dfc5dd… (previous 658fa45a…), tag deployed-2026-12-22-131219`; the install
 moved Pi from 1.5.1 to 1.11.0, with the bridge 5.0.3 and Claude Code 2.1.355, the tree before it at
 `/opt/limen-engine.previous`; blocks `deploy` 14/0/1 and `engine` 15/0/1; so R-267's proof (9.4) holds: the first
-deployment of a commit of `main`. Next: the runbook's step 4 (`limen start`), then step 5.
+deployment of a commit of `main`. Step 4 (10.3): the four coordinators started with `limen start` in their panes and
+answered, on Pi 1.11.0 and Opus 5.6 (xhigh, limen-group-proof high). Step 5: limen-scratch's trial ticket F014, worker 18 s,
+review PASS in round 1, `limen land` exit 0 (merge `f14198b`, close `4d1eee1`, published by 13:21:59), 2 min 38 s from
+`ticket commit` to the close; both records name Pi 1.11.0, the bridge 5.0.3, Claude Code 2.1.355 and `claude-opus-5-6`.
+Block `coordinator` 62/9/17, as at a1.0.1 after the job's end: the same nine FAILs (four probes not set up, four lines
+that need a running job, the fixture's missing `CLAUDE.md`); 0.5's bridge contract passes for the four coordinators and the
+newest job; M-14: 2.5–3.9 s from a coordinator's start to its context message (a1.0.1 2.3–3.4 s), the reviewer's 38.3 s
+from spawn to process the start queue's spacing. **a1.1.0 is deployed; the projects may resume.**
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
-`658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
+`658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
+`a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
+`main` at it):
 0. First read `## Vision` (D-259 (1)), then D-285–D-301 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. **The work now: close stage 10 and deploy a1.1.0** (D-300; the projects wait for it). In this order:
-   (a) the closing gate at `85822ecf`'s code by `node adrian-rebuild/tools/gate-time.mjs --out
-   adrian-rebuild/evidence/gate-time-a1.1.0.md` (M-10, about 26 min, on a clean tree) and M-01 by `node
-   adrian-rebuild/tools/context-size.mjs HEAD --out adrian-rebuild/evidence/context-size-a1.1.0.md`; (b) the GitHub run
-   `51057015628` must end `success`, a failure is a finding (D-029); (c) `Stage 10: close (a1.1.0)`, which changes only the
-   plan and `evidence/`, pushed, and the local tag `a1.1.0`; (d) a `Tools:` change of the `pre-push` hook's release SHA from
-   a1.0.1's to the closing commit's, in the form of `evidence/main-release-push-a1.0.1/` (the test's previous release becomes
-   a1.0.1), with its review; (e) the push of `main` by fast-forward to that SHA: Adrian's consent is D-300 (1), given for a
-   green gate and a green run; (f) the runbook `.night/seat-a1.1.0-runbook.md` from `## Deployment` → After stage 10, with the
-   real paths and account names of `.night/seat-a1.0.1-runbook.md`, checked against the code by a fresh reader (D-232);
-   (g) the window with Adrian, one step at a time in Polish, paste-ready, from the push that says `main` is ready; he knows
-   it has about five steps. After the window: the `Tools:` change of D-301 (2) with the header of
-   `test-changes-entries.mjs`, and the open points of R-274 (3, 4), R-275 (2–4) and R-276 (1).
-   **Then the projects resume**, and the next Limen work is the one batch of D-297 (2), when Adrian starts it: the plan
+1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). Left of it, in this order: the `Tools:`
+   change of D-301 (2) with the header of `test-changes-entries.mjs`; the open points of R-274 (3, 4), R-275 (2–4) and R-276
+   (1); on the seat, the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two
+   job-scope lines are unread on Claude Code 2.1.355), and the block `reboot` from 2026-12-23 (item 5).
+   **The projects resume**, and the next Limen work is the one batch of D-297 (2), when Adrian starts it: the plan
    `repair-mode/plan.md` (D-298, D-299), whose ticket RM-03 takes in all its material: D-295's texts, N-1–N-4 and the A-073
    and A-100 remainders (`evidence/rebuild-review/`, D-296 (5)), the window's two candidates (`limen-rebuild-136`'s entry),
    the 44 open points and 87 open notes of `evidence/gate-5.9-inventory.md` (D-285 (8)), the projects' remarks and
@@ -7302,8 +7302,8 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
    under item 8's protocol and this `## State` (9.1's "main session"), by the runbook's steps 22–25
    (`.night/seat-a1.0.1-runbook.md`; E2 written with Adrian first, D-159 (2)), with its `TODO(sesja)` items: 9.1's
    same-task values and M-02's project from the seat's readings; the restore of `.limen/picture/` before any rollback.
-4. Waiting on the seat, each for its trigger: 9.4, R-267's seat proof, at the next deployment of a commit of `main`,
-   whose `before` block fails 5.22 until `githubMain` changes (D-295, known); D-295 (1)'s removal of limen-scratch and
+4. Waiting on the seat, each for its trigger (9.4, R-267's proof, came with a1.1.0): the `before` block of the next
+   deployment, which fails 5.22 until `githubMain` changes (D-295, known); D-295 (1)'s removal of limen-scratch and
    limen-group-proof from the agents' token, by Adrian on GitHub, once they leave the seat's register.
 5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
    on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real

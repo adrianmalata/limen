@@ -1,6 +1,6 @@
 <!-- PL: Wynik R-276: `limen init` proponuje Opusa 5.6 z tymi samymi poziomami rozumowania i limitami czasu, a przykłady w
-dokumentacji nazywają ten sam model. Zrobiła to sesja główna, test zmieniono najpierw. Praca na Opusie 5.6 na żywo jest
-`unmeasured` do kroków 10.1 i 10.3. Stan: zrobione. -->
+dokumentacji nazywają ten sam model. Zrobiła to sesja główna, test zmieniono najpierw. Praca na Opusie 5.6 na żywo
+potwierdził próbny ticket kroku 10.3 (22.12); M-05 czeka na 9.1. Stan: zrobione. -->
 
 # R-276 outcome
 
@@ -43,6 +43,9 @@ The gate, `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review
 Done by the main session instead of the implementer: three lines of code and test.
 
 ## Unmeasured
+
+Measured on the seat, 2026-12-22 (steps 10.1, 10.3): the four projects' routes name `claude-opus-5-6`, and the trial
+ticket F014 went through worker, review and land on it. M-05 stays for 9.1. At the commit:
 
 - `unmeasured`: work on Opus 5.6 with Limen's prompts, tuned on 5.5 (z. 18): the trial route of step 10.3; then M-05 at 9.1.
 

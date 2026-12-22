@@ -1,7 +1,7 @@
 <!-- PL: Wynik R-275 (szkic wykonawcy, 22.12): `limen start <folder projektu>` oddaje swój proces narzędziu startu roota
 uruchomionemu na Node roota, więc nie ma dodatkowego procesu nadrzędnego, a sygnały, kod wyjścia i końcowa linia są takie
 jak w długiej formie. Podpowiedzi i dokumenty podają krótką formę, a `seat/deploy.ts` długą, gdy wdrożone wydanie nie ma
-jeszcze tego polecenia. Start w prawdziwym panelu Herdr jest `unmeasured`: krok 10.3. -->
+jeszcze tego polecenia. Start w prawdziwym panelu Herdr potwierdził krok 10.3 (22.12). -->
 
 # R-275 outcome
 
@@ -123,6 +123,9 @@ The gate, `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review
 3. **`bin/limen`** and **`seat/deploy.ts`** are not named in `## Change`; points 3 and 6 above say why they changed.
 
 ## Unmeasured
+
+Measured on the seat, 2026-12-22 (step 10.3): four coordinators started with `limen start` in their Herdr panes and
+answered; each is registered by a live process (block `coordinator`, 0.3). At the commit:
 
 - The start in a real Herdr pane on the seat, with root's Node, Pi and the bridge: `unmeasured`, seat step 10.3; the
   ticket's row names no M-NN.

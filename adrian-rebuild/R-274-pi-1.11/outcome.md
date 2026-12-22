@@ -1,7 +1,7 @@
 <!-- PL: Wynik R-274 (szkic wykonawcy, 22.12): Limen deklaruje Pi 1.11.0, a narzędzie roota przenosi Pi albo mostek
 na zainstalowanym drzewie: gdy lockfile ma inną wersję niż deklaracja, buduje drzewo jak przy pierwszej instalacji i
 nazywa pakiet z obiema wersjami. Testy zgodności, atrapa silnika, 153 cytowane miejsca źródeł i dokumentacja opisują
-1.11.0. Zachowanie żywego Pi 1.11.0 z mostkiem jest `unmeasured`: kroki 10.2 i 10.3. -->
+1.11.0. Zachowanie żywego Pi 1.11.0 z mostkiem potwierdziły kroki 10.2 i 10.3 na seacie (22.12). -->
 
 # R-274 outcome
 
@@ -140,6 +140,10 @@ tool tests 875, pass 875.
    model would be code no test reaches. The comment of `runTools` says so.
 
 ## Unmeasured
+
+Measured on the seat, 2026-12-22 (steps 10.2, 10.3): the install moved Pi 1.5.1 → 1.11.0; the bridge contract passes for
+the four coordinators and a new job; the trial route F014 landed; M-14 2.5–3.9 s from a coordinator's start to its context
+message (`plan.md` → `## State`, `limen-rebuild-138`, or `state-log.md`). At the commit:
 
 - `unmeasured`: Pi 1.11.0 live with the bridge 5.0.3 — the install that moves the seat's tree (step 10.2), then the bridge
   contract on a new coordinator session and a new job, and the trial route (step 10.3). No M-NN measures it.
