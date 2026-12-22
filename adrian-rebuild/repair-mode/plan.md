@@ -305,7 +305,7 @@ message changes by a byte.
 | RM-55 | The standing blocks of `seat-check.mjs` in it (before a deployment, after it, engine, coordinator, reboot); blocks of closed stages do not move | same | RM-54 | M | delegated |
 | RM-56 | The same-task runner as a root tool in `seat/`, on demand | D-195 (1), (3) | RM-50 | M | delegated |
 | RM-57 | Limen's project files: vision (V-1–V-9 and the tenth sentence of Q-B), styleguide from the taste rules that still bind, limits, routes; drafted outside `spec/` and committed in RM-59's cutover, so none of it reaches the public repository | §5 | RM-50 | M | pair |
-| RM-58 | `docs/seat/`: Limen as a project, the private repository, release, deployment, return to an earlier release | §5 | RM-53, RM-55 | S | delegated |
+| RM-58 | `docs/seat/`: Limen as a project, the private repository, release, deployment, return to an earlier release, and how a project leaves the seat (its coordinator, the register, the owner channel's and the watch's entries, the tokens) | §5 | RM-53, RM-55 | S | delegated |
 
 Stop rule: if RM-50 shows that the gate cannot run on the seat beside the projects, its result goes to Adrian with options
 before the tickets after it start, since G-2 depends on it. RM-49 does not wait.
@@ -376,6 +376,10 @@ By D-183 and D-186, since a source settles each:
   D-195 (2).
 - **S-4.** The retro of the learning loop (D-193) is not part of this plan; RM-43 and RM-56 give it data.
 - **S-5.** Hosted CI is a condition only for Limen's own releases.
+- **S-7.** The two trial projects. limen-scratch stays for good: each deployment's trial route (step 0.6) and RM-60 run in
+  it. limen-group-proof stays through the batch, for a repeat of what its last run could not show of groups (R-207,
+  R-213) in one of the batch's windows; after RM-62 it leaves the seat by RM-58's procedure and the agents' token
+  (D-295 (1)), and Adrian archives its repository on GitHub, which deletes nothing (z. 29).
 - **S-6.** The WSL setup builds B0 to B4; B5 is done on the seat (D-297 (4)).
 
 **Decided by Adrian** (2026-12-21, D-299: "obie domyślne opcje"): Q-A (1) and Q-B yes.
