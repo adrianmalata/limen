@@ -4103,6 +4103,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   the rebuild together with a new engine and a new model, against "before" readings on Pi 1.5.1 or older and Opus 5.5,
   and say so. Rejected: (a) with the batch; (b) beside the projects' work. Check: `## Stages` → Stage 10; `## Tickets`
   R-274–R-276; `## Deployment` → After stage 10.
+- 2026-12-22 D-301 (record correction and a gap, settled by `limen-rebuild-137`; Adrian's to overturn): (1) R-276
+  (`85822ecf`) and the `Tools:` change of `seat-check.mjs` (`27f791a0`) were committed and pushed on a review reply whose form
+  `review-verdict.mjs` had rejected, since the session's command read the exit code and went on. The two reviews were
+  repeated apart, on the commits, in the right form: PASS and PASS. So "review PASS in round 1" of R-276 in `changes.md` means
+  the repeated round. A commit command takes `review-verdict.mjs`'s exit code into its `&&` chain, as D-224 has it for
+  `check.mjs`. (2) The same session passed the handover bound of D-167 (40–50 %) at 63 %, seen by Adrian: it had never read
+  the file his status line writes, though it stood at a safe point at least four times. The bound lives only in prose, as
+  the setup review found (source B, Friction 3), so `check.mjs`, which runs before every commit, gets a warning from 40 %
+  and a stronger one from 50 %, by a `Tools:` change after the release. Check: `R-276-opus-5.6-proposed/review.md`;
+  `evidence/seat-check-main/review.md`; `## State` → Next 1.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7250,36 +7260,36 @@ On 2026-12-22 he asked for Pi 1.11 on the seat; asked as Q-201 (the sheet `.nigh
 D-250 (4) (b) check): when, with the batch (recommended), as a release of its own beside the projects, or before them. Read
 in the package sources, not run: the type contract passes on 1.11.0, a1.0.1 refuses any Pi but 1.5.1, and a plain rerun of
 the install tool after a changed declaration ends in `INTEGRITY_MISMATCH`. Nothing was changed.
-He chose (c) and added `limen start` and Opus 5.6 (D-300): stage 10, a1.1.0, with R-274–R-276 written and `planned`. The
-sessions may neither unpack into `input/` nor switch branches, so he runs one script for both; next, a `Tools:` change of
-the branch in the tools and the hook, then R-274.
+He chose (c) and added `limen start` and Opus 5.6 (D-300): stage 10, a1.1.0, on the branch `limen-a1.1.0`, which he made with
+the unpacked Pi 1.11.0 in `input/vendor/pi-1.11.0/`. Done, each with its gate and review: the tools and the hook on the new
+branch (`56e1eab8`), R-274 (`e96abe0d`), R-275 (`1915e734`), `seat-check.mjs` on `origin/main` (`27f791a0`) and R-276
+(`85822ecf`; both on a repeated review, D-301). GitHub's runner passed R-274 and R-275; its run for `85822ecf` is
+`51057015628`, under way at the handover. Not done: the close of stage 10 (Next 1). Handover to `limen-rebuild-138` at 63 % of
+context, late (D-301 (2)). Adrian, about 13:20: he does not want to see careless work from a long session.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-300 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-301 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. The rebuild is closed (D-293); Q-200 answered (D-297): the projects resume after a1.1.0's deployment (D-300), whose stage 10 is the work now, before all else here. The
-   plan of the repair-rebuild mode is written (D-298, `repair-mode/plan.md`) and waits for the batch Adrian starts, which
-   begins with its stage B0; until then nothing of it is implemented, and no session is needed for it. Its standard was: once the mode is deployed,
-   this WSL setup is no longer used or needed, so the plan gives every function the setup served (the rebuild's stages
-   0–6 of `input/prompt.md`: preflight, map, audit at a base, taste, plan, staged tickets with gates, tags and
-   deployments, close; the ticket protocol of `## Agents`; the tools of `adrian-rebuild/tools/`; decisions and questions;
-   night work; measurement; handover; Limen's own development, D-195 (2)) a home in Limen (core or the mode, off by
-   default, G1.10) or a reason to drop it, from the evidence of `evidence/setup-review/` (port what paid, redesign
-   what was weak, e.g. fails-before per test, drop the rest), within Limen's constraints (the coordinator commits no
-   files of its own, `maxJobs`, owner files only through the owner channel, no push credential, the shared Max window).
-   It names the bootstrap (the batch is the WSL setup's last work) and the criteria for retiring the setup, and puts to
-   Adrian only what no source settles, by D-250 sheets. Its form and place are the session's (a plan file under
-   `adrian-rebuild/`, with stages, tickets with sources, sizes and dependencies, and a cold read by fresh readers), and
-   the batch's other parts (the projects' remarks, his v1.x file) join it when he starts the batch.
-   What follows is work after the rebuild, Adrian's to start (D-282 (3), D-285 (8)). Its material: D-295's texts
-   (`SECURITY.md`: the narrowed gh token and A-125 among the accepted risks, G2's reason as it holds;
-   `seat-check.mjs`'s `githubMain` with the watch's read-only key and its test, since its lines fail since 9.6;
-   `docs/seat/agent-setup.md`: the clone before the narrowing, Contents back for the GitHub module, the token's four
-   repositories); N-1–N-4 and the A-073 and A-100 remainders of the review's report (`evidence/rebuild-review/`,
-   D-296 (5)); the window's two candidates (`limen-rebuild-136`'s entry); the 44 open points of class (a) and the 87
-   open review notes of `evidence/gate-5.9-inventory.md` (D-285 (8)); Adrian's file of v1.x candidates (D-260 (3)).
+1. **The work now: close stage 10 and deploy a1.1.0** (D-300; the projects wait for it). In this order:
+   (a) the closing gate at `85822ecf`'s code by `node adrian-rebuild/tools/gate-time.mjs --out
+   adrian-rebuild/evidence/gate-time-a1.1.0.md` (M-10, about 26 min, on a clean tree) and M-01 by `node
+   adrian-rebuild/tools/context-size.mjs HEAD --out adrian-rebuild/evidence/context-size-a1.1.0.md`; (b) the GitHub run
+   `51057015628` must end `success`, a failure is a finding (D-029); (c) `Stage 10: close (a1.1.0)`, which changes only the
+   plan and `evidence/`, pushed, and the local tag `a1.1.0`; (d) a `Tools:` change of the `pre-push` hook's release SHA from
+   a1.0.1's to the closing commit's, in the form of `evidence/main-release-push-a1.0.1/` (the test's previous release becomes
+   a1.0.1), with its review; (e) the push of `main` by fast-forward to that SHA: Adrian's consent is D-300 (1), given for a
+   green gate and a green run; (f) the runbook `.night/seat-a1.1.0-runbook.md` from `## Deployment` → After stage 10, with the
+   real paths and account names of `.night/seat-a1.0.1-runbook.md`, checked against the code by a fresh reader (D-232);
+   (g) the window with Adrian, one step at a time in Polish, paste-ready, from the push that says `main` is ready; he knows
+   it has about five steps. After the window: the `Tools:` change of D-301 (2) with the header of
+   `test-changes-entries.mjs`, and the open points of R-274 (3, 4), R-275 (2–4) and R-276 (1).
+   **Then the projects resume**, and the next Limen work is the one batch of D-297 (2), when Adrian starts it: the plan
+   `repair-mode/plan.md` (D-298, D-299), whose ticket RM-03 takes in all its material: D-295's texts, N-1–N-4 and the A-073
+   and A-100 remainders (`evidence/rebuild-review/`, D-296 (5)), the window's two candidates (`limen-rebuild-136`'s entry),
+   the 44 open points and 87 open notes of `evidence/gate-5.9-inventory.md` (D-285 (8)), the projects' remarks and
+   Adrian's v1.x file (D-260 (3)). Nothing of it is built before.
 2. The `pre-push` hook lets through only `limen-a1.1.0` (D-300) and `main` at `a1.0.1`'s SHA: any further push of `main`,
    and work on a new branch after the rebuild, needs a `Tools:` change of it first, Adrian's to decide with that work;
    9.1's work in `adrian-rebuild/` goes on the branch of the work then.
