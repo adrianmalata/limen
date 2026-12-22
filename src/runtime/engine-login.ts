@@ -1,6 +1,6 @@
-// The one reading of Pi 1.5.1's end on a route whose provider has no login (A-116, R-223). Pi's prompt checks the
+// The one reading of Pi 1.11.0's end on a route whose provider has no login (A-116, R-223). Pi's prompt checks the
 // provider's login before its run starts and throws `No API key found for <provider>.`, or for an OAuth provider
-// `Authentication failed for "<provider>". …` (pi-coding-agent@1.5.1/dist/core/agent-session.js#L1766-L1775); print
+// `Authentication failed for "<provider>". …` (pi-coding-agent@1.11.0/dist/core/agent-session.js#L1848-L1857); print
 // mode, which Limen runs, writes that message on stderr and exits 1 before any model call
 // (dist/modes/print-mode.js#L141-L143). Pi alone decides whether a provider has a login, so Limen reads Pi's own words
 // at the end instead of a check of its own at the start. The job's wrapper (src/runtime/wrapper.ts) and the research

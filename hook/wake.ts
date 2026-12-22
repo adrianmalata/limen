@@ -680,7 +680,8 @@ function enterWakes(pi: Pick<PiApi, "on">, hook: WakeSession): void {
 			}
 			const message = eventMessage(event);
 			// Pi emits message_start for every message a run takes in, a queued follow-up too (E-16), and a wake is a custom
-			// message of its own type (`core/agent-session.js:1948`); any other custom message, such as the turn cue, is none.
+			// message of its own type (Pi 1.11.0's `core/agent-session.js:2042`); any other custom message, such as the turn
+			// cue, is none.
 			if (message.role !== "custom" || message.customType !== WAKE_TYPE) {
 				return;
 			}
@@ -735,9 +736,9 @@ function sweepAtRunStart(pi: Pick<PiApi, "on">, hook: WakeSession): void {
 		"before_agent_start",
 		recorded((): undefined => {
 			hook.runSeenAt = Date.now();
-			// Pi marks a run busy before it emits this event (`core/agent-session.js:1488`, `:1552`), so this sweep sends
-			// the wakes a starter held back as follow-ups into the run. A session that reads idle here has no run to
-			// follow, and an idle sweep could send a second starter beside one Pi has not started yet (E-21).
+			// Pi marks a run busy before it emits this event (Pi 1.11.0's `core/agent-session.js:1565`, `:1629`), so this
+			// sweep sends the wakes a starter held back as follow-ups into the run. A session that reads idle here has no run
+			// to follow, and a wake sent then would start a run of its own.
 			if (hook.session?.isIdle() !== true) {
 				sweep(hook);
 			}
@@ -1486,9 +1487,10 @@ function confirmDeliveries(hook: WakeSession): void {
 	}
 }
 /**
- * A wake Pi dropped enters no run, so no settle counts it (A-089, E-21). Once the session reads idle and no run has
- * started or settled for a claim's stale age, a wake sent that long ago that has not entered is counted unconfirmed
- * here, and blocked at its second count as a settle's count is, instead of waiting unseen (T-01).
+ * A wake Pi dropped, as one held behind an action that throws, enters no run, so no settle counts it (A-089, E-20).
+ * Once the session reads idle and no run has started or settled for a claim's stale age, a wake sent that long ago
+ * that has not entered is counted unconfirmed here, and blocked at its second count as a settle's count is, instead of
+ * waiting unseen (T-01).
  */
 function countLostWakes(hook: WakeSession): void {
 	const now = Date.now();

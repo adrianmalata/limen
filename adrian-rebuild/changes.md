@@ -2235,3 +2235,11 @@ entries below stay as they were committed):
 - Measurement: unmeasured (plan.md → Measurement: M-10, the run on GitHub's runner for this commit, which must end `success` before `main` moves, D-291)
 - Commit: R-273
 - Rollback: git revert $(git log --format=%H --grep='^R-273:' adrian-rebuild --)
+
+## 2026-12-22 R-274 Limen runs on Pi 1.11.0, and root's install can move Pi
+- What: `src/platform/engine-install.ts` (Pi 1.11.0 with its integrity), `seat/engine-setup.ts` (over a tree whose lockfile holds Pi or the bridge at another version than the declared one, the install builds as at a first install and says what moves; a lockfile that does not read ends it before npm installs), `test/runtime/pi-contract.test.ts` and `test/seat/engine-setup.test.ts` (the vendored 1.11.0), `test/fake-engine.mjs`, `test/fake-session.mjs`, `test/fake-engine.test.ts` (1.11.0's second prompt, model section, `session_start` events and event-bus errors), the cited Pi sources in `src/`, `hook/`, `seat/` and `test/`, `docs/jobs.md`, `docs/setup.md`, `docs/seat/README.md`, `docs/seat/agent-setup.md`, `adrian-rebuild/tools/test-seat-check.mjs` (its fixture)
+- Why: T-32, D-300
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-274.gate` → exit 0 (4664/4664, tools 875/875); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-274.fails` → exit 0; review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-14, the start times on the new engine; Pi 1.11.0 live with the bridge at steps 10.2 and 10.3)
+- Commit: R-274
+- Rollback: git revert $(git log --format=%H --grep='^R-274:' limen-a1.1.0 --)

@@ -4,17 +4,18 @@
 // path is in the repository. Pi's types
 // import packages that are not vendored (provider SDKs, the TUI, typebox), so the contract compiles with skipLibCheck,
 // under which a type from an unresolved package becomes `any` and passes every assignment; the contract therefore also
-// proves that each type it compares checks something. A field of a union, such as Pi 1.5.1's tool_call payload, whose
+// proves that each type it compares checks something. A field of a union, such as Pi 1.11.0's tool_call payload, whose
 // built-in members take their input from typebox, checks something when one member declares it with a type that is
 // neither `any` nor `never`; the assignments still compare every member with the adapter (R-047 Decision 11). A
 // catalog model's cost is typed through @earendil-works/pi-schema, which the vendor copy does not hold either, so there
 // it is `any`: the contract requires the field, and checks its fields wherever its type resolves (R-129), while the
 // adapter's guard `piModels` checks them at run time. The terminal UI that the status line's factory gets (`PiTui`
 // against `TUI`) and the component it returns (`PiFooter` against `Component`) are typed through @earendil-works/pi-tui,
-// which the vendor copy does not hold, so there both are `any` and neither is checked: seat step 5.18, which shows the
-// status line drawn, is their check (R-125). So is the component an entry renderer returns (`PiComponent`), whose check
-// is seat step 7.2, a footer and a question's block drawn in the chat (R-073). The theme and the status line's data,
-// Pi's own types, and the custom entry a renderer gets are always checked.
+// which the vendor copy does not hold, so there both are `any` and neither is checked, the `readonly string[]` that a
+// component's render gives from Pi 1.6.0 included, to which the adapter's `string[]` fits: seat step 5.18, which shows
+// the status line drawn, is their check (R-125). So is the component an entry renderer returns (`PiComponent`), whose
+// check is seat step 7.2, a footer and a question's block drawn in the chat (R-073). The theme and the status line's
+// data, Pi's own types, and the custom entry a renderer gets are always checked.
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

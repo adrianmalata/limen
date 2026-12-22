@@ -175,7 +175,7 @@ test("piEvent returns a tool_call and refuses one whose toolName is not a string
 });
 
 // T-34 (1): the coordinator's hook reads a bash call's command before the call runs (R-047), so the guard checks the
-// call's input as Pi 1.5.1 declares it for every tool: an object.
+// call's input as Pi 1.11.0 declares it for every tool: an object.
 test("piEvent returns a tool_call with its input and refuses one whose input is not an object", () => {
 	const event = { type: "tool_call", toolCallId: "1", toolName: "read", input: { path: "a.md" } };
 	const error = refusal(() => piEvent("tool_call", { toolName: "bash", input: "sleep 240" }));
@@ -188,7 +188,7 @@ test("piBashInput returns a bash call's input itself and refuses one whose comma
 	assert.deepEqual([piBashInput(event) === event.input, where(error)], [true, ["Pi event tool_call", "input.command"]]);
 });
 
-// D-153: Pi runs the input object its tool_call handlers got (`core/extensions/types.d.ts:998-1003`).
+// D-153: Pi 1.11.0 runs the input object its tool_call handlers got (`core/extensions/types.d.ts:1029-1034`).
 test("setBashTimeout writes the timeout into the bash call's input object itself", () => {
 	const input = { command: "npm test", timeout: 300 };
 	setBashTimeout(input, 120);
@@ -230,7 +230,7 @@ test("piEvent refuses a tool_result part whose type is neither text nor image", 
 });
 
 // R-043, T-32: the communication hook returns a result's structured content with the content it changes, so the guard
-// checks it as Pi 1.5.1 declares it, `JsonValue`: bash gives an object, a text read a string.
+// checks it as Pi 1.11.0 declares it, `JsonValue`: bash gives an object, a text read a string.
 test("piEvent returns a tool_result with bash's structured object or read's structured string, and refuses structuredContent that is no JSON value", () => {
 	const bash = { ...toolResult, toolName: "bash", structuredContent: { output: "", truncated: false, exit_code: 0 } };
 	const read = { ...toolResult, structuredContent: "a" };

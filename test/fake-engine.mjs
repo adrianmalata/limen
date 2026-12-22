@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // The one fake pi. It loads the real hook extensions Limen passes, runs the task text as a script, and records what it
-// saw in the record dir (the parent of --session-dir, so a job's own dir). Script lines:
+// saw in the record dir (the parent of --session-dir, so a job's own dir). It stands for Pi 1.11.0: the source lines
+// the comments name are that version's, below `dist/` of pi-coding-agent, and `agent.js` and `agent-loop.js` below that
+// of pi-agent-core. Script lines:
 //   commit · fail <code> · error [<text>] (assistant stop reason "error", with <text> as its errorMessage, as the
 //   bridge gives a provider's limit text, E-9) · say <text> · tool <command> · block · orphan · finish <handoff, \n ends
 //   a line>
@@ -27,19 +29,21 @@
 //     while a run is active is refused, and a new aborts that run first)
 //   · /<command> <args> (runs a command a hook registered, as a user typing it)
 //   · script <path> (the lines of the file <path> in its place: a test's script over a `--note`'s 120 words, R-181)
-//   · no-login (anywhere in the task: the route's provider has no login, so, as Pi 1.5.1's prompt does before its run
+//   · no-login (anywhere in the task: the route's provider has no login, so, as Pi 1.11.0's prompt does before its run
 //     starts, it writes `No API key found for <the --provider value>.` and the login help to stderr and exits 1, with
-//     no `before_agent_start` and no model call; `core/agent-session.js:1766-1775`, `modes/print-mode.js:141-143`)
+//     no `before_agent_start` and no model call; `core/agent-session.js:1848-1857`, `modes/print-mode.js:141-143`)
 // A line whose first word is none of these, such as a task's `Ticket:` line or a section's heading, does nothing.
 // The task's run is Pi's first prompt: it is prepared at the start (`before_agent_start`), as Pi's prompt prepares it,
 // and makes its first model call at the first `tool`, `edit`, `write`, `untracked` or `limen` word, each such word one
 // call that ends in that tool call, or after the last word. Until that call the session is idle, so the words before it
-// stand for what happens while a session waits: a wake, a command, a `block`. Every other run starts from a message a hook sends, as Pi 1.5.1
-// runs it: a user message sent while the session is idle marks it busy only after Pi's awaits before `_startRun`, so
-// two sent in one stretch both start a run, and the second fails with Pi's error and settles inside the first (E-21); a
-// custom message starts its run at the send. A session's first run starts with Pi's empty `system` entry, after any
-// custom message sent before it (E-23, `systemEntry`).
-// At the end of a run with nothing queued, before it settles, Pi 1.5.1 awaits each `agent_before_settle` handler
+// stand for what happens while a session waits: a wake, a command, a `block`. Every other run starts from a message a
+// hook sends, as Pi 1.11.0 runs it: a user message sent while the session is idle marks it busy only after Pi's awaits
+// before `_startRun`, so of two sent in one stretch the first starts the run and the second enters it by its
+// `deliverAs` (E-21); a custom message starts its run at the send. A session's first run starts with Pi's `system`
+// entry, after any custom message sent before it, and so does the first run on another model (E-23, `systemEntry`).
+// The stdout is Pi's JSON stream, of which the fake prints what a reader of Limen's or a test reads; it starts, as from
+// Pi 1.6.0, with the entries and custom messages that the `session_start` handlers add.
+// At the end of a run with nothing queued, before it settles, Pi 1.11.0 awaits each `agent_before_settle` handler
 // (`beforeSettle`): it appends the custom messages and custom entries the last handler that gave entries returned, with
 // no message_end, and with a handler's `continue` and a context that ends in no model message runs one more turn of the
 // run, whose call holds them; a `continue` with no such context runs none and is reported on Pi's extension error
@@ -122,8 +126,8 @@ const route = {
 	model: split ? model.slice(model.indexOf("/") + 1) : model,
 };
 /**
- * The session's transcript. On `--continue`, the file Pi 1.5.1 continues: the most recently changed `*.jsonl` of the
- * session folder whose header names this cwd (`core/session-manager.js:446-466`, `:1366-1373`). With none, and
+ * The session's transcript. On `--continue`, the file Pi 1.11.0 continues: the most recently changed `*.jsonl` of the
+ * session folder whose header names this cwd (`core/session-manager.js:450-470`, `:1404-1411`). With none, and
  * without `--continue`, a new `fake.jsonl`, or `fake-<n>.jsonl` after `new`.
  */
 function transcript(continued, count) {
@@ -204,14 +208,15 @@ const fire = async (event, payload) => {
 	}
 	return results;
 };
-// Pi's event bus catches a listener's error and writes `Event handler error (<channel>):` to stderr. The bridge emits
-// without waiting; the fake waits for each listener, so what a listener writes is there before the next word runs.
+// Pi reports a listener's error on its event bus as an extension error (`core/extensions/loader.js:454-471`). The
+// bridge emits without waiting; the fake waits for each listener, so what a listener writes is there before the next
+// word runs.
 const emitBus = async (channel, data) => {
-	for (const listener of listeners.get(channel) ?? []) {
+	for (const { listener, path } of listeners.get(channel) ?? []) {
 		try {
 			await listener(data);
 		} catch (error) {
-			console.error(`Event handler error (${channel}):`, said(error));
+			console.error(`Extension error (${path}): ${said(error)}`);
 		}
 	}
 };
@@ -227,23 +232,23 @@ const context = {
 		getSessionId: () => sessionId,
 		getSessionFile: () => session.file ?? join(dir, "session.jsonl"),
 		getSessionName: () => "fake",
-		// Pi's `ReadonlySessionManager.buildContextEntries` (`core/session-manager.d.ts:323`), of the session open now.
+		// Pi's `ReadonlySessionManager.buildContextEntries` (`core/session-manager.d.ts:334`), of the session open now.
 		buildContextEntries: () => session.buildContextEntries(),
-		// Pi's `getBranch` (`core/session-manager.d.ts:318`): the fake's session is one branch, its entries in their order.
+		// Pi's `getBranch` (`core/session-manager.d.ts:329`): the fake's session is one branch, its entries in their order.
 		getBranch: () => [...session.entries],
 	},
 	// Pi's model registry (`core/model-registry.d.ts:27`), whose catalog the communication hook prices from (R-129).
 	// The fake's turns name the route `fake/fake` or the one of its flags, which no catalog prices, so it holds none.
 	modelRegistry: { getAll: () => [] },
-	// Pi's context usage (`core/extensions/types.d.ts:265`), which the handoff hook reads before each run (R-052). The
+	// Pi's context usage (`core/extensions/types.d.ts:274`), which the handoff hook reads before each run (R-052). The
 	// fake's model is none of Pi's catalog, so Pi would give none, as it does without a model.
 	getContextUsage: () => undefined,
-	// Pi's `signal` (`core/extensions/types.d.ts:259-260`): its agent's (`core/agent-session.js:2914`), which
-	// pi-agent-core holds only while a loop runs (`agent.js:217-219`), so a handler at the run's end gets none.
+	// Pi's `signal` (`core/extensions/types.d.ts:265-266`): its agent's (`core/agent-session.js:3013`), which
+	// pi-agent-core holds only while a loop runs (`agent.js:220-222`), so a handler at the run's end gets none.
 	get signal() {
 		return loop?.signal;
 	},
-	// Pi's `hasPendingMessages` (`core/agent-session.js:2056-2058`, `:2922`): whether a user message, a steer or a
+	// Pi's `hasPendingMessages` (`core/agent-session.js:2150-2152`, `:3021`): whether a user message, a steer or a
 	// follow-up, waits in its queues; a custom message that a hook queued is not counted.
 	hasPendingMessages: () => [...steering, ...followUp].some((message) => message.role === "user"),
 };
@@ -251,11 +256,6 @@ const context = {
 // Pi's run state (`core/agent-session.js`): a run reserved or active makes the session busy, as `isStreaming` does;
 // steers and follow-ups wait in queues that hand out one message at a time, Pi's default (`settings-defaults.js:6-7`).
 let reserved = false;
-/**
- * The runs started and not yet past their loops: pi-agent-core's `activeRun` (`agent.js:345-354`), which makes the
- * `agent.prompt` of a run started meanwhile throw (`agent.js:246-248`; `secondStart`).
- */
-let holders = 0;
 let emittingSettled = false;
 const deferredSettled = [];
 const steering = [];
@@ -265,7 +265,9 @@ const nextTurn = [];
 let runs = Promise.resolve();
 /** Whether the task's run has started and not yet settled: between its calls, the script's words run inside it. */
 let taskActive = false;
-/** Whether an abort is under way (`core/agent-session.js:2073-2084`): every call that waits for its answer ends aborted. */
+/**
+ * Whether an abort is under way (`core/agent-session.js:2167-2178`): every call that waits for its answer ends aborted.
+ */
 let aborting = false;
 /** The abort controller of the agent's loop that runs now, as pi-agent-core's `activeRun` holds it; none after it. */
 let loop;
@@ -289,50 +291,46 @@ const customMessage = ({ customType, content, display, details }) => ({
 });
 
 /**
- * Pi's `prompt` from `sendUserMessage` (`core/agent-session.js:1695-1727`, `:2012-2039`): deferred while agent_settled
- * is emitted (`:1696-1699`), else it awaits `_preparePrompt` (`:1720`) and starts a run with the trigger it returns
- * (`:1726`). Pi's runtime gives a send's error only to the extension error channel (`:2870-2877`).
+ * Pi's `prompt` from `sendUserMessage` (`core/agent-session.js:1773-1820`, `:2106-2134`): deferred while agent_settled
+ * is emitted (`:1774-1777`), else it awaits the input handlers and the check of the provider's login (`:1798-1806`),
+ * and only then, with no await before the start, reads whether a run is active, which only `_startRun` sets (`:1565`):
+ * idle, it starts a run (`:1819`); busy, also when a send of the same stretch started that run meanwhile (E-21), it
+ * queues the message (`:1815-1818`). Pi's runtime gives a send's error only to the extension error channel
+ * (`:2965-2973`).
  */
 async function promptMessage(text, behavior, inline = false) {
 	if (emittingSettled) {
 		deferredSettled.push(() => promptMessage(text, behavior, true));
 		return;
 	}
-	let trigger;
-	try {
-		trigger = await preparePrompt(text, behavior);
-	} catch (error) {
-		console.error(`Extension error (<runtime>): ${said(error)}`);
+	await inputHandlers();
+	if (reserved) {
+		queuePrompt(text, behavior);
 		return;
 	}
-	if (trigger) {
-		await startRun(trigger, inline);
-	}
+	await startRun({ messageType: "user", prompt: text }, inline);
 }
 /**
- * Pi's `_preparePrompt` (`core/agent-session.js:1732-1778`): it awaits the input handlers first (`:1736`), and only then
- * reads `isStreaming` (`:1749`), which only `_startRun` sets (`:1488`), so a send made in the same stretch reads the
- * session idle too (E-21). Busy, a follow-up or a steer is queued and a send with no `deliverAs` throws (`:1749-1760`);
- * idle, it returns the run's trigger.
+ * Pi's `_queuePrompt` (`core/agent-session.js:1861-1872`): a follow-up or a steer waits in its queue for the active
+ * run, and a send with no `deliverAs` fails, which Pi's runtime reports.
  */
-async function preparePrompt(text, behavior) {
-	await inputHandlers();
-	if (!reserved) {
-		return { messageType: "user", prompt: text };
-	}
+function queuePrompt(text, behavior) {
 	if (behavior === "followUp" || behavior === "steer") {
 		(behavior === "followUp" ? followUp : steering).push(userMessage(text));
-		return undefined;
+		return;
 	}
-	throw new Error(
-		"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+	console.error(
+		"Extension error (<runtime>): Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
 	);
 }
-/** Pi's `_runInputHandlers` with no `input` handler, as in Limen's sessions: it returns at once (`:1654-1657`). */
+/**
+ * Pi's `_runInputHandlers` with no `input` handler, as in Limen's sessions: it returns at once
+ * (`core/agent-session.js:1731-1734`).
+ */
 async function inputHandlers() {}
 /**
- * Pi's `sendCustomMessage` (`core/agent-session.js:1946-1984`). Idle with `triggerTurn`, it calls `_startRun` with no
- * await before it (`:1972`), so a custom message marks the session busy at the send.
+ * Pi's `sendCustomMessage` (`core/agent-session.js:2040-2078`). Idle with `triggerTurn`, it calls `_startRun` with no
+ * await before it (`:2066`), so a custom message marks the session busy at the send.
  */
 function sendCustom(message, options, inline = false) {
 	if (options?.deliverAs === "nextTurn") {
@@ -349,50 +347,35 @@ function sendCustom(message, options, inline = false) {
 		// Held to the end of the current turn, so that it never splits a tool call from its result.
 		pendingCustom.push(customMessage(message));
 	} else {
-		// Appended at once, with no run; Pi emits no extension event for it.
-		session.append(customMessage(message));
+		appendCustom(customMessage(message));
 	}
 }
 /**
+ * Pi's `_appendCustomMessage` (`core/agent-session.js:2079-2084`): a custom message appended outside a run's turn, with
+ * no extension event; Pi's JSON stream holds its start and its end, from Pi 1.6.0 also of one that a `session_start`
+ * handler sent.
+ */
+function appendCustom(message) {
+	session.append(message);
+	emit({ type: "message_start", message });
+	emit({ type: "message_end", message });
+}
+/**
  * A run of `trigger`; one that a hook asked for while agent_settled was emitted runs inside that settle. Pi's
- * `_startRun` marks the session busy first (`core/agent-session.js:1488`); a run started while another one holds the
- * agent fails (`secondStart`), and the runs it chains wait for it too.
+ * `_startRun` marks the session busy first (`core/agent-session.js:1565`), so no second run starts beside one (E-21).
  */
 function startRun(trigger, inline) {
 	reserved = true;
-	if (holders > 0) {
-		// Each of Pi's two starts emits its before_agent_start in the order they started; the first one here begins a
-		// microtask after its start, through `runs`, so the second waits one microtask as well.
-		const failed = Promise.resolve().then(() => secondStart(trigger));
-		runs = Promise.all([runs, failed]);
-		return failed;
-	}
-	holders += 1;
 	if (inline) {
 		return execute(prepare(trigger));
 	}
 	runs = runs.then(() => execute(prepare(trigger)));
 	return runs;
 }
-/**
- * A run started while another one holds the agent (E-21): `_startRun` marks the session busy (`core/agent-session.js:1488`)
- * and emits before_agent_start (`:1552`); pi-agent-core's `agent.prompt` throws before any `message_start`
- * (`agent.js:246-248`); `_startRun`'s `finally` settles it, idle first, while the other run goes on (`:1528-1536`,
- * `:740`); then the error reaches the extension error channel (`:2870-2877`). Its message enters no run.
- */
-async function secondStart(trigger) {
-	reserved = true;
-	await prepare(trigger);
-	flushPendingCustom();
-	await settle(false);
-	console.error(
-		"Extension error (<runtime>): Agent is already processing a prompt. Use steer() or followUp() to queue messages, or wait for completion.",
-	);
-}
-/** Appends the custom messages held while the session was busy (`core/agent-session.js:1999-2007`). */
+/** Appends the custom messages held while the session was busy (`core/agent-session.js:2089-2097`). */
 function flushPendingCustom() {
 	for (const message of pendingCustom.splice(0)) {
-		session.append(message);
+		appendCustom(message);
 	}
 }
 
@@ -408,19 +391,21 @@ const api = {
 		record({ event: options?.deliverAs ?? "message", text: message.content });
 		void sendCustom(message, options);
 	},
-	// Pi's `appendEntry` (`core/agent-session.js:2879-2883`): a `custom` entry, which no model call holds.
+	// Pi's `appendEntry` (`core/agent-session.js:2974-2980`): a `custom` entry, which no model call holds, and its event
+	// on the JSON stream.
 	appendEntry: (customType, data) => {
-		session.add({ type: "custom", customType, data });
+		emit({ type: "entry_appended", entry: session.add({ type: "custom", customType, data }) });
 	},
-	// Pi's `registerEntryRenderer` (`core/extensions/types.d.ts:1298-1299`): the fake draws no chat, so it keeps none.
+	// Pi's `registerEntryRenderer` (`core/extensions/types.d.ts:1329-1330`): the fake draws no chat, so it keeps none.
 	registerEntryRenderer: () => {},
 	events: {
 		on: (channel, listener) => {
-			listeners.set(channel, [...(listeners.get(channel) ?? []), listener]);
+			const added = { listener, path: loading };
+			listeners.set(channel, [...(listeners.get(channel) ?? []), added]);
 			return () =>
 				listeners.set(
 					channel,
-					(listeners.get(channel) ?? []).filter((one) => one !== listener),
+					(listeners.get(channel) ?? []).filter((one) => one !== added),
 				);
 		},
 		emit: (channel, data) => void emitBus(channel, data),
@@ -428,7 +413,7 @@ const api = {
 };
 
 /**
- * Pi's `_prepareRun` (`core/agent-session.js:1560-1594`): `before_agent_start` once per run, each handler seeing the
+ * Pi's `_prepareRun` (`core/agent-session.js:1621-1671`): `before_agent_start` once per run, each handler seeing the
  * system prompt the one before it returned; the run's messages are its trigger, the pending `nextTurn` messages, then
  * each handler's message as role `custom`. The returned system prompt applies to this run only (E-11).
  */
@@ -450,19 +435,28 @@ async function prepare(trigger) {
 	messages.push(...results.flatMap((result) => (result?.message ? [customMessage(result.message)] : [])));
 	return { systemPrompt, messages, results, decide: async () => ({ reply: "ok" }) };
 }
+/** Pi's `model` section of the system prompt for this session's route (`core/system-prompt.js:68-71`, `:115-116`). */
+const modelSection = () => `You are powered by the model ${route.model} (provider: ${route.provider}).`;
 /**
- * Pi's empty `system` entry ahead of a run's messages, as a list of none or one. Pi records it whenever the system
+ * Pi's `system` entry of no text ahead of a run's messages, as a list of none or one. Pi records it whenever the system
  * prompt's sections differ from the last ones recorded (`_preparePromptAndToolLoadout`,
- * `pi-coding-agent@1.5.1/dist/core/agent-session.js#L1387-L1393`, put first at `#L1589-L1592`), so before a session's
- * first run, after a custom message sent before that run (E-23, D-148). The fake records it only when the session holds
+ * `core/agent-session.js:1460-1468`, put first at `:1666-1669`), so before a session's first run, after a custom
+ * message sent before that run (E-23, D-148), and from Pi 1.9.1, whose prompt names the model, before the first run on
+ * another model. The fake holds that one section and records an entry when the last one recorded names another model or
  * none: a continuation's copied session holds it already, and a compaction keeps Pi's in its entry
- * (`core/session-manager.js:189`, `:894`). The run's start decides it, not its preparation, which is early for the task.
+ * (`core/session-manager.js:189`, `:927`). The run's start decides it, not its preparation, which is early for the
+ * task.
  */
 function systemEntry() {
-	const held = session.entries.some((entry) => entry.type === "message" && entry.message.role === "system");
-	return held ? [] : [{ role: "system", content: "", timestamp: Date.now() }];
+	const recorded = session.entries.findLast((entry) => entry.type === "message" && entry.message.role === "system");
+	const model = modelSection();
+	return recorded?.message.sections?.model === model
+		? []
+		: [{ role: "system", content: "", sections: { model }, timestamp: Date.now() }];
 }
-/** One run (`core/agent-session.js:1487-1535`): its loops, then one `agent_settled`, every run deferred during it after. */
+/**
+ * One run (`core/agent-session.js:1564-1612`): its loops, then one `agent_settled`, every run deferred during it after.
+ */
 async function execute(preparing) {
 	reserved = true;
 	let run;
@@ -471,7 +465,6 @@ async function execute(preparing) {
 	} catch (error) {
 		// Pi's `_startRun` leaves the session idle when the run cannot start, and settles nothing.
 		reserved = false;
-		holders -= 1;
 		console.error(`fake engine: the run did not start: ${said(error)}`);
 		return;
 	}
@@ -479,14 +472,14 @@ async function execute(preparing) {
 	try {
 		let starting = [...systemEntry(), ...run.messages];
 		let poll = true;
-		// An abort ends the run's loops (`core/agent-session.js:1514`).
+		// An abort ends the run's loops (`core/agent-session.js:1591`).
 		while (!aborting) {
 			await withLifecycle(run, starting, poll);
-			// Between agent_end and agent_settled (`core/agent-session.js:1623`): a threshold or overflow compaction.
+			// Between agent_end and agent_settled (`core/agent-session.js:1700`): a threshold or overflow compaction.
 			await compactAfterRun();
 			// With nothing queued, the run's end before it settles, which may give it one more turn
-			// (`core/agent-session.js:1515-1523`); else the agent continues with what waits, as Pi continues after a
-			// compaction while messages wait (`core/agent-session.js:2706-2710`).
+			// (`core/agent-session.js:1592-1600`); else the agent continues with what waits, as Pi continues after a
+			// compaction while messages wait (`core/agent-session.js:2800-2804`).
 			if (steering.length === 0 && followUp.length === 0 && !(await beforeSettle())) {
 				break;
 			}
@@ -495,16 +488,14 @@ async function execute(preparing) {
 	} catch (error) {
 		console.error(`fake engine: the run failed: ${said(error)}`);
 	} finally {
-		// pi-agent-core's run ends with its loops (`agent.js:345-354`), before Pi settles the session.
-		holders -= 1;
 		flushPendingCustom();
 		await settle(aborting);
 	}
 }
 /**
- * The messages the run's next loop starts with (pi-agent-core's `continue`, `agent.js:254-276`): none after a message
+ * The messages the run's next loop starts with (pi-agent-core's `continue`, `agent.js:257-279`): none after a message
  * that is no model's, whose loop polls the steers first; after the model's, a queued steer, else a follow-up
- * (`agent.js:262-273`).
+ * (`agent.js:265-276`).
  */
 function continuation() {
 	if (session.messages().at(-1)?.role !== "assistant") {
@@ -513,19 +504,19 @@ function continuation() {
 	const steer = steering.splice(0, 1);
 	return { starting: steer.length > 0 ? steer : followUp.splice(0, 1), poll: steer.length === 0 };
 }
-/** How the run's last turn ended, as Pi keeps it for the end of the run (`core/agent-session.js:542-544`). */
+/** How the run's last turn ended, as Pi keeps it for the end of the run (`core/agent-session.js:589-591`). */
 function outcome() {
 	const { stopReason } = session.messages().findLast((message) => message.role === "assistant") ?? {};
 	return stopReason === "aborted" ? "aborted" : stopReason === "error" ? "error" : "completed";
 }
 /**
- * Pi's `_runBeforeSettleBoundary` (`core/agent-session.js:1630-1652`), at the end of a run with nothing queued: with no
+ * Pi's `_runBeforeSettleBoundary` (`core/agent-session.js:1707-1729`), at the end of a run with nothing queued: with no
  * handler the run settles; else each `agent_before_settle` handler is awaited with the drafts and the continue the ones
- * before it gave, a handler's `entries` replacing them (`core/extensions/runner.js:767-787`); the event carries no
+ * before it gave, a handler's `entries` replacing them (`core/extensions/runner.js:774-794`); the event carries no
  * preview of the context (`BoundaryContextPreview`), which no hook reads. The custom messages and custom entries among
- * them are appended with no message_end (`core/agent-session.js:633-658`, `:689-695`), the held custom messages after
+ * them are appended with no message_end (`core/agent-session.js:680-705`, `:736-742`), the held custom messages after
  * them; then the run takes one more turn when a handler asked for it or a message waits, and the context ends in no
- * model message or a message waits (`:676-685`); a handler's request with no such context is reported.
+ * model message or a message waits (`:723-732`); a handler's request with no such context is reported.
  */
 async function beforeSettle() {
 	const registered = handlers.get("agent_before_settle") ?? [];
@@ -565,7 +556,7 @@ async function beforeSettle() {
 }
 /**
  * Appends one draft a handler of the run's end gave, as Pi's `_applyBoundaryDrafts` does
- * (`core/agent-session.js:633-658`).
+ * (`core/agent-session.js:680-705`).
  */
 function appendDraft(draft) {
 	if (draft.type === "custom_message") {
@@ -576,7 +567,9 @@ function appendDraft(draft) {
 		console.error(`fake engine: a draft of type ${draft.type} is not modelled`);
 	}
 }
-/** Pi's `_emitAgentSettled` (`core/agent-session.js:738-760`): idle first, then the event, then every deferred action. */
+/**
+ * Pi's `_emitAgentSettled` (`core/agent-session.js:785-807`): idle first, then the event, then every deferred action.
+ */
 async function settle(aborted) {
 	reserved = false;
 	emittingSettled = true;
@@ -591,7 +584,7 @@ async function settle(aborted) {
 }
 /**
  * pi-agent-core's `prepareNextTurn` step of a turn after the first (`agent-loop.js:97-118`): Pi's compaction before the
- * next assistant response (`core/agent-session.js:477-486`, `:594-595`), then the steering queued meanwhile when
+ * next assistant response (`core/agent-session.js:525-534`, `:641-642`), then the steering queued meanwhile when
  * `pending` holds none, then `turn_start`; the messages the turn enters.
  */
 async function prepareTurn(pending) {
@@ -601,8 +594,8 @@ async function prepareTurn(pending) {
 	return entering;
 }
 /**
- * pi-agent-core's `runWithLifecycle` of one loop (`agent.js:345-366`): an abort controller, whose signal the context
- * gives while the loop runs and an abort aborts, gone once the loop ends (`finishRun`, `:385-391`).
+ * pi-agent-core's `runWithLifecycle` of one loop (`agent.js:349-370`): an abort controller, whose signal the context
+ * gives while the loop runs and an abort aborts, gone once the loop ends (`finishRun`, `:389-395`).
  */
 async function withLifecycle(run, starting, poll) {
 	loop = new AbortController();
@@ -664,7 +657,7 @@ async function agentLoop(run, starting, poll) {
 }
 /** Appends what the model receives under the bridge for a call of `messages` in `run` (src/runtime/bridge-view.ts). */
 function writeView(run, messages) {
-	// Pi's agent directory (`config.js:510-516`), where the bridge looks when no folder above the cwd holds the file.
+	// Pi's agent directory (`config.js:517-530`), where the bridge looks when no folder above the cwd holds the file.
 	const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
 	const file = agentsPath(cwd, agentDir, existsSync);
 	const call = {
@@ -679,9 +672,10 @@ function writeView(run, messages) {
 	appendFileSync(join(dir, "fake-view.jsonl"), `${JSON.stringify(served.view)}\n`);
 }
 /**
- * One model call: the `context` event with every message but Pi's `system` ones (`core/extensions/runner.js:1014-1022`),
- * the call's view under the bridge in fake-view.jsonl, then the model's answer, `decision`, which the run gave first.
- * A call that an abort ends before its request has no view: no answer comes from the model.
+ * One model call: the `context` event with every message but Pi's `system` ones
+ * (`core/extensions/runner.js:1021-1029`), the call's view under the bridge in fake-view.jsonl, then the model's
+ * answer, `decision`, which the run gave first. A call that an abort ends before its request has no view: no answer
+ * comes from the model.
  */
 async function modelCall(run, decision) {
 	const messages = session.messages();
@@ -736,9 +730,11 @@ async function printReply({ reply, stopReason, errorMessage }) {
 	}
 }
 /**
- * The tool calls of `assistant`, in pi-agent-core's order (`agent-loop.js:380-415`): `tool_execution_start`, the
+ * The tool calls of `assistant`, in pi-agent-core's order (`agent-loop.js:380-412`): `tool_execution_start`, the
  * `tool_call` handlers, whose block stops the call, the tool itself, the `tool_result` handlers, whose content replaces
- * the result's, `tool_execution_end`, then the result message.
+ * the result's, `tool_execution_end`, then the result message. From Pi 1.6.0 a call that an abort meets before it
+ * starts ends with the result `Operation aborted` and runs no handler (`:479-487`); the fake's words abort a run only
+ * while it waits for its next answer, never between two calls of one message, so none of its calls ends so.
  */
 async function runTools(assistant, enter) {
 	const results = [];
@@ -764,7 +760,7 @@ let limenRun;
 /**
  * The tool's own result. The fake runs no command, so bash gives Pi's empty output, but a `limen` word's call runs the
  * real CLI and gives its output; edit appends a line to its file and write writes its file, each with Pi's success text
- * (`core/tools/edit.js:133`, `core/tools/write.js:50`).
+ * (`core/tools/edit.js:132`, `core/tools/write.js:50`).
  */
 function runTool(name, input) {
 	const done = (text) => ({ content: [{ type: "text", text }], isError: false });
@@ -785,7 +781,9 @@ function runTool(name, input) {
 	writeFileSync(file, "fake write\n");
 	return done(`Successfully wrote to ${input.path}`);
 }
-/** Pi's `emitToolCall` (`core/extensions/runner.js:965-980`): the first block wins; a handler's error blocks the call. */
+/**
+ * Pi's `emitToolCall` (`core/extensions/runner.js:972-987`): the first block wins; a handler's error blocks the call.
+ */
 async function toolCall(event) {
 	for (const { handler } of handlers.get("tool_call") ?? []) {
 		try {
@@ -799,7 +797,7 @@ async function toolCall(event) {
 	}
 	return undefined;
 }
-/** Pi's `emitToolResult` (`core/extensions/runner.js:908-960`): each handler sees the content the one before it set. */
+/** Pi's `emitToolResult` (`core/extensions/runner.js:915-967`): each handler sees the content the one before it set. */
 async function toolResult(event) {
 	const current = { ...event };
 	for (const { handler, path } of handlers.get("tool_result") ?? []) {
@@ -813,12 +811,12 @@ async function toolResult(event) {
 	}
 	return { content: current.content, isError: current.isError };
 }
-/** Pi 1.5.1's built-in tools (`core/tools/index.js:19-28`), its defaults first (`core/settings-manager.js:35`). */
+/** Pi 1.11.0's built-in tools (`core/tools/index.js:19-28`), its defaults first (`core/settings-manager.js:35`). */
 const BUILT_IN = ["read", "bash", "edit", "write", "powershell", "grep", "find", "ls"];
 /**
- * Pi 1.5.1's active tools: none with `--no-tools`; without `--tools`, its defaults and every tool a hook registers;
+ * Pi 1.11.0's active tools: none with `--no-tools`; without `--tools`, its defaults and every tool a hook registers;
  * with it, each name it lists that is a built-in or a registered tool, since the allowlist also filters registered
- * tools (`core/sdk.js:148-157`, `core/agent-session.js:1197-1203`). Limen's lists hold plain names, so no pattern is
+ * tools (`core/sdk.js:140-149`, `core/agent-session.js:1265-1271`). Limen's lists hold plain names, so no pattern is
  * read.
  */
 function activeTools() {
@@ -857,7 +855,7 @@ async function block() {
 
 /**
  * The files one `--extension` path loads, as Pi resolves a folder, such as the bridge's package folder
- * (`core/extensions/loader.js:602-630`, `:695-703`): the files its package.json lists under `pi.extensions`, else its
+ * (`core/extensions/loader.js:640-668`, `:733-741`): the files its package.json lists under `pi.extensions`, else its
  * `index.ts` or `index.js`; a file loads itself.
  */
 function extensionFiles(path) {
@@ -897,9 +895,9 @@ async function idle() {
 /**
  * The `no-login` word: the route's provider has no login. Pi's prompt checks that in its preparation, after the input
  * handlers and before its run starts, so before `before_agent_start` and any model call, and throws `No API key found
- * for <provider>.` and the login help (`core/agent-session.js:1766-1775`, `core/auth-guidance.js:4-20`); print mode
+ * for <provider>.` and the login help (`core/agent-session.js:1848-1857`, `core/auth-guidance.js:4-20`); print mode
  * writes the error on stderr and returns 1 (`modes/print-mode.js:141-143`), and the disposal of its runtime emits
- * `session_shutdown`, `quit` (`core/agent-session-runtime.js:301-310`). The folder of the help's two paths stands for
+ * `session_shutdown`, `quit` (`core/agent-session-runtime.js:339-348`). The folder of the help's two paths stands for
  * Pi's docs folder.
  */
 async function noLogin() {
@@ -959,7 +957,6 @@ async function startTask() {
 	taskStarted = true;
 	await idle();
 	reserved = true;
-	holders += 1;
 	taskActive = true;
 	runs = runs.then(async () => {
 		await execute(taskRun);
@@ -1084,7 +1081,7 @@ for (const line of lines) {
 }
 await answer({ reply, stopReason, errorMessage });
 // Every run chained before the end, one that a hook started while agent_settled was emitted included, as Pi's
-// `_startRun` awaits the settle and every run it deferred (`core/agent-session.js:738-760`, `:1528-1535`).
+// `_startRun` awaits the settle and every run it deferred (`core/agent-session.js:785-807`, `:1605-1612`).
 for (let last; last !== runs || reserved; ) {
 	last = runs;
 	await runs;
@@ -1094,12 +1091,12 @@ record({ event: "exit", code });
 process.stdout.write("", () => process.exit(code)); // a stdio pipe takes 8 KiB at once; exit after the rest
 
 /**
- * The `compact` word, at the point where Pi 1.5.1 compacts for its reason. `manual` is Pi's `compact`: it aborts an
- * active run first, which ends aborted and does not go on, then compacts (`core/agent-session.js:2321-2327`,
- * `:2073-2084`). `threshold` during the task's run compacts before its next assistant response, in that call's
- * preparation (`:477-486`, `:594-595`); otherwise `threshold` and `overflow` compact when the next run ends, between
- * its `agent_end` and `agent_settled` (`:1623`); `retry` gives an `overflow` Pi's `willRetry: true`. The fake's answers
- * never fail, so the turn that Pi retries after an overflow error (`:2558-2568`) is not modelled.
+ * The `compact` word, at the point where Pi 1.11.0 compacts for its reason. `manual` is Pi's `compact`: it aborts an
+ * active run first, which ends aborted and does not go on, then compacts (`core/agent-session.js:2415-2421`,
+ * `:2167-2178`). `threshold` during the task's run compacts before its next assistant response, in that call's
+ * preparation (`:525-534`, `:641-642`); otherwise `threshold` and `overflow` compact when the next run ends, between
+ * its `agent_end` and `agent_settled` (`:1700`); `retry` gives an `overflow` Pi's `willRetry: true`. The fake's answers
+ * never fail, so the turn that Pi retries after an overflow error (`:2652-2662`) is not modelled.
  */
 async function compact(reason, retry) {
 	if (reason === "manual") {
@@ -1127,7 +1124,7 @@ async function compactAfterRun() {
 	}
 }
 /**
- * One Pi compaction (`core/agent-session.js:2682-2705`): the compaction entry, the context rebuilt from it, then
+ * One Pi compaction (`core/agent-session.js:2776-2799`): the compaction entry, the context rebuilt from it, then
  * `session_compact` with Pi's payload, before the next model call. The bridge marks its session for a rebuild, and a
  * query that waits on a tool result restarts (E-13, src/runtime/bridge-view.ts).
  */
@@ -1137,8 +1134,8 @@ async function compacted({ reason, willRetry }) {
 	await fire("session_compact", { type: "session_compact", compactionEntry, fromExtension: false, reason, willRetry });
 }
 /**
- * Pi's `/reload` (`core/agent-session.js:3094-3134`): the session and its history stay; the extensions load again. A
- * reload while a run is active is refused, as Pi refuses it while streaming (`:3095-3097`).
+ * Pi's `/reload` (`core/agent-session.js:3193-3230`): the session and its history stay; the extensions load again. A
+ * reload while a run is active is refused, as Pi refuses it while streaming (`:3194-3196`).
  */
 async function reload() {
 	if (reserved) {
@@ -1150,8 +1147,8 @@ async function reload() {
 	await fire("session_start", { type: "session_start", reason: "reload" });
 }
 /**
- * Pi's `/new` (`core/agent-session-runtime.js:147-166`): a new session file and id, no history, the extensions again.
- * An active run is aborted first, so that its aborted turn stays in the session it ends (`:102-113`).
+ * Pi's `/new` (`core/agent-session-runtime.js:175-194`): a new session file and id, no history, the extensions again.
+ * An active run is aborted first, so that its aborted turn stays in the session it ends (`:123-134`).
  */
 async function newSession() {
 	await abort();
@@ -1166,8 +1163,8 @@ async function newSession() {
 	await fire("session_start", { type: "session_start", reason: "new", previousSessionFile });
 }
 /**
- * Pi's `abort` (`core/agent-session.js:2073-2084`): every call that waits for its answer ends aborted, the active run
- * stops, its loop's signal is aborted (`pi-agent-core/dist/agent.js:221-223`), and the session is idle again before it
+ * Pi's `abort` (`core/agent-session.js:2167-2178`): every call that waits for its answer ends aborted, the active run
+ * stops, its loop's signal is aborted (`pi-agent-core/dist/agent.js:224-226`), and the session is idle again before it
  * returns.
  */
 async function abort() {

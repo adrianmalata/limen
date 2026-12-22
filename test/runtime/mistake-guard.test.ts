@@ -118,7 +118,7 @@ test("D-153: a call that is not one limen command runs at most 120 s: none and 3
 	);
 });
 
-// R-121 Decision 2: Pi refuses such a value (`core/tools/bash.js:16-27`), so the call runs bounded instead of failing.
+// R-121 Decision 2: Pi 1.11.0 refuses such a value (`core/tools/bash.js:16-27`), so the call runs bounded, not failing.
 test("D-153: a timeout Pi would refuse becomes 120 s: 0, -5, NaN and a non-number", () => {
 	assert.deepEqual(
 		[0, -5, Number.NaN, "60"].map((timeout) => callTimeout("npm test", timeout)),

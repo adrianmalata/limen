@@ -41,6 +41,7 @@ Vision: none — keeps the engine current at Adrian's request (D-300); it serves
 5. Every comment in `src/`, `hook/`, `seat/` and `test/` that rests on a Pi 1.5.1 source is checked in 1.11.0's source and
    names it; a behaviour that changed is named in `outcome.md`. The documents that name the version follow:
    `docs/jobs.md`, `docs/setup.md`, `docs/seat/README.md`, `docs/seat/agent-setup.md`.
+6. The fixture of `adrian-rebuild/tools/test-seat-check.mjs` holds the declared Pi (the main session's edit).
 
 ## Out of scope
 
@@ -74,3 +75,6 @@ None in a project. On the seat root runs the install tool once after the release
 `git revert $(git log --format=%H --grep='^R-274:' limen-a1.1.0 --)`.
 
 ## Decisions
+
+- 2026-12-22, Decision 1 (the main session): `seat-check.mjs` reads the declared version, and the fixture of its test wrote
+  1.5.1 out, so three lines of `test-seat-check.mjs` move with the declaration (Change 6).

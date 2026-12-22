@@ -47,7 +47,7 @@ function usage(input: number, output: number, cacheRead: number, cacheWrite: num
 	return { input, output, cacheRead, cacheWrite, totalTokens: input + output + cacheRead + cacheWrite, cost };
 }
 
-/** A session entry of Pi 1.5.1 (`session-manager.d.ts`) as one line. */
+/** A session entry of Pi 1.11.0 (`session-manager.d.ts`) as one line. */
 function entry(type: string, timestamp: string, fields: Record<string, unknown>): string {
 	return JSON.stringify({ type, id: `e-${timestamp}`, parentId: null, timestamp, ...fields });
 }

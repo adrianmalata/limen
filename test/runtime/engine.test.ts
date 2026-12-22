@@ -238,7 +238,7 @@ test("E-5: an empty tool list throws before any argv is built", () => {
 	assert.throws(() => argvFor(ENGINES.pi, { ...SLOTS, tools: [], skills: [] }), /no tool/);
 });
 
-/** Every word of Pi 1.5.1 that sets project trust (`cli/args.js`), and `--auto-approve`, which Pi does not have. */
+/** Every word of Pi 1.11.0 that sets project trust (`cli/args.js`), and `--auto-approve`, which Pi does not have. */
 const TRUST_WORDS = ["--approve", "-a", "--no-approve", "-na", "--auto-approve"];
 
 // E-3, D-205: --approve trusts the worktree's .pi/ files, which can install packages and name the Claude Code

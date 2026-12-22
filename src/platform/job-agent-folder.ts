@@ -29,12 +29,12 @@ import { type AcceptedLinks, type RootOwnedProblem, rootOwnedProblem, rootOwnedT
 /** The bridge's settings file in Pi's agent directory, which names Claude Code's executable (D-017, D-166). */
 export const BRIDGE_SETTINGS = "claude-bridge.json";
 /**
- * Pi's store of logins in its agent directory. Pi 1.5.1 locks it at every read, also one that writes nothing, with a
- * folder `<file>.lock` made beside the file a link names (`pi@1.5.1/dist/core/auth-storage.js`, `withLock`), so in each
- * agent folder it is root's link to a store, outside the engine's tree, of the account that runs Pi from that folder
- * (`storeLinks`, D-202): a store in the root-owned folder would refuse every model call with EACCES, and only the store
- * moves, since the bridge reads its settings file from the folder at every query (A-094). The bridge's provider does
- * not use the store's logins (`bridge@5.0.3/src/native-provider.ts`).
+ * Pi's store of logins in its agent directory. Pi 1.11.0 locks it at every read, also one that writes nothing, with a
+ * folder `<file>.lock` made beside the file a link names (`pi@1.11.0/dist/core/auth-storage.js`, `withLock`), so in
+ * each agent folder it is root's link to a store, outside the engine's tree, of the account that runs Pi from that
+ * folder (`storeLinks`, D-202): a store in the root-owned folder would refuse every model call with EACCES, and only
+ * the store moves, since the bridge reads its settings file from the folder at every query (A-094). The bridge's
+ * provider does not use the store's logins (`bridge@5.0.3/src/native-provider.ts`).
  */
 export const AUTH_STORE = "auth.json";
 /**

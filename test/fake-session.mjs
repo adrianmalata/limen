@@ -1,7 +1,7 @@
-// The Pi session of the fake engine (test/fake-engine.mjs): its entries as Pi 1.5.1's session manager writes them, one
+// The Pi session of the fake engine (test/fake-engine.mjs): its entries as Pi 1.11.0's session manager writes them, one
 // JSON line each in the transcript below --session-dir (`core/session-manager.d.ts`: a `session` header when the file
 // is new, then `message`, `custom_message`, `custom` and `compaction` entries), and the conversation they hold,
-// compaction-aware as Pi's `buildContextEntries` gives it (`core/session-manager.js:201-229`). A continuation opens the
+// compaction-aware as Pi's `buildContextEntries` gives it (`core/session-manager.js:201-231`). A continuation opens the
 // copied file and reads its entries back, so its first call holds the parent's conversation, as Pi's `--continue` does.
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -43,7 +43,7 @@ export class FakeSession {
 	}
 
 	/**
-	 * The active, compaction-aware entries, as Pi's `buildContextEntries` gives them (`core/session-manager.js:201-229`):
+	 * The active, compaction-aware entries, as Pi's `buildContextEntries` gives them (`core/session-manager.js:201-231`):
 	 * the latest compaction, the entries it kept, then every entry after it; every entry when there is none.
 	 */
 	buildContextEntries() {
@@ -81,7 +81,7 @@ export class FakeSession {
 	/**
 	 * Writes a compaction entry with `summary` and returns it. It keeps the entries from the session's last assistant
 	 * message on, a cut Pi makes inside a turn, with that message's tool results after it
-	 * (`core/compaction/compaction.js:318-334`), or none when there is no such message, so that what came before, the
+	 * (`core/compaction/compaction.js:321-337`), or none when there is no such message, so that what came before, the
 	 * turn's user message included, is in the summary alone.
 	 */
 	compact(summary) {
@@ -130,7 +130,7 @@ export class FakeSession {
 }
 
 /**
- * The messages one entry adds to the conversation (`core/session-manager.js:165-191`): a message as it is, a custom
+ * The messages one entry adds to the conversation (`core/session-manager.js:166-192`): a message as it is, a custom
  * message of role `custom`, a compaction as Pi's summary message; the header and other entries add none.
  */
 function messageOf(entry) {

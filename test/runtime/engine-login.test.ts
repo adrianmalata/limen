@@ -1,4 +1,4 @@
-// src/runtime/engine-login.ts: the one reading of Pi 1.5.1's end on a route whose provider has no login (A-116), its
+// src/runtime/engine-login.ts: the one reading of Pi 1.11.0's end on a route whose provider has no login (A-116), its
 // failure for the job's wrapper and the research runner, the registry's bound on the line it keeps, and the first line
 // of the engine's stderr that it reads.
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { noLoginFailure, noLoginLine, stderrFirstLine } from "../../src/runtime/
 /** The bound of the line kept (T-10). */
 const LINE_CHARACTERS = limitValue("engine-line-characters");
 
-/** Pi 1.5.1's line for an OAuth provider with no login (`core/agent-session.js:1771-1773`). */
+/** Pi 1.11.0's line for an OAuth provider with no login (`core/agent-session.js:1853-1855`). */
 const oauthLine = (provider: string) =>
 	`Authentication failed for "${provider}". Credentials may have expired or network is unavailable. Run '/login ${provider}' to re-authenticate.`;
 

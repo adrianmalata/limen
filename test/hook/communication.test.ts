@@ -138,8 +138,8 @@ const PROMPT = { type: "before_agent_start", prompt: "Hello.", systemPrompt: "Ba
  * A fresh copy of the hook on a fake `pi`: the messages it sent, the entries it appended, both kinds of call in their
  * order as `message <type>` and `entry <type>`, the entry renderer it registered for each custom type, its handlers of
  * each event in the order it registered them, a call of the one handler of an event, and a run's start, which calls
- * every `before_agent_start` handler in that order and gives what each returned, as Pi collects them
- * (core/extensions/runner.js:1137-1153). `append`, when given, is the fake's `appendEntry` instead of the one that
+ * every `before_agent_start` handler in that order and gives what each returned, as Pi 1.11.0 collects them
+ * (core/extensions/runner.js:1144-1160). `append`, when given, is the fake's `appendEntry` instead of the one that
  * keeps each entry.
  */
 function loadHook(append?: AppendEntry) {
@@ -660,7 +660,7 @@ test("E-13: a session_compact after agent_end that Pi retries sends the message 
 	);
 });
 
-// Pi continues a run with its queued messages in a new agent loop (core/agent-session.js `_startRun`), whose own
+// Pi 1.11.0 continues a run with its queued messages in a new agent loop (core/agent-session.js `_startRun`), whose own
 // compaction before a turn lands its steer in that turn's request.
 test("E-13: a session_compact in a later agent loop of the run, after its agent_start, sends the message again with no options", async (t) => {
 	const { hook, context, bytes } = await startedHook(t);
@@ -1215,8 +1215,8 @@ test("T-10: a vision over 1000 lines comes cut to 1000 lines, with the notice th
 	);
 });
 
-// Pi drops a result's structured content when a handler replaces the content alone (Pi 1.5.1's
-// core/extensions/types.d.ts:1129-1140).
+// Pi drops a result's structured content when a handler replaces the content alone (Pi 1.11.0's
+// core/extensions/types.d.ts:1160-1171).
 test("a Bash result that brings the vision keeps its structuredContent", async (t) => {
 	const { tool } = await coordinatorWithVision(t);
 	const structured = { output: "", truncated: false, exit_code: 0, wall_time_seconds: 0 };
@@ -1919,7 +1919,7 @@ test("BAD_DATA: a tool_call of bash whose command is no string is refused, namin
 	);
 });
 
-/** An entry of a session's branch as Pi 1.5.1 keeps it (`core/session-manager.d.ts`), its id from `n`. */
+/** An entry of a session's branch as Pi 1.11.0 keeps it (`core/session-manager.d.ts`), its id from `n`. */
 const branchEntry = (n: number, at: string, fields: Readonly<Record<string, unknown>>) => ({
 	id: `b${n}`,
 	parentId: n === 0 ? null : `b${n - 1}`,

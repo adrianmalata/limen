@@ -38,7 +38,7 @@ export const CLAUDE_CODE_TOOLS = [
 ] as const;
 /**
  * Pi's text around a compaction summary, which the bridge passes on as it is (E-13, E-14;
- * `pi-coding-agent@1.5.1/dist/core/messages.js#L7-L12`).
+ * `pi-coding-agent@1.11.0/dist/core/messages.js#L7-L12`).
  */
 export const SUMMARY_PREFIX =
 	"The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
@@ -339,7 +339,7 @@ function toolResultsOf(tail: readonly PiMessage[]): number | undefined {
 /**
  * Whether `message` reaches the model as a user message (E-1, `bridge@5.0.3/src/query-options.ts#L109-L113` for what
  * the bridge forwards): Pi's own, a custom message, or a summary, which Pi hands the bridge as user messages
- * (`pi-coding-agent@1.5.1/dist/core/messages.js#L89-L110`).
+ * (`pi-coding-agent@1.11.0/dist/core/messages.js#L97-L118`).
  */
 function isUserTurn(message: PiMessage): boolean {
 	return message.role === "user" || message.role === "custom" || message.role === "compactionSummary";
@@ -380,7 +380,7 @@ function promptRecord(run: readonly PiMessage[]): ViewRecord {
 /**
  * One message of a prompt as text (E-14, `bridge@5.0.3/src/convert.ts#L47-L59`): a string as it is, else its text
  * blocks joined with a newline, any other block as `[type]`, and nothing for a message with no text block. A summary
- * is Pi's user message with its prefix (`pi-coding-agent@1.5.1/dist/core/messages.js#L103-L110`). A run with an image
+ * is Pi's user message with its prefix (`pi-coding-agent@1.11.0/dist/core/messages.js#L111-L118`). A run with an image
  * takes the bridge's block path (`bridge@5.0.3/src/index.ts#L212-L247`), which this declaration does not hold.
  */
 function flattened(message: PiMessage): string {
@@ -434,13 +434,15 @@ function historyRecord(message: PiMessage): ViewRecord {
 	}
 	if (message.role === "compactionSummary") {
 		// E-13: the rewritten session holds Pi's summary as one user record, as each Pi user message is its own record
-		// (`bridge@5.0.3/src/convert.ts#L143-L148`), with Pi's prefix (`pi-coding-agent@1.5.1/dist/core/messages.js#L103-L110`).
+		// (`bridge@5.0.3/src/convert.ts#L143-L148`), with Pi's prefix
+		// (`pi-coding-agent@1.11.0/dist/core/messages.js#L111-L118`).
 		return { role: "user", text: [summaryText(message)] };
 	}
 	if (!isUserTurn(message)) {
 		throw unmapped(`a Pi message of role ${JSON.stringify(message.role)} has no mapping`);
 	}
-	// E-1: a custom message reaches the model as a user message (`pi-coding-agent@1.5.1/dist/core/messages.js#L89-L96`).
+	// E-1: a custom message reaches the model as a user message
+	// (`pi-coding-agent@1.11.0/dist/core/messages.js#L97-L104`).
 	return { role: "user", text: storedText(handedContent(message)) };
 }
 
@@ -489,7 +491,7 @@ function toolCalls(message: PiMessage): PiMessagePart[] {
 
 /**
  * A message's content as Pi hands it to the bridge: a custom message's string as one text block (E-1,
- * `pi-coding-agent@1.5.1/dist/core/messages.js#L89-L96`), any other content as the message holds it.
+ * `pi-coding-agent@1.11.0/dist/core/messages.js#L97-L104`), any other content as the message holds it.
  */
 function handedContent(message: PiMessage): PiMessage["content"] {
 	return message.role === "custom" && typeof message.content === "string"
@@ -497,7 +499,7 @@ function handedContent(message: PiMessage): PiMessage["content"] {
 		: message.content;
 }
 
-/** Pi's text of a compaction summary (E-13, `pi-coding-agent@1.5.1/dist/core/messages.js#L103-L110`). */
+/** Pi's text of a compaction summary (E-13, `pi-coding-agent@1.11.0/dist/core/messages.js#L111-L118`). */
 function summaryText(message: PiMessage): string {
 	return `${SUMMARY_PREFIX}${message.summary ?? ""}${SUMMARY_SUFFIX}`;
 }

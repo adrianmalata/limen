@@ -69,7 +69,7 @@ export type SessionFile = { readonly entries: readonly SessionEntry[]; readonly 
 
 /**
  * A Pi message as the rule of an owner message reads it: its role, and its content, a string or parts, of which a text
- * part carries its text, as an owner message has them (pi-ai 1.5.1's `UserMessage`, `dist/types.d.ts:377-381`). A
+ * part carries its text, as an owner message has them (pi-ai 1.11.0's `UserMessage`, `dist/types.d.ts:396-400`). A
  * hook's event message (src/runtime/pi-api.ts) and the message of a session file's `message` entry both have this shape.
  */
 export type PiWords = { readonly role: string; readonly content?: string | readonly CallPart[] | undefined };
@@ -177,13 +177,16 @@ export function readSessionFile(path: string): SessionFile {
 	return { entries: withModels(values), unread };
 }
 
-/** A model change of the session (`ModelChangeEntry`, `core/session-manager.d.ts:31-35`): the id of its new model. */
+/**
+ * The model id of a model change of the session (Pi 1.11.0's `ModelChangeEntry`, `core/session-manager.d.ts:31-35`).
+ */
 type ModelChange = { readonly modelChange: string };
 
 /**
  * The entries of `lines`, each with a usage given the model that priced it: its own, as an assistant message and a
  * usage entry name it, else the session's model at it, the one the last model change or assistant message before it
- * named, since Pi makes a compaction's call with the session's model (`core/agent-session.js`, `_runDefaultCompaction`).
+ * named, since Pi 1.11.0 makes a compaction's call with the session's model (`core/agent-session.js`,
+ * `_runDefaultCompaction`).
  */
 function withModels(lines: readonly (SessionEntry | ModelChange)[]): SessionEntry[] {
 	const entries: SessionEntry[] = [];
@@ -207,7 +210,7 @@ export type CallPart = { readonly type: string; readonly text?: string };
 /**
  * One message of a session's first model call, as Pi sends it to the provider: Pi's `system` entry, the owner's or the
  * task's `user` message, each with its content as the entry holds it, and a custom message as `user` with a string
- * content as one text block (`pi-coding-agent@1.5.1/dist/core/messages.js:89-96`).
+ * content as one text block (`pi-coding-agent@1.11.0/dist/core/messages.js:97-104`).
  */
 export type CallMessage = { readonly role: "user" | "system"; readonly content: string | readonly CallPart[] };
 /** The messages of a session's first model call, in the file's order, and each line of the file that did not parse. */
@@ -310,7 +313,7 @@ export function tokenLine(usage: SessionUsage): string {
 	].join(" · ");
 }
 
-// The validators of a session line, after Pi 1.5.1's `SessionEntry` (`core/session-manager.d.ts`), `Usage` and
+// The validators of a session line, after Pi 1.11.0's `SessionEntry` (`core/session-manager.d.ts`), `Usage` and
 // `ToolCall` (pi-ai). They read only what the counts need; the other fields and the other entry types stay unread.
 
 /** The entry type of a Limen message in the coordinator's session (`pi.sendMessage`, E-16), which starts a run. */

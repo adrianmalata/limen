@@ -8,8 +8,9 @@
 // result; both reach only the model. So every hook registers each handler, tool and command through `recorded`, which
 // writes a guard's refusal where Limen reads it before the error reaches Pi (T-32 (4)): in a job, its record, whose end
 // it makes `failed`, kind `engine-error`; in a coordinator's session, the refusal file of its process, which
-// `limen status` names. The contract of test/runtime/pi-contract.test.ts compiles these declarations against Pi 1.5.1's
-// own types (D-055 (1)), so that they cannot drift from Pi unseen.
+// `limen status` names. The contract of test/runtime/pi-contract.test.ts compiles these declarations against Pi
+// 1.11.0's own types (D-055 (1)), so that they cannot drift from Pi unseen. The source lines the comments name are that
+// version's, below `dist/` of its pi-coding-agent package unless the comment names pi-ai or pi-agent-core.
 import { join } from "node:path";
 import { at, refusedValue } from "../boundary.ts";
 import { transport } from "../config.ts";
@@ -27,9 +28,9 @@ export type PiPart = PiText | PiImage;
 export type PiMessagePart = {
 	readonly type: string;
 	readonly text?: string;
-	/** The id of a tool call, which its tool result names (pi-ai `ToolCall`, `types.d.ts:278-281`). */
+	/** The id of a tool call, which its tool result names (pi-ai `ToolCall`, `types.d.ts:291-294`). */
 	readonly id?: string;
-	/** The tool a tool call runs (pi-ai `ToolCall`, `types.d.ts:278-281`). */
+	/** The tool a tool call runs (pi-ai `ToolCall`, `types.d.ts:291-294`). */
 	readonly name?: string;
 };
 /**
@@ -48,12 +49,12 @@ export type PiMessage = {
 	readonly errorMessage?: string;
 	/**
 	 * The text of a compaction or a branch summary (`CompactionSummaryMessage`, `BranchSummaryMessage`,
-	 * `core/messages.d.ts:40-51`).
+	 * `core/messages.d.ts:42-53`).
 	 */
 	readonly summary?: string;
-	/** The id of the tool call a tool result answers (pi-ai `ToolResultMessage`, `types.d.ts:434-437`). */
+	/** The id of the tool call a tool result answers (pi-ai `ToolResultMessage`, `types.d.ts:453-456`). */
 	readonly toolCallId?: string;
-	/** The tool whose result a tool result is (pi-ai `ToolResultMessage`, `types.d.ts:434-437`). */
+	/** The tool whose result a tool result is (pi-ai `ToolResultMessage`, `types.d.ts:453-456`). */
 	readonly toolName?: string;
 };
 
@@ -82,11 +83,11 @@ export type PiToolCallEvent = { readonly toolName: string; readonly input: Reado
  * only through `setBashTimeout`.
  */
 export type PiBashInput = { readonly command: string; readonly timeout?: unknown };
-/** A JSON value, as Pi's `JsonValue` (pi-ai `types.d.ts:322`): what a tool's structured content may be. */
+/** A JSON value, as Pi's `JsonValue` (pi-ai `types.d.ts:341`): what a tool's structured content may be. */
 export type PiJson = null | boolean | number | string | readonly PiJson[] | { readonly [key: string]: PiJson };
 /**
  * `tool_result`: a tool call after it ran. A tool that declares an output schema also gives its structured content,
- * which Pi drops when a handler replaces the content without returning it (`core/extensions/types.d.ts:1129-1140`).
+ * which Pi drops when a handler replaces the content without returning it (`core/extensions/types.d.ts:1160-1171`).
  */
 export type PiToolResultEvent = {
 	readonly toolName: string;
@@ -97,18 +98,18 @@ export type PiToolResultEvent = {
 };
 /**
  * `turn_end`: a turn's model message and the results of its tool calls, none when the message made no tool call
- * (`core/extensions/types.d.ts:848-855`).
+ * (`core/extensions/types.d.ts:879-886`).
  */
 export type PiTurnEndEvent = { readonly message: PiMessage; readonly toolResults: readonly PiMessage[] };
 const OUTCOMES = ["completed", "aborted", "error"] as const;
 /**
  * A draft of an entry that a handler of a run's end gives Pi to append (`SessionBoundaryDraft`,
- * `core/extensions/types.d.ts:773-798`), as a hook reads another handler's: by its type alone.
+ * `core/extensions/types.d.ts:804-829`), as a hook reads another handler's: by its type alone.
  */
 export type PiBoundaryDraft = { readonly type: string };
 /**
- * `agent_before_settle`, which Pi awaits at the end of a run before it settles (`core/extensions/types.d.ts:806-819`,
- * `core/agent-session.js:1630-1652`): how the run's last turn ended, the drafts the handlers before this one gave, and
+ * `agent_before_settle`, which Pi awaits at the end of a run before it settles (`core/extensions/types.d.ts:837-850`,
+ * `core/agent-session.js:1707-1729`): how the run's last turn ended, the drafts the handlers before this one gave, and
  * whether one of them asked for one more turn.
  */
 export type PiBeforeSettleEvent = {
@@ -137,7 +138,7 @@ export type PiEventName = keyof PiEvents | "session_shutdown" | "agent_start" | 
 /** A custom message that a hook sends or returns: the context message, the turn cue, a group's progress. */
 export type PiCustomMessage = { readonly customType: string; readonly content: string; readonly display: boolean };
 /**
- * How `sendMessage` delivers a custom message (`core/extensions/types.d.ts:350-353`): with none, Pi appends it at once
+ * How `sendMessage` delivers a custom message (`core/extensions/types.d.ts:356-359`): with none, Pi appends it at once
  * while the session is idle and steers it into the next request while a run is active; `triggerTurn: false` holds it to
  * the end of the active turn; `triggerTurn: true` starts a run when idle; `deliverAs` picks the queue of an active run.
  */
@@ -162,8 +163,8 @@ export type PiBlock = { readonly block: boolean; readonly reason: string };
 export type PiToolResultPatch = { readonly content: PiPart[]; readonly structuredContent?: PiJson };
 /**
  * A custom message that a handler of a run's end adds to the session (`CustomMessageEntryDraft`,
- * `core/extensions/types.d.ts:778-784`). Pi appends it with no message_end of its own (`core/agent-session.js:633-658`,
- * `:689-695`), so a hook sees it first in the next call's `context`, where it stands as `user` (E-11).
+ * `core/extensions/types.d.ts:809-815`). Pi appends it with no message_end of its own (`core/agent-session.js:680-705`,
+ * `:736-742`), so a hook sees it first in the next call's `context`, where it stands as `user` (E-11).
  */
 export type PiCustomMessageDraft = {
 	readonly type: "custom_message";
@@ -172,8 +173,8 @@ export type PiCustomMessageDraft = {
 	readonly display: boolean;
 };
 /**
- * What an `agent_before_settle` handler returns (`BoundaryResult`, `core/extensions/types.d.ts:812-815`): the entries
- * Pi appends in place of those the event gave (`core/extensions/runner.js:767-787`), and whether the run takes one more
+ * What an `agent_before_settle` handler returns (`BoundaryResult`, `core/extensions/types.d.ts:843-846`): the entries
+ * Pi appends in place of those the event gave (`core/extensions/runner.js:774-794`), and whether the run takes one more
  * turn, which it does when the context then ends in no model message.
  */
 export type PiBoundaryResult = { readonly entries?: PiCustomMessageDraft[]; readonly continue?: boolean };
@@ -196,24 +197,29 @@ export type PiFooterData = { getExtensionStatuses(): ReadonlyMap<string, string>
 export type PiFooterParts = { readonly tui: PiTui; readonly theme: PiTheme; readonly footerData: PiFooterData };
 /**
  * The status line as Pi draws it (pi-tui `Component`, with `dispose`): its lines at a width, a cache reset, its end.
+ * From Pi 1.6.0 `Component` gives `readonly string[]`, since Pi's `Container` keeps the array it got (Pi's CHANGELOG),
+ * so each render makes a new one.
  */
 export type PiFooter = { render(width: number): string[]; invalidate(): void; dispose(): void };
 /**
  * What makes the status line: Pi calls it at once, inside `setFooter`, with its terminal UI, its theme and the status
- * line's data (`core/extensions/types.d.ts:122-124`), which arrive unchecked, so the factory reads them only through
+ * line's data (`core/extensions/types.d.ts:128-130`), which arrive unchecked, so the factory reads them only through
  * `piFooterParts`.
  */
 export type PiFooterFactory = (tui: unknown, theme: unknown, footerData: unknown) => PiFooter;
 /**
- * The context's UI as a hook sets the status line through Pi's `setFooter` (`core/extensions/types.d.ts:122`). Pi's UI
+ * The context's UI as a hook sets the status line through Pi's `setFooter` (`core/extensions/types.d.ts:128`). Pi's UI
  * has it in every mode, a no-op where no terminal draws, but only the status line sets one, so it stands apart from
  * `PiUi`, and the hooks that only notify or set a status do not check it.
  */
 export type PiFooterUi = { setFooter(factory: PiFooterFactory | undefined): void };
-/** What an entry renderer gives Pi to draw in the chat (pi-tui `Component`): its lines at a width, a cache reset. */
+/**
+ * What an entry renderer gives Pi to draw in the chat (pi-tui `Component`): its lines at a width, in a new array at
+ * each render as the status line's (`PiFooter`), and a cache reset.
+ */
 export type PiComponent = { render(width: number): string[]; invalidate(): void };
 /**
- * What draws the custom entries of one type in the chat (`EntryRenderer`, `core/extensions/types.d.ts:1212`): Pi calls
+ * What draws the custom entries of one type in the chat (`EntryRenderer`, `core/extensions/types.d.ts:1243`): Pi calls
  * it synchronously with the entry, the render options and its theme, which arrive unchecked, so a renderer reads the
  * entry only through `piEntryData`; what it throws, Pi draws in the entry's place
  * (`modes/interactive/components/custom-entry.js:41-48`). Pi draws nothing for an entry whose renderer gives none.
@@ -246,19 +252,19 @@ export type PiSessionEntry = PiBranchEntry & {
 };
 /**
  * The session manager as the status line reads the session's branch, its first entry to the current one
- * (`core/session-manager.d.ts:318`); apart from `PiSessionManager`, so the hooks that read the session's id and its
+ * (`core/session-manager.d.ts:329`); apart from `PiSessionManager`, so the hooks that read the session's id and its
  * context do not check it.
  */
 export type PiSessionBranch = { getBranch(): readonly PiBranchEntry[] };
-/** The session's model as the status line names it (pi-ai `Model`, `dist/types.d.ts:647-649`). */
+/** The session's model as the status line names it (pi-ai `Model`, `dist/types.d.ts:671-673`). */
 export type PiCurrentModel = { readonly id: string; readonly name: string };
 /**
- * The session manager as the handoff names the session's file (`core/session-manager.d.ts:254`), none for a session Pi
+ * The session manager as the handoff names the session's file (`core/session-manager.d.ts:265`), none for a session Pi
  * keeps in memory; apart from `PiSessionManager`, as `PiSessionBranch` is, so the other hooks do not check it.
  */
 export type PiSessionFile = { getSessionFile(): string | undefined };
 /**
- * How much of the model's window the context uses (`core/extensions/types.d.ts:217-223`): a percent, null while Pi
+ * How much of the model's window the context uses (`core/extensions/types.d.ts:223-229`): a percent, null while Pi
  * cannot tell, as right after a compaction.
  */
 export type PiContextUsage = { readonly percent: number | null };
@@ -271,9 +277,9 @@ export type PiCostRates = {
 };
 /** Rates that apply to a call of more than `inputTokensAbove` input tokens (pi-ai `ModelCostTier`). */
 export type PiCostTier = PiCostRates & { readonly inputTokensAbove: number };
-/** A model's cost: its base rates and its tiers, when it has any (pi-ai `ModelCost`, `model-schema.d.ts:37-49`). */
+/** A model's cost: its base rates and its tiers, when it has any (pi-ai `ModelCost`, `model-schema.d.ts:37-50`). */
 export type PiModelCost = PiCostRates & { readonly tiers?: readonly PiCostTier[] | undefined };
-/** A model of Pi's catalog as the price capture reads it (pi-ai `BaseModel`, `dist/types.d.ts:645-659`). */
+/** A model of Pi's catalog as the price capture reads it (pi-ai `BaseModel`, `dist/types.d.ts:670-690`). */
 export type PiModel = { readonly provider: string; readonly id: string; readonly cost: PiModelCost };
 /** The context's model registry (`core/model-registry.d.ts:27`): every model Pi knows, its catalog's included. */
 export type PiModelRegistry = { getAll(): readonly PiModel[] };
@@ -284,13 +290,13 @@ export type PiContext = {
 	readonly cwd: string;
 	isIdle(): boolean;
 	/**
-	 * The abort signal of the agent's loop that runs now (`core/extensions/types.d.ts:259-260`,
-	 * `core/agent-session.js:2914`); none when no loop runs, as at a run's end (`pi-agent-core/dist/agent.js:217-219`).
+	 * The abort signal of the agent's loop that runs now (`core/extensions/types.d.ts:265-266`,
+	 * `core/agent-session.js:3013`); none when no loop runs, as at a run's end (`pi-agent-core/dist/agent.js:220-222`).
 	 */
 	readonly signal: PiAbortSignal | undefined;
 	/**
-	 * Whether a steer or a follow-up of the owner waits in Pi's queue (`core/extensions/types.d.ts:263-264`,
-	 * `core/agent-session.js:2056-2058`, `:2922`); a custom message that a hook queued is not counted.
+	 * Whether a steer or a follow-up of the owner waits in Pi's queue (`core/extensions/types.d.ts:269-270`,
+	 * `core/agent-session.js:2150-2152`, `:3021`); a custom message that a hook queued is not counted.
 	 */
 	hasPendingMessages(): boolean;
 	readonly sessionManager: PiSessionManager;
@@ -306,10 +312,12 @@ export type PiContext = {
 	getContextUsage(): PiContextUsage | undefined;
 };
 
-/** Whether a new session opened: a `session_before_switch` handler can cancel it (`core/extensions/types.d.ts:318-325`). */
+/**
+ * Whether a new session opened: a `session_before_switch` handler can cancel it (`core/extensions/types.d.ts:318-324`).
+ */
 export type PiNewSessionResult = { readonly cancelled: boolean };
 /**
- * What a new session starts with (`core/extensions/types.d.ts:318-325`): the file of the session it continues, and the
+ * What a new session starts with (`core/extensions/types.d.ts:318-324`): the file of the session it continues, and the
  * work that runs in it once it started, which gets the new session's context unchecked, as a handler gets its own.
  */
 export type PiNewSession = {
@@ -317,22 +325,22 @@ export type PiNewSession = {
 	readonly withSession?: (context: unknown) => Promise<void>;
 };
 /**
- * The members that only a command's context has (`ExtensionCommandContext`, `core/extensions/types.d.ts:306-345`): a
+ * The members that only a command's context has (`ExtensionCommandContext`, `core/extensions/types.d.ts:312-349`): a
  * wait until the session is idle, and a new session, which tears this one down, so that a command reads its own
- * context no more once one opened (`core/extensions/runner.js:482-491`).
+ * context no more once one opened (`core/extensions/runner.js:489-498`).
  */
 export type PiCommandContext = {
 	waitForIdle(): Promise<void>;
 	newSession(options?: PiNewSession): Promise<PiNewSessionResult>;
 };
 /**
- * The new session's context that `withSession` gets (`ReplacedSessionContext`, `core/extensions/types.d.ts:349-358`),
+ * The new session's context that `withSession` gets (`ReplacedSessionContext`, `core/extensions/types.d.ts:355-364`),
  * as a hook sends a custom message into the new session through it.
  */
 export type PiReplacedContext = { sendMessage(message: PiCustomMessage, options?: PiSendOptions): Promise<void> };
 /**
  * A slash command of the session as `pi.getCommands()` lists it (`core/slash-commands.d.ts:2-7`): the name Pi runs it
- * by, which has a suffix when two extensions registered one name (`core/extensions/runner.js:578-589`), and where it
+ * by, which has a suffix when two extensions registered one name (`core/extensions/runner.js:585-596`), and where it
  * comes from: `extension`, `prompt` or `skill`.
  */
 export type PiSlashCommand = { readonly name: string; readonly source: string };
@@ -395,13 +403,13 @@ export interface PiApi {
 	): void;
 	/**
 	 * Appends a custom entry of `customType` with `data` to the session, which Pi keeps out of the model's context
-	 * (`core/extensions/types.d.ts:1316-1317`, E-11) and writes once the session holds a conversation: a start's times
+	 * (`core/extensions/types.d.ts:1347-1348`, E-11) and writes once the session holds a conversation: a start's times
 	 * (A-107).
 	 */
 	appendEntry(customType: string, data?: unknown): void;
 	/**
 	 * Registers `renderer` to draw the custom entries of `customType` in the chat, which stay out of the model's context
-	 * (`core/extensions/types.d.ts:1298-1299`, E-24): the footer and the question blocks (R-073).
+	 * (`core/extensions/types.d.ts:1329-1330`, E-24): the footer and the question blocks (R-073).
 	 */
 	registerEntryRenderer(customType: string, renderer: PiEntryRenderer): void;
 	registerTool(tool: PiTool): void;
@@ -1052,9 +1060,9 @@ function assertOwnCommand(place: PiPlace, commands: readonly PiSlashCommand[], n
 
 /**
  * Runs the command `name` that the calling hook registered (D-180): Pi gives a new session only to a command's context
- * (`core/extensions/types.d.ts:306-345`), so a hook that opens one sends `/<name>` with `expandPromptTemplates`, and Pi
- * runs the command it finds and sends no prompt (`core/agent-session.js:1704-1710`), so the session gains no user
- * entry. A name Pi does not find would go on to the model as a user message (`:1711-1727`), and two extensions that
+ * (`core/extensions/types.d.ts:312-349`), so a hook that opens one sends `/<name>` with `expandPromptTemplates`, and Pi
+ * runs the command it finds and sends no prompt (`core/agent-session.js:1782-1788`), so the session gains no user
+ * entry. A name Pi does not find would go on to the model as a user message (`:1790-1819`), and two extensions that
  * register one name both get a suffix, so it sends only when `pi.getCommands()` lists exactly `name` from an extension;
  * otherwise it sends nothing and throws a refusal with `place` and its field, which a handler registered through
  * `recorded` writes where `limen status` reads it. Sent while Pi emits `agent_settled`, the command runs after that
@@ -1085,7 +1093,7 @@ export function piBashInput(event: PiToolCallEvent): PiBashInput {
 /**
  * Sets the timeout, in seconds, that the bash call whose input is `input` runs with: the one way a hook writes Pi's
  * input, which it otherwise only reads. Pi runs the object its `tool_call` handlers got and checks it no more
- * (`core/extensions/types.d.ts:998-1003`), so the call runs with this timeout; a write the object refuses throws, and
+ * (`core/extensions/types.d.ts:1029-1034`), so the call runs with this timeout; a write the object refuses throws, and
  * Pi blocks a call whose `tool_call` handler throws.
  */
 export function setBashTimeout(input: PiBashInput, seconds: number): void {

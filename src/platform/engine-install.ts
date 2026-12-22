@@ -18,13 +18,13 @@ import { testKnob } from "../config.ts";
 import { missingPath } from "../system-error.ts";
 
 /**
- * The engine Limen supports, with the integrity npm's registry gives the tarball of that version
- * (`adrian-rebuild/evidence/engine-sources/pi-1.5.1.md`, from `npm view`).
+ * The engine Limen supports, with the integrity npm's registry gives the tarball of that version, which is the SHA-512
+ * of the tarball whose sources the comments that name Pi 1.11.0 cite (D-300, R-274).
  */
 export const PI = {
 	package: "@earendil-works/pi-coding-agent",
-	version: "1.5.1",
-	integrity: "sha512-rdu4pRvpQba2ep83nqHaN8L1pvY1OQ3i/2FucogA/eyRxwoUXMUXdk1Z9JnZFJR+9ck9Gs1ajuSb9m7Hz7ejYw==",
+	version: "1.11.0",
+	integrity: "sha512-fbrXgetaUwe5gn6rU4KUe5kzqZOzuupjmerbTNCa+0KPtkdJpVUkQEMC1WF93T1zT6qC+oOk961uUFKv24WbPA==",
 } as const;
 /**
  * The engine's provider for Claude models, in the version Limen supports, with the integrity of its tarball
@@ -63,7 +63,7 @@ const BESIDE_ROOT = "-auth";
 const RESEARCH_BESIDE_ROOT = "-research-auth";
 /** What an agent folder's name takes for the name of its store, so each agent folder locks a store of its own. */
 const STORE_SUFFIX = ".json";
-/** Pi's CLI file in its package: the `pi` binary that Pi 1.5.1's package declares (`bin` of its package.json). */
+/** Pi's CLI file in its package: the `pi` binary that Pi 1.11.0's package declares (`bin` of its package.json). */
 const PI_CLI = "dist/bundle/cli.js";
 /** The job agent folder below the root: Pi's agent folder in every job (src/platform/job-agent-folder.ts). */
 const AGENT_FOLDER = "pi-agent";

@@ -2,26 +2,28 @@
  * Root's install of the engine (D-017, D-178 (3), A-025): Pi and the bridge at the versions Limen supports and the
  * latest Claude Code (D-178 (4)), installed by npm into a staging tree beside the install root, never with a package's
  * install scripts, which would run as root. The first install keeps npm's lockfile in the tree, and each next run
- * installs from it with `npm ci`, then takes the latest Claude Code, so nothing else moves (D-178 (3)). The tool checks
- * the lockfile's integrity of Pi and the bridge against the hashes declared with their versions
- * (src/platform/engine-install.ts). With no install script, Claude Code's package keeps the placeholder that its
- * script replaces with the native binary, so the tool hard-links the binary of the host's platform package over the
- * file that the package's `bin.claude` names, running no program, and ends with exit 4 when npm left no such binary
- * (D-199). It checks that Claude Code names its version, makes the job agent folder, the coordinator agent folder
- * and the research agent folder, each with the bridge's settings (src/platform/job-agent-folder.ts, D-166, D-179 (3),
- * D-181 (4), D-255 (2)) and Pi's store of logins as root's link to a store outside the tree, since Pi locks its store
- * at every read (D-202): the agents' account's for the first two, the research account's for the third. It sets the
- * whole tree to root's, writable by no one else, and checks it with the root-owned check (src/platform/root-owned.ts),
- * which accepts exactly those links. It makes the folder of the agents' stores that account's, with each store `{}`
- * when it is missing and kept when it is there, and with `--research` the folder of the research account's stores that
- * account's in the same way (D-251 (8)); then it swaps the tree in by rename and keeps the one tree before it beside
- * it. A failure before the swap removes the staging tree and leaves the installed tree as it was. It refuses unless
- * root runs it, for an account that does not exist or is root's, for a research account that is the agents' (G2 B2c),
- * and while a job or the research runner runs (seat/running-jobs.ts, R-210 B16), since a job and a research run load
- * Pi's files as they run (D-008 (1)).
+ * installs from it with `npm ci`, then takes the latest Claude Code, so nothing else moves (D-178 (3)); but when that
+ * lockfile holds Pi or the bridge at another version than Limen supports, as after a deployment that moves one of them,
+ * the run builds the tree as at a first install and says what moves (T-32 (3), R-274). The tool checks the lockfile's
+ * integrity of Pi and the bridge against the hashes declared with their versions (src/platform/engine-install.ts).
+ * With no install script, Claude Code's package keeps the placeholder that its script replaces with the native binary,
+ * so the tool hard-links the binary of the host's platform package over the file that the package's `bin.claude` names,
+ * running no program, and ends with exit 4 when npm left no such binary (D-199). It checks that Claude Code names its
+ * version, makes the job agent folder, the coordinator agent folder and the research agent folder, each with the
+ * bridge's settings (src/platform/job-agent-folder.ts, D-166, D-179 (3), D-181 (4), D-255 (2)) and Pi's store of logins
+ * as root's link to a store outside the tree, since Pi locks its store at every read (D-202): the agents' account's for
+ * the first two, the research account's for the third. It sets the whole tree to root's, writable by no one else, and
+ * checks it with the root-owned check (src/platform/root-owned.ts), which accepts exactly those links. It makes the
+ * folder of the agents' stores that account's, with each store `{}` when it is missing and kept when it is there, and
+ * with `--research` the folder of the research account's stores that account's in the same way (D-251 (8)); then it
+ * swaps the tree in by rename and keeps the one tree before it beside it. A failure before the swap removes the staging
+ * tree and leaves the installed tree as it was. It refuses unless root runs it, for an account that does not exist or
+ * is root's, for a research account that is the agents' (G2 B2c), and while a job or the research runner runs
+ * (seat/running-jobs.ts, R-210 B16), since a job and a research run load Pi's files as they run (D-008 (1)).
  *
  *   node /opt/limen/seat/engine-setup.ts install --account <agents>   root: deployment step 5.3, then for a newer
- *                                                                    Claude Code; <agents> runs the engine
+ *                                                                    Claude Code and after a release that moves Pi or
+ *                                                                    the bridge; <agents> runs the engine
  *   node /opt/limen/seat/engine-setup.ts install --account <agents> --research <research>
  *                                                                    root: from deployment step 8.2 on; <research>
  *                                                                    runs research questions, outside <agents>
@@ -102,7 +104,7 @@ const READ = 0o444;
 const READ_AND_ENTER = 0o555;
 /** The permission bits of a folder of stores of logins: its account's alone, as Pi makes its agent folder. */
 const STORES_MODE = 0o700;
-/** The permission bits of a store of logins, as Pi 1.5.1 writes one (`pi@1.5.1/dist/core/auth-storage.js`). */
+/** The permission bits of a store of logins, as Pi 1.11.0 writes one (`pi@1.11.0/dist/core/auth-storage.js`). */
 const STORE_MODE = 0o600;
 /** Pi's empty store of logins: the object Pi writes when the file is missing. */
 const EMPTY_STORE = "{}\n";
@@ -357,27 +359,14 @@ async function install(input: EngineInput, accounts: Accounts, said: string[]): 
 }
 
 /**
- * Builds the staging tree: its package.json, npm's install with the lockfile of the installed tree when it has one,
- * the integrity check, Claude Code's native binary in place of its placeholder, the agent folders, and the owner and
- * modes of every entry, checked.
+ * Builds the staging tree: its package.json and npm's install of the packages (`installPackages`), the integrity check,
+ * Claude Code's native binary in place of its placeholder, the agent folders, and the owner and modes of every entry,
+ * checked.
  */
 async function build(input: EngineInput, trees: Trees, said: string[]): Promise<void> {
 	const { root, staging } = trees;
 	await mkdir(staging, { mode: ROOTS_ALONE });
-	const flags = ["--prefix", staging, ...NPM_FLAGS, "--save-exact"];
-	const pair = await installedPair(root);
-	if (pair === undefined) {
-		await atomicWrite(join(staging, MANIFEST), manifest());
-		const packages = [`${PI.package}@${PI.version}`, `${BRIDGE.package}@${BRIDGE.version}`, LATEST_CLAUDE_CODE];
-		npm(input.run, ["install", ...flags, ...packages], root);
-		said.push(`first install: ${root} holds no ${MANIFEST} and ${LOCKFILE}`);
-	} else {
-		await atomicWrite(join(staging, MANIFEST), pair.manifest);
-		await atomicWrite(join(staging, LOCKFILE), pair.lockfile);
-		npm(input.run, ["ci", "--prefix", staging, ...NPM_FLAGS], root);
-		npm(input.run, ["install", ...flags, LATEST_CLAUDE_CODE], root);
-		said.push(`installed from the ${MANIFEST} and ${LOCKFILE} of ${root}, with the latest ${CLAUDE_CODE.package}`);
-	}
+	await installPackages(input.run, trees, said);
 	checkIntegrity(staging, root);
 	const executable = claudeCodeExecutable(staging, root, input.rootUid);
 	await placeNativeBinary(staging, executable, root, input.rootUid, said);
@@ -393,6 +382,53 @@ async function build(input: EngineInput, trees: Trees, said: string[]): Promise<
 		);
 	}
 }
+
+/**
+ * npm's install of the three packages into the staging tree. A tree whose lockfile holds Pi and the bridge at the
+ * declared versions keeps every dependency by `npm ci`, and only Claude Code moves (D-178 (3)). Without a tree, and
+ * over one whose lockfile holds Pi or the bridge at another version, npm installs the declared versions and the latest
+ * Claude Code anew, since `npm ci` would install that other version again (T-32 (3)); each package that moves is said
+ * with its two versions before npm runs, so a failed run says it too.
+ */
+async function installPackages(run: Runner, { root, staging }: Trees, said: string[]): Promise<void> {
+	const flags = ["--prefix", staging, ...NPM_FLAGS, "--save-exact"];
+	const pair = await installedPair(root);
+	const moves = pair === undefined ? [] : movesFrom(root, pair.lockfile.toString("utf8"));
+	if (pair !== undefined && moves.length === 0) {
+		await atomicWrite(join(staging, MANIFEST), pair.manifest);
+		await atomicWrite(join(staging, LOCKFILE), pair.lockfile);
+		npm(run, ["ci", "--prefix", staging, ...NPM_FLAGS], root);
+		npm(run, ["install", ...flags, LATEST_CLAUDE_CODE], root);
+		said.push(`installed from the ${MANIFEST} and ${LOCKFILE} of ${root}, with the latest ${CLAUDE_CODE.package}`);
+		return;
+	}
+	said.push(...moves);
+	await atomicWrite(join(staging, MANIFEST), manifest());
+	const packages = [`${PI.package}@${PI.version}`, `${BRIDGE.package}@${BRIDGE.version}`, LATEST_CLAUDE_CODE];
+	npm(run, ["install", ...flags, ...packages], root);
+	said.push(
+		pair === undefined
+			? `first install: ${root} holds no ${MANIFEST} and ${LOCKFILE}`
+			: `installed as at a first install, with the latest ${CLAUDE_CODE.package}, since the ${LOCKFILE} of ${root} holds another version than Limen supports`,
+	);
+}
+
+/**
+ * The line of each of Pi and the bridge that the installed tree's lockfile, whose text is `text`, holds at another
+ * version than the declared one, older or newer: the package, that version and the declared one. An entry that is
+ * missing is no version to move from, and the integrity check names it after `npm ci`.
+ */
+function movesFrom(root: string, text: string): string[] {
+	const file = join(root, LOCKFILE);
+	return [PI, BRIDGE].flatMap(({ package: name, version }) => {
+		const held = locked(file, text, name, asideStep(root))?.version;
+		return held === undefined || held === version ? [] : [`moves ${name} from ${held} to ${version}`];
+	});
+}
+
+/** The step of an installed tree whose npm files no install can start from: root moves the tree aside. */
+const asideStep = (root: string) =>
+	`as root, move ${root} aside (mv ${root} ${root}.broken), then run ${ENGINE_SETUP} for a first install`;
 
 /**
  * The package.json of a first install: Pi and the bridge at their declared versions, and Claude Code's latest, which
@@ -422,7 +458,7 @@ async function installedPair(root: string): Promise<{ manifest: Buffer; lockfile
 		const [held, lacked] = manifest === undefined ? [lockFile, manifestFile] : [manifestFile, lockFile];
 		throw environmentError(
 			"NPM_PAIR_MISSING",
-			`${root} holds ${held} without ${lacked}, which npm writes as a pair, so npm ci cannot install from it; as root, move ${root} aside (mv ${root} ${root}.broken), then run ${ENGINE_SETUP} for a first install`,
+			`${root} holds ${held} without ${lacked}, which npm writes as a pair, so npm ci cannot install from it; ${asideStep(root)}`,
 		);
 	}
 	return { manifest, lockfile };
@@ -461,12 +497,12 @@ function lockedEntry(name: string): Validator<Locked | undefined> {
 
 /**
  * The entry of `name` in the lockfile `file`, whose text is `text`; a lockfile npm did not write ends the install with
- * the reader's BAD_DATA (exit 4).
+ * the reader's BAD_DATA (exit 4) and the step `step`.
  */
-function locked(file: string, text: string, name: string): Locked | undefined {
+function locked(file: string, text: string, name: string, step: string): Locked | undefined {
 	const read = parseJson(file, text, lockedEntry(name));
 	if (read instanceof LimenError) {
-		throw withEngineStep(read, `remove ${file} for a first install, then run ${ENGINE_SETUP}`);
+		throw withEngineStep(read, step);
 	}
 	return read;
 }
@@ -494,7 +530,7 @@ function checkIntegrity(staging: string, root: string): void {
 	const file = join(staging, LOCKFILE);
 	const text = readFileSync(file, "utf8");
 	for (const declared of [PI, BRIDGE]) {
-		const entry = locked(file, text, declared.package);
+		const entry = locked(file, text, declared.package, `remove ${file} for a first install, then run ${ENGINE_SETUP}`);
 		if (entry?.version === declared.version && entry.integrity === declared.integrity) {
 			continue;
 		}

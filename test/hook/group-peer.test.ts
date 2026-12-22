@@ -180,7 +180,7 @@ const SETTLE = { type: "agent_before_settle", outcome: "completed", entries: [],
 
 /**
  * Pi's context of a handler at the end of a run in `root`: by default no message waits in Pi's queue, and no signal,
- * as Pi 1.5.1 gives none there (its agent holds a signal only while a loop runs).
+ * as Pi 1.11.0 gives none there (its agent holds a signal only while a loop runs).
  */
 function settling(root: string, options: { readonly pending?: boolean; readonly signal?: AbortSignal } = {}) {
 	return { cwd: root, hasPendingMessages: () => options.pending ?? false, signal: options.signal };
@@ -334,7 +334,7 @@ test("in a coordinator's session with the group module on and no run the hook re
 	assert.deepEqual(await startAndEnd(t, root, 1_000), { handlers: [], registration: false, timers: 0 });
 });
 
-// Pi 1.5.1 rethrows an error of a tool_call handler and blocks the call (`runner.js` `emitToolCall` has no catch,
+// Pi 1.11.0 rethrows an error of a tool_call handler and blocks the call (`runner.js` `emitToolCall` has no catch,
 // `agent-session.js` `_beforeToolCall` rethrows), so a guard there must not run where the hook blocks nothing: a member
 // whose shell dropped its group variable after the hook loaded (A-029).
 test("the tool_call handler reads no payload outside a group, so a payload of the wrong shape blocks no call", async (t) => {
@@ -359,7 +359,7 @@ test("the tool_call handler inside a group refuses a payload of the wrong shape 
 	);
 });
 
-// Pi 1.5.1 drops the structured content of a result whose content a handler replaced alone (R-043 Decision 10).
+// Pi 1.11.0 drops the structured content of a result whose content a handler replaced alone (R-043 Decision 10).
 test("a member's tool result keeps its structured content when the hook appends a delivery to it", async (t) => {
 	const { root, peer } = await memberOfGroup(t);
 	await shareEvent(peer, "a finding");
@@ -566,7 +566,7 @@ test("the hold returns nothing after a run whose last turn failed, though a work
 	assert.equal(await handlerOf("agent_before_settle")({ ...SETTLE, outcome: "error" }, settling(root)), undefined);
 });
 
-// Pi 1.5.1 keeps a handler's entries in place of the earlier ones (`core/extensions/runner.js:767-787`), so the hold
+// Pi 1.11.0 keeps a handler's entries in place of the earlier ones (`core/extensions/runner.js:774-794`), so the hold
 // adds none where an earlier handler gave entries or asked for one more turn; it holds at the next end of the run.
 test("the hold adds nothing at an end of the run where an earlier handler gave an entry or asked for one more turn", async (t) => {
 	const { root, peer, worker } = await memberOfGroup(t);
@@ -588,7 +588,7 @@ test("the hold returns nothing in a worker's session, though a worker of its tea
 	assert.equal(await handlerOf("agent_before_settle")(SETTLE, settling(root)), undefined);
 });
 
-// R-207 Decision 4: Pi continues a run whose end finds a message in its queue (`core/agent-session.js:1630-1652`), so
+// R-207 Decision 4: Pi 1.11.0 continues a run whose end finds a queued message (`core/agent-session.js:1707-1729`), so
 // the hold gives way to it at once, and the batch waits for the run's next end.
 test("the hold returns nothing at once while a message waits in Pi's queue, and leaves the batch for the next end of the run", async (t) => {
 	const { root, own, peer, worker } = await memberOfGroup(t);
@@ -669,7 +669,7 @@ test("a batch the hold gave is released when the session ends before the team jo
 	assert.deepEqual([receipt.state, receipt.owner, receipt.uncertain], ["queued", 0, true]);
 });
 
-/** The fake engine, which stands for Pi 1.5.1 in the tests (test/fake-engine.mjs). */
+/** The fake engine, which stands for Pi 1.11.0 in the tests (test/fake-engine.mjs). */
 const FAKE_ENGINE = fileURLToPath(new URL("../fake-engine.mjs", import.meta.url));
 
 /** The fake engine's run of a team's job: its exit code, its stderr so far, and a stop that ends it with TERM. */

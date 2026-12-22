@@ -12,7 +12,7 @@ import { outputText, readOutcome } from "../final-line.ts";
 import { snapshot } from "../snapshot.ts";
 import { limen, type TestProject, testProject, writeRecord } from "../test-project.ts";
 
-/** The rates the seat's price file of these tests holds for `claude-opus-5-5`, those of Pi 1.5.1's catalog. */
+/** The rates the seat's price file of these tests holds for `claude-opus-5-5`, those of Pi 1.11.0's catalog. */
 const OPUS_RATES = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 /** The seat's price file of the project `p` (R-129), which a session start writes from Pi's catalog. */
 const pricesOf = (p: TestProject) => join(p.parent, ".limen", "prices.json");

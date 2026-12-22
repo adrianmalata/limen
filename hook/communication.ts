@@ -198,8 +198,8 @@ export default function limenCommunication(
 			if (!reminders.length) {
 				return;
 			}
-			// Pi drops the structured content of a result whose content a handler replaced alone (Pi 1.5.1's
-			// core/extensions/types.d.ts:1129-1140), so the handler returns it beside the new content (R-043 Decision 10).
+			// Pi drops the structured content of a result whose content a handler replaced alone (Pi 1.11.0's
+			// core/extensions/types.d.ts:1160-1171), so the handler returns it beside the new content (R-043 Decision 10).
 			const content = appendText(event.content, reminders.join("\n\n"));
 			const { structuredContent } = event;
 			return structuredContent === undefined ? { content } : { content, structuredContent };

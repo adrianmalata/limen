@@ -705,7 +705,7 @@ function ownerChannel(fx, projects) {
 
 function engineTree(fx) {
 	const pkg = (folder, version) => fx.file(join(folder, "package.json"), JSON.stringify({ version }));
-	pkg(ENGINE.pi, "1.5.1");
+	pkg(ENGINE.pi, "1.11.0");
 	fx.file(ENGINE.piCli, "", { mode: 0o755 });
 	pkg(ENGINE.bridge, "5.0.3");
 	pkg(ENGINE.claudeCode, "2.1.9");
@@ -866,7 +866,7 @@ function recordText({ state, startedAt = iso(T0 + 7_200_000), finishedAt = null 
 		state,
 		startedAt,
 		finishedAt,
-		versions: "@earendil-works/pi-coding-agent 1.5.1\n@anthropic-ai/claude-code 2.1.9",
+		versions: "@earendil-works/pi-coding-agent 1.11.0\n@anthropic-ai/claude-code 2.1.9",
 	});
 }
 
@@ -1732,7 +1732,7 @@ const CASES = [
 	],
 	[
 		"engine",
-		["5.3 Pi is @earendil-works/pi-coding-agent 1.5.1"],
+		["5.3 Pi is @earendil-works/pi-coding-agent 1.11.0"],
 		(fx) => setText(fx, join(ENGINE.pi, "package.json"), JSON.stringify({ version: "1.5.2" })),
 	],
 	[

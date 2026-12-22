@@ -4234,6 +4234,12 @@ rebuild did not re-read those results row by row (open for the work after a1.0.0
 | E-23 | What a session's first call holds under the bridge (D-148; the seat, 2026-11-29 and 2026-11-30, and the package sources) | Pi 1.5.1 records an empty `system` entry before a run whenever its system prompt's sections differ from the last ones recorded, so before a session's first run (`pi-coding-agent@1.5.1/dist/core/agent-session.js#L1387-L1393`); Limen's `limen-context`, sent before that run, stands before it. The bridge's trailing run stops at that entry (`trailingUserRunStart`, `bridge@5.0.3/src/session-persistence.ts#L413-L417`), so the context message is imported as history (REBUILD, `#L646-L681`). Claude Code, resuming a file whose last record is a user record with text, writes `No response requested.` as an assistant record before the prompt (seat step 4.1). | D-148, R-120 | yes; seat 4.1 and 4.2 (c); a history ending in a tool result not observed |
 | E-24 | Can an extension draw an entry in the chat that never reaches the model (D-244 (16); the package source, 2026-12-08, `evidence/inventories/R-073.md` §0.7) | Yes: `registerEntryRenderer(customType, renderer)` draws a `custom` entry of that type; "Custom entries do not participate in LLM context" (`pi-coding-agent@1.5.1/dist/core/extensions/types.d.ts#L1298-L1299`, `dist/core/session-manager.js#L162-L165`). On `entry_appended` of type `custom` interactive mode adds it to the chat live (`dist/modes/interactive/interactive-mode.js#L2882-L2887`); with no renderer registered, or a component with no content, nothing is drawn; while a streaming component exists the entry goes before it (`#L3241-L3258`); a rebuild of the chat (reload, resume) draws custom entries again (`#L3351-L3353`). | T-15, A-034 | partly: the rendering in the seat's TUI is seat step 7.2 (one screenshot of a footer and a block entry) |
 
+**On Pi 1.11.0 (R-274, 2026-12-22).** The rows above cite 1.5.1. Read in 1.11.0's sources: E-21 changed, a second `prompt()`
+in one tick is queued into the first run (`pi-coding-agent@1.11.0/dist/core/agent-session.js#L1811-L1819`), while `sendCustomMessage`, the way of Limen's
+wakes, is as it was; E-23 grew, a `model` section in the system prompt records a `system` entry at a model switch and at the
+first run of a session continued from 1.5.1; E-17 holds, and `--mode json` also prints the events of `session_start`
+handlers. The rest holds with other line numbers; `R-274-pi-1.11/outcome.md` has the table.
+
 **Consequences (main session, 2026-11-17).**
 - **A-086 (critical, `fix`; Adrian, gate 2 revision 2):** E-1 means that on the seat's only route Limen's role
   prompts and coordinator manual are silently absent, while the fake-engine tests pass. Limen's standing instructions
@@ -4808,7 +4814,7 @@ Columns:
 | R-271 | Hook tests shut their session down before their folder is removed | 9 | A-122, D-288 | — | S | delegated | night | — | — | — | done |
 | R-272 | CI passes on GitHub's runner | 9 | A-123, D-290 | — | M | delegated | night | — | — | — | done |
 | R-273 | The fake engine's block survives a TERM to its process group | 9 | A-124, D-291 | — | S | delegated | night | — | — | — | done |
-| R-274 | Limen runs on Pi 1.11.0, and root's install can move Pi | 10 | T-32, D-300 | — | M | delegated | night | — | pi | 10.2 | active |
+| R-274 | Limen runs on Pi 1.11.0, and root's install can move Pi | 10 | T-32, D-300 | — | M | delegated | night | — | pi | 10.2 | done |
 | R-275 | `limen start <project folder>` starts a project's coordinator | 10 | T-18, D-300 | — | S | delegated | night | — | — | 10.3 | planned |
 | R-276 | `limen init` proposes Claude Opus 5.6 | 10 | D-300 | R-274 | S | delegated | night | — | — | 10.1 | planned |
 

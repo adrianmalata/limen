@@ -1,4 +1,4 @@
-// test/fake-engine.mjs: each Pi 1.5.1 behaviour it reproduces, its model's view, transcript and engine environment.
+// test/fake-engine.mjs: each Pi 1.11.0 behaviour it reproduces, its model's view, transcript and engine environment.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { boolean, object, optionalFields, string } from "../src/boundary.ts";
+import { at, boolean, object, optionalFields, string } from "../src/boundary.ts";
 import { readSessionFile } from "../src/job/usage.ts";
 import {
 	engineEvents,
@@ -54,20 +54,22 @@ async function fake(
 }
 /**
  * Runs the fake engine once more in the folder `fake` made, on the session folder there, with `prompt`'s arguments.
- * Its home and Pi's agent directory are in that folder, so no file of the account enters a view. Its stderr, where it
- * writes what Pi writes on its extension error channel, is added to stderr.txt there.
+ * Its home and Pi's agent directory are in that folder, so no file of the account enters a view. Its stdout, Pi's JSON
+ * stream, is added to stdout.jsonl there, and its stderr, where it writes what Pi writes on its extension error
+ * channel, to stderr.txt.
  */
 function again(dir: string, ...prompt: string[]): void {
 	const args = ["--session-dir", join(dir, "session"), "--extension", join(dir, "test.mjs"), ...prompt];
-	const errors = openSync(join(dir, "stderr.txt"), "a");
+	const [stream, errors] = [openSync(join(dir, "stdout.jsonl"), "a"), openSync(join(dir, "stderr.txt"), "a")];
 	try {
 		execFileSync(process.execPath, [FAKE_ENGINE, ...args], {
 			cwd: dir,
 			env: { PATH: process.env.PATH ?? "", HOME: dir, PI_CODING_AGENT_DIR: join(dir, AGENT_DIR) },
-			stdio: ["ignore", "ignore", errors],
+			stdio: ["ignore", stream, errors],
 			timeout: 30_000,
 		});
 	} finally {
+		closeSync(stream);
 		closeSync(errors);
 	}
 }
@@ -202,9 +204,9 @@ test("a tool_result handler's content replaces an edit's result in the next call
 const registers = (name: string) =>
 	`pi.registerTool({ name: "${name}", label: "${name}", description: "${name}", parameters: { type: "object" }, execute: async () => ({ content: [] }) });`;
 
-// A-081, R-045: Pi 1.5.1's active tools are its defaults and every tool an extension registers; `--tools` replaces them
-// with the names it lists that are a built-in or a registered tool (`core/sdk.js:148-157`,
-// `core/agent-session.js:1197-1203`), and the bridge serves exactly those (E-5).
+// A-081, R-045: Pi 1.11.0's active tools are its defaults and every tool an extension registers; `--tools` replaces
+// them with the names it lists that are a built-in or a registered tool (`core/sdk.js:140-149`,
+// `core/agent-session.js:1265-1271`), and the bridge serves exactly those (E-5).
 test("the model view lists Pi's defaults and each registered tool without --tools, and with it only the listed names that are a built-in or a registered tool", async (t) => {
 	const body = `${registers("finish")}\n${registers("extra")}`;
 	const plain = await fake(t, "say done", body);
@@ -222,9 +224,9 @@ test("a run ends with agent_end, then agent_settled", async (t) => {
 	assert.deepEqual(engineLines(dir, "seen.jsonl"), names);
 });
 
-// R-207 Change 2: Pi 1.5.1 awaits each agent_before_settle handler, appends the custom messages it returns with no
-// message_end of their own (`core/agent-session.js:633-658`, `:689-695`), and with continue runs one more turn of the
-// run (`:1515-1523`, `:1630-1652`), whose call holds the message as a user record (E-11).
+// R-207 Change 2: Pi 1.11.0 awaits each agent_before_settle handler, appends the custom messages it returns with no
+// message_end of their own (`core/agent-session.js:680-705`, `:736-742`), and with continue runs one more turn of the
+// run (`:1592-1600`, `:1707-1729`), whose call holds the message as a user record (E-11).
 test("an agent_before_settle handler's custom message with continue enters one more call of the run as a user record, with no message_end of its own", async (t) => {
 	const message = '{ type: "custom_message", customType: "held", content: "held result", display: false }';
 	const dir = await fake(
@@ -242,7 +244,7 @@ test("an agent_before_settle handler's custom message with continue enters one m
 	);
 });
 
-// `core/agent-session.js:676-685`, `:1645-1649`: a continue with no entry after the model's reply leaves no runnable
+// `core/agent-session.js:723-732`, `:1722-1726`: a continue with no entry after the model's reply leaves no runnable
 // context, so Pi reports it on the extension error channel and the run settles.
 test("an agent_before_settle handler's continue with no entry after the model's reply runs no call, and Pi reports it", async (t) => {
 	const dir = await fake(t, "say done", 'pi.on("agent_before_settle", () => ({ continue: true }));');
@@ -257,9 +259,9 @@ test("an agent_before_settle handler's continue with no entry after the model's 
 });
 
 // R-207 Decision 4: Pi's handler context gives `hasPendingMessages`, whether a steer or a follow-up of the owner waits
-// in Pi's queue (`core/agent-session.js:2056-2058`, `:2922`), and `signal`, the agent's (`:2914`), which pi-agent-core
-// holds only while a loop runs (`pi-agent-core/dist/agent.js:217-219`, `:385-391`), so none at the run's end; a steer
-// queued there makes the run go on with it (`core/agent-session.js:683-686`, `:1642-1648`).
+// in Pi's queue (`core/agent-session.js:2150-2152`, `:3021`), and `signal`, the agent's (`:3013`), which pi-agent-core
+// holds only while a loop runs (`pi-agent-core/dist/agent.js:220-222`, `:389-395`), so none at the run's end; a steer
+// queued there makes the run go on with it (`core/agent-session.js:730-733`, `:1719-1725`).
 test("an agent_before_settle handler gets no signal, and hasPendingMessages once an owner's steer waits, which the run then takes", async (t) => {
 	const dir = await fake(
 		t,
@@ -285,7 +287,7 @@ test("an agent_before_settle handler gets no signal, and hasPendingMessages once
 	);
 });
 
-// `core/agent-session.js:542-544`: the outcome is that of the run's last turn.
+// `core/agent-session.js:589-591`: the outcome is that of the run's last turn.
 test("agent_before_settle carries the outcome error after a run whose last turn failed", async (t) => {
 	const dir = await fake(
 		t,
@@ -352,7 +354,7 @@ test("compact threshold outside the task's run compacts when the next run ends, 
 });
 
 // R-039: a hook reads which messages the model's context still holds through Pi's `buildContextEntries`
-// (`core/session-manager.js:201-229`): the latest compaction, the entries it kept, then every entry after it. The run
+// (`core/session-manager.js:201-231`): the latest compaction, the entries it kept, then every entry after it. The run
 // after the compaction is the session's first, so its three message entries are Pi's `system` entry (E-23), the task
 // and the reply.
 test("the context's buildContextEntries gives Pi's compaction-aware entries: a custom message from before a compact is gone after it, one sent after it is there", async (t) => {
@@ -390,7 +392,7 @@ test("--continue opens the session file Pi continues: the most recently changed 
 	]);
 });
 
-// R-120: Pi records the entry before a session's first run (`core/agent-session.js#L1387-L1393`); a continuation's
+// R-120: Pi records the entry before a session's first run (`core/agent-session.js#L1460-L1468`); a continuation's
 // copied session already holds it, and step 4.2 (c) saw no new one there.
 test("E-23: Pi's empty system entry enters the transcript once, after a custom message sent before the session's first run and before its prompt; a later run and a continued session add none", async (t) => {
 	const dir = await fake(
@@ -414,6 +416,48 @@ test("E-23: Pi's empty system entry enters the transcript once, after a custom m
 			],
 			system: [""],
 		},
+	);
+});
+
+// E-23: from Pi 1.9.1 the system prompt names its model in a `model` section (`core/system-prompt.js:115-116`), so the
+// sections differ from the recorded ones once the model does (`core/agent-session.js:1460-1468`).
+test("a continuation on another model starts its first run with one more system entry, and one on the same model with none", async (t) => {
+	const dir = await fake(t, "say first", "", {}, ["--provider", "demo", "--model", "one"]);
+	again(dir, "--provider", "demo", "--model", "one", "--continue", "say again");
+	again(dir, "--provider", "demo", "--model", "two", "--continue", "say more");
+	const entries = engineLines(join(dir, "session"), "fake.jsonl", transcriptEntry);
+	assert.deepEqual(
+		entries.flatMap((entry) => entry.message?.role ?? []),
+		[...["system", "user", "assistant"], ...["user", "assistant"], ...["system", "user", "assistant"]],
+	);
+});
+
+/** The type of an event of Pi's JSON stream; its other fields are not read. */
+const eventType = (value: unknown, field: string) => string(object()(value, field).get("type"), at(field, "type"));
+
+// From Pi 1.6.0 print mode subscribes to the session before it runs the session_start handlers
+// (`modes/print-mode.js:57-73`), so the stream the wrapper reads starts with what Limen's hooks add there.
+test("the JSON stream holds the entry and the message a session_start handler adds, before the run's agent_start", async (t) => {
+	const dir = await fake(
+		t,
+		"say done",
+		'pi.on("session_start", () => { pi.appendEntry("times", { at: 1 }); pi.sendMessage({ customType: "context", content: "context", display: false }, { triggerTurn: false }); });',
+	);
+	const printed = engineLines(dir, "stdout.jsonl", eventType);
+	assert.deepEqual(printed.slice(0, 4), ["entry_appended", "message_start", "message_end", "agent_start"]);
+});
+
+// From Pi 1.6.0 a listener's error is an extension error (`core/extensions/loader.js:454-471`), which print mode writes
+// on stderr as a handler's (`modes/print-mode.js:98-100`).
+test("a listener of pi.events that throws is reported on stderr as an extension error, and the run goes on", async (t) => {
+	const dir = await fake(
+		t,
+		"rate-limit five_hour 1\nsay done",
+		'pi.events.on("kendex:rate-limit", () => { throw new Error("boom"); });',
+	);
+	assert.deepEqual(
+		{ errors: readFileSync(join(dir, "stderr.txt"), "utf8"), calls: engineViews(dir).length },
+		{ errors: `Extension error (${join(dir, "test.mjs")}): boom\n`, calls: 1 },
 	);
 });
 
@@ -448,7 +492,7 @@ test("session_start carries Pi's reason: startup at the start, then reload, then
 	]);
 });
 
-// R-223: Pi's prompt checks the provider's login before its run starts (`core/agent-session.js:1766-1775`), so a word
+// R-223: Pi's prompt checks the provider's login before its run starts (`core/agent-session.js:1848-1857`), so a word
 // before no-login that would make a model call makes none.
 test("no-login writes Pi's no-login line and its login help on stderr and exits 1 before the run starts, with no model call", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "limen-fake-login-"));
@@ -518,50 +562,60 @@ test("a message a hook sends during agent_settled gets its run after the first s
 });
 
 /**
- * A test extension's lines: a command `race` that sends two user messages in one stretch and returns once a run that
- * reached its agent_end has settled; it notes each run's start, each user message that enters, each agent_end and each
- * settle, with whether the session read idle there.
+ * A test extension's lines: a command `race` that sends two user messages in one stretch, the second with `options`,
+ * and returns once a run that reached its agent_end has settled; it notes each run's start, each user message that
+ * enters, each agent_end and each settle, with whether the session read idle there.
  */
-const RACE = `let race;
+const race = (options: string) => `let race;
 let ended = false;
 pi.on("before_agent_start", (event) => note({ start: event.prompt }));
 pi.on("message_start", (event) => { if (event.message.role === "user") note({ enter: event.message.content[0].text }); });
 pi.on("agent_end", (_event, context) => { ended = true; note({ end: true, idle: context.isIdle() }); });
 pi.on("agent_settled", (event, context) => { note({ settled: event.aborted, idle: context.isIdle() }); if (ended) race?.(); });
-pi.registerCommand("race", { handler: () => { pi.sendUserMessage("first"); pi.sendUserMessage("second", { deliverAs: "followUp" }); return new Promise((resolve) => (race = resolve)); } });`;
+pi.registerCommand("race", { handler: () => { pi.sendUserMessage("first"); pi.sendUserMessage("second"${options}); return new Promise((resolve) => (race = resolve)); } });`;
 
-/** A note of `RACE` in seen.jsonl, with no field but those it writes. */
+/** A note of `race` in seen.jsonl, with no field but those it writes. */
 function raceNote(value: unknown, field: string) {
 	const fields = object(["start", "enter", "end", "settled", "idle"])(value, field);
 	return optionalFields(fields, field, { start: string, enter: string, end: boolean, settled: boolean, idle: boolean });
 }
 
-// The fake reserved the session at the send, so there two sends of one stretch joined one run, which they never do in
-// Pi (A-090).
-test("E-21: two sends made in one stretch while the session is idle start two runs; the second fails with Pi's text and settles inside the first", async (t) => {
-	const dir = await fake(t, "/race\nsay done", RACE);
+/**
+ * What the extension of `race` with `options` saw: each run's start, each message that entered, and Pi's reported
+ * errors.
+ */
+async function raced(t: TestContext, options: string) {
+	const dir = await fake(t, "/race\nsay done", race(options));
 	const seen = engineLines(dir, "seen.jsonl", raceNote);
-	const [first, end] = [seen.findIndex((one) => one.start === "first"), seen.findIndex((one) => one.end)];
-	const busy =
-		"Agent is already processing a prompt. Use steer() or followUp() to queue messages, or wait for completion.";
-	assert.deepEqual(
-		{
-			starts: seen.flatMap((one) => (one.start === undefined ? [] : [one.start])),
-			entered: seen.flatMap((one) => (one.enter === undefined ? [] : [one.enter])),
-			settledInsideFirst: seen.slice(first, end).filter((one) => one.settled !== undefined),
-			idleAtFirstEnd: seen[end]?.idle,
-			errors: readFileSync(join(dir, "stderr.txt"), "utf8")
-				.split("\n")
-				.filter((line) => line.includes("already processing")),
-		},
-		{
-			starts: ["/race\nsay done", "first", "second"],
-			entered: ["first", "/race\nsay done"],
-			settledInsideFirst: [{ settled: false, idle: true }],
-			idleAtFirstEnd: true,
-			errors: [`Extension error (<runtime>): ${busy}`],
-		},
-	);
+	return {
+		starts: seen.flatMap((one) => (one.start === undefined ? [] : [one.start])),
+		entered: seen.flatMap((one) => (one.enter === undefined ? [] : [one.enter])),
+		idleAtEnds: seen.flatMap((one) => (one.end ? [one.idle] : [])),
+		errors: readFileSync(join(dir, "stderr.txt"), "utf8"),
+	};
+}
+
+// From Pi 1.8.0 a prompt reads again whether a run is active once its preparation has ended, just before it would start
+// one (`core/agent-session.js:1811-1819`); before, both sends started a run and the second was lost (A-090).
+test("E-21: of two sends made in one stretch while the session is idle the first starts the run and the second enters it by its deliverAs", async (t) => {
+	const task = "/race\nsay done";
+	assert.deepEqual(await raced(t, ', { deliverAs: "followUp" }'), {
+		starts: [task, "first"],
+		entered: ["first", "second", task],
+		idleAtEnds: [false, false],
+		errors: "",
+	});
+});
+
+test("E-21: a second send of the stretch with no deliverAs enters no run, and Pi reports its error", async (t) => {
+	const task = "/race\nsay done";
+	assert.deepEqual(await raced(t, ""), {
+		starts: [task, "first"],
+		entered: ["first", task],
+		idleAtEnds: [false, false],
+		errors:
+			"Extension error (<runtime>): Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.\n",
+	});
 });
 
 // R-024 open point 3: a line that is no Pi entry is one that limen stats names under Not read.

@@ -51,7 +51,7 @@ import { oneLine, type QuestionEntry, questionsFolder } from "./questions.ts";
 const TICKET_DONE = "ticket-done";
 /** The end of a decision that only a later revoke or supersede gives. */
 const REVOKED = "revoked";
-/** The file name Pi gives a session's file, `<time>_<session id>.jsonl` (`core/session-manager.js:714`). */
+/** The file name Pi 1.11.0 gives a session's file, `<time>_<session id>.jsonl` (`core/session-manager.js:737`). */
 const SESSION_FILE = /^[^_]+_(.+)\.jsonl$/;
 
 /**
@@ -271,9 +271,9 @@ function notRegistered(file: string, why: string): LimenError {
 }
 
 /**
- * The registered coordinator's current Pi session: the file PI_SESSION_FILE names, which Pi's bash tool sets for every
- * command (`core/tools/bash.js:159-171`), and its id. The variable is a location hint, so the file must lie directly
- * in the coordinator's session folder, be a regular file, and be the file of a session the registration lists:
+ * The registered coordinator's current Pi session: the file PI_SESSION_FILE names, which Pi 1.11.0's bash tool sets for
+ * every command (`core/tools/bash.js:162-174`), and its id. The variable is a location hint, so the file must lie
+ * directly in the coordinator's session folder, be a regular file, and be the file of a session the registration lists:
  * NO_SESSION_FILE without the variable, SESSION_NOT_REGISTERED with why otherwise.
  */
 async function currentSession(registration: Registration): Promise<{ readonly file: string; readonly id: string }> {

@@ -113,9 +113,10 @@ export type CallTokens = {
 const MILLION = 1_000_000;
 
 /**
- * The cost in dollars of one call of `tokens` at `rates`, by pi-ai's rule (`calculateCost`, `dist/models.js:680-700`):
- * the tier with the highest threshold below the call's input tokens (input, cache read and cache write) replaces the
- * base rates, and the four parts add up. Every cache write is priced as a 1 h one, at twice the input rate, since the
+ * The cost in dollars of one call of `tokens` at `rates`, by pi-ai 1.11.0's rule (`calculateCost`,
+ * `dist/models.js:711-735`): the tier with the highest threshold below the call's input tokens (input, cache read and
+ * cache write) replaces the base rates, and the four parts add up; its rate of image output is an image model's alone,
+ * which no route runs. Every cache write is priced as a 1 h one, at twice the input rate, since the
  * bridge gives no split between 5 minutes and 1 hour, and the seat's Claude Code writes 1 h ones (E-2, R-129
  * Decision 2).
  */

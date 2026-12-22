@@ -114,8 +114,8 @@ test("catalogRates keeps each model's four rates and its tiers by id, and drops 
 	});
 });
 
-// pi-ai's calculateCost (dist/models.js:680-700) at the base rates: input, output and cache read at theirs, and every
-// cache write as a 1 h one at twice the input rate (Decision 2).
+// pi-ai 1.11.0's calculateCost (dist/models.js:711-735) at the base rates: input, output and cache read at theirs, and
+// every cache write as a 1 h one at twice the input rate (Decision 2).
 test("costOf prices a call below every tier at the base rates, each cache write at twice the input rate", () => {
 	const tokens = { input: 1_000, output: 500, cacheRead: 100_000, cacheWrite: 10_000 };
 	// 4 × 1,000 + 20 × 500 + 0.5 × 100,000 + 2 × 4 × 10,000, per million tokens.

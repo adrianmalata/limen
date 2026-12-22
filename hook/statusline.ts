@@ -232,8 +232,8 @@ function elapsed(ms: number): string {
 }
 
 /**
- * The statuses' line as Pi's own status line makes it (`modes/interactive/components/footer.js:253-260`): sorted by
- * key, each text on one line with its runs of spaces made one, joined by a space.
+ * The statuses' line as Pi 1.11.0's own status line makes it (`modes/interactive/components/footer.js:251-258`): sorted
+ * by key, each text on one line with its runs of spaces made one, joined by a space.
  */
 function statusText(statuses: ReadonlyMap<string, string>): string {
 	return [...statuses]

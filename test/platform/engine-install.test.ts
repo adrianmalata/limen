@@ -63,7 +63,7 @@ test("an install laid out below another root, as the staging tree, keeps both fo
 test("Pi and the bridge are declared with their supported versions and the integrity of those versions' tarballs", () => {
 	assert.deepEqual(
 		[PI.version, PI.integrity.startsWith("sha512-"), BRIDGE.version, BRIDGE.integrity.startsWith("sha512-")],
-		["1.5.1", true, "5.0.3", true],
+		["1.11.0", true, "5.0.3", true],
 	);
 });
 

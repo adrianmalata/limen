@@ -6,10 +6,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { installedVersion, PI } from "../../src/platform/engine-install.ts";
 import { PI_PACKAGES, piContract } from "./pi-contract.ts";
 
-/** The vendor copy of Pi 1.5.1 (D-055): local and untracked, so a fresh clone has none. */
-const VENDOR = fileURLToPath(new URL("../../adrian-rebuild/input/vendor", import.meta.url));
+/** The vendor copy of Pi 1.11.0 (D-055, R-274): local and untracked, so a fresh clone has none. */
+const VENDOR = fileURLToPath(new URL("../../adrian-rebuild/input/vendor/pi-1.11.0", import.meta.url));
 
 /** A package's manifest: an ES module whose types are `types.d.ts`. */
 function manifest(name: string): string {
@@ -53,8 +54,8 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 `;
 
 /**
- * Pi's extension API in the shape of Pi 1.5.1, reduced to the members, events and fields that the adapter declares. Its
- * terminal UI comes from @earendil-works/pi-tui, which the fixture holds no more than the vendor copy does.
+ * Pi's extension API in the shape of Pi 1.11.0, reduced to the members, events and fields that the adapter declares.
+ * Its terminal UI comes from @earendil-works/pi-tui, which the fixture holds no more than the vendor copy does.
  */
 const PI_CODING_AGENT = `import type { AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ImageContent, JsonValue, Model, TextContent, ToolResultMessage } from "@earendil-works/pi-ai";
@@ -391,9 +392,9 @@ test("the contract fails Pi types whose message parts lack name, and names the f
 });
 
 /**
- * A change of the fixture that makes its tool_call payload a union, as Pi 1.5.1 declares it: the call of the bash tool,
- * whose input is `any`, as a typebox type is where typebox is not vendored, and the call of a custom tool, whose input
- * has the type `custom`.
+ * A change of the fixture that makes its tool_call payload a union, as Pi 1.11.0 declares it: the call of the bash
+ * tool, whose input is `any`, as a typebox type is where typebox is not vendored, and the call of a custom tool, whose
+ * input has the type `custom`.
  */
 function toolCallUnion(custom: string): (text: string) => string {
 	const single =
@@ -678,11 +679,15 @@ test("the contract fails Pi types without the pi-agent-core package on the asser
 	);
 });
 
-test("the contract passes the real types of Pi 1.5.1 in the vendor copy", {
-	skip: existsSync(VENDOR) ? false : "no vendor copy of Pi at adrian-rebuild/input/vendor; a fresh clone has none",
+test("the contract passes the real types of Pi 1.11.0 in the vendor copy", {
+	skip: existsSync(VENDOR)
+		? false
+		: "no vendor copy of Pi at adrian-rebuild/input/vendor/pi-1.11.0; a fresh clone has none",
 }, async () => {
-	for (const name of PI_PACKAGES) {
-		assert.ok(existsSync(join(VENDOR, name, "package", "package.json")), `${name} in the vendor copy`);
-	}
+	// T-32 (3): the types compared are those of the version Limen declares, so a new declaration fails here first.
+	assert.deepEqual(
+		PI_PACKAGES.map((name) => installedVersion(join(VENDOR, name, "package"))),
+		PI_PACKAGES.map(() => PI.version),
+	);
 	assert.deepEqual(await piContract(VENDOR), []);
 });

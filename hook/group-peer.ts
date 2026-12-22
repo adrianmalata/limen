@@ -96,7 +96,7 @@ export default function groupPeer(pi: Pick<PiApi, "on">): void {
 }
 
 /**
- * Pi 1.5.1 rethrows an error of a tool_call handler and blocks the call, unlike every other event's handler. Outside a
+ * Pi 1.11.0 rethrows an error of a tool_call handler and blocks the call, unlike every other event's handler. Outside a
  * group the handler reads nothing, so it can block nothing; inside a group a payload of the wrong shape makes the guard
  * throw and so blocks every tool call of the member, not only `task`. The block reads the group variable of Pi's
  * process and one tool's name, a mistake guard, not a boundary (A-029): a member can start an agent through Bash, which
@@ -119,7 +119,7 @@ function onToolCall(pi: Pick<PiApi, "on">): void {
 
 /**
  * Appends the member's next delivery to each tool result, leased until the model answers it. Pi drops the structured
- * content of a result whose content a handler replaced alone (Pi 1.5.1's core/extensions/types.d.ts:1129-1140), so the
+ * content of a result whose content a handler replaced alone (Pi 1.11.0's core/extensions/types.d.ts:1160-1171), so the
  * handler returns it beside the new content (R-043 Decision 10).
  */
 function onToolResult(pi: Pick<PiApi, "on">, { leased }: Leases): void {
@@ -148,15 +148,15 @@ function onToolResult(pi: Pick<PiApi, "on">, { leased }: Leases): void {
 
 /**
  * Holds a team job's run open at its end while a worker of its team runs or a lifecycle line or a coordinator's finding
- * waits for it (D-042, R-207): a team's job is itself a job whose work ends with its run, so Pi, which awaits this
- * handler before it settles (`core/agent-session.js:1630-1652`), gets the job's next batch of the hold (`heldBatch`)
- * as one hidden message and one more turn, its events leased until the job answers them, as a tool result's are. The
- * batch holds only text Limen or the coordinator wrote and counts the findings of teams and workers, whose texts the job
- * reads in a tool result alone (D-267 (5), A-069); `counted` keeps the findings a message of the session's hold
- * counted. It holds never past the job's deadline, once the group is stopped or closed, after a run whose last turn
- * failed or was aborted, which ends the job with that failure (T-01), where an earlier handler gave entries or asked
- * for a turn, which its result would replace (`core/extensions/runner.js:767-787`), nor while a message waits in Pi's
- * queue (`givesWay`). A worker has no workers, so its run ends with its work.
+ * waits for it (D-042, R-207): a team's job is itself a job whose work ends with its run, so Pi 1.11.0, which awaits
+ * this handler before it settles (`core/agent-session.js:1707-1729`), gets the job's next batch of the hold
+ * (`heldBatch`) as one hidden message and one more turn, its events leased until the job answers them, as a tool
+ * result's are. The batch holds only text Limen or the coordinator wrote and counts the findings of teams and workers,
+ * whose texts the job reads in a tool result alone (D-267 (5), A-069); `counted` keeps the findings a message of the
+ * session's hold counted. It holds never past the job's deadline, once the group is stopped or closed, after a run
+ * whose last turn failed or was aborted, which ends the job with that failure (T-01), where an earlier handler gave
+ * entries or asked for a turn, which its result would replace (`core/extensions/runner.js:774-794`), nor while a
+ * message waits in Pi's queue (`givesWay`). A worker has no workers, so its run ends with its work.
  */
 function onBeforeSettle(pi: Pick<PiApi, "on">, { leased }: Leases, counted: Set<string>): void {
 	pi.on(
@@ -233,11 +233,11 @@ async function heldBatch(
 
 /**
  * Whether the hold gives way before its next look (R-207 Decision 4): a message waits in Pi's queue, with which Pi
- * goes on when the hold returns nothing (`core/agent-session.js:1642-1648`), so the run's next end holds again; or the
+ * goes on when the hold returns nothing (`core/agent-session.js:1719-1725`), so the run's next end holds again; or the
  * run's signal is aborted. Such a message is a steer to the team's job, which hook/steering.ts, whose handler Pi
  * awaits before this one, hands Pi from the job's inbox while this end is held, so the hold reads no inbox (D-258 (1)).
- * Pi 1.5.1 gives a handler at a run's end no signal (`pi-agent-core/dist/agent.js:217-219`), so there an abort still
- * waits for the hold (`core/agent-session.js:2073-2084`).
+ * Pi 1.11.0 gives a handler at a run's end no signal (`pi-agent-core/dist/agent.js:220-222`), so there an abort still
+ * waits for the hold (`core/agent-session.js:2167-2178`).
  */
 function givesWay(context: Pick<PiContext, "hasPendingMessages" | "signal">): boolean {
 	return context.hasPendingMessages() || context.signal?.aborted === true;

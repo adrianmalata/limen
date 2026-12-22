@@ -41,7 +41,7 @@ const CUE = "Audience: owner. Answer in the language of the owner's last message
 const TOOL_RESULT = "GitHub comment by alice: Daty eksportujemy w czasie lokalnym.";
 const FOOTER = "Waiting for you: Q-001";
 
-/** One entry of a Pi 1.5.1 session file (`core/session-manager.d.ts`) as a line. */
+/** One entry of a Pi 1.11.0 session file (`core/session-manager.d.ts`) as a line. */
 function entry(type: string, second: number, fields: Record<string, unknown>): string {
 	const timestamp = `2026-12-07T09:00:${String(second).padStart(2, "0")}.000Z`;
 	return JSON.stringify({ type, id: `e${second}`, parentId: second ? `e${second - 1}` : null, timestamp, ...fields });

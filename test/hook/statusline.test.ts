@@ -109,7 +109,7 @@ async function started(t: TestContext, statuses: ReadonlyMap<string, string> = n
 			warnings.push([message, level]);
 		},
 		setStatus() {},
-		// Pi calls the factory at once, inside setFooter (`modes/interactive/interactive-mode.js:2076-2093`).
+		// Pi 1.11.0 calls the factory at once, in setFooter (`modes/interactive/interactive-mode.js:2149-2166`).
 		setFooter(factory: PiFooterFactory | undefined) {
 			if (factory) {
 				made.push(factory(tui, THEME, { getExtensionStatuses: () => statuses }));

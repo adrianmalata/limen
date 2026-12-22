@@ -15,7 +15,7 @@ const CUE = "<limen-turn-cue>\ncue\n</limen-turn-cue>";
 /** The prompt the bridge sends for the Pi session below: the task, then the cue, as one prompt (E-14). */
 const PROMPT = `${TASK}\n\n${CUE}`;
 
-/** One entry of a Pi 1.5.1 session file (`session-manager.d.ts`). */
+/** One entry of a Pi 1.11.0 session file (`session-manager.d.ts`). */
 function piEntry(type: string, fields: Record<string, unknown>): string {
 	return JSON.stringify({
 		type,
@@ -26,7 +26,7 @@ function piEntry(type: string, fields: Record<string, unknown>): string {
 	});
 }
 
-/** The header of a Pi 1.5.1 session file. */
+/** The header of a Pi 1.11.0 session file. */
 const PI_HEADER = JSON.stringify({
 	type: "session",
 	version: 3,

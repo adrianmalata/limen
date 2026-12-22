@@ -21,7 +21,7 @@ The tools Limen declares, each with what it needs of it, generated from `REQUIRE
     running with lingering (loginctl enable-linger <account>)
 - `systemd-analyze`: limen seat sweep --install verifies the sweep's units with it
 - `gh`: the seat sweep reads the check runs of the published main with it
-- `pi`: Pi 1.5.1 (@earendil-works/pi-coding-agent), the CLI file of root's install; a pi on PATH
+- `pi`: Pi 1.11.0 (@earendil-works/pi-coding-agent), the CLI file of root's install; a pi on PATH
     does not count
 - `bridge`: @vanillagreen/pi-claude-bridge 5.0.3, Pi's provider for Claude models, in root's install
 - `herdr`: Herdr 0.9.3, only inside a Herdr pane, where Limen opens job tabs with it

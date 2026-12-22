@@ -41,7 +41,7 @@ type Entry = { readonly envelope: SteerEnvelope } | { readonly rejected: string 
 const FINISH_TOOL = "finish";
 /**
  * The stop reasons of a turn after which Pi's loop ends the run and polls no steering queue
- * (pi-agent-core@1.5.1/dist/agent-loop.js#L148-L158), so a steer sent then would never reach the model (R-149
+ * (pi-agent-core@1.11.0/dist/agent-loop.js#L148-L158), so a steer sent then would never reach the model (R-149
  * Decision 4 (2)).
  */
 const ENDING_STOPS: readonly string[] = ["error", "aborted"];
@@ -340,7 +340,7 @@ function steerInToolResults(pi: Pick<PiApi, "on">, state: SteeringSession): void
 /**
  * Marks held the end of a team job's completed run in the session `state` and hands each entry pending then to `steer`,
  * until Pi goes on with the run (`agent_start`) or settles it (D-258 (1)): the group hook, whose handler Pi awaits after
- * this one (`core/extensions/runner.js:767-787`), holds that end open while a worker of the job's team runs, and gives
+ * this one (`core/extensions/runner.js:774-794`), holds that end open while a worker of the job's team runs, and gives
  * way to a steer in Pi's queue (R-207 Decision 4). The end of a worker's run, of a run that failed or was aborted, and
  * of any run after `finish` is not held, so it stays as before. The side failures the session kept are written before
  * the end is held, so a write that fails throws before an entry is handed over (R-234 Decision 4).
@@ -383,8 +383,8 @@ function resultWithSteers(
 		return undefined;
 	}
 	const content = [...event.content, ...handed.map((text): PiPart => ({ type: "text", text }))];
-	// Pi drops the structured content of a result whose content a handler replaced alone (Pi 1.5.1's
-	// core/extensions/types.d.ts:1129-1140), so the handler returns it beside the new content (R-043 Decision 10).
+	// Pi drops the structured content of a result whose content a handler replaced alone (Pi 1.11.0's
+	// core/extensions/types.d.ts:1160-1171), so the handler returns it beside the new content (R-043 Decision 10).
 	const { structuredContent } = event;
 	return structuredContent === undefined ? { content } : { content, structuredContent };
 }

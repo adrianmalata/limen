@@ -250,7 +250,7 @@ test("at the end of a turn that made tool calls no entry is sent: it stays in th
 });
 
 // R-149 Decision 4 (2): Pi's loop ends after a turn that stopped in an error or an abort and polls no steering queue
-// (pi-agent-core@1.5.1/dist/agent-loop.js#L145-L157), so a steer sent then would be recorded delivered and never read.
+// (pi-agent-core@1.11.0/dist/agent-loop.js#L145-L157), so a steer sent then would be recorded delivered and never read.
 for (const stopReason of ["error", "aborted"]) {
 	test(`at the end of a turn that stopped for ${stopReason} no entry is sent: it stays in the inbox`, async (t) => {
 		const job = await jobSession(t, "worker");
@@ -275,7 +275,7 @@ test("no entry goes into the result of finish: the result stays as it is and the
 });
 
 // R-149 Decision 4 (4), R-043 Decision 10: Pi drops a result's structured content that a handler does not return with
-// the content it replaced (Pi 1.5.1's core/extensions/types.d.ts:1129-1140).
+// the content it replaced (Pi 1.11.0's core/extensions/types.d.ts:1160-1171).
 test("a tool result's structured content comes back with the content an entry extends", async (t) => {
 	const job = await jobSession(t, "worker");
 	await enqueueSteer(job, "coordinator", "fix the test first");

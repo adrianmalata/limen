@@ -184,6 +184,104 @@ test("a next install runs npm ci on the installed tree's package.json and lockfi
 	assert.ok(run.stdout.includes(`${CLAUDE_CODE.package} 2.2.0`), run.stdout);
 });
 
+/**
+ * Makes the installed tree of the fixture `f` as npm made it for a Limen that declared other versions: npm's install of
+ * the three packages at the versions the fake `npm` and the declarations give, but at `other`'s for the packages it
+ * names. The calls it records are cleared, so a test reads only those of the tool.
+ */
+function treeOfVersions(f: Fixture, npm: Npm, other: Readonly<Record<string, string>> = {}): void {
+	const versions = {
+		[PI.package]: PI.version,
+		[BRIDGE.package]: BRIDGE.version,
+		[CLAUDE_CODE.package]: npm.latest,
+		...other,
+	};
+	mkdirSync(f.root);
+	writeFileSync(join(f.root, "package.json"), "{}\n");
+	const packages = Object.entries(versions).map(([name, version]) => `${name}@${version}`);
+	const made = fakeNpm(npm)(["npm", "install", "--prefix", f.root, "--save-exact", ...packages]);
+	assert.equal(made.status, 0, made.stderr);
+	npm.calls.length = 0;
+}
+
+// T-32 (3), D-300: a new declaration of Pi or the bridge reaches a seat that has a tree. `npm ci` would install the
+// versions of the tree's lockfile again, so the tree is built as at a first install.
+for (const { what, declared, older } of [
+	{ what: "Pi", declared: PI, older: "1.4.0" },
+	{ what: "the bridge", declared: BRIDGE, older: "4.9.0" },
+]) {
+	test(`an install over a tree whose lockfile holds ${what} at another version runs npm install of the declared versions and the latest Claude Code, and no npm ci, and keeps that tree as the previous one`, async (t) => {
+		const f = await fixture(t);
+		const npm = npmWith("2.1.0");
+		treeOfVersions(f, npm, { [declared.package]: older });
+		npm.latest = "2.2.0";
+		const run = await runEngine(input(f, npm));
+		assert.equal(run.code, 0, run.stderr);
+		const packages = [
+			`${PI.package}@${PI.version}`,
+			`${BRIDGE.package}@${BRIDGE.version}`,
+			`${CLAUDE_CODE.package}@latest`,
+		];
+		const held = (root: string) => [versionIn(root, declared.package), versionIn(root, CLAUDE_CODE.package)];
+		assert.deepEqual(
+			{ npm: npmRuns(npm), installed: held(f.root), previous: held(`${f.root}.previous`) },
+			{
+				npm: [["install", ...flagsFor(f.root), "--save-exact", ...packages]],
+				installed: [declared.version, "2.2.0"],
+				previous: [older, "2.1.0"],
+			},
+		);
+	});
+}
+
+test("an install that moves Pi and the bridge names each with the version it moves from and to, and an install that moves neither names none", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	treeOfVersions(f, npm, { [PI.package]: "1.4.0", [BRIDGE.package]: "4.9.0" });
+	const moves = async () =>
+		(await runEngine(input(f, npm))).stdout.split("\n").filter((line) => line.startsWith("moves "));
+	assert.deepEqual(
+		[await moves(), await moves()],
+		[
+			[`moves ${PI.package} from 1.4.0 to ${PI.version}`, `moves ${BRIDGE.package} from 4.9.0 to ${BRIDGE.version}`],
+			[],
+		],
+	);
+});
+
+test("INTEGRITY_MISMATCH: an install over a tree whose lockfile holds Pi at the declared version with another integrity runs npm ci, exits 4 and leaves the tree as it was", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	npm.integrity = { ...npm.integrity, [PI.package]: "sha512-other" };
+	treeOfVersions(f, npm);
+	const before = treeOf(f.root);
+	const run = await runEngine(input(f, npm));
+	assert.deepEqual(
+		[run.code, code(run), npmRuns(npm)[0]?.[0], treeOf(f.root), existsSync(`${f.root}.new`)],
+		[4, "INTEGRITY_MISMATCH", "ci", before, false],
+		run.stderr,
+	);
+});
+
+test("BAD_DATA: an installed lockfile that npm did not write ends the install with exit 4 naming the file and the tree to move aside, before npm installs", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	treeOfVersions(f, npm);
+	writeFileSync(join(f.root, "package-lock.json"), "not JSON\n");
+	const before = treeOf(f.root);
+	const run = await runEngine(input(f, npm));
+	assert.deepEqual(
+		[run.code, code(run), npmRuns(npm), treeOf(f.root), existsSync(`${f.root}.new`)],
+		[4, "BAD_DATA", [], before, false],
+		run.stderr,
+	);
+	assert.ok(
+		run.stderr.includes(join(f.root, "package-lock.json")) &&
+			run.stderr.includes(`as root, move ${f.root} aside (mv ${f.root} ${f.root}.broken)`),
+		run.stderr,
+	);
+});
+
 // Change 1 (f): the swap is two renames, and root renames the tree before it back by hand to return to it (Rollback).
 test("each install keeps the one tree before it beside the install root, and names its place", async (t) => {
 	const f = await fixture(t);
@@ -834,7 +932,7 @@ test("ACCOUNT_NOT_OWN: an --account that names root's account is refused with ex
 	assert.match(run.stderr, /refused: root has uid 0, root's/);
 });
 
-// D-202: Pi 1.5.1 locks its store of logins at every read with a folder beside the file a link names, so the store
+// D-202: Pi 1.11.0 locks its store of logins at every read with a folder beside the file a link names, so the store
 // lies where the agents' account writes, outside root's tree, which stays root's alone.
 test("D-202: in each agent folder auth.json is a link, root's, to that folder's store of logins outside the tree, the research agent folder's to the research account's store", async (t) => {
 	const f = await fixture(t);
@@ -1052,10 +1150,10 @@ test("with --research, a file where the research stores folder belongs ends the 
 	assert.ok(run.stderr.includes(`${f.researchStores}, the folder of the stores of logins, is a file`), run.stderr);
 });
 
-// Pi 1.5.1's own stores, run from the vendored copy with no CLI, model or network (D-203), on read-only agent folders.
+// Pi 1.11.0's own stores, run from the vendored copy with no CLI, model or network (D-203), on read-only agent folders.
 
-/** The vendor copy of Pi 1.5.1 (D-055): local and untracked, so a fresh clone has none. */
-const VENDOR = fileURLToPath(new URL("../../adrian-rebuild/input/vendor", import.meta.url));
+/** The vendor copy of Pi 1.11.0 (D-055, R-274): local and untracked, so a fresh clone has none. */
+const VENDOR = fileURLToPath(new URL("../../adrian-rebuild/input/vendor/pi-1.11.0", import.meta.url));
 /** Pi's package in the vendor copy. */
 const VENDOR_PI = join(VENDOR, "pi-coding-agent", "package");
 /**
@@ -1069,10 +1167,10 @@ const PINNED = ["proper-lockfile", "cross-spawn"] as const;
 /** Why a test of the vendored copy skips, naming the folder that is missing; false when both folders are there. */
 function vendorSkip(): string | false {
 	if (!existsSync(join(VENDOR_PI, "package.json"))) {
-		return "no vendor copy of Pi at adrian-rebuild/input/vendor/pi-coding-agent; a fresh clone has none";
+		return "no vendor copy of Pi at adrian-rebuild/input/vendor/pi-1.11.0/pi-coding-agent; a fresh clone has none";
 	}
 	if (!existsSync(PACKAGES)) {
-		return "no npm packages of Pi's stores at adrian-rebuild/input/vendor/node_modules; a fresh clone has none";
+		return "no npm packages of Pi's stores at adrian-rebuild/input/vendor/pi-1.11.0/node_modules; a fresh clone has none";
 	}
 	return false;
 }

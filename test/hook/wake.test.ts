@@ -199,8 +199,8 @@ test("T-34: in a coordinator's session the hook's tool_call handler returns noth
 	assert.deepEqual([handler(bashCall("sleep 5")), handler(read)], [undefined, undefined]);
 });
 
-// D-153: R-047's guard judges one sleep at a time, so a loop of short sleeps passes it; Pi runs the input its handlers
-// left (`core/extensions/types.d.ts:998-1003`), and its bash tool kills the call at that timeout.
+// D-153: R-047's guard judges one sleep at a time, so a loop of short sleeps passes it; Pi 1.11.0 runs the input its
+// handlers left (`core/extensions/types.d.ts:1029-1034`), and its bash tool kills the call at that timeout.
 test("D-153: in a coordinator's session the hook's tool_call handler gives a bash loop of sleep 20 a timeout of 120 s and returns nothing", (t) => {
 	const call = bashCall("while true; do sleep 20; done");
 	const result = toolCallHandler(t)(call);
@@ -1152,7 +1152,7 @@ test("T-05: the toast of a job that ended needs-decision names its question's nu
 /** The custom type of every wake (T-16, E-16). */
 const WAKE_TYPE = "limen-wake";
 
-/** A wake as Pi's `message_start` carries it: a custom message of the wake's type (`core/agent-session.js:1948`). */
+/** A wake as Pi 1.11.0's `message_start` carries it: a custom message of its type (`core/agent-session.js:2042`). */
 const wakeMessage = (wake: string) => ({ role: "custom", customType: WAKE_TYPE, content: wake, display: true });
 
 /**
@@ -1816,8 +1816,8 @@ test("A-089: wakes sent while a settle is held each enter their own run, settled
 	);
 });
 
-// The hook sent every due wake of an idle sweep at once; the engine started a run for each, dropped the second and
-// settled it inside the first, so both wakes were counted unconfirmed (E-21).
+// The hook sent every due wake of an idle sweep at once, as user messages; Pi before 1.8.0 started a run for each,
+// dropped the second and settled it inside the first, so both wakes were counted unconfirmed (E-21).
 test("A-090: two wakes due in one sweep while the coordinator is idle enter one run, the second as a follow-up, each once", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
@@ -2186,8 +2186,8 @@ function logLines(job: string): string[] {
 /** The job log's line of a wake counted because it entered no run. */
 const LOST = "wake entered no run while the session stayed idle for 30 s; unsuccessful wake attempt 1/2";
 
-// T-01: a wake the engine dropped (the second of two sends in one stretch, E-21) entered no run, so no settle counted
-// it, and it waited unseen until the session ended.
+// T-01: a wake the engine dropped, as one held behind an action that throws (E-20), entered no run, so no settle
+// counted it, and it waited unseen until the session ended.
 test("a wake that enters no run is counted unconfirmed, with its reason in the job's log, once the session has been quiet for 30 s", async (t) => {
 	mockClock(t);
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-lost-");
