@@ -1,7 +1,7 @@
 #!/bin/sh
 # PL: Test hooka pre-push bez sieci: buduje tymczasowe repo z trzema commitami i podaje hookowi na stdin linie
 # PL: dla każdego przypadku, sprawdzając kod wyjścia. Obejmuje cztery przypadki z promptu (push main, usunięcie
-# PL: gałęzi, push nie fast-forward, poprawny push adrian-rebuild) i kilka dodatkowych (tag, nowa gałąź, obcy URL),
+# PL: gałęzi, push nie fast-forward, poprawny push gałęzi prac, od D-300 limen-a1.1.0) i kilka dodatkowych (tag, nowa gałąź, obcy URL),
 # PL: a także jednorazowy wyjątek main dla SHA wydania (D-286 (1), od D-290 a1.0.1): SHA czyta z hooka, a obiekty
 # PL: pożycza z repo; sprawdza też, że main przechodzi z poprzedniego wydania a1.0.0 na nowe, a na a1.0.0 już nie.
 # PL: Domyślnie testuje źródło tools/pre-push; ścieżka w argumencie pozwala sprawdzić zainstalowaną kopię.
@@ -28,7 +28,7 @@ side=$(g rev-parse HEAD)
 zero=0000000000000000000000000000000000000000
 unknown=1111111111111111111111111111111111111111
 ok_url=https://github.com/adrianmalata/limen.git
-branch=refs/heads/adrian-rebuild
+branch=refs/heads/limen-a1.1.0
 failed=0
 
 # check <expected exit: 0 | nonzero> <name> <url> <stdin lines>
@@ -47,11 +47,13 @@ check() {
 }
 
 check nonzero "push to main" "$ok_url" "refs/heads/main $next refs/heads/main $base"
-check nonzero "delete adrian-rebuild" "$ok_url" "(delete) $zero $branch $base"
-check nonzero "non-fast-forward adrian-rebuild" "$ok_url" "$branch $side $branch $next"
-check 0 "fast-forward adrian-rebuild" "$ok_url" "$branch $next $branch $base"
-check 0 "create adrian-rebuild" "$ok_url" "$branch $base $branch $zero"
-check 0 "HEAD:adrian-rebuild over ssh" "git@github.com:adrianmalata/limen.git" "HEAD $next $branch $base"
+check nonzero "delete limen-a1.1.0" "$ok_url" "(delete) $zero $branch $base"
+check nonzero "non-fast-forward limen-a1.1.0" "$ok_url" "$branch $side $branch $next"
+check 0 "fast-forward limen-a1.1.0" "$ok_url" "$branch $next $branch $base"
+check 0 "create limen-a1.1.0" "$ok_url" "$branch $base $branch $zero"
+check 0 "HEAD:limen-a1.1.0 over ssh" "git@github.com:adrianmalata/limen.git" "HEAD $next $branch $base"
+check nonzero "fast-forward adrian-rebuild, whose work ended" "$ok_url" \
+	"refs/heads/adrian-rebuild $next refs/heads/adrian-rebuild $base"
 check nonzero "push a tag" "$ok_url" "refs/tags/rebuild-base $base refs/tags/rebuild-base $zero"
 check nonzero "upstream URL" "https://github.com/overment/limen.git" "$branch $next $branch $base"
 check nonzero "remote tip unknown locally" "$ok_url" "$branch $next $branch $unknown"

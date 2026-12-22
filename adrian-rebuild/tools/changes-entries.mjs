@@ -1,12 +1,13 @@
 /* PL: Sprawdzanie wpisów changes.md według D-009 i D-138 (Node, bez zależności), wydzielone z check.mjs, żeby dało się
    je testować na fiksturze. Wpis ma nagłówek „YYYY-MM-DD R-NNN tytuł”, pola What, Why, Proof, Measurement, Commit
-   i Rollback; kluczem jest temat commitu: `Commit: R-NNN`. Wpis zapisany w HEAD musi mieć na gałęzi adrian-rebuild
-   dokładnie jeden commit z tematem „R-NNN:”, który zmienia changes.md; wpis jeszcze niezacommitowany — zero. Rollback
+   i Rollback; kluczem jest temat commitu: `Commit: R-NNN`. Wpis zapisany w HEAD musi mieć na gałęzi ticketu
+   (branches.mjs: do R-273 adrian-rebuild, dalej limen-a1.1.0) dokładnie jeden commit z tematem „R-NNN:”, który zmienia changes.md; wpis jeszcze niezacommitowany — zero. Rollback
    to `git revert $(git log --grep …)` z D-009, a gdy ten `--grep` trafia też w commit o innym temacie (linia „R-NNN:”
    w treści), dokładna postać z `awk` po temacie (D-138). Jedyny wyjątek to R-130 z dwoma commitami „R-130:” (D-192:
    pierwszy wypchnięty tylko z dwoma usunięciami), z wpisem w późniejszym. Stan: działa; test w
    tools/test-changes-entries.mjs. */
 import { spawnSync } from "node:child_process";
+import { branchOf } from "./branches.mjs";
 
 export const CHANGES = "adrian-rebuild/changes.md";
 const FIELDS = ["What", "Why", "Proof", "Measurement", "Commit", "Rollback"];
@@ -25,7 +26,7 @@ function git(args, cwd) {
 }
 
 /** The rollback command of D-009; `--` ends the revisions, because `adrian-rebuild` is also a directory of the repo. */
-export function rollbackCommand(id, branch = "adrian-rebuild") {
+export function rollbackCommand(id, branch = branchOf(id)) {
 	return `git revert $(git log --format=%H --grep='^${id}:' ${branch} --)`;
 }
 
@@ -33,7 +34,7 @@ export function rollbackCommand(id, branch = "adrian-rebuild") {
  * D-138's rollback command, for a ticket whose D-009 `--grep` also finds another commit: it reverts only the commits
  * whose subject's first word is `<id>:`.
  */
-export function exactRollbackCommand(id, branch = "adrian-rebuild") {
+export function exactRollbackCommand(id, branch = branchOf(id)) {
 	return `git revert $(git log --format='%H %s' ${branch} -- | awk '$2 == "${id}:" {print $1}')`;
 }
 
@@ -41,7 +42,7 @@ export function exactRollbackCommand(id, branch = "adrian-rebuild") {
  * The commits of `branch` whose subject's first word is `<id>:`, the commits D-009 keys an entry by (D-138 (1)): the
  * words split as `awk` splits them, so `exactRollbackCommand` reverts exactly the commits counted here.
  */
-export function commitsFor(id, { cwd = ".", branch = "adrian-rebuild" } = {}) {
+export function commitsFor(id, { cwd = ".", branch = branchOf(id) } = {}) {
 	return git(["log", "--format=%H %s", branch, "--"], cwd)
 		.split("\n")
 		.map((line) => line.trim().split(/[ \t]+/))
@@ -53,7 +54,7 @@ export function commitsFor(id, { cwd = ".", branch = "adrian-rebuild" } = {}) {
  * The Rollback an entry must name (D-138 (2)): D-009's while every commit its `--grep` finds is a commit of the ticket,
  * since `--grep` matches any line of a message, so a body line `<id>: …` of another commit would be reverted too.
  */
-export function expectedRollback(id, { cwd = ".", branch = "adrian-rebuild" } = {}) {
+export function expectedRollback(id, { cwd = ".", branch = branchOf(id) } = {}) {
 	const ticket = new Set(commitsFor(id, { cwd, branch }));
 	const grepped = git(["log", "--format=%H", `--grep=^${id}:`, branch, "--"], cwd)
 		.split("\n")
@@ -95,9 +96,9 @@ function checkFields({ id, fields }, errors, { cwd, branch }) {
 
 /**
  * Errors of every entry. `text` is the working copy, `headText` the copy at HEAD; `folders` are the ticket folder
- * names; `done` holds the IDs whose plan status is `done`.
+ * names; `done` holds the IDs whose plan status is `done`. An entry's branch comes from its ID (D-300).
  */
-export function checkEntries({ text, headText, folders, done, cwd = ".", branch = "adrian-rebuild" }) {
+export function checkEntries({ text, headText, folders, done, cwd = "." }) {
 	const errors = [];
 	const committed = new Set(parseEntries(headText).map(({ id }) => id));
 	const seen = new Set();
@@ -111,6 +112,7 @@ export function checkEntries({ text, headText, folders, done, cwd = ".", branch 
 			errors.push(`${CHANGES}: ${id} has more than one entry`);
 		}
 		seen.add(id);
+		const branch = branchOf(id);
 		checkFields(entry, errors, { cwd, branch });
 		if (!folders.some((folder) => folder.startsWith(`${id}-`))) {
 			errors.push(`${CHANGES}: ${id}: no ticket folder adrian-rebuild/${id}-<slug>/`);

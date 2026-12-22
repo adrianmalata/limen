@@ -1,5 +1,5 @@
 #!/bin/sh
-# PL: Hook pre-push pilnujący pracy nad przebudową: przepuszcza wyłącznie fast-forward gałęzi adrian-rebuild
+# PL: Hook pre-push pilnujący prac nad Limenem: przepuszcza wyłącznie fast-forward gałęzi limen-a1.1.0 (D-300)
 # PL: do repo adrianmalata/limen oraz jednorazowo (D-282 (3), D-286 (1), od D-290 dla poprawki) fast-forward main na
 # PL: pełny SHA tagu a1.0.1, czyli z a1.0.0, gdzie main stoi od 20.12.
 # PL: Odrzuca każdą inną gałąź, każdy inny SHA dla main i każdy tag, usunięcie gałęzi, force push oraz push
@@ -10,7 +10,8 @@
 #   <local ref> <local sha> <remote ref> <remote sha>
 # One refused line refuses the whole push. Bypassing this hook with --no-verify is forbidden by the rebuild prompt.
 
-allowed_ref=refs/heads/adrian-rebuild
+# The branch of the work now (D-282 (3), D-300), the one tools/branches.mjs names; adrian-rebuild's work ended at a1.0.1.
+allowed_ref=refs/heads/limen-a1.1.0
 # The one-time exception of D-282 (3) and D-286 (1), moved on by D-290 to the PATCH release: main may move, by
 # fast-forward, only to this commit, a1.0.1.
 release_ref=refs/heads/main

@@ -3,8 +3,8 @@
    commitu przechodzi, wpis w HEAD bez commitu „R-001:” i wpis z dwoma takimi commitami dają błąd, jeden commit
    z wpisem przechodzi. Sprawdza też format pól Commit i Rollback oraz kolizję z D-138: commit o innym temacie
    z linią „R-002:” w treści nie liczy się jako commit ticketu, a wpis R-002 musi mieć dokładną linię Rollback. R-130
-   (D-192) ma dokładnie dwa commity „R-130:”, wpis w późniejszym, a trzeci daje błąd. Stan:
-   działa. */
+   (D-192) ma dokładnie dwa commity „R-130:”, wpis w późniejszym, a trzeci daje błąd. Od D-300 gałąź wpisu wynika z numeru
+   ticketu: do R-273 adrian-rebuild, od R-274 limen-a1.1.0. Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-changes-entries.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -149,4 +149,21 @@ test("D-192: a third commit R-130: is an error", () => {
 		checkSplit(header + split).join("\n"),
 		/3 commits "R-130:" on adrian-rebuild, expected exactly 2 \(D-192\)/,
 	);
+});
+
+// D-300: work after the rebuild goes on a branch of its own, and the entries up to R-273 stay keyed by adrian-rebuild.
+test("D-300: the entry of R-274 is keyed by its commit on limen-a1.1.0, and names that branch in its Rollback", () => {
+	const later = entry.replaceAll("R-001", "R-274").replace(/- Rollback: .*/, `- Rollback: ${rollbackCommand("R-274")}`);
+	const text = `${header}${later}`;
+	const checked = () =>
+		checkEntries({ text, headText: head(), folders: ["R-274-pi"], done: new Set(["R-274"]), cwd: work });
+	assert.match(rollbackCommand("R-274"), / limen-a1\.1\.0 --\)$/);
+	assert.match(rollbackCommand("R-273"), / adrian-rebuild --\)$/);
+	git("checkout", "-q", "-b", "limen-a1.1.0");
+	writeFileSync(join(work, CHANGES), text);
+	git("commit", "-q", "-am", "unrelated subject");
+	assert.match(checked().join("\n"), /0 commits "R-274:" on limen-a1\.1\.0, expected exactly one/);
+	git("commit", "-q", "--amend", "-m", "R-274: Pi");
+	assert.deepEqual(checked(), []);
+	git("checkout", "-q", "adrian-rebuild");
 });

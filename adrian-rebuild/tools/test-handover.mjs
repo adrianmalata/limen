@@ -71,7 +71,7 @@ async function until(condition, ms = 3000) {
 
 let counter = 0;
 
-/** A scratch repository on `adrian-rebuild` with one commit, pushed to a bare `origin`, so the safe point holds. */
+/** A scratch repository on `limen-a1.1.0` with one commit, pushed to a bare `origin`, so the safe point holds. */
 function makeRepo() {
 	counter += 1;
 	const repo = join(work, `repo-${counter}`);
@@ -94,12 +94,12 @@ function makeRepo() {
 	};
 	mkdirSync(repo);
 	git(work, "init", "-q", "--bare", origin);
-	git(repo, "init", "-q", "-b", "adrian-rebuild");
+	git(repo, "init", "-q", "-b", "limen-a1.1.0");
 	writeFileSync(join(repo, "file.txt"), "one\n");
 	git(repo, "add", "file.txt");
 	git(repo, "commit", "-q", "-m", "one");
 	git(repo, "remote", "add", "origin", origin);
-	git(repo, "push", "-q", "origin", "adrian-rebuild");
+	git(repo, "push", "-q", "origin", "limen-a1.1.0");
 	return { repo, git: (...args) => git(repo, ...args) };
 }
 
@@ -286,17 +286,17 @@ test("a working tree that is not clean is no safe point: close-previous closes n
 	assert.equal(alive(other.pid), true);
 });
 
-test("a HEAD that is not origin/adrian-rebuild is no safe point: start opens nothing", () => {
+test("a HEAD that is not origin/limen-a1.1.0 is no safe point: start opens nothing", () => {
 	const { repo, git } = makeRepo();
 	git("commit", "-q", "--allow-empty", "-m", "unpushed");
 	tmuxState({});
 	const run = runAsSession(repo, ["start", "8"]);
 	assert.equal(run.status, 1);
-	assert.match(run.stderr, /origin\/adrian-rebuild/);
+	assert.match(run.stderr, /origin\/limen-a1\.1\.0/);
 	assert.deepEqual(tmuxCalls(), []);
 });
 
-test("a branch other than adrian-rebuild is no safe point", () => {
+test("a branch other than limen-a1.1.0 is no safe point", () => {
 	const { repo, git } = makeRepo();
 	git("switch", "-q", "-c", "other");
 	tmuxState({});

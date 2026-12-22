@@ -4502,7 +4502,9 @@ engine's block survives a TERM to its process group, A-124), in the same fix.
 
 Work after the rebuild, from D-300, on the branch `limen-a1.1.0`, by the protocol of `## Agents` with that branch in place
 of `adrian-rebuild`: R-274 (Pi 1.11.0, and an install tool that can move Pi), R-275 (`limen start`) and R-276 (Opus 5.6
-proposed). It closes as a stage does, without the course check, which belongs to the rebuild's close; `main` moves to the
+proposed). Before it closes, a `Tools:` change makes `seat-check.mjs` look for the release on `origin/main` instead of
+`origin/adrian-rebuild` (check 0.2 of the block `deploy`), and a test compares the hook's branch with `tools/branches.mjs`
+(both from the review in `evidence/branch-a1.1.0/`). It closes as a stage does, without the course check, which belongs to the rebuild's close; `main` moves to the
 closing commit once GitHub's runner passed it.
 
 ## Tickets
@@ -4806,7 +4808,7 @@ Columns:
 | R-271 | Hook tests shut their session down before their folder is removed | 9 | A-122, D-288 | — | S | delegated | night | — | — | — | done |
 | R-272 | CI passes on GitHub's runner | 9 | A-123, D-290 | — | M | delegated | night | — | — | — | done |
 | R-273 | The fake engine's block survives a TERM to its process group | 9 | A-124, D-291 | — | S | delegated | night | — | — | — | done |
-| R-274 | Limen runs on Pi 1.11.0, and root's install can move Pi | 10 | T-32, D-300 | — | M | delegated | night | — | pi | 10.2 | planned |
+| R-274 | Limen runs on Pi 1.11.0, and root's install can move Pi | 10 | T-32, D-300 | — | M | delegated | night | — | pi | 10.2 | active |
 | R-275 | `limen start <project folder>` starts a project's coordinator | 10 | T-18, D-300 | — | S | delegated | night | — | — | 10.3 | planned |
 | R-276 | `limen init` proposes Claude Opus 5.6 | 10 | D-300 | R-274 | S | delegated | night | — | — | 10.1 | planned |
 
@@ -7272,10 +7274,10 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
    repositories); N-1–N-4 and the A-073 and A-100 remainders of the review's report (`evidence/rebuild-review/`,
    D-296 (5)); the window's two candidates (`limen-rebuild-136`'s entry); the 44 open points of class (a) and the 87
    open review notes of `evidence/gate-5.9-inventory.md` (D-285 (8)); Adrian's file of v1.x candidates (D-260 (3)).
-2. The `pre-push` hook lets through only `adrian-rebuild` and `main` at `a1.0.1`'s SHA: any further push of `main`,
+2. The `pre-push` hook lets through only `limen-a1.1.0` (D-300) and `main` at `a1.0.1`'s SHA: any further push of `main`,
    and work on a new branch after the rebuild, needs a `Tools:` change of it first, Adrian's to decide with that work;
-   9.1's work in `adrian-rebuild/` needs none.
-3. 9.1's measurements on the projects' first work after the resumption, in a session on `adrian-rebuild` with Adrian,
+   9.1's work in `adrian-rebuild/` goes on the branch of the work then.
+3. 9.1's measurements on the projects' first work after the resumption, in a session on the branch of the work then, with Adrian,
    under item 8's protocol and this `## State` (9.1's "main session"), by the runbook's steps 22–25
    (`.night/seat-a1.0.1-runbook.md`; E2 written with Adrian first, D-159 (2)), with its `TODO(sesja)` items: 9.1's
    same-task values and M-02's project from the seat's readings; the restore of `.limen/picture/` before any rollback.

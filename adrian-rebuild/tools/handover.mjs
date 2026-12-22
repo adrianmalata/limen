@@ -2,7 +2,7 @@
    `limen-rebuild-<n>` z Claude Code w trybie remote-control, pierwszą wiadomością promptu i bez zmiennych sesji
    wywołującej; `close-previous` zamyka każdą starszą sesję przebudowy: sesje tmux `limen-rebuild-<n>` w repozytorium
    poza własną i procesy `claude` w repozytorium starsze od własnej sesji, poza jej przodkami. Oba polecenia działają
-   tylko w bezpiecznym punkcie (gałąź adrian-rebuild, czyste drzewo, HEAD wypchnięty) i odmawiają, póki żywy
+   tylko w bezpiecznym punkcie (gałąź bieżących prac z branches.mjs, czyste drzewo, HEAD wypchnięty) i odmawiają, póki żywy
    night.mjs trzyma .night/lock (D-102). `log-previous` przenosi starsze akapity `## State` planu do `state-log.md`
    (D-220 (2)), bez wymogu bezpiecznego punktu i także w nocy, bo uruchamia je też sesja nocna. Stan: działa; test
    w tools/test-handover.mjs. */
@@ -15,10 +15,10 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { writeAtomic } from "./atomic-write.mjs";
+import { WORK_BRANCH } from "./branches.mjs";
 import { FIRST_MESSAGE, liveOwner } from "./night.mjs";
 import { LOG, logPrevious, StateRefusal } from "./state-log.mjs";
 
-const BRANCH = "adrian-rebuild";
 const PLAN = "adrian-rebuild/plan.md";
 const SESSION = /^limen-rebuild-\d+$/;
 // The new session must still exist this long after `tmux new-session`; a claude that fails at start exits sooner.
@@ -66,18 +66,18 @@ function git(repo, args) {
 	return result.stdout.trim();
 }
 
-/** The safe point of D-033, from git: on adrian-rebuild, a clean tree, HEAD pushed. Throws a Refusal otherwise. */
+/** The safe point of D-033, from git: on the branch of the work now, a clean tree, HEAD pushed. Throws a Refusal otherwise. */
 function requireSafePoint(repo) {
 	const branch = run("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], repo).stdout.trim();
-	if (branch !== BRANCH) {
-		throw new Refusal(`the branch is ${branch || "detached"}, not ${BRANCH}`);
+	if (branch !== WORK_BRANCH) {
+		throw new Refusal(`the branch is ${branch || "detached"}, not ${WORK_BRANCH}`);
 	}
 	if (git(repo, ["status", "--porcelain"]) !== "") {
 		throw new Refusal("the working tree is not clean");
 	}
-	const remote = run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${BRANCH}`], repo);
+	const remote = run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${WORK_BRANCH}`], repo);
 	if (git(repo, ["rev-parse", "HEAD"]) !== remote.stdout.trim()) {
-		throw new Refusal(`HEAD is not origin/${BRANCH}: commit and push first`);
+		throw new Refusal(`HEAD is not origin/${WORK_BRANCH}: commit and push first`);
 	}
 }
 
