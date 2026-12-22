@@ -4087,6 +4087,22 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   list of what goes out. Rejected: the whole history public; only a private repository. (2) **Q-B**: Limen's vision gets a
   tenth sentence, that Limen is developed through Limen itself, from ticket to release; RM-57 writes it, and `## Vision` here
   stays as it is. D-298's two open points are closed. Check: `repair-mode/plan.md` §5, §9, RM-53, RM-57.
+- 2026-12-22 D-300 (Adrian: "wybieram C, przy okazji tej pracy podniesienia Limen, proszę skróć uruchomienie z
+  `/usr/bin/node /opt/limen/seat/coordinator.ts start /home/adrian/ledger` do `limen start /home/adrian/ledger`, oprócz
+  tego proszę ustaw bazowy opus 5.6 zamiast 5.5, effort taki jak teraz", to Q-201, the sheet `.night/sheets/Q-201.md`
+  version 2 after one D-250 (4) (b) check): (1) **Q-201 (c)**: Pi moves from 1.5.1 to 1.11 in a release of its own, a1.1.0
+  (stage 10), and the projects wait for its deployment. This takes these three changes out of D-297 (2)'s one batch; the
+  rest of the batch waits as before. His letter is also the consent the sheet named: a new branch (D-282 (3)),
+  `limen-a1.1.0`; the `pre-push` hook changed for it and for `main` at the release; the push of `main` after a green
+  gate and a green run on GitHub's runner. (2) **R-275**: `limen start <project folder>`; the long form keeps working.
+  (3) **R-276**: Opus 5.6 is the model `limen init` proposes and the model of the four projects' routes, with every
+  reasoning level as it is; the projects' routes are owner files, so he lands them (step 10.1). Settled by the session
+  under D-183 and D-186, his to overturn: the bridge stays at 5.0.3; root's install tool learns to move Pi, since Pi will
+  move again; T-32 (3)'s bridge contract, which needs a live session, runs on the seat right after the deployment and
+  before the projects resume, with the previous engine and release as the way back. Consequence: 9.1's readings now show
+  the rebuild together with a new engine and a new model, against "before" readings on Pi 1.5.1 or older and Opus 5.5,
+  and say so. Rejected: (a) with the batch; (b) beside the projects' work. Check: `## Stages` → Stage 10; `## Tickets`
+  R-274–R-276; `## Deployment` → After stage 10.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4482,6 +4498,13 @@ tag too; from D-288, R-271 (the hook tests shut their session down before their 
 from D-290, R-272 (CI passes on GitHub's runner, A-123), the fix of the PATCH tag a1.0.1; from D-291, R-273 (the fake
 engine's block survives a TERM to its process group, A-124), in the same fix.
 
+### Stage 10 — Pi 1.11, `limen start` and Opus 5.6 (a1.1.0)
+
+Work after the rebuild, from D-300, on the branch `limen-a1.1.0`, by the protocol of `## Agents` with that branch in place
+of `adrian-rebuild`: R-274 (Pi 1.11.0, and an install tool that can move Pi), R-275 (`limen start`) and R-276 (Opus 5.6
+proposed). It closes as a stage does, without the course check, which belongs to the rebuild's close; `main` moves to the
+closing commit once GitHub's runner passed it.
+
 ## Tickets
 
 Columns:
@@ -4783,6 +4806,9 @@ Columns:
 | R-271 | Hook tests shut their session down before their folder is removed | 9 | A-122, D-288 | — | S | delegated | night | — | — | — | done |
 | R-272 | CI passes on GitHub's runner | 9 | A-123, D-290 | — | M | delegated | night | — | — | — | done |
 | R-273 | The fake engine's block survives a TERM to its process group | 9 | A-124, D-291 | — | S | delegated | night | — | — | — | done |
+| R-274 | Limen runs on Pi 1.11.0, and root's install can move Pi | 10 | T-32, D-300 | — | M | delegated | night | — | pi | 10.2 | planned |
+| R-275 | `limen start <project folder>` starts a project's coordinator | 10 | T-18, D-300 | — | S | delegated | night | — | — | 10.3 | planned |
+| R-276 | `limen init` proposes Claude Opus 5.6 | 10 | D-300 | R-274 | S | delegated | night | — | — | 10.1 | planned |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -6938,6 +6964,23 @@ the seat only once the GitHub module is connected, which it is not (5.17).
   stage 9 or work after the rebuild changes `githubMain`, the lines of `seat-check.mjs` that call it (5.22 in `before`,
   `owner`, `publish`) fail when run: known, no finding. The paste-ready commands are in the session's runbook of a1.0.1.
 
+### After stage 10 (a1.1.0)
+
+- **10.0** Before the window, while a1.0.1 runs: no job of any project runs, and the snapshot of 0.1 is taken.
+- **10.1** (R-276) The routes, on a1.0.1: each project's coordinator prepares one owner commit in which every entry of
+  `.agents/limen/routes.json` that names `claude-opus-5-5` names `claude-opus-5-6`, the `team` entries included, and
+  nothing else changes; Adrian lands each with `land-owner`, so the coordinators start once, on the new model.
+- **10.2** (R-274) The release and the engine: `node /opt/limen/seat/deploy.ts <sha>` with the closing commit's full SHA,
+  with the research timer stopped as in 9.0; then root runs `node /opt/limen/seat/engine-setup.ts install --account
+  <agents> --research <research>`, which moves Pi to 1.11.0 and takes the latest Claude Code. Between the two every start
+  refuses with `ENGINE_VERSION`, as it should. The block `before` fails 5.22 until `githubMain` changes (D-295, known).
+- **10.3** (R-275) The coordinators start with `limen start <project folder>` in their panes; then the bridge contract of 0.5
+  on a new coordinator session and a new job, and the trial route of 0.6 in limen-scratch, whose job records name Pi
+  1.11.0 and Opus 5.6. This is also R-267's proof (9.4), the first deployment of a commit of `main`.
+- **10.4** The blocks `deploy`, `engine` and `coordinator` of `seat-check.mjs`; the projects resume after they pass.
+- **10.5** Rollback: end the coordinators; root renames `/opt/limen-engine` aside and `/opt/limen-engine.previous` back, and
+  deploys a1.0.1's SHA; the coordinators start with the long form. The routes may stay on Opus 5.6.
+
 ## Measurement
 
 M-01, M-10 and M-13 are measured on the laptop by the main session when it closes a stage; every metric of model
@@ -7199,13 +7242,16 @@ On 2026-12-22 he asked for Pi 1.11 on the seat; asked as Q-201 (the sheet `.nigh
 D-250 (4) (b) check): when, with the batch (recommended), as a release of its own beside the projects, or before them. Read
 in the package sources, not run: the type contract passes on 1.11.0, a1.0.1 refuses any Pi but 1.5.1, and a plain rerun of
 the install tool after a changed declaration ends in `INTEGRITY_MISMATCH`. Nothing was changed.
+He chose (c) and added `limen start` and Opus 5.6 (D-300): stage 10, a1.1.0, with R-274–R-276 written and `planned`. The
+sessions may neither unpack into `input/` nor switch branches, so he runs one script for both; next, a `Tools:` change of
+the branch in the tools and the hook, then R-274.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-299 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-300 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. The rebuild is closed (D-293); Q-200 answered (D-297): the projects resume now, when Adrian gives them work. The
+1. The rebuild is closed (D-293); Q-200 answered (D-297): the projects resume after a1.1.0's deployment (D-300), whose stage 10 is the work now, before all else here. The
    plan of the repair-rebuild mode is written (D-298, `repair-mode/plan.md`) and waits for the batch Adrian starts, which
    begins with its stage B0; until then nothing of it is implemented, and no session is needed for it. Its standard was: once the mode is deployed,
    this WSL setup is no longer used or needed, so the plan gives every function the setup served (the rebuild's stages
