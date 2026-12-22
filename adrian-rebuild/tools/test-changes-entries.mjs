@@ -8,10 +8,11 @@
 // Usage: node --test adrian-rebuild/tools/test-changes-entries.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { WORK_BRANCH } from "./branches.mjs";
 import { CHANGES, checkEntries, exactRollbackCommand, rollbackCommand } from "./changes-entries.mjs";
 
 const work = mkdtempSync(join(tmpdir(), "changes-entries-"));
@@ -166,4 +167,11 @@ test("D-300: the entry of R-274 is keyed by its commit on limen-a1.1.0, and name
 	git("commit", "-q", "--amend", "-m", "R-274: Pi");
 	assert.deepEqual(checked(), []);
 	git("checkout", "-q", "adrian-rebuild");
+});
+
+// The hook is a shell script that git runs with no Node, so it keeps its branch as text; a move of the work that changed
+// only one of the two would let handover.mjs ask for a push the hook refuses (evidence/branch-a1.1.0/review.md).
+test("D-300: the pre-push hook lets through the branch of the work now", () => {
+	const hook = readFileSync(join(import.meta.dirname, "pre-push"), "utf8");
+	assert.equal(/^allowed_ref=(.*)$/m.exec(hook)?.[1], `refs/heads/${WORK_BRANCH}`);
 });

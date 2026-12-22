@@ -491,7 +491,7 @@ export const READ_ONLY = [
 	["git", "-C", RELEASE, "rev-parse", "HEAD"],
 	["git", "-C", RELEASE, "symbolic-ref", "-q", "HEAD"],
 	["git", "-C", RELEASE, "tag", "--points-at", "HEAD"],
-	["git", "-C", RELEASE, "merge-base", "--is-ancestor", "HEAD", "origin/adrian-rebuild"],
+	["git", "-C", RELEASE, "merge-base", "--is-ancestor", "HEAD", "origin/main"],
 	["git", "-C", RELEASE, "status", "--porcelain"],
 	// The deployment's own verifications: they render into a temporary folder and load nothing (seat/deploy.ts,
 	// `VERIFICATIONS`).
@@ -1524,10 +1524,10 @@ function deploy(seat, report) {
 			? undefined
 			: "no deployed- tag names HEAD",
 	);
-	report.check("0.2", "HEAD is on origin/adrian-rebuild", () =>
-		git(["merge-base", "--is-ancestor", "HEAD", "origin/adrian-rebuild"]).status === 0
+	report.check("0.2", "HEAD is on origin/main", () =>
+		git(["merge-base", "--is-ancestor", "HEAD", "origin/main"]).status === 0
 			? undefined
-			: "HEAD is no ancestor of origin/adrian-rebuild",
+			: "HEAD is no ancestor of origin/main",
 	);
 	report.check("0.2", `${RELEASE} is clean`, () => {
 		const changed = lines(succeeded(git(["status", "--porcelain"]), "git status"));

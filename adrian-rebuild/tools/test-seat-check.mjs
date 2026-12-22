@@ -497,7 +497,7 @@ function release(fx) {
 	git(["rev-parse", "HEAD"], { stdout: `${HEAD}\n` });
 	git(["symbolic-ref", "-q", "HEAD"], { status: 1 });
 	git(["tag", "--points-at", "HEAD"], { stdout: "deployed-2026-12-03-080000\n" });
-	git(["merge-base", "--is-ancestor", "HEAD", "origin/adrian-rebuild"], {});
+	git(["merge-base", "--is-ancestor", "HEAD", "origin/main"], {});
 	git(["status", "--porcelain"], {});
 	for (const { argv } of VERIFICATIONS) {
 		fx.on("root", [...argv], { cwd: RELEASE, stdout: "checked\n" });
@@ -1530,8 +1530,8 @@ const CASES = [
 	],
 	[
 		"deploy",
-		["0.2 HEAD is on origin/adrian-rebuild"],
-		(fx) => gitRelease(fx, ["merge-base", "--is-ancestor", "HEAD", "origin/adrian-rebuild"], { status: 1 }),
+		["0.2 HEAD is on origin/main"],
+		(fx) => gitRelease(fx, ["merge-base", "--is-ancestor", "HEAD", "origin/main"], { status: 1 }),
 	],
 	[
 		"deploy",
