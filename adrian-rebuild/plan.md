@@ -7261,8 +7261,16 @@ remarks, both in its rollback, and 10 notes; fixed). It departs from `## Deploym
 snapshot of 10.0 is taken after the coordinators' `/quit`, so after the routes, which a rollback may keep; and 10.5
 deploys a1.0.1 before the engine is renamed back, so the engine moves only under a release that accepts it.
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69`; (d) the hook's exception moved to it (`00f9b5da`, review PASS in round
-1, `evidence/main-release-push-a1.1.0/`); (e) GitHub's `main` moved from `658fa45a` to it by fast-forward, about 14:10 CET.
-Next: (g), the window with Adrian by `.night/seat-a1.1.0-runbook.md`, from its step 1; nothing on the seat has changed yet.
+1, `evidence/main-release-push-a1.1.0/`); (e) GitHub's `main` moved from `658fa45a` to it by fast-forward, about 14:00 CET.
+(g) The window with Adrian by `.night/seat-a1.1.0-runbook.md` (the seat's times UTC). Step 1: nothing ran, the four
+coordinators were closed; a1.0.1, Pi 1.5.1, Claude Code 2.1.346, Node v26.15.0. Step 2 (10.1): since no coordinator ran,
+a shell block of the session's made the four owner commits (`limen/owner/opus-5-6`, the model's name alone, 3, 3, 5 and 6
+places), and Adrian landed them: published synchronizer `a367d458`, ledger `363b8366`, limen-scratch `b36625cb`,
+limen-group-proof `53efd079`, none blocked. Step 3 (10.2): snapshots `20261222T131121Z.tgz` (258 MB) and
+`state-20261222T131204Z.tgz`; `deployed 44dfc5dd… (previous 658fa45a…), tag deployed-2026-12-22-131219`; the install
+moved Pi from 1.5.1 to 1.11.0, with the bridge 5.0.3 and Claude Code 2.1.355, the tree before it at
+`/opt/limen-engine.previous`; blocks `deploy` 14/0/1 and `engine` 15/0/1; so R-267's proof (9.4) holds: the first
+deployment of a commit of `main`. Next: the runbook's step 4 (`limen start`), then step 5.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
