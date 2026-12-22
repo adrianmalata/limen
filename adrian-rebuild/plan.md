@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-301, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
+(D-001–D-302, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
 ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
@@ -4113,6 +4113,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   the setup review found (source B, Friction 3), so `check.mjs`, which runs before every commit, gets a warning from 40 %
   and a stronger one from 50 %, by a `Tools:` change after the release. Check: `R-276-opus-5.6-proposed/review.md`;
   `evidence/seat-check-main/review.md`; `## State` → Next 1.
+- 2026-12-22 D-302 (settled by `limen-rebuild-138` under D-183 and D-186; Adrian's to overturn): the open points that
+  a1.1.0 leaves in product code go into the batch of D-297 (2), not into a ticket now: R-274's two comments (4), R-275's
+  `ENGINE_UNSAFE` step, the root's Node that is no program and `process.execve` on Node 24 (2–4), and R-276's example in a
+  comment (1). Reason: none changes what the seat does today (two are messages of a broken root's Node, one is about Node
+  24, which the seat does not run, the rest are comments), the seat gets no code before the next release, and a ticket now
+  would open a stage after a1.1.0's tag for them alone. R-274 (3), which 9.1's same-task runs need, was read at once and
+  needs no change. Rejected: a ticket R-277 now. The session also committed a `Tools:` change on a reply
+  `review-verdict.mjs` had rejected (its own copy was cut), D-301 (1)'s fault again: the batch gets a commit command that
+  itself refuses without a consistent verdict, since the rule in prose failed twice in one day. Check: `R-274-pi-1.11/outcome.md`
+  → Open points; `evidence/context-share-warning/review.md`; `## State` → Next 1.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7284,11 +7294,11 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-301 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-302 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
-   `check.mjs` (`evidence/context-share-warning/`). Left of it, in this order: the open points of R-274 (3, 4), R-275 (2–4) and R-276
-   (1); on the seat, the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two
+   `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
+   (2–4) and R-276 (1) and a commit command that needs a consistent verdict go into the batch (D-302). Left of it, on the seat: the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two
    job-scope lines are unread on Claude Code 2.1.355), and the block `reboot` from 2026-12-23 (item 5).
    **The projects resume**, and the next Limen work is the one batch of D-297 (2), when Adrian starts it: the plan
    `repair-mode/plan.md` (D-298, D-299), whose ticket RM-03 takes in all its material: D-295's texts, N-1–N-4 and the A-073

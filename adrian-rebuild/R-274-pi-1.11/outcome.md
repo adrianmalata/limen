@@ -154,7 +154,11 @@ message (`plan.md` → `## State`, `limen-rebuild-138`, or `state-log.md`). At t
 1. Closed by the main session: the fixture of `test-seat-check.mjs` (Change 6).
 2. The plan's engine facts (E-3, E-16, E-17, E-19 to E-24) cite 1.5.1's lines; E-21 and E-23 changed as the table says.
 3. `pi-rpc.mjs`, `fake-pi-rpc.mjs`, `same-task.mjs` and `test-same-task.mjs` in `adrian-rebuild/tools/` describe Pi 1.5.1's
-   RPC mode, which was not compared with 1.11.0's; a same-task run on the new engine needs that read first.
+   RPC mode. Read since, 2026-12-22 (`limen-rebuild-138`), in the vendored sources of both versions: `rpc-types.d.ts` and
+   `json-event.js` are the same, the event types of `agent-session.d.ts` and pi-agent-core's `types.d.ts` too, and each is in
+   `pi-rpc.mjs`'s `MARKS`; a prompt is answered as before. What changed does not reach the runner: the events of
+   `session_start` handlers now come on stdout, no assistant message among them, and diagnostics on stderr. So a same-task
+   run needs no change of these tools.
    `seat-check.mjs` cites the bash tool's timeout text of 1.5.1, which is the same in 1.11.0 (`core/tools/bash.js:306`).
 4. Two comments, from the review: `promptMessage` in `test/fake-engine.mjs` leaves out that Pi's `prompt` also reads a
    running run before the login check, and `PiModelCost` in `src/runtime/pi-api.ts` cites pi-ai's `model-schema.d.ts`
