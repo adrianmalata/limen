@@ -7286,8 +7286,8 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 `main` at it):
 0. First read `## Vision` (D-259 (1)), then D-285–D-301 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). Left of it, in this order: the `Tools:`
-   change of D-301 (2) with the header of `test-changes-entries.mjs`; the open points of R-274 (3, 4), R-275 (2–4) and R-276
+1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
+   `check.mjs` (`evidence/context-share-warning/`). Left of it, in this order: the open points of R-274 (3, 4), R-275 (2–4) and R-276
    (1); on the seat, the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two
    job-scope lines are unread on Claude Code 2.1.355), and the block `reboot` from 2026-12-23 (item 5).
    **The projects resume**, and the next Limen work is the one batch of D-297 (2), when Adrian starts it: the plan

@@ -27,4 +27,5 @@ zamiast ok. 30 s przy tych samych wynikach. Testy padły przed zmianą i przecho
 
 ## Open points
 
-None.
+1. The check that an entry's commit carries `changes.md` has no test, before this change as after it (`review.md`, 1).
+2. A commit can still go out on a rejected reply, as this one did (`review.md`): the rule of D-301 (1) is prose.
