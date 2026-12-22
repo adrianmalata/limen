@@ -13231,3 +13231,79 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
    so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
    context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
    scratchpad.
+
+`limen-rebuild-137` (2026-12-21, from about 22:15 CET): `close-previous` closed `limen-rebuild-136`; `log-previous` moved
+its entry. The session wrote the plan of the repair-rebuild mode, `repair-mode/plan.md` (D-298), and implemented nothing
+of it. Three facts of the code shaped it: the gate's 30-minute limit is a constant, while Limen's own check took 38.7 min on
+GitHub's runner; the boundaries assume private project repositories, and Limen's is public; an unknown front matter key
+makes a ticket invalid for an earlier release. Not measured: Limen's gate on the seat (the plan's RM-50).
+Adrian answered the plan's two open questions with their defaults (D-299).
+On 2026-12-22 he asked for Pi 1.11 on the seat; asked as Q-201 (the sheet `.night/sheets/Q-201.md`, version 2 after one
+D-250 (4) (b) check): when, with the batch (recommended), as a release of its own beside the projects, or before them. Read
+in the package sources, not run: the type contract passes on 1.11.0, a1.0.1 refuses any Pi but 1.5.1, and a plain rerun of
+the install tool after a changed declaration ends in `INTEGRITY_MISMATCH`. Nothing was changed.
+He chose (c) and added `limen start` and Opus 5.6 (D-300): stage 10, a1.1.0, on the branch `limen-a1.1.0`, which he made with
+the unpacked Pi 1.11.0 in `input/vendor/pi-1.11.0/`. Done, each with its gate and review: the tools and the hook on the new
+branch (`56e1eab8`), R-274 (`e96abe0d`), R-275 (`1915e734`), `seat-check.mjs` on `origin/main` (`27f791a0`) and R-276
+(`85822ecf`; both on a repeated review, D-301). GitHub's runner passed R-274 and R-275; its run for `85822ecf` is
+`51057015628`, under way at the handover. Not done: the close of stage 10 (Next 1). Handover to `limen-rebuild-138` at 63 % of
+context, late (D-301 (2)). Adrian, about 13:20: he does not want to see careless work from a long session.
+
+Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
+`658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20, GitHub's `main` at it):
+0. First read `## Vision` (D-259 (1)), then D-285–D-301 and the close of the rebuild in `limen-rebuild-136`'s entry
+   (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
+1. **The work now: close stage 10 and deploy a1.1.0** (D-300; the projects wait for it). In this order:
+   (a) the closing gate at `85822ecf`'s code by `node adrian-rebuild/tools/gate-time.mjs --out
+   adrian-rebuild/evidence/gate-time-a1.1.0.md` (M-10, about 26 min, on a clean tree) and M-01 by `node
+   adrian-rebuild/tools/context-size.mjs HEAD --out adrian-rebuild/evidence/context-size-a1.1.0.md`; (b) the GitHub run
+   `51057015628` must end `success`, a failure is a finding (D-029); (c) `Stage 10: close (a1.1.0)`, which changes only the
+   plan and `evidence/`, pushed, and the local tag `a1.1.0`; (d) a `Tools:` change of the `pre-push` hook's release SHA from
+   a1.0.1's to the closing commit's, in the form of `evidence/main-release-push-a1.0.1/` (the test's previous release becomes
+   a1.0.1), with its review; (e) the push of `main` by fast-forward to that SHA: Adrian's consent is D-300 (1), given for a
+   green gate and a green run; (f) the runbook `.night/seat-a1.1.0-runbook.md` from `## Deployment` → After stage 10, with the
+   real paths and account names of `.night/seat-a1.0.1-runbook.md`, checked against the code by a fresh reader (D-232);
+   (g) the window with Adrian, one step at a time in Polish, paste-ready, from the push that says `main` is ready; he knows
+   it has about five steps. After the window: the `Tools:` change of D-301 (2) with the header of
+   `test-changes-entries.mjs`, and the open points of R-274 (3, 4), R-275 (2–4) and R-276 (1).
+   **Then the projects resume**, and the next Limen work is the one batch of D-297 (2), when Adrian starts it: the plan
+   `repair-mode/plan.md` (D-298, D-299), whose ticket RM-03 takes in all its material: D-295's texts, N-1–N-4 and the A-073
+   and A-100 remainders (`evidence/rebuild-review/`, D-296 (5)), the window's two candidates (`limen-rebuild-136`'s entry),
+   the 44 open points and 87 open notes of `evidence/gate-5.9-inventory.md` (D-285 (8)), the projects' remarks and
+   Adrian's v1.x file (D-260 (3)). Nothing of it is built before.
+2. The `pre-push` hook lets through only `limen-a1.1.0` (D-300) and `main` at `a1.0.1`'s SHA: any further push of `main`,
+   and work on a new branch after the rebuild, needs a `Tools:` change of it first, Adrian's to decide with that work;
+   9.1's work in `adrian-rebuild/` goes on the branch of the work then.
+3. 9.1's measurements on the projects' first work after the resumption, in a session on the branch of the work then, with Adrian,
+   under item 8's protocol and this `## State` (9.1's "main session"), by the runbook's steps 22–25
+   (`.night/seat-a1.0.1-runbook.md`; E2 written with Adrian first, D-159 (2)), with its `TODO(sesja)` items: 9.1's
+   same-task values and M-02's project from the seat's readings; the restore of `.limen/picture/` before any rollback.
+4. Waiting on the seat, each for its trigger: 9.4, R-267's seat proof, at the next deployment of a commit of `main`,
+   whose `before` block fails 5.22 until `githubMain` changes (D-295, known); D-295 (1)'s removal of limen-scratch and
+   limen-group-proof from the agents' token, by Adrian on GitHub, once they leave the seat's register.
+5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
+   on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
+   limit; from 9.2, R-204, R-207, R-213 and R-220, each with its cause in `limen-rebuild-136`'s entry (R-204's by
+   D-296 (1)); R-223 was measured in 9.3. At each next deployment, `node /opt/limen/adrian-rebuild/tools/seat-check.mjs
+   reboot` (root) runs once each project's daily steps ran after it (a1.0.1's passed in step 21).
+6. A stray file for Adrian (`rm` is denied to the sessions): `~/.cache/limen-rebuild-gate/r264-before-01GQPp` (55 MB;
+   `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`); the files of `node_modules/.rebuild-review/` are ignored
+   and harmless.
+7. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption); synchronizer's F026 docs change by a ticket and its Q-001's close (the coordinator's;
+   `state-log.md`, 2026-12-07); the open review notes of R-261 (2, 3, 5), R-262 (4), R-263 (1), R-267 (1) and R-081 (1,
+   2), work after a1.0.0 by D-285 (8).
+8. Protocol: commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224),
+   the path list from `git status --porcelain -uall`, and no `git add` of a path staged as deleted; after every review
+   round `review-guard.mjs compare` and `review-verdict.mjs` before any edit; the main session's own `fails-before.mjs`
+   run goes into `outcome.md` → `## Fails before` before the review; a new `snapshot --git` after every change of a
+   reserved path, `ticket.md` and `plan.md` included, before a fresh or resumed implementer (D-035, D-240); a new file
+   enters the index only after a round's `compare --git` and leaves it before the next `snapshot --git` (D-271); a
+   reviewer's line 1 is `PASS` or `FAIL` alone, its prompt names the finding form and one line per criterion. A gate
+   and `fails-before.mjs` are awaited in one command, never chained after a script returns; no gate runs while the
+   session writes in the repository (D-105); a gate in the background is watched for a test file's process alive over
+   25 minutes, since nothing else bounds a file (A-122). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
+   context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
+   scratchpad.

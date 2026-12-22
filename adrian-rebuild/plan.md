@@ -7250,22 +7250,8 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-137` (2026-12-21, from about 22:15 CET): `close-previous` closed `limen-rebuild-136`; `log-previous` moved
-its entry. The session wrote the plan of the repair-rebuild mode, `repair-mode/plan.md` (D-298), and implemented nothing
-of it. Three facts of the code shaped it: the gate's 30-minute limit is a constant, while Limen's own check took 38.7 min on
-GitHub's runner; the boundaries assume private project repositories, and Limen's is public; an unknown front matter key
-makes a ticket invalid for an earlier release. Not measured: Limen's gate on the seat (the plan's RM-50).
-Adrian answered the plan's two open questions with their defaults (D-299).
-On 2026-12-22 he asked for Pi 1.11 on the seat; asked as Q-201 (the sheet `.night/sheets/Q-201.md`, version 2 after one
-D-250 (4) (b) check): when, with the batch (recommended), as a release of its own beside the projects, or before them. Read
-in the package sources, not run: the type contract passes on 1.11.0, a1.0.1 refuses any Pi but 1.5.1, and a plain rerun of
-the install tool after a changed declaration ends in `INTEGRITY_MISMATCH`. Nothing was changed.
-He chose (c) and added `limen start` and Opus 5.6 (D-300): stage 10, a1.1.0, on the branch `limen-a1.1.0`, which he made with
-the unpacked Pi 1.11.0 in `input/vendor/pi-1.11.0/`. Done, each with its gate and review: the tools and the hook on the new
-branch (`56e1eab8`), R-274 (`e96abe0d`), R-275 (`1915e734`), `seat-check.mjs` on `origin/main` (`27f791a0`) and R-276
-(`85822ecf`; both on a repeated review, D-301). GitHub's runner passed R-274 and R-275; its run for `85822ecf` is
-`51057015628`, under way at the handover. Not done: the close of stage 10 (Next 1). Handover to `limen-rebuild-138` at 63 % of
-context, late (D-301 (2)). Adrian, about 13:20: he does not want to see careless work from a long session.
+`limen-rebuild-138` (2026-12-22, from about 13:30 CET): `close-previous` closed `limen-rebuild-137`; `log-previous` moved
+its entry. Under way: the close of stage 10 (Next 1), from (a).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
