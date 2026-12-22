@@ -9,11 +9,14 @@ if (!Number.isFinite(major) || major < 24) {
 	process.exit(4);
 }
 
-// Limen runs its TypeScript sources by Node's type stripping. Drop only that one warning; others still print.
+// Limen runs its TypeScript sources by Node's type stripping, and `limen start` gives its process over by process.execve
+// (src/runtime/coordinator-start.ts), whose warning would come after the final line when that call fails (T-02). Drop
+// only those two warnings; others still print.
+const EXPERIMENTAL = ["Type Stripping", "process.execve"];
 const printers = process.listeners("warning");
 process.removeAllListeners("warning");
 process.on("warning", (warning) => {
-	if (warning.name === "ExperimentalWarning" && warning.message.startsWith("Type Stripping")) {
+	if (warning.name === "ExperimentalWarning" && EXPERIMENTAL.some((name) => warning.message.startsWith(name))) {
 		return;
 	}
 	for (const print of printers) {

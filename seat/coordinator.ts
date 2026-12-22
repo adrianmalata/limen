@@ -1,7 +1,9 @@
 /**
  * The start of a project's coordinator (A-033, A-029, A-025, A-094, D-179): a seat tool of the root-owned release,
- * which the agents' account runs by absolute path (D-010) in the Herdr pane where the owner talks to the coordinator,
- * so no `limen` or `pi` on the account's PATH decides what starts. In order: the system requirements (T-12 (2),
+ * which the agents' account runs in the Herdr pane where the owner talks to the coordinator. `limen start` gives its own
+ * process over to it with root's Node (src/runtime/coordinator-start.ts, D-300 (2)); the account's PATH finds that
+ * `limen`, an accepted risk (A-025), but no `pi` or `node` there runs the coordinator. The long form, by absolute paths,
+ * starts it with no `limen` on the PATH. In order: the system requirements (T-12 (2),
  * T-32 (3)); while the egress rule is installed, every proxy name of the agents' profile in the shell's environment,
  * since the coordinator reaches the network only through them (A-106); the project root, the real path of the folder
  * the owner names, which holds `.agents/limen`, whose owner must be the account that runs the tool, checked before any
@@ -18,10 +20,12 @@
  * knob (src/config.ts, D-179 (4), T-03). The tool's own process is the registered one and the parent of the scope; it
  * ends with Pi's exit code from 0 to 125, and with a failure of T-02's classes when a signal ended Pi or the scope gave
  * a status T-02 forbids (`piEnd`), and leaves the registration, which the next start finds gone. A refusal runs
- * nothing. Every failure is Limen's error type, its step at its message's end, and ends with T-02's final line
- * (seat/tool-outcome.ts, D-269 (4) (a)).
+ * nothing. Every failure is Limen's error type, its step at its message's end or, when that step is exactly a start, in
+ * `next`, and ends with T-02's final line (seat/tool-outcome.ts, D-269 (4) (a)); so does a Pi that exits 0, since the
+ * tool ends `limen start`. A Pi's own status from 1 to 125 has none, since it is no class of T-02.
  *
- *   /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>   the agents' account, in the coordinator's pane
+ *   limen start <project folder>                                          the agents' account, in the coordinator's pane
+ *   /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>   the same, without a `limen` on the PATH
  */
 import { existsSync, realpathSync, type Stats, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -29,7 +33,8 @@ import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { coordinatorEnvironment, PROXY_NAMES } from "../src/config.ts";
-import { environmentError, LimenError, type Refusal, usageError } from "../src/outcome.ts";
+import { EXIT_CODES, environmentError, finalLine, LimenError, type Refusal, usageError } from "../src/outcome.ts";
+import { limenCommand } from "../src/parser.ts";
 import { ENGINE_SETUP, type EngineInstall, engineInstall } from "../src/platform/engine-install.ts";
 import { storeLinks } from "../src/platform/job-agent-folder.ts";
 import { platform } from "../src/platform/platform.ts";
@@ -56,8 +61,9 @@ import { counted, printable, type SeatOutcome, toolOutcome, unreadablePath } fro
 const USAGE = `${COORDINATOR_START} <project folder>`;
 /**
  * The start tool's entry for T-28 (1) (D-075): the refusal and usage codes of src/ that the start's own path throws,
- * which test/registry.test.ts declares beside the registry's entries, since the tool is a seat file and no `limen`
- * command, so no registry entry holds them. Its own codes are Limen errors thrown in seat/, outside the scans of src/.
+ * which test/registry.test.ts declares beside the registry's entries. The tool is a seat file with a program run of its
+ * own, also behind `limen start`, whose entry names only the codes of its own path, so no registry entry holds them. The
+ * tool's own codes are Limen errors thrown in seat/, outside the scans of src/.
  */
 export const START_ENTRY: { readonly name: string; readonly refuses: readonly string[] } = {
 	name: "seat/coordinator.ts start",
@@ -90,13 +96,18 @@ export type CoordinatorInput = {
 
 /**
  * The tool's exit code, from Pi's end once Pi ran (`piEnd`), and its text, with every control character escaped; only
- * the entry point sets the code. A failure ends with T-02's final line, after what the tool said (seat/tool-outcome.ts).
+ * the entry point sets the code. A failure ends with T-02's final line, after what the tool said (seat/tool-outcome.ts),
+ * and a Pi that exits 0 with the line of class ok on stdout.
  */
 export async function runCoordinator(input: CoordinatorInput): Promise<SeatOutcome> {
 	const said: string[] = [];
 	const lines = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
 	return toolOutcome(
-		async () => ({ code: await start(input, said), stdout: "", stderr: lines() }),
+		async () => {
+			const code = await start(input, said);
+			const line = code === EXIT_CODES.ok ? `${finalLine({ class: "ok", code: null, next: null })}\n` : "";
+			return { code, stdout: line, stderr: lines() };
+		},
 		(failure) => ({ code: failure.code, stdout: "", stderr: `${lines()}${failure.stderr}` }),
 	);
 }
@@ -108,7 +119,7 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 		const given = input.args.length === 0 ? "nothing" : input.args.join(" ");
 		throw usageError("BAD_ARGUMENT", `usage: ${USAGE} (given: ${given}); in the coordinator's Herdr pane: ${USAGE}`);
 	}
-	const retry = `${COORDINATOR_START} ${folder}`;
+	const retry = startOf(folder);
 	await withStep(input.requirements, () => `install or fix what it names, then run ${retry}`);
 	checkProxyNames(input, retry);
 	const root = namedRoot(folder, retry);
@@ -124,7 +135,7 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 		() => promptRoot(root),
 		() => `as root: ${COPY_INSTALL} (step 5.1 of the deployment), then run ${retry}`,
 	);
-	await withStep(checkNode, () => `run ${retry}`);
+	await withStep(checkNode, () => ({ next: retry }));
 	const install = engineInstall();
 	await withStep(
 		() => checkEngine(install),
@@ -163,32 +174,34 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 
 /**
  * The tool's exit code once the scope `scope` ran: Pi's own from 0 to 125. Each exit code is one of T-02's classes,
- * never 126-255, so the rest end with exit code 4 and a new start as their step (N9, R-225 Decision 4): PI_SIGNALLED for
+ * never 126-255, so the rest end with exit code 4 and a new start in `next` (N9, R-225 Decision 4): PI_SIGNALLED for
  * a Pi that a signal ended, which gave no exit code of its own, or that exited with 129 to 255, 128 plus a signal's
  * number, as Pi's own handlers of TERM and HUP do (E-17); SCOPE_FAILED for 126 to 128, which no signal gives, and for a
  * scope command that could not run, which no signal of Pi's explains.
  */
 function piEnd(ran: Ran, scope: string, retry: string): number {
-	const again = `run ${retry}`;
 	if (ran.error === undefined && ran.status !== null && ran.status < FIRST_FORBIDDEN) {
 		return ran.status;
 	}
 	if (ran.error === undefined && ran.status !== null && ran.status > SIGNALLED) {
 		throw environmentError(
 			"PI_SIGNALLED",
-			`Pi exited with status ${ran.status} in the coordinator's scope ${scope}, 128 plus the number of ${signalName(ran.status - SIGNALLED)}: a signal ended it, and its status is no class of T-02; ${again}`,
+			`Pi exited with status ${ran.status} in the coordinator's scope ${scope}, 128 plus the number of ${signalName(ran.status - SIGNALLED)}: a signal ended it, and its status is no class of T-02`,
+			retry,
 		);
 	}
 	if (ran.error === undefined && ran.status !== null) {
 		throw environmentError(
 			"SCOPE_FAILED",
-			`the coordinator's scope ${scope} did not run Pi to its end: it exited with status ${ran.status}, which no signal gives; ${again}`,
+			`the coordinator's scope ${scope} did not run Pi to its end: it exited with status ${ran.status}, which no signal gives`,
+			retry,
 		);
 	}
 	if (ran.error === undefined && ran.signal !== undefined) {
 		throw environmentError(
 			"PI_SIGNALLED",
-			`Pi ended by ${ran.signal} in the coordinator's scope ${scope}, with no exit code of its own; ${again}`,
+			`Pi ended by ${ran.signal} in the coordinator's scope ${scope}, with no exit code of its own`,
+			retry,
 		);
 	}
 	throw environmentError(
@@ -203,25 +216,30 @@ function signalName(number: number): string {
 	return known === undefined ? `signal ${number}` : `${known[0]} (${number})`;
 }
 
+/** The start of the coordinator of the project at `folder`, each word as a shell reads it back, so it can be a `next`. */
+function startOf(folder: string): string {
+	return limenCommand("start", { positionals: [folder] });
+}
+
+/** What sets a failure right: words for its message's end, or, when it is exactly a Limen command, its `next` (D-046 (1)). */
+type Step = string | { readonly next: string };
+
 /**
  * The value of `work`, or, for a Limen failure of src/ it throws, that failure with its class and code and the start's
- * step that `step` gives at its message's end, as `countedRecord` (src/job/rounds.ts) joins its step; the step is no
- * Limen command, so `next` is null (D-269 (4) (a)). An internal error goes on as it is.
+ * step that `step` gives: words at its message's end with `next` null, as `countedRecord` (src/job/rounds.ts) joins its
+ * step, or a Limen command in `next` alone (D-269 (4) (a)). An internal error goes on as it is.
  */
-async function withStep<T>(work: () => T | Promise<T>, step: (error: LimenError) => string): Promise<T> {
+async function withStep<T>(work: () => T | Promise<T>, step: (error: LimenError) => Step): Promise<T> {
 	try {
 		return await work();
 	} catch (error) {
 		if (!(error instanceof LimenError) || error.class === "internal") {
 			throw error;
 		}
-		throw new LimenError({
-			class: error.class,
-			code: error.code,
-			message: `${error.message}; ${step(error)}`,
-			next: null,
-			cause: error,
-		});
+		const given = step(error);
+		const [message, next] =
+			typeof given === "string" ? [`${error.message}; ${given}`, null] : [error.message, given.next];
+		throw new LimenError({ class: error.class, code: error.code, message, next, cause: error });
 	}
 }
 
@@ -291,14 +309,16 @@ function namedRoot(folder: string, retry: string): string {
 }
 
 /**
- * Refuses with BAD_PROJECT_ROOT (exit code 2), naming the root found, unless the folder `root` is its own workspace root
- * or Git top-level, `found`: the start never moves to another root than the one the owner named (D-179 (1)).
+ * Refuses with BAD_PROJECT_ROOT (exit code 2), naming the root found, with its start in `next`, unless the folder `root`
+ * is its own workspace root or Git top-level, `found`: the start never moves to another root than the one the owner named
+ * (D-179 (1)).
  */
 function checkOwnRoot(root: string, found: string | undefined): void {
 	if (found !== root) {
-		throw badRoot(
+		throw usageError(
+			"BAD_PROJECT_ROOT",
 			`${root} is not its own project root: its Git top-level is ${found}`,
-			`run ${COORDINATOR_START} ${found}`,
+			found === undefined ? null : startOf(found),
 		);
 	}
 }
@@ -338,8 +358,8 @@ function checkAccount(root: string, uid: number, retry: string): void {
  * Throws spawn's failure for the Node that runs the tool (`nodeWriter`, src/runtime/engine.ts) while it is missing or
  * not root's alone up to `/`: the coordinator's Pi runs on it (src/runtime/coordinator-session.ts), and a start typed
  * with the agents' own `node` would run the coordinator on a Node any job can replace (D-201). Its own step, ahead of
- * the install's, so the next step is the start with root's Node, which `COORDINATOR_START` holds, not the engine's
- * install, which would not help.
+ * the install's, so the next step is `limen start`, which runs the tool with root's Node, not the engine's install, which
+ * would not help.
  */
 function checkNode(): void {
 	const failure = nodeWriter();

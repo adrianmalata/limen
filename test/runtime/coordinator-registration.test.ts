@@ -107,12 +107,12 @@ function refusalOf(found: unknown): string {
 	return found.message;
 }
 
-test("the function refuses the caller of a project with no registration, naming that none is live and the start tool", async (t) => {
+test("the function refuses the caller of a project with no registration, naming that none is live and the start's command", async (t) => {
 	withEnvironment(t, { LIMEN_CGROUP: OUTSIDE_JOBS });
 	const root = await project(t);
 	const message = refusalOf(await registeredCoordinator(root));
 	assert.match(message, /has no live registered coordinator/);
-	assert.ok(message.includes(`node /opt/limen/seat/coordinator.ts start ${root}`), message);
+	assert.ok(message.includes(`; start one with limen start ${root}`), message);
 });
 
 test("the function refuses the caller of a project whose registration names a process that is gone", async (t) => {

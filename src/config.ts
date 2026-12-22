@@ -136,6 +136,10 @@ export const ENVIRONMENT = {
 		carries:
 			"a folder in place of /opt/limen-engine, root's install of Pi and the bridge with the job agent folder every job runs Pi with",
 	},
+	LIMEN_ROOT_NODE: {
+		kind: "test",
+		carries: "a program in place of root's Node, with which limen start runs the coordinator's start tool",
+	},
 	LIMEN_ROOT_UID: { kind: "test", carries: "the uid accepted as root's, in place of 0" },
 	LIMEN_ROOT_TOP: { kind: "test", carries: "the folder where a root-owned check stops, in place of /" },
 	LIMEN_NODE_TOP: {

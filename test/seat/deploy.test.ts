@@ -1,7 +1,7 @@
 // seat/deploy.ts on a bare origin and its clone as the checkout, and its check of the seat sweep's units.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,6 @@ import type { JobRecord } from "../../src/job/record.ts";
 import { LimenError, type Outcome } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
-import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -30,6 +29,7 @@ process.env.LIMEN_TEST_MODE = "1";
 process.env.LIMEN_ROOT_UID = String(process.getuid?.() ?? 0);
 
 const SCRIPT = fileURLToPath(new URL("../../seat/deploy.ts", import.meta.url));
+const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 const NOW = Date.parse("2026-11-19T06:30:00Z");
 const TAG = "deployed-2026-11-19-063000";
 const JOB = "2026-11-19-demo-1a2b3c4d";
@@ -147,6 +147,8 @@ const listed = (run: SeatOutcome): string[] => {
 	return [...lines.slice(0, -1), (lines.at(-1) ?? "").replace(/; wait until .*$/, "")];
 };
 const tags = (f: Fixture) => git(f.repo, "tag", "--list");
+/** The bare repository the fixture's checkout fetches from. */
+const origin = (f: Fixture) => join(f.dir, "origin.git");
 const fetched = (f: Fixture) => git(f.repo, "rev-parse", "origin/main");
 
 /** The project's job `JOB` with the record fields `fields`. */
@@ -290,11 +292,30 @@ test("a newer commit of the branch is fetched, checked out detached and tagged o
 		[head(f), git(f.repo, "rev-parse", "--abbrev-ref", "HEAD"), git(f.repo, "tag", "--points-at", f.newer), tags(f)],
 		[f.newer, "HEAD", TAG, TAG],
 	);
-	// R-194 Decision 5: a coordinator's process keeps the hooks' code it loaded at its start, so its next step is a new
-	// start, not `/reload`.
-	for (const part of [f.newer, f.older, TAG, `run ${COORDINATOR_START} <project root> in its pane again`]) {
+	for (const part of [f.newer, f.older, TAG]) {
 		assert.ok(run.stdout.includes(part), `${part} is not in: ${run.stdout}`);
 	}
+});
+
+// R-194 Decision 5: a coordinator's process keeps the hooks' code it loaded at its start, so its next step is a new
+// start, not `/reload`. A return to a release from before R-275 has no `limen start`, which would exit 2 there.
+test("a deployment names limen start as the coordinators' next step when the release it deployed holds that command, and the start tool by its path when it does not", async (t) => {
+	const f = await fixture(t);
+	const work = join(f.dir, "work");
+	const command = "src/commands/start.ts";
+	await mkdir(join(work, "src", "commands"), { recursive: true });
+	const starts = commit(work, command, "export {};\n");
+	git(work, "push", "-q", origin(f), "main");
+	const next = (run: SeatOutcome) =>
+		/ and run (.+ start) <project root> in its pane again,/.exec(run.stdout)?.[1] ?? run.stdout + run.stderr;
+	const named = [next(await deployTo(f, starts))];
+	git(f.repo, "tag", "-d", TAG);
+	named.push(next(await deployTo(f, f.older)));
+	assert.deepEqual(named, ["limen start", `/usr/bin/node ${f.repo}/seat/coordinator.ts start`]);
+	assert.ok(
+		existsSync(join(PACKAGE, command)),
+		`this release has ${command}, by which the deployment knows the command`,
+	);
 });
 
 test("a failed verification returns the checkout to the previous commit and exits 4 with no tag", async (t) => {

@@ -33,13 +33,13 @@ limen init
 
 Commit them with the two settings files. All four are owner files: Limen reads them only from the project's published copy, which the owner channel writes after it publishes `main`, and the owner changes them through the owner channel's `land-owner` ([Owner files](docs/setup.md#owner-files)).
 
-Start the project's coordinator with the start tool of root's release, run by root's Node, in the Herdr pane where you talk to it:
+Start the project's coordinator in the Herdr pane where you talk to it; the command runs the start tool of root's release with root's Node:
 
 ```bash
-/usr/bin/node /opt/limen/seat/coordinator.ts start /path/to/your-project
+limen start /path/to/your-project
 ```
 
-A Pi started by hand is no coordinator and gets no wake ([Start a coordinator in a Herdr pane](docs/setup.md#start-a-coordinator-in-a-herdr-pane)). A coordinator keeps the code it loaded at its start, also through `/reload`, so after a deployment start it again with the same tool.
+A Pi started by hand is no coordinator and gets no wake ([Start a coordinator in a Herdr pane](docs/setup.md#start-a-coordinator-in-a-herdr-pane)). A coordinator keeps the code it loaded at its start, also through `/reload`, so after a deployment start it again with the same command.
 
 You can ask the coordinator to help:
 

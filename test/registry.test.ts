@@ -715,8 +715,8 @@ test("every entry of a module declares MODULE_OFF, except github poll, which ski
 });
 
 /**
- * The entries that declare codes (T-28 (1), D-075): the registry's, and the coordinator's start tool, a seat file and
- * no `limen` command, whose path throws a refusal of src/ (seat/coordinator.ts).
+ * The entries that declare codes (T-28 (1), D-075): the registry's, and the coordinator's start tool, a seat file whose
+ * path throws a refusal of src/ (seat/coordinator.ts) and which `limen start` runs as a program of its own.
  */
 const DECLARING: readonly Declaring[] = [...REGISTRY, START_ENTRY];
 

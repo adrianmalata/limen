@@ -4088,7 +4088,7 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   tenth sentence, that Limen is developed through Limen itself, from ticket to release; RM-57 writes it, and `## Vision` here
   stays as it is. D-298's two open points are closed. Check: `repair-mode/plan.md` §5, §9, RM-53, RM-57.
 - 2026-12-22 D-300 (Adrian: "wybieram C, przy okazji tej pracy podniesienia Limen, proszę skróć uruchomienie z
-  `/usr/bin/node /opt/limen/seat/coordinator.ts start /home/adrian/ledger` do `limen start /home/adrian/ledger`, oprócz
+  `/usr/bin/node /opt/limen/seat/coordinator.ts start <folder>` do `limen start <folder>`, oprócz
   tego proszę ustaw bazowy opus 5.6 zamiast 5.5, effort taki jak teraz", to Q-201, the sheet `.night/sheets/Q-201.md`
   version 2 after one D-250 (4) (b) check): (1) **Q-201 (c)**: Pi moves from 1.5.1 to 1.11 in a release of its own, a1.1.0
   (stage 10), and the projects wait for its deployment. This takes these three changes out of D-297 (2)'s one batch; the
@@ -4815,7 +4815,7 @@ Columns:
 | R-272 | CI passes on GitHub's runner | 9 | A-123, D-290 | — | M | delegated | night | — | — | — | done |
 | R-273 | The fake engine's block survives a TERM to its process group | 9 | A-124, D-291 | — | S | delegated | night | — | — | — | done |
 | R-274 | Limen runs on Pi 1.11.0, and root's install can move Pi | 10 | T-32, D-300 | — | M | delegated | night | — | pi | 10.2 | done |
-| R-275 | `limen start <project folder>` starts a project's coordinator | 10 | T-18, D-300 | — | S | delegated | night | — | — | 10.3 | planned |
+| R-275 | `limen start <project folder>` starts a project's coordinator | 10 | T-18, D-300 | — | S | delegated | night | — | — | 10.3 | done |
 | R-276 | `limen init` proposes Claude Opus 5.6 | 10 | D-300 | R-274 | S | delegated | night | — | — | 10.1 | planned |
 
 Taste rules with no ticket of their own:

@@ -124,6 +124,7 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * LIMEN_GITHUB_SEAT is the folder below which the tests lay out the fixed paths of `github doctor`'s seat, and
  * LIMEN_WORKER_UID the uid the doctor takes as its worker's, so the tests' account stands for the poller (R-253).
  * LIMEN_CLOCK is the file of the tests' clock, which Limen's own time limits run on in test mode (R-258).
+ * LIMEN_ROOT_NODE is the program that stands for root's Node in the tests of `limen start` (R-275).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -165,6 +166,7 @@ const INVENTORY = {
 		"LIMEN_ALERTS_URL",
 		"LIMEN_LINGER_DIR",
 		"LIMEN_ENGINE_DIR",
+		"LIMEN_ROOT_NODE",
 		"LIMEN_ROOT_UID",
 		"LIMEN_ROOT_TOP",
 		"LIMEN_NODE_TOP",

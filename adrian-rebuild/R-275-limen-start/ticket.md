@@ -8,7 +8,7 @@ Vision: V-7
 ## Problem
 
 - D-300 (Adrian, 2026-12-22): "skróć uruchomienie z `/usr/bin/node /opt/limen/seat/coordinator.ts start
-  /home/adrian/ledger` do `limen start /home/adrian/ledger`" (the paths are his example).
+  <folder projektu>` do `limen start <folder projektu>`" (his example named a project's folder on the seat).
 - The long form exists because the tool refuses a Node that is not root's alone (D-201): `bin/limen` runs on the first
   `node` of the caller's `PATH`, which in the agents' login shell is the account's own, so a coordinator run in that
   process would end in `ENGINE_UNSAFE`.
@@ -64,3 +64,7 @@ None: the long form keeps working.
 
 - 2026-12-22, Decision 1 (settled under D-183 from D-201, T-25; Adrian's to overturn): the command starts the tool on root's
   Node instead of running it in its own process, so D-201's check stays true and the checks stay in one module.
+- 2026-12-22, Decision 2 (settled under D-183 from T-02, T-37 and R-225 Decision 4; Adrian's to overturn): a Pi that exits by
+  itself with 1 to 125 gives that code with no final line, in both forms, as R-225 decided: it is Pi's own end, no failure
+  of Limen's. Change 2's "exactly one final line ends a failure" is about the failures of `limen` and of the tool. The tool's
+  success line and its `next`, which the implementer added in both forms, follow T-02 and T-37 for a registry command.

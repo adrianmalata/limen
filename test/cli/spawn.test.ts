@@ -551,7 +551,7 @@ test("SPAWN_COORDINATOR_ROLE: a coordinator spawn exits 1, names the start of th
 	assert.deepEqual(older.after, older.before);
 	assert.match(
 		outputText(run),
-		/the coordinator of the project and of its groups is the session that \S+ \/opt\/limen\/seat\/coordinator\.ts start <project root> starts, never a job; a group's team jobs come only from limen group start/,
+		/the coordinator of the project and of its groups is the session that limen start <project root> starts, never a job; a group's team jobs come only from limen group start/,
 	);
 });
 

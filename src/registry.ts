@@ -49,6 +49,7 @@ import { seatQueueCommand } from "./commands/seat-queue.ts";
 import { showCommand } from "./commands/show.ts";
 import { spawnCommand } from "./commands/spawn.ts";
 import { specFixCommand } from "./commands/spec.ts";
+import { startCommand } from "./commands/start.ts";
 import { statsCommand } from "./commands/stats.ts";
 import { statusCommand } from "./commands/status.ts";
 import { steerCommand } from "./commands/steer.ts";
@@ -94,10 +95,10 @@ export type Handler = (values: Parsed, cwd: string, out: CommandText) => Promise
  * whose change cannot be undone or that moves data, which has tests of running it again and of losing nothing (T-28
  * (3)). `refuses` names the codes of class refused and usage that the command's own path throws (T-28 (1), D-075): the
  * codes every command can end with are `SHARED_CODES` of src/operation.ts, and a command that runs another command's
- * operation, as `github work` runs spawn's, names only its own. test/registry.test.ts reads them against the code and
- * the tests. A module's command refuses MODULE_OFF in the shared step of src/main.ts while its module is off in the
- * project it acts on; `eachProject` marks one that acts on every registered project and checks each project's switch
- * itself (R-044).
+ * operation, as `github work` runs spawn's, or the coordinator's start tool, as `start` does, names only its own.
+ * test/registry.test.ts reads them against the code and the tests. A module's command refuses MODULE_OFF in the shared
+ * step of src/main.ts while its module is off in the project it acts on; `eachProject` marks one that acts on every
+ * registered project and checks each project's switch itself (R-044).
  */
 export type Entry = Command & {
 	readonly object: CommandObject;
@@ -900,6 +901,27 @@ const PROJECT: readonly Entry[] = [
 		refuses: ["LEGACY_CONTROL_PATH", "MAIN_HOOK_FOREIGN", "MAIN_HOOK_IN_TREE", "NOT_A_PROJECT", "NOT_A_REPOSITORY"],
 		example: "limen init",
 		handler: initCommand,
+	},
+	{
+		name: "start",
+		object: "project",
+		kind: "change",
+		visibility: "public",
+		summary: "start the project's coordinator in this Herdr pane",
+		schema: [
+			{
+				positional: "folder",
+				type: "path",
+				shown: "project folder",
+				about: "the project's root, which holds .agents/limen",
+			},
+		],
+		ids: [],
+		// The start tool takes this process over and refuses with its own codes (`START_ENTRY`, seat/coordinator.ts), as a
+		// spawn does behind `github work`; the command itself fails only on root's Node, the environment's failure.
+		refuses: [],
+		example: "limen start ~/shop",
+		handler: startCommand,
 	},
 	{
 		name: "status",

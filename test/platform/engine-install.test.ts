@@ -7,7 +7,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
-import { BRIDGE, engineInstall, engineInstallAt, installedVersion, PI } from "../../src/platform/engine-install.ts";
+import {
+	BRIDGE,
+	engineInstall,
+	engineInstallAt,
+	installedVersion,
+	PI,
+	rootNode,
+} from "../../src/platform/engine-install.ts";
 import { withEnvironment } from "../environment.ts";
 
 /**
@@ -57,6 +64,14 @@ test("an install laid out below another root, as the staging tree, keeps both fo
 		engineInstallAt("/opt/limen-engine.new", "/var/lib/limen-engine-auth", "/var/lib/limen-research-auth"),
 		pathsBelow("/opt/limen-engine.new", "/var/lib/limen-engine-auth", "/var/lib/limen-research-auth"),
 	);
+});
+
+// T-03, D-201: the coordinator runs only on root's Node, so a variable of the owner's shell chooses no other one.
+test("root's Node is /usr/bin/node also when LIMEN_ROOT_NODE is set outside test mode, and in test mode the program it names", (t) => {
+	withEnvironment(t, { LIMEN_TEST_MODE: "0", LIMEN_ROOT_NODE: "/elsewhere/node" });
+	const outside = rootNode();
+	process.env.LIMEN_TEST_MODE = "1";
+	assert.deepEqual([outside, rootNode()], ["/usr/bin/node", "/elsewhere/node"]);
 });
 
 // T-32 (3), D-178 (3): the seat tool checks each tarball against the hash npm's registry gave for the declared version.

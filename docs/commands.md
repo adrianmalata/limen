@@ -8,7 +8,7 @@ Where the reference shows `<id|token>`, a command takes the job's full ID or its
 
 ## Exit codes and the final line
 
-Every command ends with one line of JSON, its final line, after the text for people. After a success the line ends stdout; after a failure it ends stderr, after the message. A command prints all of its text when it ends, its diagnostics on stderr and the rest on stdout, the text it gave before a failure too; only `limen picture serve`, which serves until it is stopped, prints while it runs. The exit code is the class:
+Every command ends with one line of JSON, its final line, after the text for people. After a success the line ends stdout; after a failure it ends stderr, after the message. A command prints all of its text when it ends, its diagnostics on stderr and the rest on stdout, the text it gave before a failure too; only `limen picture serve`, which serves until it is stopped, prints while it runs, and `limen start` gives its process and its terminal over to the coordinator's start tool, which ends the command by the same rules ([Start a coordinator](#start-a-coordinator)). The exit code is the class:
 
 <!-- exit-codes:begin -->
 - 0 `ok`: success, also "nothing to do"
@@ -117,6 +117,7 @@ Each command's own codes of the classes `refused` and `usage`, as its registry e
     `GROUP_RECORD`, `NOT_A_PROJECT`, `NOT_COORDINATOR`, `NO_TICKET`, `ROUNDS_LEFT`, `TICKET_CLOSED`
 - `limen init`: `LEGACY_CONTROL_PATH`, `MAIN_HOOK_FOREIGN`, `MAIN_HOOK_IN_TREE`, `NOT_A_PROJECT`,
     `NOT_A_REPOSITORY`
+- `limen start`: none of its own
 - `limen status`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `NOT_A_PROJECT`
 - `limen stats`: `GROUP_CONTEXT`, `GROUP_NOT_FOUND`, `GROUP_RECORD`, `NOT_A_PROJECT`,
     `SESSIONS_NOT_FOUND`
@@ -241,6 +242,7 @@ Owner conversation: questions, answers and decisions that involve the owner
 This project
   limen init [--drop-leftovers]
       set up Limen here; --drop-leftovers deletes files Limen no longer reads
+  limen start <project folder>               start the project's coordinator in this Herdr pane
   limen status [--all] [--ticket <FNNN>]
       what runs, what landed, what waits for the owner; --all lists every job
   limen stats [--sessions <dir>] [--signals]
@@ -667,6 +669,16 @@ limen workspace init
 ```
 
 `limen init --drop-leftovers` removes the old `limen-*.ts` hook copies, with one `removed <path>` line each. Then it removes the files that `limen status` lists under `Leftover files`: a directory with its content, and a symlink without its target. It gives one `dropped <path> (<feature>)` line for each removal, and a failure prints the lines before it, so when a removal fails, every file already removed has its line. When there is nothing to remove, it prints `no leftover files`, so a second run prints `no leftover files` and exits 0. A changed `AGENTS.md` stays: it is the project's own context.
+
+### Start a coordinator
+
+Start a project's coordinator in the Herdr pane where the owner talks to it. The owner types it there.
+
+```text
+limen start <project folder>
+```
+
+The command gives its own process over to the start tool of its Limen release, run with root's Node, `/usr/bin/node`, on the folder as given. So a signal or a key of the pane reaches the tool itself, and the command ends with the tool's exit code and its output: the final line of class `ok` after a Pi that exits 0, and after a failure the tool's message and final line, such as `COORDINATOR_LIVE` (exit 1) while the project's coordinator runs. A Pi that exits with a status of its own from 1 to 125 gives the command that exit code with no final line, since it is no class of failure. The command's own refusal is `ENGINE_MISSING` (exit 4), naming root's Node, when it is missing or the account cannot run it; the tool makes every other check ([Start a coordinator in a Herdr pane](setup.md#start-a-coordinator-in-a-herdr-pane)).
 
 ### Migrate a project
 

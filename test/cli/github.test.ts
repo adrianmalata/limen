@@ -1140,7 +1140,7 @@ test("limen github deliver: prompts the Herdr pane the coordinator's registratio
 
 // A-033: the GitHub module's coordinator is the project's live registered one; Herdr's view of a pane no longer
 // decides.
-test("GITHUB_NO_COORDINATOR: github deliver while the project's registered coordinator is gone exits 1, names the start tool, prompts no pane and leaves the snapshot identical", async (t) => {
+test("GITHUB_NO_COORDINATOR: github deliver while the project's registered coordinator is gone exits 1, names the start's command, prompts no pane and leaves the snapshot identical", async (t) => {
 	const p = await testProject({ modules: ["github"] });
 	t.after(() => p.cleanup());
 	const env = await coordinatorWithClaim(p);
@@ -1148,7 +1148,7 @@ test("GITHUB_NO_COORDINATOR: github deliver while the project's registered coord
 	await writeFile(join(p.root, ".limen/coordinator.json"), `${JSON.stringify(gone)}\n`);
 	const before = snapshot(p.root, [STATE]);
 	const run = limen(p, ["github", "deliver", p.root, "104", "0".repeat(48)], { env });
-	const named = outputText(run).includes(`node /opt/limen/seat/coordinator.ts start ${p.root}`);
+	const named = outputText(run).includes(`start one in a Herdr pane with limen start ${p.root}`);
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, named, await promptsOf(p), snapshot(p.root, [STATE])],
 		[1, "GITHUB_NO_COORDINATOR", true, "", before],

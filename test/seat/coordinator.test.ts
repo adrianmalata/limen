@@ -334,6 +334,13 @@ test("the tool ends with Pi's exit code", async (t) => {
 	assert.equal(run.code, 3, run.stderr);
 });
 
+// T-02, R-275: the tool ends `limen start`, a registry command, so its success ends stdout with the final line too.
+test("a Pi that exits 0 ends the tool with the final line of class ok alone on stdout", async (t) => {
+	const f = await fixture(t);
+	const run = await runCoordinator(input(f, recording().run));
+	assert.deepEqual([run.code, run.stdout, run.stderr], [0, '{"class":"ok","code":null,"next":null}\n', ""]);
+});
+
 test("SCOPE_FAILED: a systemd-run that cannot start ends the tool with exit 4 naming why", async (t) => {
 	const f = await fixture(t);
 	const runner = recording({ status: null, stdout: "", stderr: "", error: "spawnSync systemd-run ENOENT" });
@@ -343,19 +350,14 @@ test("SCOPE_FAILED: a systemd-run that cannot start ends the tool with exit 4 na
 });
 
 // T-02: the scope ran Pi, so a signal that ended Pi is no scope failure; its end is a class of T-02, never 126-255.
-test("PI_SIGNALLED: Pi ended by a signal ends the tool with exit 4 naming the signal, with the start command as its step", async (t) => {
+test("PI_SIGNALLED: Pi ended by a signal ends the tool with exit 4 naming the signal, with the start again in next", async (t) => {
 	const f = await fixture(t);
 	const run = await runCoordinator(
 		input(f, recording({ status: null, signal: "SIGTERM", stdout: "", stderr: "" }).run),
 	);
 	assert.deepEqual(
-		[
-			run.code,
-			ended(run),
-			run.stderr.includes("SIGTERM"),
-			lastLine(run)?.endsWith(`; run /usr/bin/node /opt/limen/seat/coordinator.ts start ${f.project}`),
-		],
-		[4, { class: "environment", code: "PI_SIGNALLED", next: null }, true, true],
+		[run.code, ended(run), run.stderr.includes("SIGTERM")],
+		[4, { class: "environment", code: "PI_SIGNALLED", next: `limen start ${f.project}` }, true],
 		run.stderr,
 	);
 });
@@ -387,7 +389,7 @@ test("PI_SIGNALLED: a Pi that exits 143 or 129, 128 plus the number of SIGTERM o
 			ended(run).code,
 			run.stderr.includes(signal),
 			run.stderr.includes(String(status)),
-			lastLine(run)?.endsWith(`; run /usr/bin/node /opt/limen/seat/coordinator.ts start ${f.project}`),
+			ended(run).next === `limen start ${f.project}`,
 		]),
 		[
 			["PI_SIGNALLED", true, true, true],
@@ -398,18 +400,13 @@ test("PI_SIGNALLED: a Pi that exits 143 or 129, 128 plus the number of SIGTERM o
 
 // N9, Decision 4: 126 and 127 are the shell's "cannot run" and "not found", and 128 is no signal's, so the scope did
 // not run Pi to its end.
-test("SCOPE_FAILED: a scope that exits 126 ends the tool with exit 4 naming the status, with the start again as its step", async (t) => {
+test("SCOPE_FAILED: a scope that exits 126 ends the tool with exit 4 naming the status, with the start again in next", async (t) => {
 	const f = await fixture(t);
 	const run = await runCoordinator(input(f, recording({ status: 126, stdout: "", stderr: "" }).run));
 	assert.equal(run.code, 4, run.stderr);
 	assert.deepEqual(
-		[
-			run.code,
-			ended(run),
-			run.stderr.includes("126"),
-			lastLine(run)?.endsWith(`; run /usr/bin/node /opt/limen/seat/coordinator.ts start ${f.project}`),
-		],
-		[4, { class: "environment", code: "SCOPE_FAILED", next: null }, true, true],
+		[ended(run), run.stderr.includes("126")],
+		[{ class: "environment", code: "SCOPE_FAILED", next: `limen start ${f.project}` }, true],
 		run.stderr,
 	);
 });
@@ -564,11 +561,7 @@ test("any other words than start and one folder exit 2 with the usage, and run n
 		await runCoordinator(input(f, runner.run, ["begin", f.project])),
 	];
 	assert.deepEqual(
-		runs.map((run) => [
-			run.code,
-			ended(run).code,
-			run.stderr.startsWith("usage: /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>"),
-		]),
+		runs.map((run) => [run.code, ended(run).code, run.stderr.startsWith("usage: limen start <project folder> (")]),
 		runs.map(() => [2, "BAD_ARGUMENT", true]),
 	);
 	assert.deepEqual(runner.calls, []);
@@ -600,7 +593,7 @@ test("BAD_PROJECT_ROOT: a Git top-level without .agents/limen exits 2 naming it,
 });
 
 // D-179 (1), R-044 OP 7: a session's switches and its hooks would read two roots for a session started below the top.
-test("BAD_PROJECT_ROOT: a folder with .agents/limen below its Git top-level exits 2 naming the top-level it found, and runs nothing", async (t) => {
+test("BAD_PROJECT_ROOT: a folder with .agents/limen below its Git top-level exits 2 naming the top-level it found, with its start in next, and runs nothing", async (t) => {
 	const f = await fixture(t);
 	const runner = recording();
 	const below = join(f.project, "app");
@@ -609,12 +602,11 @@ test("BAD_PROJECT_ROOT: a folder with .agents/limen below its Git top-level exit
 	assert.deepEqual(
 		[
 			run.code,
-			ended(run).code,
+			ended(run),
 			run.stderr.includes(`${below} is not its own project root: its Git top-level is ${f.project}`),
-			lastLine(run)?.endsWith(`; run ${COORDINATOR_START} ${f.project}`),
 			runner.calls,
 		],
-		[2, "BAD_PROJECT_ROOT", true, true, []],
+		[2, { class: "usage", code: "BAD_PROJECT_ROOT", next: `limen start ${f.project}` }, true, []],
 		run.stderr,
 	);
 });
@@ -892,9 +884,9 @@ test("COORDINATOR_AGENT_FOLDER: a missing coordinator agent folder exits 4 namin
 });
 
 // A-025, D-201: the coordinator's Pi runs on the Node that runs the tool, so a start typed with the agents' own `node`
-// would run the coordinator on a Node any job can replace; the start refuses it, as spawn does, and names the start by
-// root's Node, never the engine's install, which would not help.
-test("ENGINE_UNSAFE: a Node that the uid accepted as root's does not own exits 4 naming it and /usr/bin/node, with the start by root's Node as its step, and runs and registers nothing", async (t) => {
+// would run the coordinator on a Node any job can replace; the start refuses it, as spawn does, and names `limen start`,
+// which runs the tool with root's Node, never the engine's install, which would not help.
+test("ENGINE_UNSAFE: a Node that the uid accepted as root's does not own exits 4 naming it and /usr/bin/node, with limen start in next, and runs and registers nothing", async (t) => {
 	const f = await fixture(t);
 	// A uid that owns neither the Node nor any part of the fixture; the fixture's restore removes it after the test.
 	process.env.LIMEN_ROOT_UID = String(UID + 1);
@@ -903,15 +895,22 @@ test("ENGINE_UNSAFE: a Node that the uid accepted as root's does not own exits 4
 	assert.deepEqual(
 		[
 			run.code,
-			ended(run).code,
+			ended(run),
 			run.stderr.startsWith(`the Node that runs Limen, ${process.execPath}, is not root's alone: `),
 			run.stderr.includes("Start Limen with root's Node, /usr/bin/node"),
-			lastLine(run)?.endsWith(`; run /usr/bin/node /opt/limen/seat/coordinator.ts start ${f.project}`),
 			run.stderr.includes("engine-setup.ts install"),
 			runner.calls,
 			existsSync(registrationFile(f.project)),
 		],
-		[4, "ENGINE_UNSAFE", true, true, true, false, [], false],
+		[
+			4,
+			{ class: "environment", code: "ENGINE_UNSAFE", next: `limen start ${f.project}` },
+			true,
+			true,
+			false,
+			[],
+			false,
+		],
 		run.stderr,
 	);
 });

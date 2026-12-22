@@ -96,6 +96,8 @@ const COMMAND_LINES = [
 	"This project",
 	"  limen init [--drop-leftovers]",
 	"      set up Limen here; --drop-leftovers deletes files Limen no longer reads",
+	// R-275, D-300 (2): the short form of the coordinator's start.
+	"  limen start <project folder>               start the project's coordinator in this Herdr pane",
 	// R-067, T-20 (2): the list filter by the record's ticket.
 	"  limen status [--all] [--ticket <FNNN>]",
 	"      what runs, what landed, what waits for the owner; --all lists every job",

@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { SHA1_ID } from "../src/git-names.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { environmentError, LimenError, refused, usageError } from "../src/outcome.ts";
+import { ROOT_NODE } from "../src/platform/engine-install.ts";
 import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
 import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
 import { bestEffortSync } from "../src/side.ts";
@@ -32,6 +33,8 @@ const UPSTREAM = `origin/${BRANCH}`;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 /** The lines of a failed verification's output that its failure holds: the end, where a command says why. */
 const OUTPUT_TAIL_LINES = limitValue("failure-tail-lines");
+/** The command of `limen start` in a release that has it (R-275), by which the deployment knows such a release. */
+const START_COMMAND = join("src", "commands", "start.ts");
 /** The variables that point git at another repository, index or namespace than the checkout's own (git(1)). */
 const REPOSITORY_LOCATION: ReadonlySet<string> = new Set([
 	"GIT_DIR",
@@ -122,11 +125,21 @@ async function outcomeOf(input: DeployInput): Promise<DeployOutcome> {
 		async () => {
 			const { sha, previous, tag, services } = await deploy(input, checked);
 			const done = `deployed ${sha} in ${input.repo} (previous ${previous}), tag ${tag}`;
-			const next = `next: end each coordinator's Pi session and run ${COORDINATOR_START} <project root> in its pane again, since /reload keeps the code its process loaded (adrian-rebuild/plan.md, ## Deployment, step 0.3)`;
+			const next = `next: end each coordinator's Pi session and run ${coordinatorStart(input.repo)} <project root> in its pane again, since /reload keeps the code its process loaded (adrian-rebuild/plan.md, ## Deployment, step 0.3)`;
 			return { code: 0, stdout: text([...checked, done, ...services, next]), stderr: "" };
 		},
 		(failure) => ({ ...failure, stdout: text(checked) }),
 	);
+}
+
+/**
+ * The command that starts a coordinator on the release the checkout `repo` holds now: `limen start`, or, on a release
+ * from before that command, which a return deploys, the start tool by its path with root's Node, which every release has.
+ */
+function coordinatorStart(repo: string): string {
+	return existsSync(join(repo, START_COMMAND))
+		? COORDINATOR_START
+		: `${ROOT_NODE} ${join(repo, "seat", "coordinator.ts")} start`;
 }
 
 /**

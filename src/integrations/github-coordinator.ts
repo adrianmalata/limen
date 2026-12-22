@@ -52,7 +52,7 @@ type GithubCoordinator = {
 /**
  * The binding, and the project's live registered coordinator with the Herdr pane its registration names, where the
  * GitHub module prompts (R-131 Decision 1): the pane is a location there, never a permission (T-03). A project whose
- * coordinator is gone or runs in no Herdr pane refuses with GITHUB_NO_COORDINATOR, naming the start tool.
+ * coordinator is gone or runs in no Herdr pane refuses with GITHUB_NO_COORDINATOR, naming `limen start`.
  */
 export async function githubCoordinator(root: string): Promise<GithubCoordinator> {
 	const binding = await currentBinding(root);

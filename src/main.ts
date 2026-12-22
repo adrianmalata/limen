@@ -13,8 +13,10 @@ import { failInternalJob, runInternalJob } from "./runtime/wrapper.ts";
  * The shared wrapper, the only code in `src/` that sets the exit code (D-028) and prints a command's text (D-061 (3)):
  * every command process ends with exactly one final line (`src/outcome.ts`), on stdout after a success and its text
  * and on stderr after a failure's message, and exits with its class's code. The text a command reports as it goes is
- * held and printed when the command ends, before the result's text or the failure's message. The internal job run
- * prints no final line. `registry` is the command registry; a test gives its own.
+ * held and printed when the command ends, before the result's text or the failure's message. `limen start` gives its
+ * process over to the coordinator's start tool, which ends the command by the same rules
+ * (src/runtime/coordinator-start.ts). The internal job run prints no final line. `registry` is the command registry; a
+ * test gives its own.
  */
 export async function main(
 	args: readonly string[],
