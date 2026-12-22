@@ -4,7 +4,7 @@
    (branches.mjs: do R-273 adrian-rebuild, dalej limen-a1.1.0) dokładnie jeden commit z tematem „R-NNN:”, który zmienia changes.md; wpis jeszcze niezacommitowany — zero. Rollback
    to `git revert $(git log --grep …)` z D-009, a gdy ten `--grep` trafia też w commit o innym temacie (linia „R-NNN:”
    w treści), dokładna postać z `awk` po temacie (D-138). Jedyny wyjątek to R-130 z dwoma commitami „R-130:” (D-192:
-   pierwszy wypchnięty tylko z dwoma usunięciami), z wpisem w późniejszym. Stan: działa; test w
+   pierwszy wypchnięty tylko z dwoma usunięciami), z wpisem w późniejszym. Historię każdej gałęzi czyta raz. Stan: działa; test w
    tools/test-changes-entries.mjs. */
 import { spawnSync } from "node:child_process";
 import { branchOf } from "./branches.mjs";
@@ -39,27 +39,37 @@ export function exactRollbackCommand(id, branch = branchOf(id)) {
 }
 
 /**
- * The commits of `branch` whose subject's first word is `<id>:`, the commits D-009 keys an entry by (D-138 (1)): the
- * words split as `awk` splits them, so `exactRollbackCommand` reverts exactly the commits counted here.
+ * The history of `branch` that the entries are checked against, read once per branch: a `git log` per entry took 28 s
+ * of a 30 s run at 276 entries. `carriers` are the commits that change changes.md.
  */
-export function commitsFor(id, { cwd = ".", branch = branchOf(id) } = {}) {
-	return git(["log", "--format=%H %s", branch, "--"], cwd)
-		.split("\n")
-		.map((line) => line.trim().split(/[ \t]+/))
-		.filter((words) => words[1] === `${id}:`)
-		.map((words) => words[0]);
+function historyOf(branch, cwd) {
+	const commits = git(["log", "--format=%H%x1f%s%x1f%B%x1e", branch, "--"], cwd)
+		.split("\x1e")
+		.map((record) => record.trimStart().split("\x1f"))
+		.filter((parts) => parts.length === 3)
+		.map(([commit, subject, message]) => ({ commit, subject, lines: message.split("\n") }));
+	const carriers = git(["log", "--full-history", "--format=%H", branch, "--", CHANGES], cwd);
+	return { commits, carriers: new Set(carriers.split("\n").filter(Boolean)) };
+}
+
+/**
+ * The commits whose subject's first word is `<id>:`, the commits D-009 keys an entry by (D-138 (1)): the words split as
+ * `awk` splits them, so `exactRollbackCommand` reverts exactly the commits counted here.
+ */
+function commitsFor(id, { commits }) {
+	return commits.filter(({ subject }) => subject.trim().split(/[ \t]+/)[0] === `${id}:`).map(({ commit }) => commit);
 }
 
 /**
  * The Rollback an entry must name (D-138 (2)): D-009's while every commit its `--grep` finds is a commit of the ticket,
  * since `--grep` matches any line of a message, so a body line `<id>: …` of another commit would be reverted too.
  */
-export function expectedRollback(id, { cwd = ".", branch = branchOf(id) } = {}) {
-	const ticket = new Set(commitsFor(id, { cwd, branch }));
-	const grepped = git(["log", "--format=%H", `--grep=^${id}:`, branch, "--"], cwd)
-		.split("\n")
-		.filter(Boolean);
-	return grepped.every((commit) => ticket.has(commit)) ? rollbackCommand(id, branch) : exactRollbackCommand(id, branch);
+function expectedRollback(id, branch, history) {
+	const ticket = new Set(commitsFor(id, history));
+	const grepped = history.commits.filter(({ lines }) => lines.some((line) => line.startsWith(`${id}:`)));
+	return grepped.every(({ commit }) => ticket.has(commit))
+		? rollbackCommand(id, branch)
+		: exactRollbackCommand(id, branch);
 }
 
 /** The entries of a changes.md text: `## YYYY-MM-DD R-NNN <title>` and its `- Field: value` lines; fences skipped. */
@@ -77,14 +87,14 @@ export function parseEntries(text) {
 		});
 }
 
-function checkFields({ id, fields }, errors, { cwd, branch }) {
+function checkFields({ id, fields }, errors, { branch, history }) {
 	for (const name of FIELDS.filter((field) => !fields[field])) {
 		errors.push(`${CHANGES}: ${id}: missing field ${name}`);
 	}
 	if (fields.Commit !== undefined && fields.Commit !== id) {
 		errors.push(`${CHANGES}: ${id}: Commit is "${fields.Commit}", expected "${id}" (D-009)`);
 	}
-	const rollback = expectedRollback(id, { cwd, branch });
+	const rollback = expectedRollback(id, branch, history);
 	if (fields.Rollback !== undefined && !fields.Rollback.includes(rollback)) {
 		errors.push(`${CHANGES}: ${id}: Rollback does not say ${rollback} (D-009, D-138)`);
 	}
@@ -102,6 +112,7 @@ export function checkEntries({ text, headText, folders, done, cwd = "." }) {
 	const errors = [];
 	const committed = new Set(parseEntries(headText).map(({ id }) => id));
 	const seen = new Set();
+	const histories = new Map();
 	for (const entry of parseEntries(text)) {
 		const { heading, id } = entry;
 		if (id === undefined) {
@@ -113,14 +124,18 @@ export function checkEntries({ text, headText, folders, done, cwd = "." }) {
 		}
 		seen.add(id);
 		const branch = branchOf(id);
-		checkFields(entry, errors, { cwd, branch });
+		if (!histories.has(branch)) {
+			histories.set(branch, historyOf(branch, cwd));
+		}
+		const history = histories.get(branch);
+		checkFields(entry, errors, { branch, history });
 		if (!folders.some((folder) => folder.startsWith(`${id}-`))) {
 			errors.push(`${CHANGES}: ${id}: no ticket folder adrian-rebuild/${id}-<slug>/`);
 		}
 		if (!done.has(id)) {
 			errors.push(`${CHANGES}: ${id} is not a done ticket of plan.md`);
 		}
-		const commits = commitsFor(id, { cwd, branch });
+		const commits = commitsFor(id, history);
 		const expected = SPLIT_COMMITS.get(id) ?? 1;
 		if (!committed.has(id) && commits.length >= expected) {
 			errors.push(
@@ -129,7 +144,7 @@ export function checkEntries({ text, headText, folders, done, cwd = "." }) {
 		} else if (committed.has(id) && commits.length !== expected) {
 			const rule = expected === 1 ? "exactly one (D-009)" : `exactly ${expected} (D-192)`;
 			errors.push(`${CHANGES}: ${id}: ${commits.length} commits "${id}:" on ${branch}, expected ${rule}`);
-		} else if (committed.has(id) && !git(["show", "--name-only", "--format=", commits[0]], cwd).includes(CHANGES)) {
+		} else if (committed.has(id) && !history.carriers.has(commits[0])) {
 			errors.push(`${CHANGES}: ${id}: commit ${commits[0]} does not carry the entry (D-009)`);
 		}
 	}

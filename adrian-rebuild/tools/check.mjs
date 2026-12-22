@@ -16,11 +16,14 @@
    każdego ticketu, który nie jest `done` ani `dropped`, linii `Vision: V-N` albo `Vision: none — <powód>`, oraz
    wypisuje przed linią podsumowania linię `course:` z dystansem do zamknięcia (znaleziska `fix` zamknięte i otwarte,
    wpisy `unmeasured` na etap, tickety etapu według rodzaju źródeł) i ticketami z `Vision: none` (course.mjs); ta linia
-   nie zmienia kodu wyjścia. Stan: działa; kończy się kodem 1 i listą błędów. */
+   nie zmienia kodu wyjścia. Od D-301 (2) ostrzega na stderr, gdy kontekst sesji przekroczył 40 albo 50 %
+   (context-share.mjs), też bez wpływu na kod wyjścia. Stan: działa; kończy się kodem 1 i listą błędów. */
 // Usage: node adrian-rebuild/tools/check.mjs   (run from the repository root)
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { CHANGES, checkEntries, parseEntries } from "./changes-entries.mjs";
+import { contextWarning } from "./context-share.mjs";
 import { checkVisionLines, distance, isFix, visionIds } from "./course.mjs";
 import { checkLog, checkState, LOG } from "./state-log.mjs";
 import { DIGEST, digest } from "./taste-digest.mjs";
@@ -677,4 +680,9 @@ for (const error of errors) {
 const course = distance({ tickets: plan.tickets, findings: findingList, entries });
 console.log(visionNone.length === 0 ? course : `${course}; Vision none: ${visionNone.join(", ")}`);
 console.log(`${summary.join("; ")}; ${errors.length} errors`);
+// D-301 (2): on stderr, which a chain that drops the summary still shows; a reminder, so it sets no exit code.
+const warning = contextWarning({ session: process.env.CLAUDE_CODE_SESSION_ID, home: homedir() });
+if (warning !== undefined) {
+	console.error(warning);
+}
 process.exitCode = errors.length === 0 ? 0 : 1;
