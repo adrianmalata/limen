@@ -2,8 +2,8 @@
 # PL: Test hooka pre-push bez sieci: buduje tymczasowe repo z trzema commitami i podaje hookowi na stdin linie
 # PL: dla każdego przypadku, sprawdzając kod wyjścia. Obejmuje cztery przypadki z promptu (push main, usunięcie
 # PL: gałęzi, push nie fast-forward, poprawny push gałęzi prac, od D-300 limen-a1.1.0) i kilka dodatkowych (tag, nowa gałąź, obcy URL),
-# PL: a także jednorazowy wyjątek main dla SHA wydania (D-286 (1), od D-290 a1.0.1): SHA czyta z hooka, a obiekty
-# PL: pożycza z repo; sprawdza też, że main przechodzi z poprzedniego wydania a1.0.0 na nowe, a na a1.0.0 już nie.
+# PL: a także jednorazowy wyjątek main dla SHA wydania (D-286 (1), od D-300 a1.1.0): SHA czyta z hooka, a obiekty
+# PL: pożycza z repo; sprawdza też, że main przechodzi z poprzedniego wydania a1.0.1 na nowe, a na a1.0.1 już nie.
 # PL: Domyślnie testuje źródło tools/pre-push; ścieżka w argumencie pozwala sprawdzić zainstalowaną kopię.
 set -eu
 GIT_CONFIG_GLOBAL=/dev/null
@@ -61,7 +61,7 @@ check nonzero "valid line plus main" "$ok_url" "$branch $next $branch $base
 refs/heads/main $next refs/heads/main $base"
 check nonzero "malformed line" "$ok_url" "$branch $next $branch"
 
-# The one-time exception of D-282 (3) and D-286 (1), moved on by D-290: main may move only to the hook's release SHA,
+# The one-time exception of D-282 (3) and D-286 (1), moved on by D-290 and D-300: main may move only to the hook's release SHA,
 # by fast-forward.
 # The temporary repository borrows the real one's objects, so the hook's merge-base sees the release and its parent.
 release=$(sed -n 's/^release_sha=//p' "$hook")
@@ -74,10 +74,10 @@ fi
 parent=$(g rev-parse "$release^")
 grandparent=$(g rev-parse "$release^^")
 main=refs/heads/main
-# The previous release, a1.0.0, where GitHub's main stands (D-286 (1)); written in full, since a fresh clone has no tags.
-previous=617b2a0d4cb1b130e5a2eacb50f7004b88802be1
+# The previous release, a1.0.1, where GitHub's main stands (D-290); written in full, since a fresh clone has no tags.
+previous=658fa45a85fb16a74aa7fad30e74f36bf5b5bae2
 if [ "$release" = "$previous" ]; then
-	echo "FAIL release sha of the hook is still the previous release a1.0.0"
+	echo "FAIL release sha of the hook is still the previous release a1.0.1"
 	failed=1
 fi
 check 0 "main to the release by fast-forward" "$ok_url" "$main $release $main $parent"
@@ -87,7 +87,7 @@ check nonzero "main to the release's parent by fast-forward" "$ok_url" "$main $p
 check nonzero "delete main" "$ok_url" "(delete) $zero $main $parent"
 check nonzero "main to the release over the upstream URL" "https://github.com/overment/limen.git" \
 	"$main $release $main $parent"
-check nonzero "release tag" "$ok_url" "refs/tags/a1.0.1 $release refs/tags/a1.0.1 $zero"
+check nonzero "release tag" "$ok_url" "refs/tags/a1.1.0 $release refs/tags/a1.1.0 $zero"
 check 0 "main from the previous release to the release by fast-forward" "$ok_url" "$main $release $main $previous"
 check nonzero "main to the previous release by fast-forward" "$ok_url" "$main $previous $main $(g rev-parse "$previous^")"
 

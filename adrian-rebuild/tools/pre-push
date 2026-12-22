@@ -1,7 +1,7 @@
 #!/bin/sh
 # PL: Hook pre-push pilnujący prac nad Limenem: przepuszcza wyłącznie fast-forward gałęzi limen-a1.1.0 (D-300)
-# PL: do repo adrianmalata/limen oraz jednorazowo (D-282 (3), D-286 (1), od D-290 dla poprawki) fast-forward main na
-# PL: pełny SHA tagu a1.0.1, czyli z a1.0.0, gdzie main stoi od 20.12.
+# PL: do repo adrianmalata/limen oraz jednorazowo (D-282 (3), D-286 (1), od D-300 dla a1.1.0) fast-forward main na
+# PL: pełny SHA tagu a1.1.0, czyli z a1.0.1, gdzie main stoi od 20.12.
 # PL: Odrzuca każdą inną gałąź, każdy inny SHA dla main i każdy tag, usunięcie gałęzi, force push oraz push
 # PL: na inny adres (np. upstream overment/limen). Źródło jest śledzone tutaj; install-hooks.sh kopiuje je do
 # PL: .git/hooks/pre-push, a test-pre-push.sh sprawdza je bez sieci.
@@ -12,10 +12,10 @@
 
 # The branch of the work now (D-282 (3), D-300), the one tools/branches.mjs names; adrian-rebuild's work ended at a1.0.1.
 allowed_ref=refs/heads/limen-a1.1.0
-# The one-time exception of D-282 (3) and D-286 (1), moved on by D-290 to the PATCH release: main may move, by
-# fast-forward, only to this commit, a1.0.1.
+# The one-time exception of D-282 (3) and D-286 (1), moved on by D-290 to a1.0.1 and by D-300 (1) to a1.1.0: main
+# may move, by fast-forward, only to this commit, a1.1.0.
 release_ref=refs/heads/main
-release_sha=658fa45a85fb16a74aa7fad30e74f36bf5b5bae2
+release_sha=44dfc5ddda890cd8d78fa5ab29d742a2fa97df69
 url=$2
 
 refuse() {
@@ -47,7 +47,7 @@ esac
 
 while read -r _local_ref local_sha remote_ref remote_sha; do
 	if [ "$remote_ref" = "$release_ref" ]; then
-		[ "$local_sha" = "$release_sha" ] || refuse "'$remote_ref': only $release_sha (a1.0.1) may be pushed to it"
+		[ "$local_sha" = "$release_sha" ] || refuse "'$remote_ref': only $release_sha (a1.1.0) may be pushed to it"
 	else
 		[ "$remote_ref" = "$allowed_ref" ] || refuse "'$remote_ref': only $allowed_ref may be pushed"
 	fi

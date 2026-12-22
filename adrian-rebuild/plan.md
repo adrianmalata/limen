@@ -7284,7 +7284,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
    and A-100 remainders (`evidence/rebuild-review/`, D-296 (5)), the window's two candidates (`limen-rebuild-136`'s entry),
    the 44 open points and 87 open notes of `evidence/gate-5.9-inventory.md` (D-285 (8)), the projects' remarks and
    Adrian's v1.x file (D-260 (3)). Nothing of it is built before.
-2. The `pre-push` hook lets through only `limen-a1.1.0` (D-300) and `main` at `a1.0.1`'s SHA: any further push of `main`,
+2. The `pre-push` hook lets through only `limen-a1.1.0` (D-300) and `main` at `a1.1.0`'s SHA: any further push of `main`,
    and work on a new branch after the rebuild, needs a `Tools:` change of it first, Adrian's to decide with that work;
    9.1's work in `adrian-rebuild/` goes on the branch of the work then.
 3. 9.1's measurements on the projects' first work after the resumption, in a session on the branch of the work then, with Adrian,
