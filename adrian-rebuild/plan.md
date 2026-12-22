@@ -7195,6 +7195,10 @@ of it. Three facts of the code shaped it: the gate's 30-minute limit is a consta
 GitHub's runner; the boundaries assume private project repositories, and Limen's is public; an unknown front matter key
 makes a ticket invalid for an earlier release. Not measured: Limen's gate on the seat (the plan's RM-50).
 Adrian answered the plan's two open questions with their defaults (D-299).
+On 2026-12-22 he asked for Pi 1.11 on the seat; asked as Q-201 (the sheet `.night/sheets/Q-201.md`, version 2 after one
+D-250 (4) (b) check): when, with the batch (recommended), as a release of its own beside the projects, or before them. Read
+in the package sources, not run: the type contract passes on 1.11.0, a1.0.1 refuses any Pi but 1.5.1, and a plain rerun of
+the install tool after a changed declaration ends in `INTEGRITY_MISMATCH`. Nothing was changed.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
