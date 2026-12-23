@@ -7288,6 +7288,10 @@ Block `coordinator` 62/9/17, as at a1.0.1 after the job's end: the same nine FAI
 that need a running job, the fixture's missing `CLAUDE.md`); 0.5's bridge contract passes for the four coordinators and the
 newest job; M-14: 2.5–3.9 s from a coordinator's start to its context message (a1.0.1 2.3–3.4 s), the reviewer's 38.3 s
 from spawn to process the start queue's spacing. **a1.1.0 is deployed; the projects may resume.**
+2026-12-23, after 13:08 UTC, read by Adrian: block `reboot` 15/2/1, the daily steps of the four projects ran since the
+deployment; its 2 FAILs, and 6 of the 15 of block `coordinator` (56/15/17), are the ended coordinators of limen-scratch and
+limen-group-proof (whether Adrian closed them is asked); 5 are the known ones; 4 need a running job, and none ran, so
+they stay unread. The projects work on a1.1.0: ledger's F023 and synchronizer's F033 reached their reviews.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
@@ -7299,7 +7303,8 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
    (2–4) and R-276 (1) and a commit command that needs a consistent verdict go into the batch (D-302). Left of it, on the seat: the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two
-   job-scope lines are unread on Claude Code 2.1.355), and the block `reboot` from 2026-12-23 (item 5).
+   job-scope lines are unread on Claude Code 2.1.355);
+   the block `reboot` passed on 2026-12-23.
    **The projects resume**, and the next Limen work is the one batch of D-297 (2), when Adrian starts it: the plan
    `repair-mode/plan.md` (D-298, D-299), whose ticket RM-03 takes in all its material: D-295's texts, N-1–N-4 and the A-073
    and A-100 remainders (`evidence/rebuild-review/`, D-296 (5)), the window's two candidates (`limen-rebuild-136`'s entry),
