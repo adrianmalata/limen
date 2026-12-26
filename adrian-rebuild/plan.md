@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-303, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
+(D-001–D-304, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
 ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
@@ -4138,6 +4138,20 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   outside its own terminal interface (`dist/modes/rpc/rpc-mode.js`, `setFooter`), so the status line needs another form there.
   Whether the engine stays Pi is open in the trial. Gains: a phone and browser client, a view of the changes. Rejected: the
   move now, since those points are unproven; no trial, since he welcomes a gain. Check: `repair-mode/plan.md`, RM-03.
+- 2026-12-26 D-304 (Adrian: "przeczytaj dokumentację T3 Code"; settled by `limen-rebuild-138`, his to overturn; corrects
+  D-303's facts, not its result): read in T3 Code's documents and code at `d7949265` (server 0.1.18), nothing run. T3 Code
+  drives Pi by `pi --mode rpc` with a settable command and arguments (`packages/provider-pi/src/settings.ts`). **Works by its
+  code**: a run that Pi starts itself, as Limen's wake does, becomes a turn (`adapter.ts`, `agent_start` with no turn); a new
+  session that an extension opens is followed (`adoptLiveSessionFile`); a hook's `setStatus` text shows near the composer,
+  and the model, the context window and the 5-hour and weekly limits are T3 Code's own displays, so the status line's
+  content is not lost, only `setFooter`'s form. **Known obstacles**: an idle Pi session is ended after 30 minutes
+  (`PI_IDLE_CACHE_WARMING_MS`), shorter than a 90-minute job, and T3 Code does not know Limen's jobs, so Limen must wake
+  the thread from outside (`t3 thread send`); T3 Code gives every session tools of its own, `delegate_task` among them,
+  which start agents beside Limen, and no document names a switch; the agents' account may send packets only through
+  loopback, so its server is reached by `tailscale serve`, and T3 Connect, with it the phone's push, is closed. **The trial of
+  RM-03 has two forms**: (A) T3 Code's terminal on the seat runs `herdr`, so nothing of Limen changes and only the window is
+  new; (B) the coordinator as a T3 Code thread, by D-303's conditions and these obstacles. (A) first. Check:
+  `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7313,7 +7327,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-303 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-304 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
