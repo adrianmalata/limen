@@ -4173,7 +4173,13 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (3) becomes an engine per role, in `routes.json` beside the model, with two sets of contract tests, and the jobs' side
   comes first, as the smaller one, with the reviewer as its first user. To settle there: `limen continue` stays on the
   engine whose session it continues; each engine needs a login of its own, its hosts on the egress list and its reader of
-  usage. Check: `repair-mode/plan.md`, RM-03.
+  usage. (5) His vision, the same day: the coordinator on T3 Code, each job on an engine of its own, for example Opus on
+  Claude Code; and his doubt: he does not want another layer he would share data with. Read as a **condition** of the trial
+  and of any engine: no new party gets the projects' data without his word. For T3 Code it can hold, by its documents: the
+  server runs on the seat, prompts and code go to the model's provider alone, T3 Connect (Cloudflare's tunnel) and agent
+  activity stay off, access is by Tailscale, and its telemetry, on by default without prompts or code, is locked off by
+  `T3CODE_TELEMETRY_ENABLED=false`; the phone app's own reports have separate switches. An engine of another company is such
+  a party. Nothing of this is built now (his words). Check: `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
