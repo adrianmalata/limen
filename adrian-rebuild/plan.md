@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-304, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
+(D-001–D-305, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
 ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
@@ -4152,6 +4152,21 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   RM-03 has two forms**: (A) T3 Code's terminal on the seat runs `herdr`, so nothing of Limen changes and only the window is
   new; (B) the coordinator as a T3 Code thread, by D-303's conditions and these obstacles. (A) first. Check:
   `repair-mode/plan.md`, RM-03.
+- 2026-12-26 D-305 (Adrian: "narzędzia się zmieniają, silniki się zmieniają, a ja chciałbym, żeby mój setup `limen-adrian`
+  był harness agnostic i fast-switch, nie wiem czy taki jest ani nie wiem czy gdzieś jest zapisany taki pomysł na
+  przyszłość"): (1) **A direction, his words**: Limen does not depend on one engine or one window, and a switch is quick. No
+  record held it before; it is material of the batch (D-297 (2)), where RM-03 weighs it with him. (2) **State at a1.1.0, read
+  in the code**: the model, the provider and the level switch per role by `routes.json`; the engine does not: `EngineId` is
+  `"pi"` alone (`src/runtime/engine.ts`), since gate 2 cut OMP and Devin as unused (G1.6, G1.7). The ground for it is there:
+  the jobs' records, tickets, reviews, land and the owner channel hold nothing of Pi's, a record's route names its engine,
+  and Pi's API is declared in one module (T-32, `src/runtime/pi-api.ts`). Tied to Pi are the nine hooks (about 4,800 lines),
+  root's install and the bridge; tied to Herdr are the job tabs, `limen open`, `limen diff` and the GitHub module's prompt.
+  (3) **The session's proposal for RM-03**, open there: three seams, each declared by what Limen needs and not by what Pi
+  offers: the engine's start, the session's events (context at the start, the turn cue, a steer, the wake, the end, the
+  handoff, the usage), and the window; one set of contract tests that every adapter passes, so a missing function shows
+  before a switch; and one second adapter, Claude Code without Pi, since a seam with one user is unproven. Engines nobody
+  uses are not built (YAGNI, z. 38; G1.6, G1.7 stand). The trial of T3 Code (D-303, D-304) is the window seam's second
+  user, so its form (B) comes after this seam. Check: `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7327,7 +7342,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-304 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-305 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
