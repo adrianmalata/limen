@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-302, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
+(D-001–D-303, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
 ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
@@ -4123,6 +4123,21 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `review-verdict.mjs` had rejected (its own copy was cut), D-301 (1)'s fault again: the batch gets a commit command that
   itself refuses without a consistent verdict, since the rule in prose failed twice in one day. Check: `R-274-pi-1.11/outcome.md`
   → Open points; `evidence/context-share-warning/review.md`; `## State` → Next 1.
+- 2026-12-26 D-303 (Adrian asked "herdr czy T3 Code?" for the seat, then: "nie upieram się przy Pi, koszty przejścia z Herdr+Pi
+  na T3 Code też są dla mnie bez znaczenia. Najważniejsze dla mnie jest tylko tyle, żeby nie utracić żadnej
+  funkcjonalności `limen-adrian` (jak można zyskać, to okej)"; the rest settled by `limen-rebuild-138` under D-183 and D-186,
+  his to overturn): (1) **Herdr stays** as the coordinator's window. (2) **The batch of D-297 (2) gets a trial of T3 Code**
+  (`pingdotgg/t3code`) as that window, in limen-scratch, with Herdr kept beside it; Limen moves only if every function
+  below is shown to survive, which is his criterion. His words settle it: the cost does not count, a loss is excluded by the
+  condition, a gain is welcome; so Q-202, which the session had sent without D-250's check, is withdrawn. Read in T3 Code's
+  documents of 2026-12-26 and in Pi 1.11.0's sources, nothing run: only the coordinator's window and process would change,
+  since jobs run apart from it. To show: a wake that reaches a coordinator whose idle session T3 Code has ended (`t3 thread
+  send` can start a turn from outside); the handoff into a new session; the start through Limen (root's Pi, the hooks, the
+  scope, the registration) as T3 Code's own command for Pi; the hidden context message and the turn cue; the tabs of job
+  logs, `limen open`, `limen diff` and the GitHub module's prompt without Herdr. Already known: Pi draws no footer of a hook
+  outside its own terminal interface (`dist/modes/rpc/rpc-mode.js`, `setFooter`), so the status line needs another form there.
+  Whether the engine stays Pi is open in the trial. Gains: a phone and browser client, a view of the changes. Rejected: the
+  move now, since those points are unproven; no trial, since he welcomes a gain. Check: `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7290,7 +7305,7 @@ newest job; M-14: 2.5–3.9 s from a coordinator's start to its context message 
 from spawn to process the start queue's spacing. **a1.1.0 is deployed; the projects may resume.**
 2026-12-23, after 13:08 UTC, read by Adrian: block `reboot` 15/2/1, the daily steps of the four projects ran since the
 deployment; its 2 FAILs, and 6 of the 15 of block `coordinator` (56/15/17), are the ended coordinators of limen-scratch and
-limen-group-proof (whether Adrian closed them is asked); 5 are the known ones; 4 need a running job, and none ran, so
+limen-group-proof, which Adrian closed himself; 5 are the known ones; 4 need a running job, and none ran, so
 they stay unread. The projects work on a1.1.0: ledger's F023 and synchronizer's F033 reached their reviews.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
@@ -7298,7 +7313,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-302 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-303 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
