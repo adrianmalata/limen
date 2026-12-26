@@ -4166,7 +4166,14 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   handoff, the usage), and the window; one set of contract tests that every adapter passes, so a missing function shows
   before a switch; and one second adapter, Claude Code without Pi, since a seam with one user is unproven. Engines nobody
   uses are not built (YAGNI, z. 38; G1.6, G1.7 stand). The trial of T3 Code (D-303, D-304) is the window seam's second
-  user, so its form (B) comes after this seam. Check: `repair-mode/plan.md`, RM-03.
+  user, so its form (B) comes after this seam. (4) His next idea, the same day: "Limen jako koordynator i joby na
+  różnych silnikach?" It fits the code better than one switch for all: the coordinator and its jobs meet only in files and
+  `limen` commands (records, results, wakes), and share one hook of four each (`src/runtime/hook-set.ts`: `wake`,
+  `communication`, `statusline`, `handoff` against `finish`, `steering`, `communication`, `rate-limit`). So the proposal of
+  (3) becomes an engine per role, in `routes.json` beside the model, with two sets of contract tests, and the jobs' side
+  comes first, as the smaller one, with the reviewer as its first user. To settle there: `limen continue` stays on the
+  engine whose session it continues; each engine needs a login of its own, its hosts on the egress list and its reader of
+  usage. Check: `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
