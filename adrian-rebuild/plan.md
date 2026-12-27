@@ -4188,7 +4188,10 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   escalation. (3) **The session's proposal for RM-03**: a page of the open questions with their options, served by the seat on
   Tailscale alone, that the alert leads to, and an answer that goes through the owner channel as an action of its own, so
   the coordinator gets it as the owner's word and no new party sees the question (D-305 (5)). It is smaller than the
-  coordinator on T3 Code and needs neither it nor another engine, so it comes before them. Check: `repair-mode/plan.md`,
+  coordinator on T3 Code and needs neither it nor another engine, so it comes before them. (4) In the meantime, since
+  2026-12-27, he answers from his phone: SSH over Tailscale to the agents' account with a key of the phone's own, limited to
+  the tailnet, then `herdr` (his words: "działa elegancko"); `land-owner` stays on his computers, as G2's B1″ has it. How
+  often that is too little tells RM-03 how much (3) is worth. Check: `repair-mode/plan.md`,
   RM-03.
 ### Gate 2 §2, copied
 
