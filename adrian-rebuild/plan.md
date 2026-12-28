@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-306, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
+(D-001–D-307, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
 ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
@@ -4193,6 +4193,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   the tailnet, then `herdr` (his words: "działa elegancko"); `land-owner` stays on his computers, as G2's B1″ has it. How
   often that is too little tells RM-03 how much (3) is worth. Check: `repair-mode/plan.md`,
   RM-03.
+- 2026-12-28 D-307 (Adrian: "limen-adrian nie ma cruise-control? wydawało mi się, że kiedyś o tym gadaliśmy, że ma to być
+  część audytu po zrobieniu kamienia milowego"; settled by `limen-rebuild-138` as material of the batch, his to overturn):
+  no record holds "cruise"; what he remembers is read as the **course check** (D-259) at a project's milestone. (1) **State**:
+  the product has nothing at a milestone's close; the course check is planned for the repair-rebuild mode alone (RM-37);
+  the retro waits outside that plan (D-193, D-195, S-4); and the milestone review of his analysis of 2026-11-15
+  (`input/petla-uczenia-2026-11-15.md` §11, the tool `milestone-review`) stands in no decision and no plan, so it was lost.
+  (2) **Material for RM-03**: one close of a project's milestone in three parts, each its own to accept or reject: the
+  review (each criterion of the milestone has code and a test, the docs match the code), the course check (each sentence
+  of the project's vision closer, unchanged or further, and the work that serves none), and the retro of D-193. The
+  first two read with a fresh reader and end in findings he or a ticket settles; RM-37's reader and the quality pass are
+  the parts to reuse. Check: `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7368,7 +7379,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-306 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-307 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
