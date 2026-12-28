@@ -8,7 +8,8 @@ RM-NN są robocze (numery R-NNN dostaną przy starcie partii). -->
 
 Written by `limen-rebuild-137` on 2026-12-21 under D-297, at `baa5b300` (Limen a1.0.1 plus records). It waits for the
 batch of Limen work that Adrian starts, which also holds the fixes from the projects' remarks and his v1.x topics
-(D-297 (2)). Nothing here is built before that. Evidence: `../evidence/setup-review/report.md` ("the review") and its
+(D-297 (2)). Nothing here is built before that. The release numbers of §6 were written before a1.1.0 went to Pi 1.11.0
+(D-300), so each stage's tag moves on by one when the batch starts. Evidence: `../evidence/setup-review/report.md` ("the review") and its
 four sources A–D.
 
 **Where the references live.** D-NNN, V-N, M-NN and "9.1" (the measurements on the projects' first work): `../plan.md`
@@ -235,7 +236,7 @@ numbers assume that nothing else is released first. Every ticket changes its own
 |---|---|---|---|---|---|
 | RM-01 | The batch's branch, and the `pre-push` hook for it and for each release's `main` | D-282 (3), `Next` 2 | — | S | delegated |
 | RM-02 | D-295's texts: `SECURITY.md`, `githubMain` in `seat-check.mjs`, the clone before the narrowed token in `agent-setup.md` | D-295 | RM-01 | S | delegated |
-| RM-03 | One intake of the batch: the projects' remarks, his v1.x file, N-1–N-4, the A-073 and A-100 remainders, the two window candidates, the open points and notes of gate 5.9, a1.1.0's open points (D-302) and the trial of T3 Code in its two forms (D-303, D-304) the independence from one engine and one window (D-305) the owner's answers from the phone (D-306) and the close of a project's milestone (D-307); each gets a ticket, a merge into an RM ticket or a rejection with a revisit signal | D-297 (2), D-296 (5), T-17 | RM-01 | M | pair |
+| RM-03 | One intake of the batch: the projects' remarks, his v1.x file, N-1–N-4, the A-073 and A-100 remainders, the two window candidates, the open points and notes of gate 5.9, a1.1.0's open points (D-302) and the trial of T3 Code in its two forms (D-303, D-304), the independence from one engine and one window (D-305), the owner's answers from the phone (D-306) and the close of a project's milestone (D-307); each gets a ticket, a merge into an RM ticket or a rejection with a revisit signal | D-297 (2), D-296 (5), T-17 | RM-01 | M | pair |
 
 RM-03 also reads 9.1's results and the revisit counts (new tests that pass at the base, Checks that changed with no
 change to their files) and re-checks every size and fact of this plan against the code of that day.
