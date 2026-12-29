@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-307, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
+(D-001–D-308, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
 ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
@@ -4204,6 +4204,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   of the project's vision closer, unchanged or further, and the work that serves none), and the retro of D-193. The
   first two read with a fresh reader and end in findings he or a ticket settles; RM-37's reader and the quality pass are
   the parts to reuse. Check: `repair-mode/plan.md`, RM-03.
+- 2026-12-29 D-308 (Adrian, from his work on the projects: asked near the handoff limit, the coordinator answers in the
+  old session, then hands off, and "ja nie widzę to co mi wcześniej napisał bo okienko przeskakuje"; settled by
+  `limen-rebuild-138` as material of the batch, his to overturn): (1) **The cause, read in the code**: the reminder comes
+  before the run that answers him (`hook/handoff.ts`, `before_agent_start`), so the answer and the `handoff` call share one
+  turn, and the new session opens at that turn's settle, with nothing of the old one on the screen but the note's path.
+  (2) **Material for RM-03**: the new session shows him the owner's last question and the answers after it, as an entry
+  outside the model's context (T-15's form of a footer entry), or waits for his next message when the turn answered him.
+  (3) In the meantime a small script on the agents' account prints the end of the previous session from its file, by the
+  new session's `parentSession`. Check: `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7379,7 +7388,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-307 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-308 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
