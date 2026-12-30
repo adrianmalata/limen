@@ -1,8 +1,8 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-313, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 280 ticketów
+(D-001–D-314, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 280 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-16, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 30.12.2026: 280 z 280
-ticketów zamkniętych; etap 11 (a1.1.1, przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) zamknięty, przed zgodą Adriana na `main` i okno (Q-203); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
+ticketów zamkniętych; etap 11 (a1.1.1, przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) zamknięty, okno wdrożenia 31.12 o 8:00 (D-314); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
 działa a1.1.0 (44dfc5dd), wdrożony 22.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
 wznowieniu projektów i praca po przebudowie, którą zaczyna Adrian. -->
@@ -4270,6 +4270,14 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `52783129871`; from now on a session's start reads `gh run list`. Rejected: a1.1.1 at `83d865eb`, before R-279, whose run is
   green, for about 90 minutes sooner: D-312 rejected R-278's green run as enough, and `main`'s own run would meet both
   bugs (the independent check of Q-203's draft, D-250 (4) (b)). Check: `audit.md` → A-127; `repair-mode/plan.md`, RM-03.
+- 2026-12-30 D-314 (Adrian, about 21:30: "Będziemy wdrażać jutro rano o 8:00", to Q-203, asked by `limen-rebuild-140` with a
+  push; the sheet `.night/sheets/Q-203.md` version 5 after its D-250 (4) (b) check): option (a) at the hour he names: a1.1.1
+  (`e1389bdf`) goes to the seat on 2026-12-31 from 8:00 his time. He gave no letter; only (a) takes an hour, and the question
+  made (a) the consent to the `pre-push` hook's change and to the move of the public `main` to that commit, so both are done the evening
+  before. Rejected with it: (b) a pause of his own; (c) with the batch of D-297. The runbook
+  `.night/seat-a1.1.1-runbook.md` was read against the code by a fresh reader (2 blocking remarks, a handoff that does not
+  reach the session `limen start` opens and a rollback without its copy, and 11 minor; fixed). Check:
+  `evidence/main-release-push-a1.1.1/`; `## Deployment` → After stage 11.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7439,22 +7447,23 @@ commits before it ended `success`. **The close of stage 11 (a1.1.1)**, Next 1: (
 R-280's commit: 4676/4676, tools 882/882, M-10 1650.4 s (`evidence/gate-time-a1.1.1.md`; a1.1.0 1688.4 s); M-01 there
 unchanged for every role against a1.1.0 (`evidence/context-size-a1.1.1.md`); GitHub's run `52816946558` for the same commit:
 `success`, 4667 pass, 0 fail, 9 skipped, `npm run check` 24 min 21 s; (c) this commit, `Stage 11: close (a1.1.1)`, with the
-local tag `a1.1.1`. Then (d): the checks of Q-203's sheet and of the runbook, and the question to Adrian.
+local tag `a1.1.1`. (d) Q-203's sheet and the
+runbook were checked by two fresh readers and fixed; Adrian chose the window: 2026-12-31 at 8:00 (D-314). (e) The `pre-push`
+hook lets `main` move to `a1.1.1` (`evidence/main-release-push-a1.1.1/`); GitHub's run
+`52821800809` for `e1389bdf` itself ended `success`; the push of `main` follows that commit.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-313 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-314 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. **The work now: a1.1.1** (D-309–D-313), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
+1. **The work now: a1.1.1** (D-309–D-314), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
    (a)–(c) `done`: R-280, the closing gate with GitHub's run, and `Stage 11: close (a1.1.1)` with the local tag `a1.1.1`, whose
-   SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) Q-203, the consent for
-   `main` and the time of the window: the draft `.night/sheets/Q-203.md` gets the SHA and an independent check (D-250 (4)
-   (b)) before it is asked. (e) After his (a) or (b): the `Tools:` change of the `pre-push` hook's release SHA, in the form of
-   `evidence/main-release-push-a1.1.0/`, with a review; the push of `main` by fast-forward. (f) The window by the draft
-   `.night/seat-a1.1.1-runbook.md` (11.1–11.4), read against the code by a fresh reader first; M-16's `after` with the same
+   SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) The push of
+   `main` by fast-forward to `a1.1.1`; `git ls-remote origin refs/heads/main` says whether it is done. (f) **The window, 2026-12-31 at 8:00**, by
+   `.night/seat-a1.1.1-runbook.md` (11.1–11.4), one step at a time, each after the read of the output before it (D-234); M-16's `after` with the same
    block as 11.0's. 11.0 is done.
    **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
@@ -7466,7 +7475,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
    and A-100 remainders (`evidence/rebuild-review/`, D-296 (5)), the window's two candidates (`limen-rebuild-136`'s entry),
    the 44 open points and 87 open notes of `evidence/gate-5.9-inventory.md` (D-285 (8)), the projects' remarks and
    Adrian's v1.x file (D-260 (3)). Nothing of it is built before.
-2. The `pre-push` hook lets through only `limen-a1.1.0` (D-300) and `main` at `a1.1.0`'s SHA: any further push of `main`,
+2. The `pre-push` hook lets through only `limen-a1.1.0` (D-300) and `main` at `a1.1.1`'s SHA: any further push of `main`,
    and work on a new branch after the rebuild, needs a `Tools:` change of it first, Adrian's to decide with that work;
    9.1's work in `adrian-rebuild/` goes on the branch of the work then.
 3. 9.1's measurements on the projects' first work after the resumption, in a session on the branch of the work then, with Adrian,
