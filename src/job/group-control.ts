@@ -206,9 +206,11 @@ async function validateGroupStart(
 	}
 	const settings = { ...flags, ...groupTeams(teamRoutes(root)) };
 	checkGroupPacket(root, feature, settings.teams);
+	// Only a stopped or closed run is a prior one. An open run in this list was written by another start since the held
+	// fact was read, so the re-check of that fact under the lock answers it with STATE_CHANGED (A-127, T-38 (2)).
 	await assertPriorRunsEnded(
 		root,
-		(await runs(root)).filter((run) => run.feature === feature),
+		(await runs(root)).filter((run) => run.feature === feature && (run.stopped || run.closed)),
 	);
 	for (const team of Object.keys(options.teamSelections)) {
 		if (!settings.teams.includes(team)) {

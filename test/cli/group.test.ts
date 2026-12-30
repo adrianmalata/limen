@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { after, before, describe, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -1870,6 +1870,58 @@ test("two concurrent activations by the coordinator start one roster in one grou
 		],
 	);
 	await coordinator.end(t.signal);
+});
+
+/**
+ * A PATH whose `git` moves the folder `from` to `to` at the first check that a commit holds the ticket of `FEATURE`,
+ * then passes every call to the project's git. A group start makes that check after its first list of the runs and
+ * before its second, so the run in `from` appears between the two, by no clock and with nothing that waits.
+ */
+async function pathWithRunBetweenLists(p: TestProject, from: string, to: string): Promise<string> {
+	const folder = join(p.parent, "git-between-lists");
+	await mkdir(folder);
+	const script = [
+		"#!/bin/sh",
+		`case "$1 $3" in "cat-file "*":${FEATURE}/ticket.md") [ ! -d '${from}' ] || mv '${from}' '${to}' || exit 1 ;; esac`,
+		`PATH='${p.env.PATH}' exec git "$@"`,
+	];
+	await writeFile(join(folder, "git"), `${script.join("\n")}\n`, { mode: 0o755 });
+	return `${folder}:${p.env.PATH}`;
+}
+
+// A-127, T-38 (2): a run another start wrote after this one found none is open, not a prior run whose members must be
+// over, so the re-check under the lock ends this start, and the same command goes on with that run.
+test("STATE_CHANGED: group start that another start's open run with a live member overtakes between its two lists of the runs exits 3, names the same start in next, and leaves the snapshot identical to one with that run alone", async (t) => {
+	const p = await groupProject(t);
+	const { id } = await partialRun(p);
+	await writeRecord(join(p.root, ".limen/jobs", MEMBER), { state: "running", transitions: RAN.slice(0, 2) });
+	const written = groupFolderOf(p, id);
+	const before = snapshot(p.root);
+	const aside = join(p.parent, "other-start");
+	await rename(written, aside);
+	const env = { ...COORDINATOR, PATH: await pathWithRunBetweenLists(p, aside, written) };
+	const run = limen(p, ["group", "start", FEATURE], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), readdirSync(join(p.root, ".limen/groups")), snapshot(p.root)],
+		[3, { class: "transient", code: "STATE_CHANGED", next: `limen group start ${FEATURE}` }, [id], before],
+		run.stderr,
+	);
+});
+
+// A stopped or closed run makes room for a new one only once its members are over: a live one still writes its worktree.
+test("GROUP_RUN_LIVE: group start after a stopped or a closed run whose member still runs exits 1, names that run's status in next, and leaves the snapshot identical", async (t) => {
+	const p = await groupProject(t);
+	await writeRecord(join(p.root, ".limen/jobs", MEMBER), { state: "running", transitions: RAN.slice(0, 2) });
+	for (const ended of [{ stopped: true }, { closed: true }]) {
+		const { id } = await partialRun(p, ended);
+		const before = snapshot(p.root);
+		const run = limen(p, ["group", "start", FEATURE], { env: COORDINATOR });
+		assert.deepEqual(
+			[run.status, readOutcome(run), outputText(run).includes("is not over (its state is running)"), snapshot(p.root)],
+			[1, { class: "refused", code: "GROUP_RUN_LIVE", next: `limen group status ${id}` }, true, before],
+			`${JSON.stringify(ended)}: ${run.stderr}`,
+		);
+	}
 });
 
 test("a member's finish completes while another process holds the group lock; its lifecycle event follows once it frees", async (t) => {

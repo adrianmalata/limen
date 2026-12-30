@@ -2283,3 +2283,11 @@ entries below stay as they were committed):
 - Measurement: measured
 - Commit: R-279
 - Rollback: git revert $(git log --format=%H --grep='^R-279:' limen-a1.1.0 --)
+
+## 2026-12-30 R-280 A group start takes no open run for a prior one
+- What: `src/job/group-control.ts` (`validateGroupStart` requires only stopped or closed runs to be over), `test/cli/group.test.ts`
+- Why: A-127, D-313
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-280.gate` → exit 0 (4676/4676, tools 882/882); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-280.fails` → exit 0; review PASS in round 1
+- Measurement: measured
+- Commit: R-280
+- Rollback: git revert $(git log --format=%H --grep='^R-280:' limen-a1.1.0 --)

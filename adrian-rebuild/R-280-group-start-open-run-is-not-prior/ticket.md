@@ -1,7 +1,6 @@
 <!-- PL: Ticket R-280 (etap 11, a1.1.1, znalezisko A-127, D-313): gdy dwa `limen group start` tego samego ticketu biegną naraz,
 drugi może dostać odmowę `GROUP_RUN_LIVE`, bo uruchomienie zapisane przez pierwszy bierze za wcześniejsze. Po zmianie
-kończy się, jak powinien, kodem `STATE_CHANGED` z tym samym poleceniem w `next`. Stan: napisany 30.12 przez
-`limen-rebuild-139`, gotowy. -->
+kończy się, jak powinien, kodem `STATE_CHANGED` z tym samym poleceniem w `next`. Stan: zamknięty 30.12. -->
 
 # R-280 A group start takes no open run for a prior one
 Vision: V-1
