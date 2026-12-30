@@ -2267,3 +2267,11 @@ entries below stay as they were committed):
 - Measurement: unmeasured (plan.md → Measurement: M-16, at step 11.3)
 - Commit: R-277
 - Rollback: git revert $(git log --format=%H --grep='^R-277:' limen-a1.1.0 --)
+
+## 2026-12-30 R-278 Background scopes give way to the coordinators on the CPU
+- What: `src/platform/linux.ts` (`startInScope` sets `CPUWeight=20`, a coordinator's scope keeps the default), `src/platform/platform.ts`, `docs/jobs.md`, `test/test-project.ts`, `test/runtime/launcher.test.ts`, `test/job/criteria-runs.test.ts`, `test/cli/group.test.ts`, `test/cli/spawn.test.ts`
+- Why: D-310
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-278.gate` → exit 0 (4673/4673, tools 882/882); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-278.fails` → exit 0; review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-16, at step 11.3)
+- Commit: R-278
+- Rollback: git revert $(git log --format=%H --grep='^R-278:' limen-a1.1.0 --)

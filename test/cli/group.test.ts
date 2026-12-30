@@ -2168,7 +2168,7 @@ test("a second group runs two routes through draft, critique and final, and the 
 	// A-029: a team's job's end starts the next round in a systemd user scope of its own, so the end of the
 	// member's scope, which follows, does not end it, and the rounds above ran.
 	const advances = scopeCalls(p, "systemd-run").filter((words) => words.endsWith(` group advance ${second}`));
-	const ownScope = /^--user --scope --quiet --collect --unit=limen-run-[0-9a-f]{8}\.scope -- /;
+	const ownScope = /^--user --scope --quiet --collect --unit=limen-run-[0-9a-f]{8}\.scope --property=CPUWeight=20 -- /;
 	assert.ok(advances.length > 0 && advances.every((words) => ownScope.test(words)), advances.join("\n"));
 	await coordinator.end(t.signal);
 });

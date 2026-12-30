@@ -1,7 +1,7 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
 (D-001–D-311, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 278 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-16, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 30.12.2026: 277 z 278
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 30.12.2026: 278 z 278
 ticketów zamkniętych, otwarty jest etap 11 (a1.1.1, przycięcia na seacie: R-277, R-278); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
 działa a1.1.0 (44dfc5dd), wdrożony 22.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
@@ -4969,7 +4969,7 @@ Columns:
 | R-275 | `limen start <project folder>` starts a project's coordinator | 10 | T-18, D-300 | — | S | delegated | night | — | — | 10.3 | done |
 | R-276 | `limen init` proposes Claude Opus 5.6 | 10 | D-300 | R-274 | S | delegated | night | — | — | 10.1 | done |
 | R-277 | The wake hook's watch skips each job's temporary folder | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | done |
-| R-278 | Background scopes give way to the coordinators on the CPU | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | active |
+| R-278 | Background scopes give way to the coordinators on the CPU | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | done |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -7411,7 +7411,8 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 stage 11 (a1.1.1) and wrote the tickets R-277 and R-278 with the facts of D-311; R-277 is
 `done` (gate 4673/4673, tools 882/882, review PASS in round 2; round 1 corrected two comments: Node holds one inotify
 watch per folder, none per file). Adrian read 11.0 on the seat: the `cpu` controller is there, and the coordinator took
-86 % of a core at load 13.84 (M-16). R-278 is in work.
+86 % of a core at load 13.84 (M-16). R-278 is `done` (gate 4673/4673, tools 882/882, review
+PASS in round 1). The close of stage 11 is in work.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =

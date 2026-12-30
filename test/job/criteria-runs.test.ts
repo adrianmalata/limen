@@ -78,6 +78,7 @@ function wholeOutput(p: TestProject, job: string, tip: string, id: string): stri
 
 // A-031 (3), (6), (7), R-159 Decisions 2, 4, 5 and 8: the run starts at the job's end, takes the ticket's Checks in the
 // order of their IDs' numbers, then the gate, each in a scope of its own, in a worktree at the tip that is not the job's.
+// D-310: under contention the runner's scope and each of theirs give way to a coordinator's on the CPU.
 test("limen criteria: a worker's done end runs each Check in ID order, then the gate as AC-gate, at its tip in a worktree of its own, each in its own scope", async (t) => {
 	const p = await fresh(t);
 	await checkedTicket(p, [
@@ -91,6 +92,7 @@ test("limen criteria: a worker's done end runs each Check in ID order, then the 
 	const [second, tenth, gate] = run.results;
 	const [head, where] = (second?.tail ?? "").split("\n");
 	const scoped = scopeCalls(p, "systemd-run").filter((line) => / -- \/bin\/sh -c /.test(line));
+	const runner = scopeCalls(p, "systemd-run").find((line) => line.includes(`--unit=${run.runner.unit} `));
 	const units = scoped.map((line) => /--unit=(\S+)/.exec(line)?.[1]);
 	assert.deepEqual(
 		{
@@ -108,7 +110,8 @@ test("limen criteria: a worker's done end runs each Check in ID order, then the 
 				new Set(units).size,
 				units.every((unit) => /^limen-run-[0-9a-f]{8}\.scope$/.test(unit ?? "")),
 			],
-			started: scopeCalls(p, "systemd-run").some((line) => line.includes(`--unit=${run.runner.unit} `)),
+			started: runner !== undefined,
+			weighted: [runner, ...scoped].map((line) => line?.includes(" --property=CPUWeight=20 -- ")),
 			left: git(p.root, "worktree", "list").includes(".criteria-"),
 		},
 		{
@@ -127,6 +130,7 @@ test("limen criteria: a worker's done end runs each Check in ID order, then the 
 			runner: [true, 1],
 			scopes: [3, 3, true],
 			started: true,
+			weighted: [true, true, true, true],
 			left: false,
 		},
 	);

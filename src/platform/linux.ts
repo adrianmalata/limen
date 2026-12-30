@@ -50,6 +50,12 @@ import type {
 const COMMAND_NAME_TIMEOUT_MS = 2_000;
 /** The program that starts a command in a new systemd user scope, in place, so that the command keeps its pid. */
 const SYSTEMD_RUN = "systemd-run";
+/**
+ * The CPU weight of every scope Limen starts in the background; a coordinator's scope keeps systemd's default of 100. It
+ * is a priority under contention, so that a coordinator still answers its owner while a job's tests run (D-310), and no
+ * budget (T-43): while a core is free it takes nothing from the scope.
+ */
+const BACKGROUND_CPU_WEIGHT = 20;
 /** The program that asks the user manager to end a scope. */
 const SYSTEMCTL = "systemctl";
 /** The cgroup v2 hierarchy, where a scope's readings are; the test knob LIMEN_CGROUP_ROOT names another folder. */
@@ -258,15 +264,17 @@ function signalTarget(target: number, signal: NodeJS.Signals | 0): SignalResult 
 
 /**
  * The words of systemd-run that run a command in place in the new user scope `unit`, quietly, and collect the scope
- * once it ends, a failed one too, so a later start may take the same name; the command follows them.
+ * once it ends, a failed one too, so a later start may take the same name; `properties` are the words that set the
+ * scope's properties, and the command follows them all.
  */
-function scopeWords(unit: string): string[] {
-	return ["--user", "--scope", "--quiet", "--collect", `--unit=${unit}`, "--"];
+function scopeWords(unit: string, ...properties: readonly string[]): string[] {
+	return ["--user", "--scope", "--quiet", "--collect", `--unit=${unit}`, ...properties, "--"];
 }
 
 /**
  * The argv that runs `command` in place in the new user scope `unit`: systemd-run, as this process's or the given
- * environment's PATH finds it, with `scopeWords`, then the command. Its caller runs it and waits for it.
+ * environment's PATH finds it, with `scopeWords` and no property, then the command. Its caller runs it and waits for
+ * it.
  */
 function scopedCommand(unit: string, command: readonly [string, ...string[]]): readonly [string, ...string[]] {
 	return [SYSTEMD_RUN, ...scopeWords(unit), ...command];
@@ -275,12 +283,14 @@ function scopedCommand(unit: string, command: readonly [string, ...string[]]): r
 /**
  * A start in the new user scope `start.unit`: systemd-run asks the user manager for the scope, moves itself into it and
  * runs the command in place, so the command keeps the pid and the process group that `detached` gives it, and
- * `--collect` removes the scope once it ends, a failed one too. It resolves only once the command runs, so in its new
- * scope: until then the process sits in its starter's cgroup, and the end of a job's scope would end it there. A host
- * whose user manager does not run fails here. The command's output goes to `start.output` when given, else nowhere.
+ * `--collect` removes the scope once it ends, a failed one too. The scope's CPU weight is `BACKGROUND_CPU_WEIGHT`. It
+ * resolves only once the command runs, so in its new scope: until then the process sits in its starter's cgroup, and the
+ * end of a job's scope would end it there. A host whose user manager does not run fails here. The command's output goes
+ * to `start.output` when given, else nowhere.
  */
 async function startInScope(start: ScopedStart): Promise<ScopedProcess> {
-	const child = spawn(SYSTEMD_RUN, [...scopeWords(start.unit), start.command, ...start.args], {
+	const words = scopeWords(start.unit, `--property=CPUWeight=${BACKGROUND_CPU_WEIGHT}`);
+	const child = spawn(SYSTEMD_RUN, [...words, start.command, ...start.args], {
 		...(start.cwd === undefined ? {} : { cwd: start.cwd }),
 		detached: true,
 		stdio: start.output === undefined ? "ignore" : ["ignore", start.output, start.output],

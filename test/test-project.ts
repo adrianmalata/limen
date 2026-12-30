@@ -320,11 +320,12 @@ export function fakeManager(): string {
 const CGROUP_OF_UNIT = "/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice";
 
 /**
- * The tests' systemd-run (T-28 (5); the seat checks the real one in `## Deployment` 3.2, 3.7 and 3.8). It takes only
- * the form Limen runs, `--user --scope [--quiet] [--collect] [--unit=<name>.scope] [--] <command>…`, and any other
- * exits 1. It logs its words, makes the scope's folder below LIMEN_CGROUP_ROOT with `SCOPE_READINGS`, and runs the
- * command in place, its pid kept, as a real scope does. The scope's processes are the command and all it starts: each
- * inherits LIMEN_CGROUP, the scope's cgroup, which `setsid` and a new parent keep and only another scope replaces.
+ * The tests' systemd-run (T-28 (5); the seat checks the real one in `## Deployment` 3.2, 3.7, 3.8 and 11.3). It takes
+ * only the form Limen runs, `--user --scope [--quiet] [--collect] [--unit=<name>.scope] [--property=CPUWeight=<n>] [--]
+ * <command>…`, and any other exits 1. It logs its words, makes the scope's folder below LIMEN_CGROUP_ROOT with
+ * `SCOPE_READINGS`, and runs the command in place, its pid kept, as a real scope does; the weight has no effect here.
+ * The scope's processes are the command and all it starts: each inherits LIMEN_CGROUP, the scope's cgroup, which
+ * `setsid` and a new parent keep and only another scope replaces.
  */
 const SYSTEMD_RUN = [
 	"#!/bin/sh",
@@ -338,6 +339,7 @@ const SYSTEMD_RUN = [
 	"\t--scope) scope=1 ;;",
 	"\t--quiet|--collect) ;;",
 	`\t--unit=*.scope) unit=$(printf '%s' "$1" | sed 's/^--unit=//') ;;`,
+	"\t--property=CPUWeight=[0-9]*) ;;",
 	"\t--) shift; break ;;",
 	`\t-*) echo "systemd-run (tests): $1 is not emulated" >&2; exit 1 ;;`,
 	"\t*) break ;;",

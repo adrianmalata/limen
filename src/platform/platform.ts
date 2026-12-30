@@ -189,13 +189,14 @@ export interface Platform {
 	/**
 	 * Starts `start.command` detached, as the leader of its own process group, in the new systemd user scope
 	 * `start.unit`, which is collected once it ends; resolves once the command runs in that scope, and rejects when it
-	 * could not start there.
+	 * could not start there. The scope has a lower CPU weight than one of `scopedCommand`, so that work in the background
+	 * gives way to a coordinator while both want the CPU (D-310).
 	 */
 	startInScope(start: ScopedStart): Promise<ScopedProcess>;
 	/**
 	 * The argv that runs `command` in place in the new systemd user scope `unit`, which is collected once it ends, for a
 	 * caller that runs it itself on its own terminal and waits for it, as the coordinator's start tool does
-	 * (seat/coordinator.ts).
+	 * (seat/coordinator.ts). The scope keeps systemd's default CPU weight, above that of one of `startInScope`.
 	 */
 	scopedCommand(unit: string, command: readonly [string, ...string[]]): readonly [string, ...string[]];
 	/**

@@ -1,7 +1,6 @@
 <!-- PL: Ticket R-278 (etap 11, a1.1.1, z D-310): praca, którą Limen uruchamia w tle we własnym scope (job, przebieg
 kryteriów i ich runner), dostaje niższą wagę CPU niż scope koordynatora, więc przy pełnym obciążeniu ustępuje mu
-procesora, a przy wolnych rdzeniach nic nie traci. To priorytet, nie budżet z T-43. Stan: napisany 30.12 przez
-`limen-rebuild-139`, gotowy. -->
+procesora, a przy wolnych rdzeniach nic nie traci. To priorytet, nie budżet z T-43. Stan: zamknięty 30.12. -->
 
 # R-278 Background scopes give way to the coordinators on the CPU
 Vision: none — the seat's response to Adrian while a job's tests run (D-309, D-310)

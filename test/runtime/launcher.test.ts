@@ -50,7 +50,8 @@ test("T-26: a run whose process left no final line is an internal failure, which
 });
 
 // A-029: the wrapper leaves the spawner's cgroup (a coordinator's Herdr pane), so --prepare, the engine, its tools and
-// whatever they detach run in the job's scope, which the job's end stops.
+// whatever they detach run in the job's scope, which the job's end stops. D-310: under contention the scope gives way
+// to a coordinator's, which keeps systemd's default weight of 100 (test/seat/coordinator.test.ts).
 test("a spawned job's wrapper starts in its own systemd user scope limen-job-<id>.scope, which its record names", async (t) => {
 	const p = await testProject();
 	t.after(() => p.cleanup());
@@ -59,7 +60,10 @@ test("a spawned job's wrapper starts in its own systemd user scope limen-job-<id
 	const unit = `limen-job-${id}.scope`;
 	assert.deepEqual(
 		[scopeCalls(p, "systemd-run").filter((words) => words.includes(unit)), jobRecord(p, id)?.scope?.cgroup],
-		[[`--user --scope --quiet --collect --unit=${unit} -- ${process.execPath} ${LIMEN}`], fakeCgroup(unit)],
+		[
+			[`--user --scope --quiet --collect --unit=${unit} --property=CPUWeight=20 -- ${process.execPath} ${LIMEN}`],
+			fakeCgroup(unit),
+		],
 	);
 });
 

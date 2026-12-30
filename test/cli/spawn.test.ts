@@ -3807,6 +3807,6 @@ test("a job's end closes its Herdr tab from a systemd user scope of its own", as
 	const tab = jobFile(p, id, "herdr/tab");
 	await until(herdr, () => named("tab", "close").some((args) => args[2] === tab), t.signal);
 	const closer =
-		/^--user --scope --quiet --collect --unit=limen-run-[0-9a-f]{8}\.scope -- \S+ --no-warnings --input-type=module --eval import \{ closeJobTab \}/;
+		/^--user --scope --quiet --collect --unit=limen-run-[0-9a-f]{8}\.scope --property=CPUWeight=20 -- \S+ --no-warnings --input-type=module --eval import \{ closeJobTab \}/;
 	assert.ok(scopeCalls(p, "systemd-run").some((words) => closer.test(words) && words.includes(jobDir(p, id))));
 });
