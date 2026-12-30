@@ -1,8 +1,8 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-312, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 279 ticketów
+(D-001–D-313, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 280 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-16, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 30.12.2026: 279 z 279
-ticketów zamkniętych, otwarty jest etap 11 (a1.1.1, przycięcia na seacie: R-277, R-278, oraz R-279); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 30.12.2026: 279 z 280
+ticketów zamkniętych, otwarty jest etap 11 (a1.1.1, przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
 działa a1.1.0 (44dfc5dd), wdrożony 22.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
 wznowieniu projektów i praca po przebudowie, którą zaczyna Adrian. -->
@@ -4258,6 +4258,18 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   redden one now and then; (4) the run on GitHub's runner for R-279's commit must end `success` before the close goes on.
   Rejected: taking R-278's run as enough when it is green, which leaves a known loss of a worker's end; a wait in the
   test. Cost: one S ticket, a gate and a run on the runner, about 90 minutes. Check: `audit.md` → A-126.
+- 2026-12-30 D-313 (settled by `limen-rebuild-139` under D-183 and D-186, as D-312 was; Adrian's to overturn): GitHub's run
+  for R-279's commit (`52800500816`) ended `failure` with one other test of the groups. As the second failure of the step it
+  is settled here, as D-291 was; a third goes to Adrian (z. 1). (1) Finding A-127 (medium, `fix`): the second of two group
+  starts at once takes the first one's run for a prior one. (2) A new ticket R-280 (stage 11, S, `delegated`): only stopped
+  or closed runs are prior ones. (3) It goes into a1.1.1 by D-312 (3)'s reason: of the 62 runs completed on the runner since
+  2026-12-20 18:10 UTC nine were red, and A-126 and A-127 account for seven. (4) The other two, each one test, go to RM-03 with
+  their causes unread: `51064477974` (`test/cli/ask.test.ts`, "T-05: a worker's job ends needs-decision when its limen ask's
+  end reaches the wrapper in one write …") and `52023571922` (`test/hook/wake.test.ts`, "a wake that enters no run is not
+  counted while a run settled less than 30 s ago …"). The sessions had recorded none of the red runs before
+  `52783129871`; from now on a session's start reads `gh run list`. Rejected: a1.1.1 at `83d865eb`, before R-279, whose run is
+  green, for about 90 minutes sooner: D-312 rejected R-278's green run as enough, and `main`'s own run would meet both
+  bugs (the independent check of Q-203's draft, D-250 (4) (b)). Check: `audit.md` → A-127; `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4672,7 +4684,8 @@ closing commit once GitHub's runner passed it.
 
 A small release from D-310, on the branch `limen-a1.1.0`, by the protocol of `## Agents`: R-277 (the wake hook's watch
 skips each job's temporary folder) and R-278 (background scopes give way to the coordinators on the CPU); from D-312,
-R-279 (the hold reads the unshared changes before the queued events, A-126), before the tag. It closes as
+R-279 (the hold reads the unshared changes before the queued events, A-126), and from D-313, R-280 (a group start takes no
+open run for a prior one, A-127), both before the tag. It closes as
 stage 10 did; `main` moves, and the seat's window opens, only with Adrian's consent asked again (D-310 (3)).
 
 ## Tickets
@@ -4982,6 +4995,7 @@ Columns:
 | R-277 | The wake hook's watch skips each job's temporary folder | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | done |
 | R-278 | Background scopes give way to the coordinators on the CPU | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | done |
 | R-279 | The hold reads the unshared changes before the queued events | 11 | A-126, D-312 | — | S | delegated | night | — | — | — | done |
+| R-280 | A group start takes no open run for a prior one | 11 | A-127, D-313 | — | S | delegated | night | — | — | — | active |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -7426,36 +7440,30 @@ watch per folder, none per file). Adrian read 11.0 on the seat: the `cpu` contro
 86 % of a core at load 13.84 (M-16). R-278 is `done` (gate 4673/4673, tools 882/882, review
 PASS in round 1). GitHub's run for R-277's commit failed in one test of the groups module: finding A-126, R-279
 (D-312), `done` (gate 4674/4674, tools 882/882, review PASS in round 1). GitHub's runs for R-278's commit and for the
-plan's commit after it ended `success`. The close of stage 11 waits: the closing gate at R-279's commit `674962df`
-is green (4674/4674, tools 882/882, 1676.8 s; its two evidence files are not committed yet), but GitHub's run for it,
-`52800500816`, ended `failure` with one other test, "two concurrent activations by the coordinator start one roster …"
-(`test/cli/group.test.ts`): `validateGroupStart` (`src/job/group-control.ts`) lists the feature's runs twice, so a run that
-another start wrote between the two reads is taken for a prior one, and the start is refused with `GROUP_RUN_LIVE`
-instead of ending in `STATE_CHANGED`; nothing is lost. By D-312 (4) and R-279's Risk that goes to Adrian: Q-203 (what
-a1.1.1 holds) and Q-204 (when its window is), sheets in `.night/sheets/`. `83d865eb`, the commit before R-279, holds R-277
-and R-278 and passed on GitHub (`52794364278`). Read on the way, in no record before: three red runs since the close of stage
-10, `51064477974` (`test/cli/ask.test.ts`, "T-05: a worker's job ends needs-decision when its limen ask's end reaches the
-wrapper in one write …"), `51064631314` (A-126's test, so A-126 showed on 2026-12-22 already) and `52023571922`
-(`test/hook/wake.test.ts`, "a wake that enters no run is not counted while a run settled less than 30 s ago …"); the
-causes of the first and the third are not read yet.
+plan's commit after it ended `success`. The closing gate at R-279's commit `674962df` passed
+(4674/4674, tools 882/882, 1676.8 s), but GitHub's run for it, `52800500816`, failed in one other group test: finding A-127,
+R-280 (D-313), whose ticket is written; then the closing gate runs again at its commit. After the close Q-203 asks Adrian for his
+consent for `main` and for the time of the window (`.night/sheets/Q-203.md`). Handover to
+`limen-rebuild-140` at 40 % of context (D-167), before R-280's implementer.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-310 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-313 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. **The work now: a1.1.1** (D-309, D-310), by the protocol of `## Agents`, on `limen-a1.1.0`: open a stage 11 for it in
-   `## Stages` and the rows R-277 and R-278 in `## Tickets`, with sources D-310; write both tickets. R-277: `watchJobs` in
-   `hook/wake.ts`; its test writes files below a job's `tmp` and shows no event and no inotify watch there, while a record's
-   change still sweeps; the `ignore` option must exist in every Node that Limen supports (24 and 26: read `docs/` and
-   Node's own documents, and name the lowest version), else watch without `tmp` another way. R-278: the scope's arguments in
-   `src/platform/linux.ts`; whether the user manager has the `cpu` controller is a seat fact (the first line of
-   `/sys/fs/cgroup/user.slice/user-<uid>.slice/user@<uid>.service/cgroup.controllers`), and a scope must start without it too.
-   Then the closing gate, the GitHub run, the hook's release SHA, and Adrian's consent for `main` and the window. In the
-   window: the coordinator's CPU and inotify count before and after, by D-309's commands. An open point to weigh in R-277:
-   the compile cache also goes with the job's folder into the archive.
+1. **The work now: a1.1.1** (D-309–D-313), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
+   (a) R-280: its ticket is written and `active`, no implementer has started; first `review-guard.mjs snapshot --git`. (b) The
+   closing gate at its commit with `gate-time.mjs --out adrian-rebuild/evidence/gate-time-a1.1.1.md` and `context-size.mjs
+   <sha> --out adrian-rebuild/evidence/context-size-a1.1.1.md`, both written over the files there, which are `674962df`'s; and
+   GitHub's run for that commit, read with `gh run view` before any text calls it green. A third failure of that step goes to
+   Adrian (D-313). (c) `Stage 11: close (a1.1.1)` with the local tag `a1.1.1`, as stage 10 closed. (d) Q-203, the consent for
+   `main` and the time of the window: the draft `.night/sheets/Q-203.md` gets the SHA and an independent check (D-250 (4)
+   (b)) before it is asked. (e) After his (a) or (b): the `Tools:` change of the `pre-push` hook's release SHA, in the form of
+   `evidence/main-release-push-a1.1.0/`, with a review; the push of `main` by fast-forward. (f) The window by the draft
+   `.night/seat-a1.1.1-runbook.md` (11.1–11.4), read against the code by a fresh reader first; M-16's `after` with the same
+   block as 11.0's. 11.0 is done.
    **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
    (2–4) and R-276 (1) and a commit command that needs a consistent verdict go into the batch (D-302). Left of it, on the seat: the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two

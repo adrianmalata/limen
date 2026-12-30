@@ -37,7 +37,7 @@ zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-
 tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
 sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288) oraz A-123 (pierwszy przebieg CI pada na runnerze
 GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290) i A-124 (`block` fake engine'a gubi
-`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312); razem fix 114,
+`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312) i A-127 (drugi z dwóch jednoczesnych startów grupy dostaje mylną odmowę, medium, R-280 po D-313); razem fix 115,
 accepted-risk 2, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
@@ -2739,6 +2739,30 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added by `limen-rebuild-139` under D-183 and D-186, as A-124 was (`plan.md` D-312). Groups are a module, off by
   default (G1.2, G1.10).
 - Decision: fix — R-279 (D-312).
+
+### A-127 The second of two group starts at once is refused for the first one's run, as if that were a prior run
+- Area: reliability
+- Severity: medium
+- Location: `src/commands/group.ts:272-278`
+- Evidence: the test "two concurrent activations by the coordinator start one roster in one group folder, …"
+  (`test/cli/group.test.ts`) failed on GitHub's runner with `GROUP_RUN_LIVE, ok` in five of the 62 runs completed from
+  2026-12-20 18:10 UTC to 2026-12-30 (`50661271447`, `50662237046`, `50674465525`, `50881456198`, `52800500816`; `gh run
+  list`), and never on the laptop. `validateGroupStart` (`src/job/group-control.ts`) lists the feature's runs twice: the
+  first list decides that no run is open, the second gives the runs whose members must be over, so a run that another
+  start wrote between the two, open and with live team jobs, refuses this start with `GROUP_RUN_LIVE` (exit 1) before the
+  runner's re-check under the lock can end it in `STATE_CHANGED` (exit 3) with its own command as `next`. At
+  `rebuild-base` the Location reads the prior runs in the same way.
+- Rule: z. 14, z. 17
+- Verdict: partial
+- Direction: only the feature's stopped or closed runs are prior ones; an open one is left to the re-check (R-280, D-313).
+- Scenario: A coordinator repeats a group start while the first one still launches; it is told that a run is not over and to
+  read its status, and not that the state changed and the same command goes on with that run. No job and no result is lost.
+- Candidates: none (found in stage 11, a CI run on GitHub's runner, 2026-12-30)
+- Status: new
+- History: Related: A-126 (the other group test that failed on the runner), T-38 (2).
+- Note: Added by `limen-rebuild-139` under D-183 and D-186, as A-126 was (`plan.md` D-313). The four earlier runs were
+  recorded nowhere before.
+- Decision: fix — R-280 (D-313).
 
 ## Pass 2: hypotheses from the owner's analysis
 
