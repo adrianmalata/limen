@@ -7426,8 +7426,18 @@ watch per folder, none per file). Adrian read 11.0 on the seat: the `cpu` contro
 86 % of a core at load 13.84 (M-16). R-278 is `done` (gate 4673/4673, tools 882/882, review
 PASS in round 1). GitHub's run for R-277's commit failed in one test of the groups module: finding A-126, R-279
 (D-312), `done` (gate 4674/4674, tools 882/882, review PASS in round 1). GitHub's runs for R-278's commit and for the
-plan's commit after it ended `success`. The close of stage 11 is in work: the closing gate at R-279's commit and GitHub's
-run for it.
+plan's commit after it ended `success`. The close of stage 11 waits: the closing gate at R-279's commit `674962df`
+is green (4674/4674, tools 882/882, 1676.8 s; its two evidence files are not committed yet), but GitHub's run for it,
+`52800500816`, ended `failure` with one other test, "two concurrent activations by the coordinator start one roster …"
+(`test/cli/group.test.ts`): `validateGroupStart` (`src/job/group-control.ts`) lists the feature's runs twice, so a run that
+another start wrote between the two reads is taken for a prior one, and the start is refused with `GROUP_RUN_LIVE`
+instead of ending in `STATE_CHANGED`; nothing is lost. By D-312 (4) and R-279's Risk that goes to Adrian: Q-203 (what
+a1.1.1 holds) and Q-204 (when its window is), sheets in `.night/sheets/`. `83d865eb`, the commit before R-279, holds R-277
+and R-278 and passed on GitHub (`52794364278`). Read on the way, in no record before: three red runs since the close of stage
+10, `51064477974` (`test/cli/ask.test.ts`, "T-05: a worker's job ends needs-decision when its limen ask's end reaches the
+wrapper in one write …"), `51064631314` (A-126's test, so A-126 showed on 2026-12-22 already) and `52023571922`
+(`test/hook/wake.test.ts`, "a wake that enters no run is not counted while a run settled less than 30 s ago …"); the
+causes of the first and the third are not read yet.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
