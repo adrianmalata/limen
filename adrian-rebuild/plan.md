@@ -7451,7 +7451,7 @@ local tag `a1.1.1`. (d) Q-203's sheet and the
 runbook were checked by two fresh readers and fixed; Adrian chose the window: 2026-12-31 at 8:00 (D-314). (e) The `pre-push`
 hook lets `main` move to `a1.1.1` (`evidence/main-release-push-a1.1.1/`); GitHub's run
 `52821800809` for `e1389bdf` itself ended `success`; GitHub's `main` moved to `e1389bdf` on
-2026-12-30 about 21:45. Adrian got the message for the two coordinators: no job whose time limit reaches past 7:50.
+2026-12-30 at 21:36, and its run there, `52835177240`, ended `success`. Adrian got the message for the two coordinators: no job whose time limit reaches past 7:50.
 Left: the window (f).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
