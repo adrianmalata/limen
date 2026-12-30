@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-309, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
+(D-001–D-310, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
 ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
@@ -4225,6 +4225,19 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   priority is no budget: it takes nothing from a job while a core is free. (3) **Material for RM-03**: the watch reads only
   what the hook needs, or the jobs' temporary files leave the watched folder; a job's scope gets a lower CPU weight. Not
   known: what of the coordinator's share is Limen's and what is Pi's drawing. Check: `repair-mode/plan.md`, RM-03.
+- 2026-12-30 D-310 (Adrian, to D-309's temporary relief and the session's words that a small release could follow: "nie
+  potrzebuję czegoś tymczasowego"; read by `limen-rebuild-138` as: the permanent fix now, not with the batch; his to
+  overturn): (1) **The cause, measured**: 259,578 of the 279,137 entries of synchronizer's `.limen/jobs` are
+  `<job>/tmp/node-compile-cache`, Node's compile cache in the job's own `TMPDIR`, which every Node process of its tests
+  fills, below the folder that the coordinator's wake hook watches recursively. On the laptop, Node 26.13.1, 400 new files a
+  second in one such folder: 4.0 % of a core with 5,000 files there, 11.7 % with 60,000, and 0.0 % with the same 60,000 once
+  `fs.watch`'s `ignore` skips the job's `tmp`. So the cost grows with the files the jobs leave. The coordinator's process on
+  the seat over 45 s: 61, 3, 6, 25, 27, 2, 2, 2 % of a core. (2) **A small release, a1.1.1**, a PATCH on the branch
+  `limen-a1.1.0` as a1.0.1 was on its own, taken out of D-297 (2)'s batch: R-277, the wake hook's watch skips each job's
+  `tmp` (S); R-278, a job's and a criteria run's scope gets a lower CPU weight than the coordinators', a priority and not
+  T-43's budget, since the load was 6–9 on 6 cores under a job's browser tests (S). (3) **His consent is asked again**
+  before `main` moves and before the seat's window, which stops the coordinators; the projects work on until then.
+  Rejected: the relief by hand at each job (his words); the batch, whose start is not set. Check: `## State` → Next 1.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7394,15 +7407,29 @@ from spawn to process the start queue's spacing. **a1.1.0 is deployed; the proje
 deployment; its 2 FAILs, and 6 of the 15 of block `coordinator` (56/15/17), are the ended coordinators of limen-scratch and
 limen-group-proof, which Adrian closed himself; 5 are the known ones; 4 need a running job, and none ran, so
 they stay unread. The projects work on a1.1.0: ledger's F023 and synchronizer's F033 reached their reviews.
+From 2026-12-26 to 2026-12-30 the session answered Adrian's questions and built nothing: D-303–D-310 hold what came of it
+(T3 Code, an engine per role, answers from his phone, a milestone's close, a handoff that hides an answer, the seat's CPU).
+Handover to `limen-rebuild-139` at 65 % of context: he had asked the session to stay while nothing was built (2026-12-26),
+and with D-310 building starts.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-309 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-310 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
+1. **The work now: a1.1.1** (D-309, D-310), by the protocol of `## Agents`, on `limen-a1.1.0`: open a stage 11 for it in
+   `## Stages` and the rows R-277 and R-278 in `## Tickets`, with sources D-310; write both tickets. R-277: `watchJobs` in
+   `hook/wake.ts`; its test writes files below a job's `tmp` and shows no event and no inotify watch there, while a record's
+   change still sweeps; the `ignore` option must exist in every Node that Limen supports (24 and 26: read `docs/` and
+   Node's own documents, and name the lowest version), else watch without `tmp` another way. R-278: the scope's arguments in
+   `src/platform/linux.ts`; whether the user manager has the `cpu` controller is a seat fact (the first line of
+   `/sys/fs/cgroup/user.slice/user-<uid>.slice/user@<uid>.service/cgroup.controllers`), and a scope must start without it too.
+   Then the closing gate, the GitHub run, the hook's release SHA, and Adrian's consent for `main` and the window. In the
+   window: the coordinator's CPU and inotify count before and after, by D-309's commands. An open point to weigh in R-277:
+   the compile cache also goes with the job's folder into the archive.
+   **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
    (2–4) and R-276 (1) and a commit command that needs a consistent verdict go into the batch (D-302). Left of it, on the seat: the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two
    job-scope lines are unread on Claude Code 2.1.355);
