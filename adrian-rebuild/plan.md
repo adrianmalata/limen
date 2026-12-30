@@ -7450,19 +7450,21 @@ unchanged for every role against a1.1.0 (`evidence/context-size-a1.1.1.md`); Git
 local tag `a1.1.1`. (d) Q-203's sheet and the
 runbook were checked by two fresh readers and fixed; Adrian chose the window: 2026-12-31 at 8:00 (D-314). (e) The `pre-push`
 hook lets `main` move to `a1.1.1` (`evidence/main-release-push-a1.1.1/`); GitHub's run
-`52821800809` for `e1389bdf` itself ended `success`; the push of `main` follows that commit.
+`52821800809` for `e1389bdf` itself ended `success`; GitHub's `main` moved to `e1389bdf` on
+2026-12-30 about 21:45. Adrian got the message for the two coordinators: no job whose time limit reaches past 7:50.
+Left: the window (f).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
-`a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
-`main` at it):
+`a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22;
+`a1.1.1` = `e1389bdf22933f030a713a93f98d033374c53a1c` on `Stage 11: close (a1.1.1)`, GitHub's `main` at it, not yet deployed):
 0. First read `## Vision` (D-259 (1)), then D-285–D-314 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. **The work now: a1.1.1** (D-309–D-314), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
    (a)–(c) `done`: R-280, the closing gate with GitHub's run, and `Stage 11: close (a1.1.1)` with the local tag `a1.1.1`, whose
-   SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) The push of
-   `main` by fast-forward to `a1.1.1`; `git ls-remote origin refs/heads/main` says whether it is done. (f) **The window, 2026-12-31 at 8:00**, by
+   SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) `done`:
+   `main` is at `a1.1.1`; read GitHub's run for it with `gh run list --branch main` before the window. (f) **The window, 2026-12-31 at 8:00**, by
    `.night/seat-a1.1.1-runbook.md` (11.1–11.4), one step at a time, each after the read of the output before it (D-234); M-16's `after` with the same
    block as 11.0's. 11.0 is done.
    **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
