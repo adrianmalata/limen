@@ -1,5 +1,5 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-308, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
+(D-001–D-309, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 10 etapów z kosztem i efektem, 276 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-15, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 22.12.2026: 276 z 276
 ticketów zamkniętych; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
@@ -4213,6 +4213,18 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   outside the model's context (T-15's form of a footer entry), or waits for his next message when the turn answered him.
   (3) In the meantime a small script on the agents' account prints the end of the previous session from its file, by the
   new session's `parentSession`. Check: `repair-mode/plan.md`, RM-03.
+- 2026-12-30 D-309 (Adrian: "ciągle mam 100% zajętości procesora przez Pi na VPS i cały czas mi laguje ten VPS, może to
+  wina Pi?"; read by him on the seat about 14:10 UTC, settled by `limen-rebuild-138` as material of the batch, his to
+  overturn): (1) **Measured**: synchronizer's coordinator took 59 % of one core of six at that moment and 11.6 % on average
+  over its 8 days; the load was 6–9 on 6 cores, with a worker's browser tests running beside it (F157), 9 GiB of memory
+  free, no swap; its process holds 5,856 inotify watches, and `.limen/jobs` holds 279,137 files and folders (ledger 71,279).
+  (2) **Two candidates in Limen's code, neither proven as the cause of the lag**: the wake hook watches the whole jobs
+  folder recursively (`hook/wake.ts`, `watchJobs`), while a job's `TMPDIR` lies in it, so each file a test writes there is an
+  event of the coordinator (on the laptop, a tree of that size with about 600 files a second cost 14.5 % of a core for the
+  watch alone); and a job's scope runs at the same priority as the coordinators, since T-43 refuses a budget per job. A
+  priority is no budget: it takes nothing from a job while a core is free. (3) **Material for RM-03**: the watch reads only
+  what the hook needs, or the jobs' temporary files leave the watched folder; a job's scope gets a lower CPU weight. Not
+  known: what of the coordinator's share is Limen's and what is Pi's drawing. Check: `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -7388,7 +7400,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22, GitHub's
 `main` at it):
-0. First read `## Vision` (D-259 (1)), then D-285–D-308 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-309 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
 1. **Done: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
