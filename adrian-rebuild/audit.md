@@ -37,7 +37,7 @@ zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-
 tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
 sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288) oraz A-123 (pierwszy przebieg CI pada na runnerze
 GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290) i A-124 (`block` fake engine'a gubi
-`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); razem fix 113,
+`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312); razem fix 114,
 accepted-risk 2, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
@@ -2712,6 +2712,33 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added by `limen-rebuild-135`; the mechanism is named without a recipe (the rebuild prompt: the repository is
   public). Adrian's answer to Q-199 (a) accepts it (`plan.md` D-295).
 - Decision: accepted-risk (Adrian, Q-199 option a, D-295) — Closing it needs TLS interception of every host, the model's API included, which puts a CA of the seat and a copy of the seat's login into every model call; a narrower interception of GitHub and npm leaves the model's API, through which the same data leaves, and a byte count catches no token; the text of `SECURITY.md` goes into the first fix of stage 9 or work after the rebuild. Revisit when: the agents' account holds data worth more than the projects' code.
+
+### A-126 A team's job that waits for its worker can end without the worker's end, shared between the hold's two reads
+- Area: reliability
+- Severity: high
+- Location: `src/job/group-events.ts:247`
+- Evidence: on 2026-12-30 the run of the check on GitHub's runner for R-277's commit (`52783129871`) ended `failure` at
+  `npm run check`: tests 4673, pass 4663, fail 1, skipped 9. The one failure, "a team's job with a worker allowance gets
+  each worker's end once, the last after its run would have ended, and runs no wait" (`test/hook/group-peer.test.ts`),
+  found the second worker's end never delivered, its receipt `queued 0`. `holdPending` (R-221, `dd3dbc5d`), which the
+  hold of a team's job asks whether anything waits, reads the queued events first and the unshared lifecycle changes
+  after; a sweep of the worker's finisher (`src/job/finalize.ts`) between the two moves the end from the second to the
+  first, so neither read sees it, and the team's job, whose workers have all ended by then, ends. At `rebuild-base` the
+  check at the Location reads the changes first, which misses nothing. Reproduced without timing, not rerun for a green
+  result (D-029): with the read of one event held on a FIFO while the sweep ran, the answer was `held: false` with the
+  end's receipt in the folder.
+- Rule: z. 14, z. 17
+- Verdict: non-compliant
+- Direction: `holdPending` reads the unshared changes before the queued events, as `batchPending` does, with a test that
+  holds a look between the two reads and fails before the change (R-279, D-312).
+- Scenario: On a loaded seat a worker of a group ends at the moment its team's job looks; the team's job closes its round
+  without that worker's result, and nothing names the end it did not hear.
+- Candidates: none (found in stage 11, a CI run on GitHub's runner, 2026-12-30)
+- Status: new
+- History: Related: A-069 (the group's deliveries), R-207 (the hold), R-221 (the count of findings, which wrote the order).
+- Note: Added by `limen-rebuild-139` under D-183 and D-186, as A-124 was (`plan.md` D-312). Groups are a module, off by
+  default (G1.2, G1.10).
+- Decision: fix — R-279 (D-312).
 
 ## Pass 2: hypotheses from the owner's analysis
 
