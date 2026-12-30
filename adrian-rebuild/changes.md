@@ -2275,3 +2275,11 @@ entries below stay as they were committed):
 - Measurement: unmeasured (plan.md → Measurement: M-16, at step 11.3)
 - Commit: R-278
 - Rollback: git revert $(git log --format=%H --grep='^R-278:' limen-a1.1.0 --)
+
+## 2026-12-30 R-279 The hold reads the unshared changes before the queued events
+- What: `src/job/group-events.ts` (`holdPending` reads the lifecycle changes before the queued events), `test/job/group-events.test.ts`
+- Why: A-126, D-312
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-279.gate` → exit 0 (4674/4674, tools 882/882); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-279.fails` → exit 0; review PASS in round 1
+- Measurement: measured
+- Commit: R-279
+- Rollback: git revert $(git log --format=%H --grep='^R-279:' limen-a1.1.0 --)

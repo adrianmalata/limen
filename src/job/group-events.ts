@@ -426,13 +426,16 @@ async function batchPending(identity: GroupIdentity, now: number): Promise<boole
  * What waits for the hold of `identity` at `now`: whether a lifecycle change that no sweep shared yet or an eligible
  * event the hold's delivery takes may wait, and the ids of the eligible findings of teams and workers. It reads
  * without the group's lock, so a hold whose look skipped a held lock tells a batch behind the lock from none (R-207
- * Decision 5), and a hold takes the lock only when an event it gives or a finding it has not counted waits (R-221).
+ * Decision 5), and a hold takes the lock only when an event it gives or a finding it has not counted waits (R-221). It
+ * reads the changes before the events: a sweep of another process, such as a worker's own finisher, moves a member's
+ * end from the one to the other, so the other order can miss an end shared between the two reads (A-126).
  */
 export async function holdPending(identity: GroupIdentity, now = Date.now()): Promise<HoldPending> {
 	const current = await readRun(identity.run.root, identity.run.id);
+	const changes = await lifecycleChanges(current);
 	const eligible = await eligibleEvents(identity, now);
 	return {
-		held: (await lifecycleChanges(current)).length > 0 || eligible.some(({ event }) => heldKind(event)),
+		held: changes.length > 0 || eligible.some(({ event }) => heldKind(event)),
 		findings: eligible.flatMap(({ event }) => (memberFinding(event) ? [event.id] : [])),
 	};
 }

@@ -1,7 +1,6 @@
 <!-- PL: Ticket R-279 (etap 11, a1.1.1, znalezisko A-126, D-312): gdy job zespołu grupy czeka na koniec swojego workera,
 jego hak czyta najpierw kolejkę zdarzeń, a potem zmiany stanu, więc koniec workera zapisany między tymi odczytami znika
-mu z oczu i job zespołu kończy się bez niego. Poprawka odwraca kolejność odczytów. Stan: napisany 30.12 przez
-`limen-rebuild-139`, gotowy. -->
+mu z oczu i job zespołu kończy się bez niego. Poprawka odwraca kolejność odczytów. Stan: zamknięty 30.12. -->
 
 # R-279 The hold reads the unshared changes before the queued events
 Vision: V-3

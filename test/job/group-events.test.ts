@@ -1,20 +1,29 @@
 // src/job/group-events.ts: what one delivery of a group's events holds, and its form, a header line and a JSON line;
-// what a hold's delivery holds, which findings a member left unread (R-221), and how a share and a delivery end on a
-// group that changed or on a damaged file.
+// what a hold's delivery holds and what its look finds waiting while a sweep runs (R-279), which findings a member left
+// unread (R-221), and how a share and a delivery end on a group that changed or on a damaged file.
 import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { arrayOf, at, numberIn, object, optionalFields, string, type Validator } from "../../src/boundary.ts";
-import { acceptBatch, type GroupEvent, shareEvent, unreadFindings } from "../../src/job/group-events.ts";
+import {
+	acceptBatch,
+	type GroupEvent,
+	holdPending,
+	shareEvent,
+	syncLifecycle,
+	unreadFindings,
+} from "../../src/job/group-events.ts";
 import { COORDINATOR_RECIPIENT, type GroupIdentity, type GroupRun, groupPath } from "../../src/job/group-registry.ts";
 import { validated } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { checkedJson } from "../checked-json.ts";
 import { snapshot } from "../snapshot.ts";
-import { repository } from "../test-project.ts";
+import { repository, writeRecord } from "../test-project.ts";
 
 /** The JSON line of a delivery, as A-069 gives its fields, and the count a hold's delivery adds (R-221). */
 type DeliveryData = {
@@ -173,6 +182,46 @@ test("a hold's delivery holds the coordinator's finding and counts a worker's fi
 		},
 		rest: [],
 	});
+});
+
+/**
+ * Makes `file` a FIFO whose read stays held until `complete` gives its text. A child opens it to write, and that open
+ * returns only once a reader opened the FIFO, so `opened` resolves inside the read, by no clock. The child ends with the
+ * test `t`, so a read that never opens the FIFO, or a test that fails before `complete`, leaves nothing waiting.
+ */
+function heldRead(t: TestContext, file: string) {
+	execFileSync("mkfifo", [file]);
+	const writer = spawn("sh", ["-c", 'exec 3> "$0"; echo opened; exec cat >&3', file], {
+		stdio: ["pipe", "pipe", "inherit"],
+	});
+	t.after(() => writer.kill("SIGKILL"));
+	return { opened: once(writer.stdout, "data"), complete: (text: string) => writer.stdin.end(text) };
+}
+
+// A-126: a member's end is an unshared change until a sweep has queued its event, and a queued event from then on, so a
+// look that read the events first missed an end that the sweep of the worker's own finisher shared between its reads.
+test("a hold's look finds a worker's end that a sweep shares while the look reads the queued events", async (t) => {
+	const { member: worker } = await group(t);
+	const job = teamJob(worker.run, "team-1-job");
+	const run = { ...worker.run, members: [job, worker].flatMap(({ member }) => member ?? []) };
+	await writeFile(join(groupPath(run), "run.json"), `${JSON.stringify(run)}\n`);
+	await writeRecord(join(run.root, ".limen", "jobs", worker.recipient), { state: "done" });
+	const finding: GroupEvent = {
+		id: "00000001-finding",
+		at: Date.now(),
+		author: worker.recipient,
+		team: "team-1",
+		kind: "finding",
+		text: "worker finding",
+	};
+	await mkdir(join(groupPath(run), "events"));
+	const held = heldRead(t, join(groupPath(run), "events", `${finding.id}.json`));
+	const look = holdPending({ ...job, run });
+	// A look that ends without this read ends the wait too, so the test then fails by what it checks and does not hang.
+	await Promise.race([held.opened, look]);
+	await syncLifecycle(run);
+	held.complete(JSON.stringify(finding));
+	assert.deepEqual(await look, { held: true, findings: [finding.id] });
 });
 
 /** Writes the receipt of `event` for `recipient` in the folder of `run`, in the state and with the attempts given. */
