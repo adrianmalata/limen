@@ -3,7 +3,7 @@ import { appendFileSync, type FSWatcher, mkdirSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { atomicWriteSync, TEMPORARY_NAME } from "../src/atomic-write.ts";
 import { type Clock, systemClock } from "../src/clock.ts";
-import { transport } from "../src/config.ts";
+import { jobTemporaryFolder, transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../src/integrations/herdr.ts";
 import { closedJobFeatures, deriveActivity, isTerminal, type JobActivity, SESSION_ID } from "../src/job/job.ts";
@@ -641,13 +641,28 @@ function resetSession(
 }
 
 /**
+ * The options of the jobs folder's watch. It skips each job's temporary folder: nothing the hook reads lies there, and a
+ * job's tests fill it with Node's compile cache, each file of which gave the coordinator's process events, whose CPU cost
+ * grew with the files already there (D-310). `ignore` gets a path relative to the jobs folder and has an effect from Node
+ * 24.14.0 and 25.5.0; an older Node 24 passes over it and watches the temporary folders too. It stands in a constant
+ * because Node 24's types do not declare it, which an object written in the call may not add.
+ */
+const JOBS_WATCH = {
+	recursive: true,
+	ignore: (path: string): boolean => {
+		const [job = ""] = path.split("/");
+		return path === jobTemporaryFolder(job);
+	},
+};
+
+/**
  * Watches the jobs folder `jobs`, sweeps it on the timer, and sweeps it once now. A watch that fails, such as Node's
  * recursive watch at a folder below `jobs` the account cannot read (N9), is named, and the timer sweeps without it.
  */
 function watchJobs(hook: WakeSession, jobs: string): void {
 	const channel = "the jobs folder's watcher";
 	hook.watcher = bestEffortSync(keptSink(hook), channel, () =>
-		watch(jobs, { recursive: true }, (_event, filename) => jobsChanged(hook, filename)),
+		watch(jobs, JOBS_WATCH, (_event, filename) => jobsChanged(hook, filename)),
 	);
 	hook.watcher?.unref();
 	hook.watcher?.on("error", (error: unknown) => {

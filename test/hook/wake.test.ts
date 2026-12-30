@@ -31,6 +31,7 @@ import { registrationFile } from "../../src/runtime/coordinator-registration.ts"
 import { sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { deadlineSteer } from "../../src/runtime/wrapper.ts";
+import { unlessMissing } from "../../src/system-error.ts";
 import { inTemporaryProject, teardown, withEnvironment } from "../environment.ts";
 import { manualClock } from "../manual-clock.ts";
 import {
@@ -691,6 +692,67 @@ test("a jobs folder holding a folder the hook cannot read starts the hook, which
 		// The project's folder goes after the test, which needs the right to read this one.
 		chmodSync(unreadable, 0o755);
 	}
+});
+
+/**
+ * What `jobWithFolders` makes in a job folder, and whether the hook watches it: the job's own temporary folder is
+ * skipped with all below it, and a `tmp` deeper in the job folder is an ordinary folder.
+ */
+const FOLDERS_WATCHED = { tmp: false, "tmp/cache": false, beside: true, "beside/tmp": true } as const;
+
+/** Makes the folders of `FOLDERS_WATCHED` in the job folder `job`, in one turn, so a watch finds all of them at once. */
+function jobWithFolders(job: string): void {
+	for (const folder of Object.keys(FOLDERS_WATCHED)) {
+		mkdirSync(join(job, folder), { recursive: true });
+	}
+}
+
+/** The inodes on which this process holds an inotify watch, as the kernel lists them for each of its descriptors. */
+function watchedInodes(): ReadonlySet<number> {
+	const inodes = new Set<number>();
+	for (const descriptor of readdirSync("/proc/self/fdinfo")) {
+		// A descriptor that has closed since the listing, the listing's own among them, holds no watch.
+		const info = unlessMissing(() => readFileSync(join("/proc/self/fdinfo", descriptor), "utf8")) ?? "";
+		for (const [, inode = ""] of info.matchAll(/^inotify wd:\S+ ino:([0-9a-f]+) /gm)) {
+			inodes.add(Number.parseInt(inode, 16));
+		}
+	}
+	return inodes;
+}
+
+/** Whether this process watches each folder of `FOLDERS_WATCHED` in the job folder `job`. */
+function foldersWatched(job: string): Readonly<Record<string, boolean>> {
+	const inodes = watchedInodes();
+	return Object.fromEntries(
+		Object.keys(FOLDERS_WATCHED).map((folder) => [folder, inodes.has(lstatSync(join(job, folder)).ino)]),
+	);
+}
+
+// D-310: a job's tests write Node's compile cache in the job's temporary folder, and each file of it gave the
+// coordinator's process events, whose CPU cost grew with the files already there. The test reads the watches on folders,
+// since Node's recursive watch holds one on each folder and none on an ordinary file.
+test("the hook watches no job's temporary folder, of a job there at its start or made later, and a later job's end still wakes through its event", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-temporary-folder-");
+	const early = await jobFor(jobs, "2026-12-30-early-0045", { finishedAt: "2026-12-30T09:00:00.000Z" });
+	jobWithFolders(early);
+	// The hook's sweep timer starts on a mocked interval that no one advances, so after the start only events sweep.
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const coordinator = startCoordinator("wake-temporary-folder-session");
+	t.mock.timers.reset();
+	// The waits watch a folder outside the jobs folder, since a watch of their own would count as the hook's.
+	const elsewhere = join(root, ".agents");
+	await waitFor(elsewhere, "the early job's wake, which the start sends", () => coordinator.wakes.length === 1);
+	const lateId = "2026-12-30-late-0046";
+	const late = join(jobs, lateId);
+	jobWithFolders(late);
+	await waitFor(elsewhere, "the watch of the later job's folders", () => foldersWatched(late)["beside/tmp"] === true);
+	assert.deepEqual(
+		{ early: foldersWatched(early), late: foldersWatched(late) },
+		{ early: FOLDERS_WATCHED, late: FOLDERS_WATCHED },
+	);
+	await jobFor(jobs, lateId, { finishedAt: "2026-12-30T10:00:00.000Z" });
+	await waitFor(elsewhere, "the later job's wake", () => coordinator.wakes.length === 2);
+	assert.ok(coordinator.wakes[1]?.includes(`(${lateId})`), coordinator.wakes[1]);
 });
 
 // N12 (T-01): the session's start registered its project with `registerProject(root).catch(() => {})`, so a seat

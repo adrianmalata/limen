@@ -1,7 +1,7 @@
 <!-- PL: Ticket R-277 (etap 11, a1.1.1, z D-310): hook budzenia koordynatora obserwuje rekurencyjnie cały folder
 `.limen/jobs`, a w nim folder tymczasowy każdego joba, w którym testy zostawiają setki tysięcy plików cache Node'a.
 Obserwacja pomija teraz folder `tmp` każdego joba, więc te pliki nie kosztują koordynatora ani zdarzeń, ani uchwytów
-inotify. Stan: napisany 30.12 przez `limen-rebuild-139`, gotowy. -->
+inotify. Stan: zamknięty 30.12. -->
 
 # R-277 The wake hook's watch skips each job's temporary folder
 Vision: none — a cost of the coordinator's process that slows the seat for Adrian (D-309, D-310)
@@ -70,3 +70,10 @@ None: no format changes. The coordinators take the change at their next start.
 `git revert $(git log --format=%H --grep='^R-277:' limen-a1.1.0 --)`.
 
 ## Decisions
+
+- 1 (2026-12-30, `limen-rebuild-139`, from review round 1, note 1, proven): the Problem's "one watch per folder and file"
+  is wrong. Node's recursive watch on Linux holds one inotify watch per folder (and per symbolic link) and none per
+  ordinary file; a file costs it a tracked entry and events. So the two new comments, on `JOBS_WATCH` in `hook/wake.ts` and
+  above the new test in `test/hook/wake.test.ts`, state a false cost. **Fix**: both name what is true, that every file a
+  job's tests write there gave the coordinator's process events, whose CPU cost grew with the files already there (D-310),
+  and speak of watches only for folders. Comments alone change: no line of code, no test's title or assertion.

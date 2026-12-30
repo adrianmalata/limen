@@ -2259,3 +2259,11 @@ entries below stay as they were committed):
 - Measurement: unmeasured (plan.md → Measurement: M-05, the same-task run at 9.1; first the trial route of step 10.3)
 - Commit: R-276
 - Rollback: git revert $(git log --format=%H --grep='^R-276:' limen-a1.1.0 --)
+
+## 2026-12-30 R-277 The wake hook's watch skips each job's temporary folder
+- What: `hook/wake.ts` (`watchJobs` gives `fs.watch` an `ignore` for `jobTemporaryFolder` of each job), `test/hook/wake.test.ts`
+- Why: D-310
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-277.gate` → exit 0 (4673/4673, tools 882/882); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-277.fails` → exit 0; review PASS in round 2
+- Measurement: unmeasured (plan.md → Measurement: M-16, at step 11.3)
+- Commit: R-277
+- Rollback: git revert $(git log --format=%H --grep='^R-277:' limen-a1.1.0 --)

@@ -24,7 +24,8 @@ Vision: none — the seat's response to Adrian while a job's tests run (D-309, D
 - **systemd** (a probe on the laptop, systemd 249, 2026-12-30): `systemd-run --user --scope … --property=CPUWeight=20 --
   <command>` runs the command with exit 0 also where the user manager lacks the `cpu` controller (its
   `cgroup.controllers` read `memory pids`); the weight then has no effect and nothing is printed. A value systemd cannot
-  parse exits 1. The seat runs systemd 259; whether its user manager has `cpu` is read in step 11.0.
+  parse exits 1. The seat runs systemd 259, and its user manager has `cpu` (step 11.0, read by
+  Adrian on 2026-12-30: `cpu memory pids`, at load 13.84 with a worker's and a review's job running).
 
 ## Change
 
@@ -45,7 +46,7 @@ Vision: none — the seat's response to Adrian while a job's tests run (D-309, D
 - Any quota, limit or per-role value, and a setting for the number (T-43, z. 38).
 - The research runner, a unit of root's.
 - `probeUserScope`, which checks that a scope starts.
-- Delegation of the `cpu` controller to the user manager: root's configuration, only if step 11.0 finds it missing.
+- Delegation of the `cpu` controller to the user manager: the seat has it.
 
 ## Acceptance
 

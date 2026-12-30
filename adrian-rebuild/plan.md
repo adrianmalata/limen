@@ -1,7 +1,7 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
 (D-001–D-311, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 278 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-16, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 30.12.2026: 276 z 278
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 30.12.2026: 277 z 278
 ticketów zamkniętych, otwarty jest etap 11 (a1.1.1, przycięcia na seacie: R-277, R-278); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
 działa a1.1.0 (44dfc5dd), wdrożony 22.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
@@ -4245,7 +4245,7 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   starts in the background `CPUWeight=20`**, not a job's and a criteria run's alone: they share one function, the
   coordinator's scope has its own, and the rest (a filing, a group's next round, the closer of a tab) is short. A scope with
   the property starts also where the user manager lacks the `cpu` controller (a probe on systemd 249), without effect.
-  Whether the seat's has it is read first (11.0). (3) **Material of the batch**: Node's compile cache stays in the job's
+  The seat's has it (11.0, read by Adrian on 2026-12-30: `cpu memory pids`). (3) **Material of the batch**: Node's compile cache stays in the job's
   `tmp` and goes with the job's folder into the archive, 259,578 entries in synchronizer; whether a job's end removes its
   `tmp` is RM-03's to weigh. Check: the tickets of R-277 and R-278; `repair-mode/plan.md`, RM-03.
 ### Gate 2 §2, copied
@@ -4968,8 +4968,8 @@ Columns:
 | R-274 | Limen runs on Pi 1.11.0, and root's install can move Pi | 10 | T-32, D-300 | — | M | delegated | night | — | pi | 10.2 | done |
 | R-275 | `limen start <project folder>` starts a project's coordinator | 10 | T-18, D-300 | — | S | delegated | night | — | — | 10.3 | done |
 | R-276 | `limen init` proposes Claude Opus 5.6 | 10 | D-300 | R-274 | S | delegated | night | — | — | 10.1 | done |
-| R-277 | The wake hook's watch skips each job's temporary folder | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | active |
-| R-278 | Background scopes give way to the coordinators on the CPU | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | ready |
+| R-277 | The wake hook's watch skips each job's temporary folder | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | done |
+| R-278 | Background scopes give way to the coordinators on the CPU | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | active |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -7144,7 +7144,7 @@ the seat only once the GitHub module is connected, which it is not (5.17).
 
 ### After stage 11 (a1.1.1)
 
-- **11.0** Before the window, on a1.1.0, as the agents' account, while a project's job runs its tests: the coordinator's
+- **11.0** (done 2026-12-30: M-16's `before`; `cpu` is there) Before the window, on a1.1.0, as the agents' account, while a project's job runs its tests: the coordinator's
   CPU share over 45 s and its inotify watches (M-16), and the first line of
   `/sys/fs/cgroup/user.slice/user-<uid>.slice/user@<uid>.service/cgroup.controllers`, which must name `cpu` for R-278 to
   have an effect. Without it, root's delegation of `cpu` to the user manager is Adrian's to decide with the window.
@@ -7187,7 +7187,7 @@ because every attempt is a whole ticket on the shared Max window (z. 17).
 | M-13 | Token budget of each role's context message (T-09) | the budget test of R-114 (split from R-046 by D-142), laptop | the size at the close of stage 4 | set by R-086 to the size measured then + 10 % (T-09) | R-046, R-114, R-086 |
 | M-14 | Start time: seconds from a coordinator's start to its context message and from a job's spawn to its first turn, each read after a fresh start of each coordinator and one job's first turn, with each step's share (A-107) | block `coordinator`'s 5.10 `LOOK` on the seat, as root (`node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator`), which prints each step since R-176 | a0.7.0 at 7.9: 16.4–18.5 s per coordinator (each hook about 2 s, wake → communication 5.7–6.6 s), 12.4 s for a job (`## State`, `limen-rebuild-98`) | 8.4 (R-194), 9.1 | R-176, R-194 |
 | M-15 | Synthesis share: the share of group final results and research judgments that read as a synthesis, at least one divergence line in the form of `templates/synthesis.md` (A-113, T-35; D-266 (2)) | the group run records and the research question records on the seat | none (new at a0.8.0) | steps 8.1 and 8.2, then whenever groups or research run | R-217, R-077, R-078 |
-| M-16 | The coordinator's process under a job's tests: its CPU share over 45 s and its inotify watches (D-309) | `/proc/<pid>/stat` and `/proc/<pid>/fdinfo` on the seat | a1.1.0: 61, 3, 6, 25, 27, 2, 2, 2 % of a core over 45 s, 5,856 watches (D-309, D-310); again at 11.0 | 11.3 | R-277, R-278 |
+| M-16 | The coordinator's process under a job's tests: its CPU share over 45 s, the measure of the effect, and its inotify watches, a side reading, since Node holds one per folder and none per file (D-309) | `/proc/<pid>/stat` and `/proc/<pid>/fdinfo` on the seat | a1.1.0: 61, 3, 6, 25, 27, 2, 2, 2 % of a core over 45 s, 5,856 watches (D-309, D-310); 11.0, 2026-12-30 14:31 UTC, a worker's and a review's job running: 86 % of a core, 5,862 watches, load 13.84 on 6 cores | 11.3 | R-277, R-278 |
 
 The units of `limen stats` for M-03, M-04, M-06 and M-07 (R-098, D-098): a landed ticket is a land, a job with a
 `landed` marker together with its `parent` chain and the reviewers of its branch; a coordinator turn is one assistant
@@ -7408,7 +7408,10 @@ with a copy of `Next`, and keeps `Next`; the session then writes its entry above
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
 `limen-rebuild-139` (2026-12-30): `close-previous` closed `limen-rebuild-138`; `log-previous` moved its entry. It opened
-stage 11 (a1.1.1) and wrote the tickets R-277 and R-278 with the facts of D-311; R-277 is in work.
+stage 11 (a1.1.1) and wrote the tickets R-277 and R-278 with the facts of D-311; R-277 is
+`done` (gate 4673/4673, tools 882/882, review PASS in round 2; round 1 corrected two comments: Node holds one inotify
+watch per folder, none per file). Adrian read 11.0 on the seat: the `cpu` controller is there, and the coordinator took
+86 % of a core at load 13.84 (M-16). R-278 is in work.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
