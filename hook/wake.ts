@@ -327,7 +327,8 @@ async function keepFailures(
 type PendingDelivery = {
 	readonly claim: string;
 	readonly delivered: string;
-	readonly message: string;
+	/** The text that is sent, asked for at a `message_start`: a completion's is built in its send (A-128). */
+	readonly message: () => string;
 	readonly blocked: () => void;
 	/** Whose wake it is: a job's, owed on its record after a limit end, or a project's, which has no record. */
 	readonly owner: "job" | "project";
@@ -702,7 +703,7 @@ function enterWakes(pi: Pick<PiApi, "on">, hook: WakeSession): void {
 			}
 			// A summary is one message for the claims of all its jobs, so it enters for each of them.
 			for (const pending of hook.pendingDeliveries.values()) {
-				if (!pending.entered && pending.message === message.content) {
+				if (!pending.entered && pending.message() === message.content) {
 					pending.entered = true;
 					hook.activeDeliveries.add(pending.claim);
 				}
@@ -1189,13 +1190,14 @@ function injectWake(hook: WakeSession, message: string, announce: () => void = (
 	return Promise.resolve(hook.pi.sendMessage(wake, WAKE_SEND));
 }
 /**
- * The callbacks of a delivery of `message` whose claim lies in `folder`, a job's or, for `owner` "project", a
- * project's wake folder; its side failures go to `deliveryFailures`.
+ * The callbacks of a delivery whose claim lies in `folder`, a job's or, for `owner` "project", a project's wake folder;
+ * its side failures go to `deliveryFailures`. `message` gives the text that is sent, which a `message_start` is matched
+ * with; a delivery becomes pending before its send, which builds a completion's text (A-128).
  */
 function deliveryCallbacks(
 	hook: WakeSession,
 	folder: string,
-	message: string,
+	message: () => string,
 	blocked: () => void,
 	owner: PendingDelivery["owner"] = "job",
 ): DeliveryCallbacks {
@@ -1250,6 +1252,21 @@ function completionEligible(hook: WakeSession, jobs: string, id: string): boolea
 	const job = join(jobs, id);
 	return leftFor(hook, job) === "owed" && onlyClaimOf(job, hook.sessionId);
 }
+/** The text of a completion wake, and the land it states, read once for the wake and its toast. */
+type CompletionText = { readonly message: string; readonly land: WakeLand | null };
+/**
+ * The completion wake of the finished job in `job`, as its records are now. The text reads the job's record again:
+ * undefined for one damaged since the caller read it. A damaged progress file only leaves out whether the job produced
+ * nothing.
+ */
+function completionText(job: string): CompletionText | undefined {
+	let land: WakeLand | null = null;
+	const message = completionWake(job, GUARDED_READS, (record) => {
+		land = wakeLand(job, record);
+		return land;
+	});
+	return message ? { message, land } : undefined;
+}
 function sendCompletion(hook: WakeSession, jobs: string, id: string, state: string): boolean {
 	if (!hook.session || !hook.coordinator) {
 		return false;
@@ -1259,7 +1276,6 @@ function sendCompletion(hook: WakeSession, jobs: string, id: string, state: stri
 	const label = record?.label || id;
 	const branch = record?.branch ?? "";
 	const slot = hook.sessionId;
-	// A heard or stopped delivery sends nothing, so it never builds the wake text.
 	if (familyDelivered(job, slot) || completionStopped(job)) {
 		return false;
 	}
@@ -1270,23 +1286,22 @@ function sendCompletion(hook: WakeSession, jobs: string, id: string, state: stri
 		}
 		return completionEligible(hook, jobs, id);
 	};
-	// The wake text reads the record again; a record damaged since then sends nothing. A damaged progress file only
-	// leaves out whether the job produced nothing. The land it states is read once, for the wake and its toast.
-	const land = state === "done" ? statedLand(job) : null;
-	const message = undamaged(job, () => completionWake(job, GUARDED_READS, land)) ?? "";
-	if (!message) {
-		return false;
-	}
-	const routed = claimDelivery(
-		job,
-		slot,
-		eligible,
-		() =>
-			// Toast every sent wake — steers alone are easy to miss on a busy coordinator, and workers' steer inbox is not
-			// this session.
-			injectWake(hook, message, () => toast(hook, completionToast(state, label, id, record?.question?.id, land))),
-		deliveryCallbacks(hook, job, message, blocked),
-	);
+	let wake: CompletionText | undefined;
+	// The text reads every record of the project, and a sent wake is owed until its turn settles, so it is built here, for
+	// the one sweep that sends it (A-128). `false`, for a wake the sweep holds back and for a text that fails or is empty,
+	// releases the claim with no attempt spent.
+	const send = () => {
+		wake = hook.injectedThisSweep ? undefined : undamaged(job, () => completionText(job));
+		if (wake === undefined) {
+			return false;
+		}
+		const { message, land } = wake;
+		// Toast every sent wake — steers alone are easy to miss on a busy coordinator, and workers' steer inbox is not
+		// this session.
+		return injectWake(hook, message, () => toast(hook, completionToast(state, label, id, record?.question?.id, land)));
+	};
+	const callbacks = deliveryCallbacks(hook, job, () => wake?.message ?? "", blocked);
+	const routed = claimDelivery(job, slot, eligible, send, callbacks);
 	if (routed) {
 		notifyHerdr(hook, job, id, state, label, branch, slot);
 	}
@@ -1322,7 +1337,7 @@ function sendSummary(hook: WakeSession, jobs: string, ids: readonly string[]): v
 			return completionEligible(hook, jobs, id);
 		};
 		// One summary is one wake, so its jobs make no Herdr notification each (`notifyHerdr` takes this mark).
-		const callbacks = deliveryCallbacks(hook, job, message, blocked);
+		const callbacks = deliveryCallbacks(hook, job, () => message, blocked);
 		undamaged(job, () => {
 			if (claimDelivery(job, hook.sessionId, eligible, send, callbacks)) {
 				claimMarker(job, "herdr", hook.sessionId);
@@ -1366,7 +1381,7 @@ function sendAdvisory(hook: WakeSession, jobs: string, id: string): boolean {
 		slot,
 		eligible,
 		() => injectWake(hook, message, () => toast(hook, `limen: ${label} · advisory (${id})`)),
-		deliveryCallbacks(hook, job, message, blocked),
+		deliveryCallbacks(hook, job, () => message, blocked),
 	);
 	if (routed) {
 		notifyHerdr(hook, job, id, "advisory", label, branch, slot);
@@ -1396,7 +1411,7 @@ function sendStart(hook: WakeSession, jobs: string, id: string, record: JobRecor
 		slot,
 		eligible,
 		() => injectWake(hook, message),
-		deliveryCallbacks(hook, job, message, blocked),
+		deliveryCallbacks(hook, job, () => message, blocked),
 	);
 }
 /**
@@ -1690,7 +1705,13 @@ function sendProjectWake(hook: WakeSession, root: string, wake: ProjectWake): bo
 		return onlyClaimOf(folder, slot);
 	};
 	const send = () => injectWake(hook, message, () => toast(hook, `limen: the ${wake.kind} wake of ${short}`));
-	return claimDelivery(folder, slot, eligible, send, deliveryCallbacks(hook, folder, message, blocked, "project"));
+	return claimDelivery(
+		folder,
+		slot,
+		eligible,
+		send,
+		deliveryCallbacks(hook, folder, () => message, blocked, "project"),
+	);
 }
 /**
  * After a sweep's job wakes, the project's own wakes that no session of the coordinator heard (R-134 Change 4), each

@@ -1,8 +1,8 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
 (D-001–D-315, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 281 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-16, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 31.12.2026: 280 z 281
-ticketów zamkniętych; etap 11: a1.1.1 (przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) wdrożony 31.12, otwarty R-281 (a1.1.2, właściwa przyczyna zacięć koordynatora, D-315); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 31.12.2026: 281 z 281
+ticketów zamkniętych; etap 11: a1.1.1 (przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) wdrożony 31.12, R-281 (a1.1.2, właściwa przyczyna zacięć koordynatora, D-315) zamknięty, jeszcze bez tagu; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
 działa a1.1.1 (e1389bdf), wdrożony 31.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
 wznowieniu projektów i praca po przebudowie, którą zaczyna Adrian. -->
@@ -5018,7 +5018,7 @@ Columns:
 | R-278 | Background scopes give way to the coordinators on the CPU | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | done |
 | R-279 | The hold reads the unshared changes before the queued events | 11 | A-126, D-312 | — | S | delegated | night | — | — | — | done |
 | R-280 | A group start takes no open run for a prior one | 11 | A-127, D-313 | — | S | delegated | night | — | — | — | done |
-| R-281 | A wake's text is built once, for the claim that sends it | 11 | A-128, D-315 | — | S | delegated | night | — | — | 11.5 | active |
+| R-281 | A wake's text is built once, for the claim that sends it | 11 | A-128, D-315 | — | S | delegated | night | — | — | 11.5 | done |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -7458,25 +7458,9 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-140` (2026-12-30): `close-previous` closed `limen-rebuild-139`; `log-previous` moved its entry. R-280
-is `done` (gate 4676/4676, tools 882/882, review PASS in round 1; its three open points go to RM-03). GitHub's runs for the two
-commits before it ended `success`. **The close of stage 11 (a1.1.1)**, Next 1: (b) the gate at `608324ee`,
-R-280's commit: 4676/4676, tools 882/882, M-10 1650.4 s (`evidence/gate-time-a1.1.1.md`; a1.1.0 1688.4 s); M-01 there
-unchanged for every role against a1.1.0 (`evidence/context-size-a1.1.1.md`); GitHub's run `52816946558` for the same commit:
-`success`, 4667 pass, 0 fail, 9 skipped, `npm run check` 24 min 21 s; (c) this commit, `Stage 11: close (a1.1.1)`, with the
-local tag `a1.1.1`. (d) Q-203's sheet and the
-runbook were checked by two fresh readers and fixed; Adrian chose the window: 2026-12-31 at 8:00 (D-314). (e) The `pre-push`
-hook lets `main` move to `a1.1.1` (`evidence/main-release-push-a1.1.1/`); GitHub's run
-`52821800809` for `e1389bdf` itself ended `success`; GitHub's `main` moved to `e1389bdf` on
-2026-12-30 at 21:36, and its run there, `52835177240`, ended `success`. Adrian got the message for the two coordinators: no job whose time limit reaches past 7:50.
-**The window, 2026-12-31**: (f) a1.1.1 is
-deployed (D-315), synchronizer's coordinator runs on it and answers, ledger's start and 11.3's readings under a job are not
-read yet; the coordinator's hang had another cause, A-128, R-281, whose ticket is written; no
-implementer has started. Adrian was told: `/limen on` once the coordinator is idle, then the projects may go on; when it stops
-answering, `/limen off`, let the turn end, `/limen on`. Not answered yet: whether ledger's coordinator started, and the share
-after `/limen on`. The load of a waiting wake is measured by `.night/drafts/wake-load/measure.ts` (`LIMEN_TEST_MODE=1 node
---no-warnings <file> <repository> <jobs> <waiting wakes>`, about 15 s a run), for R-281's before and after. Handover to
-`limen-rebuild-141` at 41 % of context (D-167), before R-281's implementer.
+`limen-rebuild-141` (2026-12-31): `close-previous` closed `limen-rebuild-140`; `log-previous` moved its entry. GitHub's runs
+of a1.1.1's commits ended `success`; the one for `f63f9417` too. R-281 is `done` (gate 4682/4682, tools
+882/882, review PASS in round 2). Next: R-282, then a1.1.2's close (Next 1 (g)).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =

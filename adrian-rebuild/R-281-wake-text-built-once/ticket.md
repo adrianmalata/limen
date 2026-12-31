@@ -65,3 +65,21 @@ None: no format changes.
 `git revert $(git log --format=%H --grep='^R-281:' limen-a1.1.0 --)`.
 
 ## Decisions
+
+1. (2026-12-31, `limen-rebuild-141`, review round 1, blocking 2) The text is built in the delivery's `send`, after
+   `claimDelivery`'s last check of the attempts, not in `eligible`: `send` first answers `false` while the sweep holds the
+   wake back (`injectedThisSweep`), then builds the text, and answers `false` for one that fails or is empty. `claimDelivery`
+   releases a claim whose `send` answers `false` with no attempt spent (`src/job/wake-delivery.ts`). The pending delivery,
+   registered before `send`, must hold the text that is sent before Pi can emit the message's `message_start`.
+2. (2026-12-31, `limen-rebuild-141`, review round 1, blocking 1) A completion's text reads the job's own files (its record,
+   progress and result) before it reads any other job's record for the round and the land, so an own file that does not
+   read fails the text with no read of another job. The bytes of the text stay as they are.
+3. (2026-12-31, `limen-rebuild-141`, review round 1, note 1) A test for each of the two paths counts the builds and fails
+   before the ticket's change: a job whose `result` does not read gets no build of the land's statement over further sweeps
+   beyond the Herdr notification's one; and with the stale accepted claim of a dead session and that attempt's recovery, the
+   land's statement is built only for the wake that is sent. A fixture that needs a file the account cannot read is
+   skipped for root as the existing EACCES test is.
+4. (2026-12-31, `limen-rebuild-141`, from the second implementer's open point) AC-5's "no path" does not cover a wake whose
+   text fails on another job's file or folder that does not read (an `EACCES`, not a damaged record, which the reads already
+   pass over): that failure is found only by reading it, it was so before the ticket, and it is named once for its owner to
+   repair. It stays open point 2 of `outcome.md`.

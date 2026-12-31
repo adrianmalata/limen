@@ -2291,3 +2291,11 @@ entries below stay as they were committed):
 - Measurement: measured
 - Commit: R-280
 - Rollback: git revert $(git log --format=%H --grep='^R-280:' limen-a1.1.0 --)
+
+## 2026-12-31 R-281 A wake's text is built once, for the claim that sends it
+- What: `hook/wake.ts` (`sendCompletion` builds the text and the land it states in the delivery's send; a pending delivery holds its text as a function), `src/job/wake-text.ts` (`completionWake` reads the job's own files before any other job's record), `test/hook/wake.test.ts`
+- Why: A-128, D-315
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-281.gate` → exit 0 (4682/4682, tools 882/882); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-281.fails` → exit 0; review PASS in round 2
+- Measurement: unmeasured (plan.md → Measurement: M-16, at step 11.5)
+- Commit: R-281
+- Rollback: git revert $(git log --format=%H --grep='^R-281:' limen-a1.1.0 --)

@@ -1,7 +1,16 @@
 // hook/wake.ts: what the wake hook gives a coordinator's session: its wakes, status line, Herdr tab and guards.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { mkdir, mkdtemp, open, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -61,6 +70,7 @@ import {
 	servedScope,
 	spawnJob,
 	type TestProject,
+	testCopyRoot,
 	testProject,
 	transcriptEntry,
 	until,
@@ -650,13 +660,17 @@ test("an EACCES on a finished job's result: the next job's wake still comes, and
 	}
 	const named = new RegExp(`a file of job ${blocked} is damaged: EACCES: `);
 	const refusals = await coordinatorRefusals(root);
+	const claims = join(jobs, blocked, "notify", "claims");
 	assert.deepEqual(
 		{
+			// The text that failed left no claim and spent no attempt, so a result repaired later still wakes.
+			claims: existsSync(claims) ? readdirSync(claims) : [],
+			attempts: existsSync(join(jobs, blocked, "notify", "unconfirmed")),
 			wakes: coordinator.wakes.map((wake) => wake.includes(`(${other})`)),
 			chat: damageNotes(coordinator).map((note) => named.test(note)),
 			status: refusals.map(({ pid, detail }) => [pid, named.test(detail)]),
 		},
-		{ wakes: [true], chat: [true], status: [[String(process.pid), true]] },
+		{ claims: [], attempts: false, wakes: [true], chat: [true], status: [[String(process.pid), true]] },
 		coordinator.notes.join("\n"),
 	);
 });
@@ -1178,6 +1192,163 @@ test("A-012: the toast and the Herdr notification of a done job whose land is bl
 			[`limen: finished done; blocked (NO_REVIEW) (${id})`],
 			[["limen: finished done; blocked (NO_REVIEW)", `job ${id} · branch limen/fix`]],
 			[],
+		],
+	);
+});
+
+/**
+ * Puts a `git` first on this process's PATH that notes each call which reads the tip of the branch `limen/fix`, then
+ * passes every call to the git after it. The statement of a done job's land makes that call once, and nothing else of
+ * the hook does, so the returned count of the notes is the count of the statements built so far.
+ */
+async function landStatements(t: TestContext, root: string): Promise<() => number> {
+	const folder = join(root, "noting-git");
+	const notes = join(folder, "notes");
+	await mkdir(folder);
+	const script = [
+		"#!/bin/sh",
+		`case "$*" in *'refs/heads/limen/fix^{commit}'*) echo read >> '${notes}' ;; esac`,
+		`PATH='${process.env.PATH}' exec git "$@"`,
+	].join("\n");
+	await writeFile(join(folder, "git"), `${script}\n`, { mode: 0o755 });
+	withEnvironment(t, { PATH: `${folder}:${process.env.PATH}` });
+	return () => (existsSync(notes) ? readFileSync(notes, "utf8").split("\n").length - 1 : 0);
+}
+
+/** Calls `then` at each wake inside the hook's send of it, before the sweep that sends it goes on. */
+function atEachSend(coordinator: Coordinator, then: () => void): void {
+	const push = coordinator.wakes.push.bind(coordinator.wakes);
+	coordinator.wakes.push = (...wakes) => {
+		then();
+		return push(...wakes);
+	};
+}
+
+// A-128: a sent wake stays owed until its turn settles, and each sweep meanwhile built its text again from every record
+// of the project, so the coordinator's process had no time left for that turn.
+test("A-128: a completion wake that was sent and whose turn has not settled is not built again by the sweeps after it", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-built-once-");
+	const id = "2026-12-31-fix-1a2b3c4d";
+	await landingWorker(t, root, id, "PASS");
+	const statements = await landStatements(t, root);
+	const coordinator = startCoordinator("wake-built-once-session");
+	await waitFor(root, "the job's wake", () => coordinator.wakes.length > 0);
+	await sweeps(coordinator, 4);
+	// One statement is the wake's and its toast's, the other the one Herdr notification's.
+	assert.deepEqual([coordinator.wakes.length, statements()], [1, 2]);
+});
+
+test("A-128: of two owed wakes in an idle session, the one a sweep holds back is built only by the sweep that sends it", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-built-held-");
+	// The first job has no branch, so every statement is the second one's, whose wake the first sweep holds back.
+	await jobFor(jobs, "2026-11-24-first-0046", { finishedAt: "2026-11-24T13:00:00.000Z" });
+	await landingWorker(t, root, "2026-12-31-fix-2b3c4d5e", "PASS");
+	const statements = await landStatements(t, root);
+	const coordinator = startCoordinator("wake-built-held-session");
+	const atSend: number[] = [];
+	atEachSend(coordinator, () => atSend.push(statements()));
+	await waitFor(root, "both wakes", () => coordinator.wakes.length === 2);
+	// At the second send: its Herdr notification's statement, which came with the first sweep, and the wake's own.
+	assert.deepEqual(atSend, [0, 2]);
+});
+
+test("A-128: a completion wake that another session's claim holds in flight is not built", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-built-claimed-");
+	const id = "2026-12-31-fix-3c4d5e6f";
+	await landingWorker(t, root, id, "PASS");
+	// The claim of an earlier session, fresh, so no recovery takes it while the test runs.
+	const claim = join(jobs, id, "notify", "claims", "wake-earlier-session");
+	mkdirSync(claim, { recursive: true });
+	writeFileSync(join(claim, "owner"), `${process.pid}\n${new Date().toISOString()}\n`);
+	const statements = await landStatements(t, root);
+	const coordinator = startCoordinator("wake-built-claimed-session");
+	await waitFor(root, "the job's Herdr notification", () => statements() > 0);
+	await sweeps(coordinator, 3);
+	// The one statement is the Herdr notification's, which goes whichever session's claim holds the wake.
+	assert.deepEqual([coordinator.wakes, statements()], [[], 1]);
+});
+
+test("A-128: a completion wake whose text fails on the job's own result states no land at any sweep", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root reads every file");
+		return;
+	}
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-built-unread-");
+	const id = "2026-12-31-fix-5e6f7a8b";
+	await landingWorker(t, root, id, "PASS");
+	await writeFile(join(jobs, id, "result"), "The handoff.\n", { mode: 0o000 });
+	const statements = await landStatements(t, root);
+	const coordinator = startCoordinator("wake-built-unread-session");
+	// The waits watch the fake Herdr's folder, since a watch over the unreadable result would fail.
+	const watched = join(root, "herdr");
+	await waitFor(watched, "the note of the damaged result", () => damageNotes(coordinator).length > 0);
+	await sweeps(coordinator, 3, watched);
+	// The one statement is the Herdr notification's, which goes before the text is tried.
+	assert.deepEqual([coordinator.wakes, statements()], [[], 1]);
+});
+
+test("A-128: after the recovery of a dead session's accepted claim, only the wake that is sent is built", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-built-recovered-");
+	const id = "2026-12-31-fix-6f7a8b9c";
+	await landingWorker(t, root, id, "PASS");
+	// The first sweep recovers this claim, which spends one attempt, and still counts it as in flight, so that sweep's own
+	// claim is over the ceiling of two and goes unsent; the next sweep sends the wake.
+	const claim = join(jobs, id, "notify", "claims", "wake-dead-session");
+	mkdirSync(claim, { recursive: true });
+	writeFileSync(join(claim, "accepted"), "1\n");
+	const stale = new Date(Date.now() - 2 * CLAIM_STALE_MS);
+	utimesSync(claim, stale, stale);
+	const statements = await landStatements(t, root);
+	const coordinator = startCoordinator("wake-built-recovered-session");
+	const atSend: number[] = [];
+	atEachSend(coordinator, () => atSend.push(statements()));
+	await waitFor(root, "the job's wake", () => coordinator.wakes.length > 0);
+	// At the one send: the Herdr notification's statement and the wake's own, with the dead session's attempt counted.
+	assert.deepEqual(
+		[atSend, readFileSync(join(jobs, id, "notify", "unconfirmed", "_completion"), "utf8")],
+		[[2], "1\n"],
+	);
+});
+
+test("A-128: a wake held back states the land and the round as they are when it is sent", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-built-late-");
+	await jobFor(jobs, "2026-11-24-first-0047", { finishedAt: "2026-11-24T13:00:00.000Z" });
+	const id = "2026-12-31-fix-4d5e6f7a";
+	await landingWorker(t, root, id, "PASS");
+	await republish(root, await testCopyRoot(t));
+	// Two failed runs at earlier tips are two rounds of the limit of 3, and the review's verdict is the third.
+	await editRecord(join(jobs, id), ({ criteriaRuns = [] }) => {
+		const failed = criteriaRuns.map((run) => ({
+			...run,
+			outcome: "failed" as const,
+			results: run.results.map((result) => ({ ...result, exit: 1 })),
+		}));
+		const earlier = ["a", "b"].flatMap((digit) => failed.map((run) => ({ ...run, tip: digit.repeat(40) })));
+		return { round: 3, criteriaRuns: [...earlier, ...criteriaRuns] };
+	});
+	const review = join(jobs, "2026-12-08-review-5e6f7a8b");
+	const passed = readFileSync(join(review, "record.json"), "utf8");
+	await rm(review, { recursive: true });
+	const coordinator = startCoordinator("wake-built-late-session");
+	atEachSend(coordinator, () => {
+		// A sweep observes its jobs in one synchronous step, so the review comes once this sweep held the second wake back.
+		queueMicrotask(() => {
+			mkdirSync(review, { recursive: true });
+			writeFileSync(join(review, "record.json"), passed);
+		});
+	});
+	await waitFor(root, "both wakes", () => coordinator.wakes.length === 2);
+	assert.deepEqual(
+		[
+			(coordinator.wakes[1] ?? "").split("\n").filter((line) => /^(Round|Land)/.test(line)),
+			coordinator.notes.filter((note) => note.includes(`(${id})`)),
+		],
+		[
+			[
+				"Round: 3 of 3, the last: Limen starts no further review, repair or continue of F012",
+				`Land of job ${id}: conditions met`,
+			],
+			[`limen: finished done; conditions met (${id})`],
 		],
 	);
 });

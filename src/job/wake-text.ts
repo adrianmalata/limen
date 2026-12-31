@@ -74,10 +74,15 @@ export function doneWords(land: WakeLand | null): string {
 
 /**
  * The wake of the finished job in the folder `job`, from its record as `reads` reads it, "" when that record reads as
- * none: its label, id, state and branch, a start notice its coordinator never got, then its header. `land` is the land
- * it states, which the caller read once for the toast too (`wakeLand`); undefined reads it here.
+ * none: its label, id, state and branch, a start notice its coordinator never got, then its header. `landOf` reads the
+ * land it states (`wakeLand`), which the hook keeps for its toast too. The job's own files are read first, so one that
+ * fails the text costs no read of another job's record (A-128).
  */
-export function completionWake(job: string, reads: WakeReads = DIRECT, land?: WakeLand | null): string {
+export function completionWake(
+	job: string,
+	reads: WakeReads = DIRECT,
+	landOf: (record: JobRecord) => WakeLand | null = (record) => wakeLand(job, record),
+): string {
 	const record = reads.record(job);
 	if (!record) {
 		return "";
@@ -86,10 +91,16 @@ export function completionWake(job: string, reads: WakeReads = DIRECT, land?: Wa
 	const lead = `Limen job ${JSON.stringify(record.label || id)} (${id}) is ${record.state}${place(record)}.`;
 	const commits = record.commits ? record.commits.join("\n") : undefined;
 	const empty = producedNothing(reads.progress(job)?.toolCalls ?? undefined, commits);
-	const round = roundLine(job, record, reads);
-	const stated = land === undefined ? wakeLand(job, record) : land;
-	const lines = header(job, record, reads, empty, round, stated);
-	return [lead, missedStartNotice(job, record), ...lines].filter(Boolean).join("\n");
+	const notice = missedStartNotice(job, record);
+	const own = ownFiles(job);
+	const lines = header(job, record, reads, empty, own, roundLine(job, record, reads), landOf(record));
+	return [lead, notice, ...lines].filter(Boolean).join("\n");
+}
+/** What a header takes from the job's folder beside its record: the count of its steers left unread, and its result's line. */
+type OwnFiles = { readonly unseen: number; readonly result: string | undefined };
+/** The `OwnFiles` of the job folder `job`, read before a header reads any other job's record (A-128). */
+function ownFiles(job: string): OwnFiles {
+	return { unseen: undeliveredSteers(job), result: resultLine(job) };
 }
 /** The project of the job folder `job`, `<root>/.limen/jobs/<id>`. */
 function projectRoot(job: string): string {
@@ -121,7 +132,7 @@ export function advisoryWake(job: string, record: JobRecord): string {
 	const lead = `Limen job ${JSON.stringify(record.label || id)} (${id}) is still running${place(record)}, with a note.`;
 	const { advisory } = record;
 	const note = advisory ? `Note: ${advisorySource(advisory)}, at ${advisory.at}; limen show ${id} prints it.` : "";
-	return [lead, note, ...header(job, record, DIRECT, false, undefined, null)].filter(Boolean).join("\n");
+	return [lead, note, ...header(job, record, DIRECT, false, ownFiles(job), undefined, null)].filter(Boolean).join("\n");
 }
 /** Where the job of `record` works: its branch and its workspace repository, each when the record names it. */
 function place(record: JobRecord): string {
@@ -229,13 +240,14 @@ function doneByLine(record: JobRecord): string | undefined {
  * (`doneByLine`, R-186), a review's verdict and its filing (`filedLine`), the outcome of its newest criteria run, the
  * land of its branch `land` (`landLine`), the number and kind of the question it asked the owner (R-068), its failure's
  * kind, how the subscription limit stopped it, whether it produced nothing (`empty`) or how many commits it made, the
- * steers that never reached it, counted and not quoted, and where its result is.
+ * steers that never reached it, counted and not quoted, and where its result is, both from `own` (`ownFiles`).
  */
 function header(
 	job: string,
 	record: JobRecord,
 	reads: WakeReads,
 	empty: boolean,
+	{ unseen, result }: OwnFiles,
 	round: string | undefined,
 	land: WakeLand | null,
 ): string[] {
@@ -282,11 +294,9 @@ function header(
 	} else if (record.commits) {
 		lines.push(`Commits: ${record.commits.filter(Boolean).length}`);
 	}
-	const unseen = undeliveredSteers(job);
 	if (unseen > 0) {
 		lines.push(`Steers never delivered: ${unseen}`);
 	}
-	const result = resultLine(job);
 	if (result) {
 		lines.push(result);
 	}
