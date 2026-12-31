@@ -37,7 +37,7 @@ zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-
 tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
 sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288) oraz A-123 (pierwszy przebieg CI pada na runnerze
 GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290) i A-124 (`block` fake engine'a gubi
-`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312) i A-127 (drugi z dwóch jednoczesnych startów grupy dostaje mylną odmowę, medium, R-280 po D-313); 31.12 A-128 (hak układa tekst czekającego powiadomienia od nowa przy każdym przeglądzie i zapycha koordynatora, high, R-281 po D-315); razem fix 116,
+`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312) i A-127 (drugi z dwóch jednoczesnych startów grupy dostaje mylną odmowę, medium, R-280 po D-313); 31.12 A-128 (hak układa tekst czekającego powiadomienia od nowa przy każdym przeglądzie i zapycha koordynatora, high, R-281 po D-315) i A-129 (ten sam hak co pół sekundy zapisuje na dysk dwa pliki na każde czekające powiadomienie, medium, R-282 po D-316); razem fix 117,
 accepted-risk 2, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
@@ -2790,6 +2790,26 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: D-309 and D-310, whose load this explains better than the watch of R-277.
 - Note: Added by `limen-rebuild-140` under D-183 and D-186, as A-127 was (`plan.md` D-315).
 - Decision: fix — R-281 (D-315).
+
+### A-129 Every sweep writes and syncs two files for each wake in flight
+- Area: reliability
+- Severity: medium
+- Location: `hook/wake.ts:533`
+- Evidence: `refreshPendingClaims` writes the heartbeat of each claim in flight in every sweep, every 500 ms, while a claim
+  reads stale after 30 s; and `claimMarker` (`src/job/wake-delivery.ts`) writes and syncs a temporary file before it finds
+  that the marker exists, which `notifyHerdr` asks in every sweep while the wake is owed. Both are synchronous in Pi's
+  process. A profile of the hook with R-281's change, 500 jobs and 40 wakes: 46 % of the time in `atomicWriteSync`. On the
+  laptop with 265 jobs, 12 wakes and a busy disk: the longest block 178 ms, 5 ms with both writes left out.
+- Rule: z. 14
+- Verdict: non-compliant
+- Direction: a beat only when it is due, and no write for a marker that exists (R-282, D-316).
+- Scenario: Two jobs' tests keep the disk busy while several wakes wait; each sweep waits for the disk, and the turn and the
+  footer, whose end would settle the wakes, get the time between two sweeps only.
+- Candidates: none (found while R-281 was measured, 2026-12-31)
+- Status: new
+- History: Related: A-128, whose cost is far larger.
+- Note: Added by `limen-rebuild-141` under D-183 and D-186, as A-128 was (`plan.md` D-316).
+- Decision: fix — R-282 (D-316).
 
 ## Pass 2: hypotheses from the owner's analysis
 
