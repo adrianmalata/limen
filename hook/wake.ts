@@ -90,6 +90,9 @@ import { closedFeatures } from "../src/spec/lanes.ts";
 import { missingPath } from "../src/system-error.ts";
 
 const CACHE_REFRESH_MS = 30_000;
+// Each heartbeat is a synced write in Pi's process, so a sweep writes them only this often; a beat that comes late still
+// comes well before another session reads the claim stale (A-129).
+const BEAT_MS = CLAIM_STALE_MS / 3;
 const SWEEP_MS = 500;
 // A busy job writes many files a second; their watch events start at most one sweep a second, the first at once.
 const EVENT_SWEEP_MS = 1_000;
@@ -368,6 +371,8 @@ type WakeSession = {
 	sessionId: string;
 	limenDir: string | undefined;
 	lastSweepAt: number;
+	/** When a sweep last wrote the heartbeats of the claims in flight (`refreshPendingClaims`), 0 before the first. */
+	lastBeatAt: number;
 	initialSweep: boolean;
 	footerAlive: boolean;
 	footerNoted: boolean;
@@ -491,6 +496,7 @@ function wakeSession(pi: Pick<PiApi, "sendMessage">, clock: Clock): WakeSession 
 		sessionId: "",
 		limenDir: undefined,
 		lastSweepAt: 0,
+		lastBeatAt: 0,
 		initialSweep: false,
 		footerAlive: true,
 		footerNoted: false,
@@ -617,6 +623,7 @@ function resetSession(
 	hook.projectWakesHeldUntil = 0;
 	hook.sessionId = id;
 	hook.lastSweepAt = 0;
+	hook.lastBeatAt = 0;
 	hook.initialSweep = true;
 	hook.footerAlive = true;
 	hook.footerNoted = false;
@@ -1535,8 +1542,15 @@ function countLostWakes(hook: WakeSession): void {
 		hook.pendingDeliveries.delete(pending.claim);
 	}
 }
-/** Writes the heartbeat of each claim this session holds; one that cannot be written is its wake's side failure. */
+/**
+ * Writes the heartbeat of each claim this session holds, once in `BEAT_MS`; one that cannot be written is its wake's
+ * side failure.
+ */
 function refreshPendingClaims(hook: WakeSession): void {
+	if (Date.now() - hook.lastBeatAt < BEAT_MS) {
+		return;
+	}
+	hook.lastBeatAt = Date.now();
 	for (const pending of hook.pendingDeliveries.values()) {
 		const failures = deliveryFailures(hook, pending.owner, claimedJob(pending.claim));
 		bestEffortSync(failures, "a wake's heartbeat", () => refreshClaim(pending.claim));

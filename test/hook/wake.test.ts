@@ -2464,6 +2464,69 @@ test("a wake that enters no run is not counted while a run settled less than 30 
 	assert.deepEqual({ early, log: logLines(job) }, { early: [], log: [LOST] });
 });
 
+/** Each file and folder below `folder` with its inode and its time of change, which a new temporary file in it moves. */
+function writtenState(folder: string): string[] {
+	return ["", ...readdirSync(folder, { recursive: true, encoding: "utf8" }).toSorted()].map((name) => {
+		const { ino, mtimeNs } = lstatSync(join(folder, name), { bigint: true });
+		return `${name || "."} ${ino} ${mtimeNs}`;
+	});
+}
+
+/**
+ * Ticks the mocked clock of `t` by `ms` and waits until a sweep that began at the new time has shown its status. The
+ * first status after the tick can be that of a sweep still in flight from before it, so a settle asks for a second one.
+ */
+async function sweptAfter(t: TestContext, coordinator: Coordinator, ms: number): Promise<void> {
+	t.mock.timers.tick(ms);
+	for (let sweep = 0; sweep < 2; sweep += 1) {
+		const swept = nextSweep(coordinator);
+		coordinator.fire("agent_settled", {});
+		await turnsUntil(swept);
+	}
+}
+
+/**
+ * A coordinator on the mocked clock whose one wake, of a finished job, is accepted and enters no run, so it stays in
+ * flight: the coordinator, and the job's `notify` folder and the wake's heartbeat in it, after the sweep that sent it.
+ */
+async function wakeInFlight(t: TestContext, name: string) {
+	mockClock(t);
+	const { jobs, startCoordinator } = await hookProject(t, `limen-${name}-`);
+	const job = await jobFor(jobs, "2026-12-31-waiting-0048");
+	const coordinator = startCoordinator(name);
+	const notify = join(job, "notify");
+	const claim = join(notify, "claims", name);
+	await turnsUntil(() => existsSync(join(claim, "accepted")));
+	await sweptAfter(t, coordinator, 500);
+	return { coordinator, notify, live: join(claim, "live") };
+}
+
+// A-129: each sweep wrote and synced the heartbeat of every wake in flight, and a temporary file for its Herdr mark.
+test("A-129: the sweeps after a wake was sent write nothing in its job's notify folder while its heartbeat is not due", async (t) => {
+	const { coordinator, notify } = await wakeInFlight(t, "wake-unwritten");
+	const before = writtenState(notify);
+	for (let sweep = 0; sweep < 4; sweep += 1) {
+		await sweptAfter(t, coordinator, 500);
+	}
+	assert.deepEqual(writtenState(notify), before);
+});
+
+test("A-129: a wake in flight gets a new heartbeat at a third of a claim's stale age after the last one, and none before", async (t) => {
+	const { coordinator, live } = await wakeInFlight(t, "wake-beaten");
+	const beats = [readFileSync(live, "utf8")];
+	const due = CLAIM_STALE_MS / 3;
+	// The first sweep began the pace, and the helper's sweep came 500 ms after it.
+	for (const ms of [due - 501, 1, due - 1, 1]) {
+		await sweptAfter(t, coordinator, ms);
+		beats.push(readFileSync(live, "utf8"));
+	}
+	const start = Date.parse(beats[0]?.trim() ?? "");
+	assert.deepEqual(
+		beats.map((beat) => Date.parse(beat.trim()) - start),
+		[0, 0, due, due, 2 * due],
+	);
+});
+
 /**
  * Runs a coordinator's session named `name` of the project `p` on the fake engine with the real hook, on `script`,
  * which makes one bash call, to its end. Gives whether the model's record of the call's result, in the model call after

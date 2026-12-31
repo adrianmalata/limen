@@ -414,14 +414,19 @@ export function recoverClaims(
 	return blocked;
 }
 /**
- * Writes the marker `slot` of `kind` for `job` once: true for the process that wrote it, false when another process
- * took it first; any other failure goes to the caller.
+ * Writes the marker `slot` of `kind` for `job` once: true for the process that wrote it, false when it was there or
+ * another process took it first; any other failure goes to the caller. A sweep asks again while a wake is in flight, so
+ * a marker that is there costs no write (A-129); the exclusive write alone decides between two processes.
  */
 export function claimMarker(job: string, kind: string, slot: string): boolean {
 	const root = join(job, "notify", kind);
+	const marker = join(root, slot);
+	if (existsSync(marker)) {
+		return false;
+	}
 	mkdirSync(root, { recursive: true });
 	try {
-		atomicWriteSync(join(root, slot), "1\n", { exclusive: true });
+		atomicWriteSync(marker, "1\n", { exclusive: true });
 	} catch (error) {
 		if (hasCode(error, "EEXIST")) {
 			return false;

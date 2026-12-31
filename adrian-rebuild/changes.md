@@ -2299,3 +2299,11 @@ entries below stay as they were committed):
 - Measurement: unmeasured (plan.md → Measurement: M-16, at step 11.5)
 - Commit: R-281
 - Rollback: git revert $(git log --format=%H --grep='^R-281:' limen-a1.1.0 --)
+
+## 2026-12-31 R-282 A waiting wake costs a sweep no write to the disk
+- What: `hook/wake.ts` (`refreshPendingClaims` writes the heartbeats once in a third of a claim's stale age), `src/job/wake-delivery.ts` (`claimMarker` answers for an existing marker with no write), `test/hook/wake.test.ts`, `test/job/wake-delivery.test.ts`
+- Why: A-129, D-316
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-282.gate` → exit 0 (4685/4685, tools 882/882); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-282.fails` → exit 0; review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-16, at step 11.5)
+- Commit: R-282
+- Rollback: git revert $(git log --format=%H --grep='^R-282:' limen-a1.1.0 --)

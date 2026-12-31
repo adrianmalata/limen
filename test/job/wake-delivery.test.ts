@@ -20,6 +20,7 @@ import { emptyRecord, type JobRecord, serialized } from "../../src/job/record.ts
 import {
 	appendWakeLog,
 	claimDelivery,
+	claimMarker,
 	claimSlots,
 	completionOwed,
 	deliveredSlots,
@@ -199,6 +200,24 @@ test("deliveredSlots and claimSlots read a missing folder as none and throw BAD_
 		[true, true],
 		failures.join("\n"),
 	);
+});
+
+// A-129: the marker's temporary file was written and synced before the link found the marker there, in every sweep.
+test("A-129: claimMarker answers false for a marker that exists in a folder that takes no write", (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root writes in every folder");
+		return;
+	}
+	const job = jobFolder(t);
+	const first = claimMarker(job, "herdr", "s1");
+	const folder = join(job, "notify", "herdr");
+	chmodSync(folder, 0o555);
+	try {
+		assert.deepEqual([first, claimMarker(job, "herdr", "s1")], [true, false]);
+	} finally {
+		// The folder's removal after the test needs it writable again.
+		chmodSync(folder, 0o755);
+	}
 });
 
 const SLOT = "coord";
