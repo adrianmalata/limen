@@ -1,8 +1,8 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-317, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 283 ticketów
+(D-001–D-318, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 283 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-16, protokół subagentów, polecenia i `## State`. Historia
 sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 31.12.2026: 283 z 283
-ticketów zamkniętych; etap 11: a1.1.1 (przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) wdrożony 31.12, a1.1.2 (właściwa przyczyna zacięć koordynatora, D-315, D-316): R-281, R-282 i R-283 zamknięte, jeszcze bez tagu; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
+ticketów zamkniętych; etap 11: a1.1.1 (przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) wdrożony 31.12, a1.1.2 (właściwa przyczyna zacięć koordynatora, D-315, D-316): R-281, R-282 i R-283 zamknięte, tag `a1.1.2`; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
 działa a1.1.1 (e1389bdf), wdrożony 31.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
 wznowieniu projektów i praca po przebudowie, którą zaczyna Adrian. -->
@@ -4314,6 +4314,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   tests alone, before a1.1.2's close, by D-312 (3)'s reason; the closing gate and the run on GitHub's runner are repeated at its
   commit. Rejected: the close on the laptop's green gate alone; a larger number of turns, the same fault further away. Cost: one S
   ticket, two gates and a run, about 80 minutes. Check: `audit.md` → A-130; `## Tickets` R-283.
+- 2026-12-31 D-318 (Adrian, about 14:30: "Q-204 dzisiaj jak najszybciej", to Q-204 of `limen-rebuild-141`, the sheet
+  `.night/sheets/Q-204.md` version 4 after its D-250 (4) (b) check): option (a): a1.1.2 goes to the seat on 2026-12-31 as soon as
+  `main` is ready. The question made it the consent to the `pre-push` hook's change and to the move of the public `main` to the
+  commit of the tag, on the condition that the gate and GitHub's run at `438df81c` are green and that commit adds only the close's
+  records. Settled by the session for his "jak najszybciej", his to overturn: `main` moves without waiting for the closing
+  commit's own run, which stage 10's rule asks for, since the code is `438df81c`'s; the window opens only after the run on
+  `main` itself is green. Rejected with it: (b) another day; (c) with the batch of D-297. The runbook
+  `.night/seat-a1.1.2-runbook.md` was read against the code by a fresh reader (3 blocking remarks: a free-space check that came too
+  late, a research timer left stopped by a stop, `/limen on` before `/quit`; and 10 minor; fixed). Check:
+  `evidence/main-release-push-a1.1.2/`; `## Deployment` → 11.5.
 
 ### Gate 2 §2, copied
 
@@ -7490,20 +7500,24 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 of a1.1.1's commits ended `success`; the one for `f63f9417` too. R-281 is `done` (gate 4682/4682, tools
 882/882, review PASS in round 2). R-282 is `done` (gate 4685/4685, tools 882/882,
 review PASS in round 1). GitHub's run for it ended `failure` with one
-test (D-317); R-283 is `done` (gate 4685/4685, tools 882/882, review PASS in round 1). Next: a1.1.2's close (Next 1 (g)).
+test (D-317); R-283 is `done` (gate 4685/4685, tools 882/882, review PASS in round 1). **The close
+of a1.1.2**: the gate at `438df81c` 4685/4685, tools 882/882, M-10 1669.7 s (`evidence/gate-time-a1.1.2.md`); M-01 there unchanged
+for every role against a1.1.1 (`evidence/context-size-a1.1.2.md`); GitHub's run `52972364759` for the same commit `success`; this
+commit, `Stage 11: close (a1.1.2)`, with the local tag `a1.1.2`. Q-204: today, as soon as possible (D-318). Ledger is not run
+(D-316 (4)). Next: the hook's release SHA, `main`, its run, the window by `.night/seat-a1.1.2-runbook.md`.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22;
 `a1.1.1` = `e1389bdf22933f030a713a93f98d033374c53a1c` on `Stage 11: close (a1.1.1)`, GitHub's `main` at it, deployed on 2026-12-31):
-0. First read `## Vision` (D-259 (1)), then D-285–D-317 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-318 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. **The work now: a1.1.1 and a1.1.2** (D-309–D-317), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
+1. **The work now: a1.1.1 and a1.1.2** (D-309–D-318), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
    (a)–(c) `done`: R-280, the closing gate with GitHub's run, and `Stage 11: close (a1.1.1)` with the local tag `a1.1.1`, whose
    SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) `done`:
    `main` is at `a1.1.1`; read GitHub's run for it with `gh run list --branch main` before the window. (f) a1.1.1 is deployed (D-315); left of 11.3: the readings with a job running (runbook
-   `.night/seat-a1.1.1-runbook.md`, step 4). (g) **a1.1.2**: R-281, R-282 (D-316) and R-283 (D-317) `done`; then the close as (b) and (c)
+   `.night/seat-a1.1.1-runbook.md`, step 4). (g) **a1.1.2**: R-281, R-282 (D-316) and R-283 (D-317) `done`, the close `done`, the window by D-318; then the close as (b) and (c)
    with `gate-time-a1.1.2.md` and `context-size-a1.1.2.md`, `Stage 11: close (a1.1.2)`, the tag; then a question to Adrian for
    `main` and the window (D-250 (4) (b)), the hook's release SHA, and the window by a runbook made from a1.1.1's.
    **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in

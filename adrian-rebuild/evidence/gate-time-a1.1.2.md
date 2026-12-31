@@ -3,11 +3,11 @@ drzewa, kod wyjścia bramki, liczby testów i czas w sekundach. Plik jest genero
 
 # Gate run time
 
-- Date: 2026-12-31T12:45:36+01:00
-- HEAD: `db195b8a51a78e4c2441209a05dfc94c5f5ee9fe`
+- Date: 2026-12-31T14:23:45+01:00
+- HEAD: `438df81cf0d7b65bad1971ca651bfe5a2713e92d`
 - Tree clean: yes
 - Gate: `node adrian-rebuild/tools/gate.mjs`
 - Gate exit code: 0
 - Tests: tests 4685, pass 4685, fail 0
 - Tool tests: tests 882, pass 882, fail 0
-- Run time: 1857.5 s
+- Run time: 1669.7 s
