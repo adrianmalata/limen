@@ -52,3 +52,7 @@ None: a test.
 `git revert $(git log --format=%H --grep='^R-283:' limen-a1.1.0 --)`.
 
 ## Decisions
+
+1. (2026-12-31, `limen-rebuild-141`) Four tests use the helper, not five as `## Problem` says. AC-5's failing side is the main
+   session's loaded runs, 1 of 24 with the old bound, GitHub's two runs and the counted waits over 1,000 turns: the failure is
+   rare, and no run is repeated until it shows (z. 17).

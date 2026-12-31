@@ -2387,10 +2387,14 @@ test("a queued job that ends before its session hears that it started carries th
 	assert.deepEqual(wokeWith, [true]);
 });
 
-/** Yields to the event loop with no timer, mocked or real, until `check` holds; fails after 1,000 turns. */
+/**
+ * Yields to the event loop with no timer, mocked or real, until `check` holds; fails after WAIT_MS of real time, read
+ * from a clock mockClock leaves alone, because the hook's disk work takes no fixed number of turns.
+ */
 async function turnsUntil(check: () => boolean): Promise<void> {
-	for (let turn = 0; !check(); turn += 1) {
-		assert.ok(turn < 1_000, "the condition did not hold in 1,000 turns of the event loop");
+	const end = performance.now() + WAIT_MS;
+	while (!check()) {
+		assert.ok(performance.now() < end, `the condition did not hold within ${WAIT_MS / 1_000} s`);
 		await new Promise((resolve) => setImmediate(resolve));
 	}
 }

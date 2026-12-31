@@ -2307,3 +2307,11 @@ entries below stay as they were committed):
 - Measurement: unmeasured (plan.md → Measurement: M-16, at step 11.5)
 - Commit: R-282
 - Rollback: git revert $(git log --format=%H --grep='^R-282:' limen-a1.1.0 --)
+
+## 2026-12-31 R-283 The wake tests bound a wait for the disk by time, not by turns of the loop
+- What: `test/hook/wake.test.ts` (`turnsUntil` fails after `WAIT_MS` of real time in place of 1,000 turns of the event loop)
+- Why: A-130, D-317
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-283.gate` → exit 0 (4685/4685, tools 882/882); review PASS in round 1
+- Measurement: measured
+- Commit: R-283
+- Rollback: git revert $(git log --format=%H --grep='^R-283:' limen-a1.1.0 --)
