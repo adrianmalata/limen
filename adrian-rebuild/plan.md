@@ -7513,7 +7513,13 @@ for every role against a1.1.1 (`evidence/context-size-a1.1.2.md`); GitHub's run 
 commit, `Stage 11: close (a1.1.2)`, with the local tag `a1.1.2`. Q-204: today, as soon as possible (D-318). Ledger is not run
 (D-316 (4)). `main` moved to it, its run
 `52976717549` ended `success`, and **a1.1.2 is deployed** (D-319). Next: 11.5's readings by `.night/seat-a1.1.2-runbook.md`, steps 4
-and 5: the CPU share with two jobs, and the coordinator's session after the first night.
+and 5. **The first reading**, 14:51 UTC, one job running (F179), load 5.0: synchronizer's coordinator 2 % of a core over 45 s,
+where a1.1.0 and a1.1.1 took 91–95 % with no job; `cpu.weight` 20 for the job's scope and 100 for the coordinator's (R-278, 11.3).
+It says nothing yet of a long turn with several wakes waiting. **Open, with Adrian**: the same reading with two jobs and wakes
+waiting, and whether a message is taken at once; root's `node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator` while a
+job runs (its known FAIL lines are in the runbook, step 4); after the first night with jobs, step 5's readout of the coordinator's
+session, whose `GAP … before [limen-footer]` lines tell whether the stands are over (D-316 (2)). Adrian lets the projects work, at
+night too. Handover to `limen-rebuild-142` at 40 % of context (D-167).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
@@ -7528,9 +7534,8 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
    SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) `done`:
    `main` is at `a1.1.1`; read GitHub's run for it with `gh run list --branch main` before the window. (f) a1.1.1 is deployed (D-315); left of 11.3: the readings with a job running (runbook
    `.night/seat-a1.1.1-runbook.md`, step 4). (g) **a1.1.2**: R-281, R-282 (D-316) and R-283 (D-317) `done`, the close and the window `done` (D-318, D-319); **open: 11.5's readings** (runbook
-   `.night/seat-a1.1.2-runbook.md`, steps 4 and 5); then the close as (b) and (c)
-   with `gate-time-a1.1.2.md` and `context-size-a1.1.2.md`, `Stage 11: close (a1.1.2)`, the tag; then a question to Adrian for
-   `main` and the window (D-250 (4) (b)), the hook's release SHA, and the window by a runbook made from a1.1.1's.
+   `.night/seat-a1.1.2-runbook.md`, steps 4 and 5), as this session's entry lists them. When the stands are over, stage 11 has
+   nothing open; when one comes back, its cause is another one: a finding and a ticket, by A-128's way.
    **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
    (2–4) and R-276 (1) and a commit command that needs a consistent verdict go into the batch (D-302). Left of it, on the seat: the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two
