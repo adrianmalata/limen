@@ -1,9 +1,9 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-314, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 280 ticketów
+(D-001–D-315, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 281 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-16, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 30.12.2026: 280 z 280
-ticketów zamkniętych; etap 11 (a1.1.1, przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) zamknięty, okno wdrożenia 31.12 o 8:00 (D-314); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
-działa a1.1.0 (44dfc5dd), wdrożony 22.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 31.12.2026: 280 z 281
+ticketów zamkniętych; etap 11: a1.1.1 (przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) wdrożony 31.12, otwarty R-281 (a1.1.2, właściwa przyczyna zacięć koordynatora, D-315); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
+działa a1.1.1 (e1389bdf), wdrożony 31.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
 wznowieniu projektów i praca po przebudowie, którą zaczyna Adrian. -->
 
@@ -4278,6 +4278,19 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `.night/seat-a1.1.1-runbook.md` was read against the code by a fresh reader (2 blocking remarks, a handoff that does not
   reach the session `limen start` opens and a rollback without its copy, and 11 minor; fixed). Check:
   `evidence/main-release-push-a1.1.1/`; `## Deployment` → After stage 11.
+- 2026-12-31 D-315 (settled by `limen-rebuild-140` under D-183 and D-186, as D-312 and D-313 were; Adrian's to overturn):
+  (1) **a1.1.1 is on the seat**: `deployed e1389bdf… (previous 44dfc5dd…), tag deployed-2026-12-31-091159`, block `deploy` 14/0/1,
+  snapshots `20261231T090147Z.tgz` (2.0 GB) and `state-20261231T090750Z.tgz`. (2) **The cause of the seat's lag is another one**,
+  finding A-128 (high, `fix`): the coordinator builds the text of each waiting wake again at every sweep, from every job's
+  record. Read on the seat: 91 % of a core with no job running on a1.1.0, 95 % on a1.1.1, 1 % after `/limen off` (265 jobs);
+  reproduced on the laptop. D-310 (1) named the watch of the jobs' temporary files as the cause; that cost is real and
+  R-277 removes it, but it was not what kept the coordinator from answering. (3) A new ticket R-281 (stage 11, S, `delegated`): a
+  wake's text is built once, for the claim that sends it. It goes to the seat as **a1.1.2**, a PATCH by the rule of `## Stages`
+  ("a fix is a ticket in the same stage and a PATCH tag"); `main` moves and the window opens only with Adrian's consent, asked
+  again as D-310 (3) has it. (4) Until then the projects work on a1.1.1, and `/limen off`, a finished turn and `/limen on` free a
+  coordinator that stops answering. (5) Material of the batch (RM-03): the three passes over the records in one text, the
+  archive among them. Rejected: a1.1.0 again (the same fault); the fix with the batch (no date, and the coordinator stops
+  answering now); a slower sweep (hides the cost and delays every wake). Check: `audit.md` → A-128; `## Tickets` R-281.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4694,7 +4707,8 @@ A small release from D-310, on the branch `limen-a1.1.0`, by the protocol of `##
 skips each job's temporary folder) and R-278 (background scopes give way to the coordinators on the CPU); from D-312,
 R-279 (the hold reads the unshared changes before the queued events, A-126), and from D-313, R-280 (a group start takes no
 open run for a prior one, A-127), both before the tag. It closes as
-stage 10 did; `main` moves, and the seat's window opens, only with Adrian's consent asked again (D-310 (3)).
+stage 10 did; `main` moves, and the seat's window opens, only with Adrian's consent asked again (D-310 (3)). After a1.1.1's
+deployment, from D-315, R-281 (a wake's text is built once, A-128) goes out as a1.1.2 in the same way.
 
 ## Tickets
 
@@ -5004,6 +5018,7 @@ Columns:
 | R-278 | Background scopes give way to the coordinators on the CPU | 11 | D-310 | — | S | delegated | night | — | — | 11.3 | done |
 | R-279 | The hold reads the unshared changes before the queued events | 11 | A-126, D-312 | — | S | delegated | night | — | — | — | done |
 | R-280 | A group start takes no open run for a prior one | 11 | A-127, D-313 | — | S | delegated | night | — | — | — | done |
+| R-281 | A wake's text is built once, for the claim that sends it | 11 | A-128, D-315 | — | S | delegated | night | — | — | 11.5 | active |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -7188,6 +7203,8 @@ the seat only once the GitHub module is connected, which it is not (5.17).
 - **11.3** (R-277, R-278) The blocks `deploy` and `coordinator` of `seat-check.mjs`; with a job running, 11.0's readings
   again, and `cpu.weight` of its `limen-job-<id>.scope`, 20, beside the coordinator's, 100. The projects resume.
 - **11.4** Rollback: end the coordinators, deploy a1.1.0's SHA, start them again.
+- **11.5** (R-281, a1.1.2) 11.1 and 11.2 again with a1.1.2's SHA; then, with at least two jobs' wakes waiting in a long turn, the
+  coordinator's CPU share over 45 s (M-16) and whether it takes a message at once. Rollback: a1.1.1's SHA, by 11.4.
 
 ## Measurement
 
@@ -7221,7 +7238,7 @@ because every attempt is a whole ticket on the shared Max window (z. 17).
 | M-13 | Token budget of each role's context message (T-09) | the budget test of R-114 (split from R-046 by D-142), laptop | the size at the close of stage 4 | set by R-086 to the size measured then + 10 % (T-09) | R-046, R-114, R-086 |
 | M-14 | Start time: seconds from a coordinator's start to its context message and from a job's spawn to its first turn, each read after a fresh start of each coordinator and one job's first turn, with each step's share (A-107) | block `coordinator`'s 5.10 `LOOK` on the seat, as root (`node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator`), which prints each step since R-176 | a0.7.0 at 7.9: 16.4–18.5 s per coordinator (each hook about 2 s, wake → communication 5.7–6.6 s), 12.4 s for a job (`## State`, `limen-rebuild-98`) | 8.4 (R-194), 9.1 | R-176, R-194 |
 | M-15 | Synthesis share: the share of group final results and research judgments that read as a synthesis, at least one divergence line in the form of `templates/synthesis.md` (A-113, T-35; D-266 (2)) | the group run records and the research question records on the seat | none (new at a0.8.0) | steps 8.1 and 8.2, then whenever groups or research run | R-217, R-077, R-078 |
-| M-16 | The coordinator's process under a job's tests: its CPU share over 45 s, the measure of the effect, and its inotify watches, a side reading, since Node holds one per folder and none per file (D-309) | `/proc/<pid>/stat` and `/proc/<pid>/fdinfo` on the seat | a1.1.0: 61, 3, 6, 25, 27, 2, 2, 2 % of a core over 45 s, 5,856 watches (D-309, D-310); 11.0, 2026-12-30 14:31 UTC, a worker's and a review's job running: 86 % of a core, 5,862 watches, load 13.84 on 6 cores | 11.3 | R-277, R-278 |
+| M-16 | The coordinator's process under a job's tests: its CPU share over 45 s, the measure of the effect, and its inotify watches, a side reading, since Node holds one per folder and none per file (D-309) | `/proc/<pid>/stat` and `/proc/<pid>/fdinfo` on the seat | a1.1.0: 61, 3, 6, 25, 27, 2, 2, 2 % of a core over 45 s, 5,856 watches (D-309, D-310); 11.0, 2026-12-30 14:31 UTC, a worker's and a review's job running: 86 % of a core, 5,862 watches, load 13.84 on 6 cores 2026-12-31, no job running: a1.1.0 91 %, a1.1.1 95 % with wakes waiting and 1 % with the wakes off (D-315) | 11.3, 11.5 | R-277, R-278, R-281 |
 
 The units of `limen stats` for M-03, M-04, M-06 and M-07 (R-098, D-098): a landed ticket is a land, a job with a
 `landed` marker together with its `parent` chain and the reviewers of its branch; a coordinator turn is one assistant
@@ -7452,21 +7469,29 @@ runbook were checked by two fresh readers and fixed; Adrian chose the window: 20
 hook lets `main` move to `a1.1.1` (`evidence/main-release-push-a1.1.1/`); GitHub's run
 `52821800809` for `e1389bdf` itself ended `success`; GitHub's `main` moved to `e1389bdf` on
 2026-12-30 at 21:36, and its run there, `52835177240`, ended `success`. Adrian got the message for the two coordinators: no job whose time limit reaches past 7:50.
-Left: the window (f).
+**The window, 2026-12-31**: (f) a1.1.1 is
+deployed (D-315), synchronizer's coordinator runs on it and answers, ledger's start and 11.3's readings under a job are not
+read yet; the coordinator's hang had another cause, A-128, R-281, whose ticket is written; no
+implementer has started. Adrian was told: `/limen on` once the coordinator is idle, then the projects may go on; when it stops
+answering, `/limen off`, let the turn end, `/limen on`. Not answered yet: whether ledger's coordinator started, and the share
+after `/limen on`. The load of a waiting wake is measured by `.night/drafts/wake-load/measure.ts` (`LIMEN_TEST_MODE=1 node
+--no-warnings <file> <repository> <jobs> <waiting wakes>`, about 15 s a run), for R-281's before and after. Handover to
+`limen-rebuild-141` at 41 % of context (D-167), before R-281's implementer.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22;
-`a1.1.1` = `e1389bdf22933f030a713a93f98d033374c53a1c` on `Stage 11: close (a1.1.1)`, GitHub's `main` at it, not yet deployed):
-0. First read `## Vision` (D-259 (1)), then D-285–D-314 and the close of the rebuild in `limen-rebuild-136`'s entry
+`a1.1.1` = `e1389bdf22933f030a713a93f98d033374c53a1c` on `Stage 11: close (a1.1.1)`, GitHub's `main` at it, deployed on 2026-12-31):
+0. First read `## Vision` (D-259 (1)), then D-285–D-315 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. **The work now: a1.1.1** (D-309–D-314), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
+1. **The work now: a1.1.1 and a1.1.2** (D-309–D-315), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
    (a)–(c) `done`: R-280, the closing gate with GitHub's run, and `Stage 11: close (a1.1.1)` with the local tag `a1.1.1`, whose
    SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) `done`:
-   `main` is at `a1.1.1`; read GitHub's run for it with `gh run list --branch main` before the window. (f) **The window, 2026-12-31 at 8:00**, by
-   `.night/seat-a1.1.1-runbook.md` (11.1–11.4), one step at a time, each after the read of the output before it (D-234); M-16's `after` with the same
-   block as 11.0's. 11.0 is done.
+   `main` is at `a1.1.1`; read GitHub's run for it with `gh run list --branch main` before the window. (f) a1.1.1 is deployed (D-315); left of 11.3: the readings with a job running (runbook
+   `.night/seat-a1.1.1-runbook.md`, step 4). (g) **R-281, a1.1.2**: its implementer, gate, review; then the close as (b) and (c)
+   with `gate-time-a1.1.2.md` and `context-size-a1.1.2.md`, `Stage 11: close (a1.1.2)`, the tag; then a question to Adrian for
+   `main` and the window (D-250 (4) (b)), the hook's release SHA, and the window by a runbook made from a1.1.1's.
    **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
    (2–4) and R-276 (1) and a commit command that needs a consistent verdict go into the batch (D-302). Left of it, on the seat: the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two

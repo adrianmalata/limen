@@ -37,7 +37,7 @@ zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-
 tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
 sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288) oraz A-123 (pierwszy przebieg CI pada na runnerze
 GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290) i A-124 (`block` fake engine'a gubi
-`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312) i A-127 (drugi z dwóch jednoczesnych startów grupy dostaje mylną odmowę, medium, R-280 po D-313); razem fix 115,
+`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312) i A-127 (drugi z dwóch jednoczesnych startów grupy dostaje mylną odmowę, medium, R-280 po D-313); 31.12 A-128 (hak układa tekst czekającego powiadomienia od nowa przy każdym przeglądzie i zapycha koordynatora, high, R-281 po D-315); razem fix 116,
 accepted-risk 2, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
@@ -2763,6 +2763,33 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added by `limen-rebuild-139` under D-183 and D-186, as A-126 was (`plan.md` D-313). The four earlier runs were
   recorded nowhere before.
 - Decision: fix — R-280 (D-313).
+
+### A-128 The wake hook builds the text of a waiting wake again at every sweep, and the coordinator stops answering
+- Area: reliability
+- Severity: high
+- Location: `hook/wake.ts:533`
+- Evidence: on the seat, 2026-12-31, synchronizer's coordinator used 91–100 % of a core with no job running, on a1.1.0 (its
+  session wrote nothing from 07:43 UTC, a message of Adrian's waited over 10 minutes, and `/quit` did not end the process) and
+  again from the first minute on a1.1.1, with about 3,800 and 4,350 read calls a second; after `/limen off` the share was 1 %
+  and it answered at once. `sendCompletion` (`hook/wake.ts`) builds the wake's text before it asks whether the wake is
+  already claimed: `statedLand` reads the record of every job (`branchLandSync`), and the text's round line reads every record
+  of the project and of its archive (`ticketRoundsSync`). A wake that was sent stays owed until the turn that takes it
+  settles, so each sweep, every 500 ms, reads (waiting wakes) × (jobs) records two or three times, synchronously in Pi's process.
+  On the laptop with 500 small records: 2 % of a core with no wake waiting, 11 % with one, 22 % with three, 79 % and blocks
+  of 0.6 s with fifteen. At `rebuild-base` the Location builds the text before the claim in the same way, but from the
+  job's own files alone; the reads of every record came with R-069 (`d025ad43`) and R-185 (`228ceaf6`).
+- Rule: z. 14
+- Verdict: non-compliant
+- Direction: a wake's text is built once, for the claim that sends it; a wake already in flight or held back costs no read of
+  another job (R-281, D-315).
+- Scenario: Several jobs end while the coordinator works, or a new session starts with owed wakes; each sweep then takes
+  longer than the pause between two, Pi's process has no time for the turn that would settle the wakes, and the owner's
+  message waits. No job and no wake is lost; `/limen off` frees the session.
+- Candidates: none (found in the window of a1.1.1, 2026-12-31)
+- Status: new
+- History: Related: D-309 and D-310, whose load this explains better than the watch of R-277.
+- Note: Added by `limen-rebuild-140` under D-183 and D-186, as A-127 was (`plan.md` D-315).
+- Decision: fix — R-281 (D-315).
 
 ## Pass 2: hypotheses from the owner's analysis
 
