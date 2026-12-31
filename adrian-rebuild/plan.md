@@ -4290,7 +4290,8 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   again as D-310 (3) has it. (4) Until then the projects work on a1.1.1, and `/limen off`, a finished turn and `/limen on` free a
   coordinator that stops answering. (5) Material of the batch (RM-03): the three passes over the records in one text, the
   archive among them. Rejected: a1.1.0 again (the same fault); the fix with the batch (no date, and the coordinator stops
-  answering now); a slower sweep (hides the cost and delays every wake). Check: `audit.md` → A-128; `## Tickets` R-281.- 2026-12-31 D-316 (Adrian's words and the seat's readings; the rest settled by `limen-rebuild-141` under D-183 and D-186, his
+  answering now); a slower sweep (hides the cost and delays every wake). Check: `audit.md` → A-128; `## Tickets` R-281.
+- 2026-12-31 D-316 (Adrian's words and the seat's readings; the rest settled by `limen-rebuild-141` under D-183 and D-186, his
   to overturn): (1) **The night of 2026-12-30 to 31**, synchronizer with two jobs at once, on a1.1.0: from 19:56 UTC no wake was
   confirmed until the restart at 09:13, ten claims stayed in flight, and the session's file shows six stands of 31, 107, 127, 124, 148
   and 143 minutes, each between the bridge's last entry of a turn and Limen's footer. Not a limit: a limit's end releases a claim
@@ -7503,23 +7504,13 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-141` (2026-12-31): `close-previous` closed `limen-rebuild-140`; `log-previous` moved its entry. GitHub's runs
-of a1.1.1's commits ended `success`; the one for `f63f9417` too. R-281 is `done` (gate 4682/4682, tools
-882/882, review PASS in round 2). R-282 is `done` (gate 4685/4685, tools 882/882,
-review PASS in round 1). GitHub's run for it ended `failure` with one
-test (D-317); R-283 is `done` (gate 4685/4685, tools 882/882, review PASS in round 1). **The close
-of a1.1.2**: the gate at `438df81c` 4685/4685, tools 882/882, M-10 1669.7 s (`evidence/gate-time-a1.1.2.md`); M-01 there unchanged
-for every role against a1.1.1 (`evidence/context-size-a1.1.2.md`); GitHub's run `52972364759` for the same commit `success`; this
-commit, `Stage 11: close (a1.1.2)`, with the local tag `a1.1.2`. Q-204: today, as soon as possible (D-318). Ledger is not run
-(D-316 (4)). `main` moved to it, its run
-`52976717549` ended `success`, and **a1.1.2 is deployed** (D-319). Next: 11.5's readings by `.night/seat-a1.1.2-runbook.md`, steps 4
-and 5. **The first reading**, 14:51 UTC, one job running (F179), load 5.0: synchronizer's coordinator 2 % of a core over 45 s,
-where a1.1.0 and a1.1.1 took 91–95 % with no job; `cpu.weight` 20 for the job's scope and 100 for the coordinator's (R-278, 11.3).
-It says nothing yet of a long turn with several wakes waiting. **Open, with Adrian**: the same reading with two jobs and wakes
-waiting, and whether a message is taken at once; root's `node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator` while a
-job runs (its known FAIL lines are in the runbook, step 4); after the first night with jobs, step 5's readout of the coordinator's
-session, whose `GAP … before [limen-footer]` lines tell whether the stands are over (D-316 (2)). Adrian lets the projects work, at
-night too. Handover to `limen-rebuild-142` at 40 % of context (D-167).
+`limen-rebuild-142` (2026-12-31): `close-previous` closed `limen-rebuild-141`; `log-previous` moved its entry. a1.1.2 is on the
+seat (D-319) and no ticket of stage 11 is open; the first reading (14:51 UTC, one job) is in `limen-rebuild-141`'s entry. D-316's
+line in `## Decisions` starts on its own line again. **Open, with Adrian**, by `.night/seat-a1.1.2-runbook.md`: (1) step 4 with two
+jobs and wakes waiting in a long turn: the coordinator's CPU share, and whether it takes a message at once; (2) while a job
+runs, root's `node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator`; (3) after the first night with two jobs, step 5's
+readout, whose `GAP … before [limen-footer]` lines tell whether the stands are over (D-316 (2)). GitHub's runs for the last two
+commits of records, `52985061126` and `52985325584`, were still running at this session's start.
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
@@ -7534,7 +7525,7 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
    SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) `done`:
    `main` is at `a1.1.1`; read GitHub's run for it with `gh run list --branch main` before the window. (f) a1.1.1 is deployed (D-315); left of 11.3: the readings with a job running (runbook
    `.night/seat-a1.1.1-runbook.md`, step 4). (g) **a1.1.2**: R-281, R-282 (D-316) and R-283 (D-317) `done`, the close and the window `done` (D-318, D-319); **open: 11.5's readings** (runbook
-   `.night/seat-a1.1.2-runbook.md`, steps 4 and 5), as this session's entry lists them. When the stands are over, stage 11 has
+   `.night/seat-a1.1.2-runbook.md`, steps 4 and 5), as the newest entry above lists them. When the stands are over, stage 11 has
    nothing open; when one comes back, its cause is another one: a finding and a ticket, by A-128's way.
    **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
    `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275

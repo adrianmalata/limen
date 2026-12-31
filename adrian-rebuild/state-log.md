@@ -13564,3 +13564,82 @@ Next (after the rebuild's close, for the next session Adrian starts; every ticke
    so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
    context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
    scratchpad.
+
+`limen-rebuild-141` (2026-12-31): `close-previous` closed `limen-rebuild-140`; `log-previous` moved its entry. GitHub's runs
+of a1.1.1's commits ended `success`; the one for `f63f9417` too. R-281 is `done` (gate 4682/4682, tools
+882/882, review PASS in round 2). R-282 is `done` (gate 4685/4685, tools 882/882,
+review PASS in round 1). GitHub's run for it ended `failure` with one
+test (D-317); R-283 is `done` (gate 4685/4685, tools 882/882, review PASS in round 1). **The close
+of a1.1.2**: the gate at `438df81c` 4685/4685, tools 882/882, M-10 1669.7 s (`evidence/gate-time-a1.1.2.md`); M-01 there unchanged
+for every role against a1.1.1 (`evidence/context-size-a1.1.2.md`); GitHub's run `52972364759` for the same commit `success`; this
+commit, `Stage 11: close (a1.1.2)`, with the local tag `a1.1.2`. Q-204: today, as soon as possible (D-318). Ledger is not run
+(D-316 (4)). `main` moved to it, its run
+`52976717549` ended `success`, and **a1.1.2 is deployed** (D-319). Next: 11.5's readings by `.night/seat-a1.1.2-runbook.md`, steps 4
+and 5. **The first reading**, 14:51 UTC, one job running (F179), load 5.0: synchronizer's coordinator 2 % of a core over 45 s,
+where a1.1.0 and a1.1.1 took 91–95 % with no job; `cpu.weight` 20 for the job's scope and 100 for the coordinator's (R-278, 11.3).
+It says nothing yet of a long turn with several wakes waiting. **Open, with Adrian**: the same reading with two jobs and wakes
+waiting, and whether a message is taken at once; root's `node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator` while a
+job runs (its known FAIL lines are in the runbook, step 4); after the first night with jobs, step 5's readout of the coordinator's
+session, whose `GAP … before [limen-footer]` lines tell whether the stands are over (D-316 (2)). Adrian lets the projects work, at
+night too. Handover to `limen-rebuild-142` at 40 % of context (D-167).
+
+Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
+`3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
+`658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
+`a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22;
+`a1.1.1` = `e1389bdf22933f030a713a93f98d033374c53a1c` on `Stage 11: close (a1.1.1)`, deployed on 2026-12-31;
+`a1.1.2` = `184c6e59821aef65cab7ede41e288ab8df67b0ea` on `Stage 11: close (a1.1.2)`, GitHub's `main` at it, deployed on 2026-12-31):
+0. First read `## Vision` (D-259 (1)), then D-285–D-319 and the close of the rebuild in `limen-rebuild-136`'s entry
+   (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
+1. **The work now: a1.1.1 and a1.1.2** (D-309–D-319), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
+   (a)–(c) `done`: R-280, the closing gate with GitHub's run, and `Stage 11: close (a1.1.1)` with the local tag `a1.1.1`, whose
+   SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) `done`:
+   `main` is at `a1.1.1`; read GitHub's run for it with `gh run list --branch main` before the window. (f) a1.1.1 is deployed (D-315); left of 11.3: the readings with a job running (runbook
+   `.night/seat-a1.1.1-runbook.md`, step 4). (g) **a1.1.2**: R-281, R-282 (D-316) and R-283 (D-317) `done`, the close and the window `done` (D-318, D-319); **open: 11.5's readings** (runbook
+   `.night/seat-a1.1.2-runbook.md`, steps 4 and 5), as this session's entry lists them. When the stands are over, stage 11 has
+   nothing open; when one comes back, its cause is another one: a finding and a ticket, by A-128's way.
+   **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in
+   `check.mjs` (`evidence/context-share-warning/`). The open points of R-274 (4), R-275
+   (2–4) and R-276 (1) and a commit command that needs a consistent verdict go into the batch (D-302). Left of it, on the seat: the block `coordinator` once while a project's job runs (5.9, 5.19's process form and 5.20's two
+   job-scope lines are unread on Claude Code 2.1.355);
+   the block `reboot` passed on 2026-12-23.
+   **The projects resume**, and the next Limen work is the one batch of D-297 (2), when Adrian starts it: the plan
+   `repair-mode/plan.md` (D-298, D-299), whose ticket RM-03 takes in all its material: D-295's texts, N-1–N-4 and the A-073
+   and A-100 remainders (`evidence/rebuild-review/`, D-296 (5)), the window's two candidates (`limen-rebuild-136`'s entry),
+   the 44 open points and 87 open notes of `evidence/gate-5.9-inventory.md` (D-285 (8)), the projects' remarks and
+   Adrian's v1.x file (D-260 (3)). Nothing of it is built before.
+2. The `pre-push` hook lets through only `limen-a1.1.0` (D-300) and `main` at `a1.1.2`'s SHA: any further push of `main`,
+   and work on a new branch after the rebuild, needs a `Tools:` change of it first, Adrian's to decide with that work;
+   9.1's work in `adrian-rebuild/` goes on the branch of the work then.
+3. 9.1's measurements on the projects' first work after the resumption, in a session on the branch of the work then, with Adrian,
+   under item 8's protocol and this `## State` (9.1's "main session"), by the runbook's steps 22–25
+   (`.night/seat-a1.0.1-runbook.md`; E2 written with Adrian first, D-159 (2)), with its `TODO(sesja)` items: 9.1's
+   same-task values and M-02's project from the seat's readings; the restore of `.limen/picture/` before any rollback.
+4. Waiting on the seat, each for its trigger (9.4, R-267's proof, came with a1.1.0): the `before` block of the next
+   deployment, which fails 5.22 until `githubMain` changes (D-295, known); D-295 (1)'s removal of limen-scratch and
+   limen-group-proof from the agents' token, by Adrian on GitHub, once they leave the seat's register.
+5. Unmeasured on the seat with no step: R-216's re-queue after a real 5-hour limit (3.4 waits for one), R-228's doctor
+   on an `EACCES` read and on the release's `.git` and `node_modules`, and R-264–R-266's clock paths under a real
+   limit; from 9.2, R-204, R-207, R-213 and R-220, each with its cause in `limen-rebuild-136`'s entry (R-204's by
+   D-296 (1)); R-223 was measured in 9.3. At each next deployment, `node /opt/limen/adrian-rebuild/tools/seat-check.mjs
+   reboot` (root) runs once each project's daily steps ran after it (a1.0.1's passed in step 21).
+6. A stray file for Adrian (`rm` is denied to the sessions): `~/.cache/limen-rebuild-gate/r264-before-01GQPp` (55 MB;
+   `! rm -r ~/.cache/limen-rebuild-gate/r264-before-01GQPp`); the files of `node_modules/.rebuild-review/` are ignored
+   and harmless.
+7. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption); synchronizer's F026 docs change by a ticket and its Q-001's close (the coordinator's;
+   `state-log.md`, 2026-12-07); the open review notes of R-261 (2, 3, 5), R-262 (4), R-263 (1), R-267 (1) and R-081 (1,
+   2), work after a1.0.0 by D-285 (8).
+8. Protocol: commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224),
+   the path list from `git status --porcelain -uall`, and no `git add` of a path staged as deleted; after every review
+   round `review-guard.mjs compare` and `review-verdict.mjs` before any edit; the main session's own `fails-before.mjs`
+   run goes into `outcome.md` → `## Fails before` before the review; a new `snapshot --git` after every change of a
+   reserved path, `ticket.md` and `plan.md` included, before a fresh or resumed implementer (D-035, D-240); a new file
+   enters the index only after a round's `compare --git` and leaves it before the next `snapshot --git` (D-271); a
+   reviewer's line 1 is `PASS` or `FAIL` alone, its prompt names the finding form and one line per criterion. A gate
+   and `fails-before.mjs` are awaited in one command, never chained after a script returns; no gate runs while the
+   session writes in the repository (D-105); a gate in the background is watched for a test file's process alive over
+   25 minutes, since nothing else bounds a file (A-122). `fails-before.mjs` copies every new and changed file of `test/` over HEAD,
+   so for a change of tests only the implementer's in-tree runs are the proof (D-276 (4)). Handover at 40–50 % of
+   context at a safe point (D-167), never while the night's lock is held (D-102 (5)); temporary files only in the
+   scratchpad.
