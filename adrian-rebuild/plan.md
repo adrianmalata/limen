@@ -1,8 +1,8 @@
 <!-- PL: Plan przebudowy Limena i punkt wznowienia każdej sesji: wizja (V-1–V-9), słownik, decyzje Adriana i sesji
-(D-001–D-316, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 282 ticketów
+(D-001–D-317, z kopią §2 bramki 2), fakty o silniku, wymagania systemowe, 11 etapów z kosztem i efektem, 283 ticketów
 R-NNN z notatkami, kroki wdrożenia na seacie, pomiary M-01–M-16, protokół subagentów, polecenia i `## State`. Historia
-sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 31.12.2026: 282 z 282
-ticketów zamkniętych; etap 11: a1.1.1 (przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) wdrożony 31.12, a1.1.2 (właściwa przyczyna zacięć koordynatora, D-315, D-316): R-281 i R-282 zamknięte, jeszcze bez tagu; etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
+sesji jest w `state-log.md` (D-220 (2)); w `## State` stoi tylko najnowszy wpis i `Next`. Stan na 31.12.2026: 282 z 283
+ticketów zamkniętych; etap 11: a1.1.1 (przycięcia na seacie: R-277, R-278, oraz błędy grup: R-279, R-280) wdrożony 31.12, a1.1.2 (właściwa przyczyna zacięć koordynatora, D-315, D-316): R-281 i R-282 zamknięte, otwarty R-283 (test); etap 10 (Pi 1.11.0, `limen start`, Opus 5.6) zamknięty jako a1.1.0; na seacie
 działa a1.1.1 (e1389bdf), wdrożony 31.12; kontrole seata z wdrożenia a1.0.1 (9.0, 9.2, 9.3) przeszły, a 9.5 i 9.6 (zawężenie tokenu gh do Actions) są zrobione, więc przebudowa
 jest zamknięta (D-293); uwagi cold readu części napisanych po D-292 są rozstrzygnięte w D-296. Dalej: pomiary 9.1 po
 wznowieniu projektów i praca po przebudowie, którą zaczyna Adrian. -->
@@ -4306,6 +4306,14 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   settle that waits for the footer; and the coordinator's remark on two jobs at once: about twice the pace, gates of about 8.5
   minutes against 6, two conflicts between parallel tickets, and a place that stays empty while a finished ticket waits for its
   review. Check: `audit.md` → A-129; `## Tickets` R-282.
+- 2026-12-31 D-317 (settled by `limen-rebuild-141` under D-183 and D-186, as D-312 and D-313 were; Adrian's to overturn):
+  GitHub's run for R-282's commit (`52958715502`) ended `failure` with one new test of the wake hook, while the closing gate at the same
+  commit passed 4685/4685. Not rerun for a green result (D-029, z. 17): (1) finding A-130 (medium, `fix`), reproduced under a busy
+  disk: the test's helper bounds a wait for the disk by 1,000 turns of the event loop; no wake and no sweep was lost. (2) It is
+  also the cause of the run `52023571922`, which D-313 (4) had left to RM-03. (3) A new ticket R-283 (stage 11, S, `delegated`),
+  tests alone, before a1.1.2's close, by D-312 (3)'s reason; the closing gate and the run on GitHub's runner are repeated at its
+  commit. Rejected: the close on the laptop's green gate alone; a larger number of turns, the same fault further away. Cost: one S
+  ticket, two gates and a run, about 80 minutes. Check: `audit.md` → A-130; `## Tickets` R-283.
 
 ### Gate 2 §2, copied
 
@@ -4725,7 +4733,7 @@ R-279 (the hold reads the unshared changes before the queued events, A-126), and
 open run for a prior one, A-127), both before the tag. It closes as
 stage 10 did; `main` moves, and the seat's window opens, only with Adrian's consent asked again (D-310 (3)). After a1.1.1's
 deployment, from D-315, R-281 (a wake's text is built once, A-128) goes out as a1.1.2 in the same way, and with it, from D-316, R-282 (a waiting
-wake costs a sweep no write to the disk, A-129).
+wake costs a sweep no write to the disk, A-129), and from D-317, R-283 (the wake tests bound a wait for the disk by time, A-130).
 
 ## Tickets
 
@@ -5037,6 +5045,7 @@ Columns:
 | R-280 | A group start takes no open run for a prior one | 11 | A-127, D-313 | — | S | delegated | night | — | — | — | done |
 | R-281 | A wake's text is built once, for the claim that sends it | 11 | A-128, D-315 | — | S | delegated | night | — | — | 11.5 | done |
 | R-282 | A waiting wake costs a sweep no write to the disk | 11 | A-129, D-316 | — | S | delegated | night | — | — | 11.5 | done |
+| R-283 | The wake tests bound a wait for the disk by time, not by turns of the loop | 11 | A-130, D-317 | — | S | delegated | night | — | — | — | active |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -7480,20 +7489,21 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 `limen-rebuild-141` (2026-12-31): `close-previous` closed `limen-rebuild-140`; `log-previous` moved its entry. GitHub's runs
 of a1.1.1's commits ended `success`; the one for `f63f9417` too. R-281 is `done` (gate 4682/4682, tools
 882/882, review PASS in round 2). R-282 is `done` (gate 4685/4685, tools 882/882,
-review PASS in round 1). Next: a1.1.2's close (Next 1 (g)).
+review PASS in round 1). GitHub's run for it ended `failure` with one
+test (D-317): R-283 first, then a1.1.2's close (Next 1 (g)).
 
 Next (after the rebuild's close, for the next session Adrian starts; every ticket of stages 1–9 `done`; tag `a0.8.0` =
 `3eca6de427df11b8552426fc0f6e733779b41bf6`; `a1.0.0` = `617b2a0d`, never deployed; `a1.0.1` =
 `658fa45a85fb16a74aa7fad30e74f36bf5b5bae2` on `Stage 9: close (a1.0.1)`, deployed on 2026-12-20;
 `a1.1.0` = `44dfc5ddda890cd8d78fa5ab29d742a2fa97df69` on `Stage 10: close (a1.1.0)`, deployed on 2026-12-22;
 `a1.1.1` = `e1389bdf22933f030a713a93f98d033374c53a1c` on `Stage 11: close (a1.1.1)`, GitHub's `main` at it, deployed on 2026-12-31):
-0. First read `## Vision` (D-259 (1)), then D-285–D-316 and the close of the rebuild in `limen-rebuild-136`'s entry
+0. First read `## Vision` (D-259 (1)), then D-285–D-317 and the close of the rebuild in `limen-rebuild-136`'s entry
    (above, or the newest entry of `state-log.md` once the next session's `log-previous` has moved it).
-1. **The work now: a1.1.1 and a1.1.2** (D-309–D-316), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
+1. **The work now: a1.1.1 and a1.1.2** (D-309–D-317), stage 11, by the protocol of `## Agents`, on `limen-a1.1.0`. In this order:
    (a)–(c) `done`: R-280, the closing gate with GitHub's run, and `Stage 11: close (a1.1.1)` with the local tag `a1.1.1`, whose
    SHA `git rev-parse 'a1.1.1^{commit}'` gives. (d) `done` (D-314). (e) `done`:
    `main` is at `a1.1.1`; read GitHub's run for it with `gh run list --branch main` before the window. (f) a1.1.1 is deployed (D-315); left of 11.3: the readings with a job running (runbook
-   `.night/seat-a1.1.1-runbook.md`, step 4). (g) **a1.1.2**: R-281 and R-282 (D-316) `done`; then the close as (b) and (c)
+   `.night/seat-a1.1.1-runbook.md`, step 4). (g) **a1.1.2**: R-281 and R-282 (D-316) `done`; **R-283** (D-317), a test; then the close as (b) and (c)
    with `gate-time-a1.1.2.md` and `context-size-a1.1.2.md`, `Stage 11: close (a1.1.2)`, the tag; then a question to Adrian for
    `main` and the window (D-250 (4) (b)), the hook's release SHA, and the window by a runbook made from a1.1.1's.
    **Done before: stage 10 closed, a1.1.0 deployed** (D-300; `limen-rebuild-138`'s entry). D-301 (2)'s warning is in

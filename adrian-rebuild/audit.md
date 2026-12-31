@@ -37,7 +37,7 @@ zamknięciu A-119 (tryb testowy, high, R-268), A-120 (limit czasu CI, medium, R-
 tymczasowy skrzynki steerów, medium, R-270) i 20.12 A-122 (testy sterowania usuwają folder przy żywym hooku, a nieudane
 sprzątanie zostawia otwarty proces pliku, medium, R-271 po D-288) oraz A-123 (pierwszy przebieg CI pada na runnerze
 GitHuba: Node 777, komunikaty Node 24 i odczyt pliku sudo przez doctora, medium, R-272 po D-290) i A-124 (`block` fake engine'a gubi
-`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312) i A-127 (drugi z dwóch jednoczesnych startów grupy dostaje mylną odmowę, medium, R-280 po D-313); 31.12 A-128 (hak układa tekst czekającego powiadomienia od nowa przy każdym przeglądzie i zapycha koordynatora, high, R-281 po D-315) i A-129 (ten sam hak co pół sekundy zapisuje na dysk dwa pliki na każde czekające powiadomienie, medium, R-282 po D-316); razem fix 117,
+`sigterm`, gdy TERM do grupy trafi w `mkfifo`, medium, R-273 po D-291); 20.12 z przeglądu D-294 A-125 (proxy egress dopuszcza ruch po nazwie hosta, więc job z obcym poświadczeniem wysyła dane na zewnątrz, high, accepted-risk po D-295); 30.12 A-126 (hak grupy gubi koniec workera zapisany między dwoma odczytami, high, R-279 po D-312) i A-127 (drugi z dwóch jednoczesnych startów grupy dostaje mylną odmowę, medium, R-280 po D-313); 31.12 A-128 (hak układa tekst czekającego powiadomienia od nowa przy każdym przeglądzie i zapycha koordynatora, high, R-281 po D-315) i A-129 (ten sam hak co pół sekundy zapisuje na dysk dwa pliki na każde czekające powiadomienie, medium, R-282 po D-316) oraz A-130 (testy haka mierzą czekanie na dysk liczbą obrotów pętli, więc padają na zajętym runnerze, medium, R-283 po D-317); razem fix 118,
 accepted-risk 2, rejected 9, rejected / fix 1; status końcowy liczy `tools/course.mjs` ze statusów ticketów (D-285 (7)). -->
 
 # Audit of Limen at `rebuild-base`
@@ -2810,6 +2810,25 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-128, whose cost is far larger.
 - Note: Added by `limen-rebuild-141` under D-183 and D-186, as A-128 was (`plan.md` D-316).
 - Decision: fix — R-282 (D-316).
+
+### A-130 The wake tests bound a wait for the disk by turns of the event loop
+- Area: reliability
+- Severity: medium
+- Location: `test/u4-wake-claims.test.ts:1`
+- Evidence: `turnsUntil` (`test/hook/wake.test.ts`) fails after 1,000 turns of the event loop, while its condition waits for real
+  disk work of the hook. GitHub's runs `52023571922` and `52958715502` each failed with one test at such a wait, after 74 and
+  71 ms. On the laptop with a busy disk 1 of 24 runs failed; with the turns counted, the condition held after 1,103 and 2,140
+  turns in two waits, each within 0.34 s, so nothing was lost.
+- Rule: z. 17
+- Verdict: non-compliant
+- Direction: the bound is real time, as the file's other waits have it (R-283, D-317).
+- Scenario: A runner whose disk is slow ends the check red with no fault in the product, and a release waits for it.
+- Candidates: none (found on GitHub's runner, 2026-12-31)
+- Status: new
+- History: Related: A-118, another failure of the same file on a loaded machine.
+- Note: Added by `limen-rebuild-141` under D-183 and D-186, as A-126 was (`plan.md` D-317). The helper came with R-111, after
+  `rebuild-base`, so the Location names the base's file of the wake hook's tests alone.
+- Decision: fix — R-283 (D-317).
 
 ## Pass 2: hypotheses from the owner's analysis
 
